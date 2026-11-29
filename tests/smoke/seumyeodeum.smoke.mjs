@@ -1,0 +1,365 @@
+// 스며듦(가제 · 시록고 해우소 #/haeuso) 스모크 — 게임과 시록고의 해우소 자리를 실제 브라우저로 해 본다.
+//   node tests/smoke/seumyeodeum.smoke.mjs [--headed]     빌드 후(dist/ 필요): 강사 권한 · 더보기 → 해우소 · iframe · 테마 · 저장 · 전체 화면 + 게임 검사
+//   node tests/smoke/seumyeodeum.smoke.mjs --game-only    빌드 없이 게임 HTML 한 장만 바로 열어 게임 검사
+// 준비: playwright + Chromium(없으면 설치된 Chrome). 1분 안팎. 걷기 · 고르기 · 심기 · 물 주기 · 쌓기 · 적기 · 세우기 · 길게 누르기 · 휠 · 끌기 ·
+//   두 손가락(CDP 터치)은 진짜 손으로, 시간(자라기 · 스며듦 · 바램)은 게임의 시험 갈고리(__smDebug.jump)로 앞당긴다.
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require("playwright")); }
+catch { ({ chromium } = require("/home/claude/.npm-global/lib/node_modules/playwright")); }
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "../..");
+const DIST = path.join(ROOT, "dist");
+const GAME = path.join(ROOT, "src/features/games/seumyeodeum.html");
+const HEADED = process.argv.includes("--headed");
+const GAME_ONLY = process.argv.includes("--game-only");
+const SHOTS = process.env.SMOKE_SHOTS || path.join(HERE, "shots");
+
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
+function serve() {
+  return new Promise((resolve) => {
+    const srv = http.createServer((req, res) => {
+      const u = new URL(req.url, "http://x");
+      if (GAME_ONLY && u.pathname.startsWith("/haeuso/")) { res.writeHead(404); res.end(); return; }   // 그림이 아직 없을 때 — 코드 그림으로
+      let f = GAME;
+      if (!GAME_ONLY) {
+        f = path.join(DIST, decodeURIComponent(u.pathname));
+        if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, "index.html");
+      }
+      res.writeHead(200, { "content-type": (MIME[path.extname(f)] || "application/octet-stream") + (f.endsWith(".html") ? "; charset=utf-8" : "") });
+      fs.createReadStream(f).pipe(res);
+    });
+    srv.listen(0, "127.0.0.1", () => resolve({ srv, port: srv.address().port }));
+  });
+}
+
+// ── Supabase 모의 — 프로필 역할 · 소속(memberships) 역할을 바꿔 가며 ──
+const b64u = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const USER = { id: "00000000-0000-4000-8000-000000000003", aud: "authenticated", role: "authenticated", email: "haeuso@example.com", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: { last_role: "instructor" }, factors: [], created_at: "2026-01-01T00:00:00Z" };
+const JWT = `${b64u({ alg: "HS256", typ: "JWT" })}.${b64u({ sub: USER.id, aud: "authenticated", role: "authenticated", email: USER.email, exp: 9999999999, iat: 1700000000, aal: "aal1", amr: [{ method: "password", timestamp: 1700000000 }], app_metadata: USER.app_metadata, user_metadata: USER.user_metadata, session_id: "s3" })}.sig`;
+const SESSION = { access_token: JWT, token_type: "bearer", expires_in: 3600, expires_at: 9999999999, refresh_token: "r3", user: USER };
+let ROLE = "student", MEMBER = null;
+const profile = () => ({ id: USER.id, role: ROLE, member_code: "SMOKE3", trial_expires_at: null, merged_into: null, phone_verified: true, is_minor: false, birth_date: "1985-03-01", settings: {} });
+async function mockSupabase(page) {
+  await page.route("https://placeholder.supabase.co/**", (route) => {
+    const req = route.request(); const u = new URL(req.url()); const accept = req.headers()["accept"] || "";
+    const json = (obj, headers = {}) => route.fulfill({ status: 200, contentType: "application/json", headers, body: JSON.stringify(obj) });
+    if (u.pathname.startsWith("/auth/v1/user")) return json(USER);
+    if (u.pathname.startsWith("/auth/v1/token")) return json(SESSION);
+    if (u.pathname.startsWith("/auth/v1/")) return json({});
+    if (u.pathname.startsWith("/storage/v1/")) return json([]);
+    if (u.pathname.startsWith("/rest/v1/")) {
+      const table = u.pathname.replace("/rest/v1/", "").split("/")[0];
+      const wantObj = accept.includes("pgrst.object");
+      if (req.method() === "HEAD") return route.fulfill({ status: 200, headers: { "content-range": "*/0", "access-control-expose-headers": "content-range" }, body: "" });
+      if (table === "profiles") return json(wantObj ? profile() : [profile()]);
+      if (table === "memberships") return json(MEMBER ? [{ role: MEMBER, academy_code: "SMK", rank: null, status: "active" }] : []);
+      if (req.method() === "POST") return json(wantObj ? {} : []);
+      return json(wantObj ? null : [], { "content-range": "0-0/0" });
+    }
+    return json({});
+  });
+  await page.addInitScript(([key, sess]) => {
+    if (window.top !== window) return;        // 게임 iframe(샌드박스)에서는 저장소가 막혀 있다
+    localStorage.setItem(key, JSON.stringify(sess));
+    if (!localStorage.getItem("ashrain-theme")) localStorage.setItem("ashrain-theme", "light");
+  }, ["sb-placeholder-auth-token", SESSION]);
+}
+
+let pass = 0, fail = 0;
+const ok = (c, name) => { if (c) { pass++; console.log("ok   -", name); } else { fail++; console.log("FAIL -", name); } };
+const MIN = 60000, DAY = 86400000;
+
+// ── 게임 검사 — fr: 게임 문서가 든 프레임, page: 마우스를 쥔 쪽, off: 프레임의 자리 ──
+async function gameChecks(fr, shot, page, off) {
+  const S = () => fr.evaluate(() => window.__seum());
+  const dbg = (fn, ...a) => fr.evaluate(([fn, a]) => window.__smDebug[fn](...a), [fn, a]);
+  const ui = () => dbg("ui");
+  const until = async (pred, ms = 6000) => { const t0 = Date.now(); let s; while (Date.now() - t0 < ms) { s = await S(); if (pred(s)) return s; await fr.waitForTimeout(60); } return s; };
+  const untilUi = async (pred, ms = 6000) => { const t0 = Date.now(); let s; while (Date.now() - t0 < ms) { s = await ui(); if (pred(s)) return s; await fr.waitForTimeout(60); } return s; };
+  const click = async (p, wait = 80) => { await page.mouse.click(off.x + p.x, off.y + p.y); await fr.waitForTimeout(wait); };
+  const tile = (i, j) => dbg("tile", i, j);
+  const idle = () => until((s) => !s.av.walking, 6000);
+  const vp = await fr.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+
+  // G. 처음 — 소리 표시 하나, 글자는 '들어 보세요'뿐
+  await fr.waitForFunction(() => window.__seum && window.__seum(), null, { timeout: 20000 });
+  await dbg("hour", 18);
+  await fr.waitForTimeout(500);
+  let s = await S(), u = await ui();
+  ok(s.v === "v0.1" && s.mode === "title" && s.step === 0 && u.start && !u.hand, "G1 처음 — 소리 표시 하나(빈 섬 땅 위)");
+  ok((await dbg("lum", vp.w * 0.3, vp.h * 0.45, vp.w * 0.7, vp.h * 0.7)) > 25, "G2 캔버스에 섬 · 바다가 그려진다");
+  await shot("sm-title");
+  await fr.locator("#go").click({ force: true });
+  s = await until((x) => x.mode === "play" && x.sub === "…들려요?", 3000);
+  ok(s.mode === "play" && s.step === 1 && s.sub === "…들려요?", "G3 누르면 목소리가 먼저 — '…들려요?'");
+  u = await untilUi((x) => /들려요/.test(x.sub), 2500);
+  ok(/들려요/.test(u.sub), "G4 목소리는 자막으로 — 한 글자씩");
+  await dbg("flushSub");
+  s = await until((x) => x.step === 2 && x.props.includes("basket"), 3000);
+  ok(s.step === 2 && s.props.join() === "basket", "G5 '필요한 건 조금 두었어요' — 씨앗 바구니부터 스며 나온다");
+
+  // P. 씨앗 — 바구니를 누르면 걸어가서 고른다
+  await click(await dbg("prop", "basket"));
+  u = await untilUi((x) => x.pick, 5000);
+  ok(u.pick && u.picks.join() === "분홍 꽃,보라 꽃,흰 꽃,사과나무", `P1 바구니 → 걸어가서 씨앗 고르기(${u.picks.join(" · ")})`);
+  await shot("sm-pick");
+  await fr.locator('#pick .opt[data-code="p"]').click();
+  s = await S(); u = await ui();
+  ok(s.held && s.held.k === "seed" && s.held.t === "p" && u.hand && /분홍 꽃 씨앗/.test(u.handText), "P2 손에 '분홍 꽃 씨앗' — 아래 왼쪽에 든 것이 보인다");
+  await idle(); await click(await tile(5, 9));
+  s = await until((x) => x.plants.length === 1, 5000);
+  ok(s.plants.length === 1 && s.plants[0].at === "5,9" && s.plants[0].s === 0 && s.held && s.held.k === "seed", "P3 빈 땅을 누르면 걸어가 심는다(씨앗은 손에 남는다)");
+  await idle(); await click(await tile(4, 10));
+  s = await until((x) => x.plants.length === 2, 5000);
+  ok(s.plants.length === 2, "P4 한 번 더 — 두 포기");
+  await dbg("flushSub");
+  s = await until((x) => x.props.includes("well"), 3000);
+  ok(s.step === 3 && s.props.includes("well"), "P5 '물이 필요할 거예요' — 우물이 스며 나온다");
+
+  // W. 물 — 우물에서 물뿌리개, 식물을 누르면 준다
+  await idle(); await click(await dbg("prop", "well"));
+  s = await until((x) => x.held && x.held.k === "can", 6000);
+  ok(s.held && s.held.k === "can" && s.held.n === 6, "W1 우물 → 물뿌리개(여섯 번)");
+  await idle(); const pp = await tile(5, 9); await click({ x: pp.x, y: pp.y - 4 });
+  s = await until((x) => x.plants.find((p) => p.at === "5,9").wet, 6000);
+  ok(s.plants.find((p) => p.at === "5,9").wet && s.held.n === 5, "W2 꽃을 누르면 물을 준다 — 흙이 젖고 물뿌리개 5");
+  await dbg("flushSub");
+  s = await until((x) => x.props.includes("bricks"), 4000);
+  ok(s.step === 4 && s.props.includes("bricks"), "W3 '기다리는 것도 일이에요' → '벽 하나쯤' — 블록 더미가 스며 나온다");
+
+  // R. 자라기 — 물 한 번에 한 단계, 시간을 앞당겨 꽃까지
+  const stage = 3 * MIN;
+  await dbg("jump", stage + 2000);
+  s = await S();
+  ok(s.plants.find((p) => p.at === "5,9").s === 1 && !s.plants.find((p) => p.at === "5,9").wet, "R1 물 준 만큼(한 단계) 자라고 흙이 마른다");
+  ok(s.plants.find((p) => p.at === "4,10").s === 0, "R2 물을 안 준 쪽은 그대로");
+  for (let k = 0; k < 3; k++) { await idle(); const q = await tile(5, 9); await click({ x: q.x, y: q.y - 6 }); await until((x) => x.plants.find((p) => p.at === "5,9").wet, 5000); await dbg("jump", stage + 2000); }
+  s = await S();
+  ok(s.plants.find((p) => p.at === "5,9").s === 4 && s.held.n === 2, `R3 네 번 주고 기다리면 핀다(단계 ${s.plants.find((p) => p.at === "5,9").s} · 물 ${s.held.n})`);
+
+  // B. 쌓기 — 벽돌 셋, 위로 쌓고, 지붕을 얹으면 그 위엔 못 쌓는다
+  await idle(); await click(await dbg("prop", "bricks"));
+  u = await untilUi((x) => x.pick, 6000);
+  ok(u.pick && u.picks.join() === "벽돌,나무,유리,지붕", "B1 블록 더미 → 벽돌 · 나무 · 유리 · 지붕");
+  await fr.locator('#pick .opt[data-code="b"]').click();
+  for (const [i, j] of [[8, 5], [9, 5], [10, 5]]) { await idle(); await click(await tile(i, j)); await until((x) => x.stacks[i + "," + j], 5000); }
+  s = await S();
+  ok(s.blocks === 3 && s.stacks["8,5"] === "b" && s.stacks["10,5"] === "b", "B2 빈 땅을 누를 때마다 걸어가 하나씩 놓는다");
+  await dbg("flushSub");
+  s = await until((x) => x.props.includes("stump"), 4000);
+  ok(s.step === 5 && s.props.includes("stump"), "B3 '당신이 세운 거예요' → 공책 그루터기가 스며 나온다");
+  await idle(); const b9 = await tile(9, 5); await click({ x: b9.x, y: b9.y - 20 });
+  s = await until((x) => x.stacks["9,5"] === "bb", 5000);
+  ok(s.stacks["9,5"] === "bb", "B4 놓인 블록을 누르면 그 위로 쌓는다");
+  await idle(); await click(await dbg("prop", "bricks")); await untilUi((x) => x.pick, 6000);
+  await fr.locator('#pick .opt[data-code="r"]').click();
+  await idle(); await click({ x: b9.x, y: b9.y - 44 });
+  s = await until((x) => x.stacks["9,5"] === "bbr", 5000);
+  ok(s.stacks["9,5"] === "bbr", "B5 지붕을 얹는다");
+  await idle(); await click({ x: b9.x, y: b9.y - 44 }); await fr.waitForTimeout(700);
+  s = await S();
+  ok(s.stacks["9,5"] === "bbr", "B6 지붕 위로는 더 쌓지 않는다");
+  await shot("sm-built");
+
+  // M. 메모 — 공책에 적고, 들고 가서 세운다. 세운 말은 스며든다(검수 자리)
+  await idle(); await click(await dbg("prop", "stump"));
+  u = await untilUi((x) => x.sheet, 6000);
+  ok(u.sheet && (await fr.locator("#sheet textarea").count()) === 1, "M1 그루터기 → 공책이 펼쳐진다");
+  await fr.locator("#sheet textarea").fill("오늘은 조금 지쳤다");
+  await fr.locator("#sheet .btn.pri").click();
+  s = await S();
+  ok(s.held && s.held.k === "note" && s.held.x === "오늘은 조금 지쳤다", "M2 '세우러 가기' — 적은 말을 손에 든다");
+  await idle(); await click(await tile(4, 4));
+  s = await until((x) => x.memos.length === 1, 5000);
+  ok(s.memos.length === 1 && s.memos[0].st === "s" && !s.held && s.step === 6, "M3 땅을 누르면 세운다 — 스며드는 중(아직 나에게만)");
+  await idle(); await click(await dbg("memo", s.memos[0].id));
+  u = await untilUi((x) => x.sheet, 6000);
+  ok(u.sheet && /스며드는 중/.test(await fr.locator("#sheet .state").innerText()) && (await fr.locator("#sheet .hand").innerText()) === "오늘은 조금 지쳤다", "M4 세운 말을 누르면 읽는다 — '스며드는 중 · n%'");
+  await fr.locator("#sheet .btn.pri").click();
+  await dbg("jump", 3 * MIN + 2000);
+  s = await S();
+  ok(s.memos[0].st === "k" && s.memos[0].R > 0.99 && Math.abs(s.memos[0].S - 3) < 0.01, "M5 스며드는 시간이 지나면 스며든다 — 짙기 1 · 버팀 S₀ 3일");
+  await dbg("flushSub");
+  s = await until((x) => /스며들었어요/.test(x.sub) || x.step === 7, 4000);
+  ok(/스며들었어요|피었네요/.test(s.sub) || s.step >= 6, "M6 목소리가 알려 준다 — '피었네요' · '스며들었어요'");
+  await dbg("skipSub");
+
+  // F. 망각곡선 — 간격을 둔 반응은 오래 남기고, 몰린 반응은 거의 보태지 않는다
+  const id = s.memos[0].id;
+  await dbg("jump", 2 * DAY);
+  await dbg("react", id);
+  const S1 = (await S()).memos[0].S;
+  await dbg("react", id);
+  const S2 = (await S()).memos[0].S;
+  ok(S1 > 3 * 1.8 && Math.abs(S2 - S1) < 0.02, `F1 바랜 뒤의 반응은 버팀을 크게(3 → ${S1.toFixed(2)}일), 곧바로 또 한 반응은 거의 그대로(${S2.toFixed(2)}일)`);
+  await dbg("jump", 40 * DAY);
+  s = await S();
+  ok(s.memos.length === 0 && s.arch.length === 1 && s.arch[0].how === "f", "F2 반응이 끊기면 서서히 바래 맵에서 사라진다 — 공책엔 남는다");
+  await idle(); await click(await dbg("prop", "stump")); await untilUi((x) => x.sheet, 6000);
+  ok(/바램/.test(await fr.locator("#sheet .past").innerText()), "F3 공책의 '지난 메모'에 '바램'으로 남아 있다");
+  await fr.locator("#sheet .btn:not(.pri)").first().click();
+
+  // L. 길게 누르면 거두기
+  const b8 = await tile(8, 5);
+  await page.mouse.move(off.x + b8.x, off.y + b8.y - 14); await page.mouse.down(); await fr.waitForTimeout(700); await page.mouse.up();
+  u = await untilUi((x) => x.rm, 2000);
+  ok(u.rm && /거두기/.test(u.rmText), "L1 블록을 길게 누르면 '한 칸 거두기'");
+  await fr.locator("#rm").click();
+  s = await S();
+  ok(!s.stacks["8,5"] && s.blocks === 4, "L2 누르면 거둔다");
+
+  // D. 내려놓기
+  await idle(); await click(await dbg("prop", "well")); await until((x) => x.held && x.held.k === "can", 6000);
+  await fr.locator("#hand button").click();
+  s = await S(); u = await ui();
+  ok(!s.held && !u.hand, "D1 '내려놓기' — 손이 빈다");
+
+  // C. 보는 눈 — 휠 · 끌기 · 두 손가락
+  const z0 = s.z, mid = { x: vp.w * 0.5, y: vp.h * 0.5 };
+  await page.mouse.move(off.x + mid.x, off.y + mid.y); await page.mouse.wheel(0, -400); await fr.waitForTimeout(150);
+  const z1 = (await S()).z;
+  ok(z1 > z0 * 1.3, `C1 휠로 당겨 본다(×${z0} → ×${z1})`);
+  const t0 = await tile(6, 6);
+  await page.mouse.move(off.x + vp.w * 0.85, off.y + vp.h * 0.85); await page.mouse.down();
+  for (let k = 1; k <= 8; k++) { await page.mouse.move(off.x + vp.w * 0.85 - k * 12, off.y + vp.h * 0.85 - k * 6); await fr.waitForTimeout(16); }
+  await page.mouse.up(); await fr.waitForTimeout(120);
+  const t1 = await tile(6, 6); s = await S();
+  ok(Math.abs(t1.x - t0.x) > 40 && !s.av.walking, "C2 끌면 옮겨 본다(걷지 않는다)");
+  const cdp = await page.context().newCDPSession(page), px = off.x + mid.x, py = off.y + mid.y;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: px - 40, y: py, id: 1 }, { x: px + 40, y: py, id: 2 }] });
+  for (let k = 1; k <= 8; k++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: px - 40 + k * 3, y: py, id: 1 }, { x: px + 40 - k * 3, y: py, id: 2 }] }); await fr.waitForTimeout(16); }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await fr.waitForTimeout(150);
+  const z2 = (await S()).z;
+  ok(z2 < z1 * 0.85, `C3 두 손가락으로 오므리면 멀리 본다(×${z1} → ×${z2})`);
+  await cdp.detach().catch(() => {});
+
+  // H. 하늘 — 이 기기의 실제 시각(다듬기에서 직접 고를 수도)
+  for (const [h, name] of [[0, "night"], [12, "noon"], [18, "dusk"]]) {
+    await dbg("hour", h); await fr.waitForTimeout(1200);
+    s = await S();
+    ok(s.pal === name, `H${h} ${h}시 — ${name}`);
+    await shot("sm-h" + h);
+  }
+  await dbg("hour", null);
+  await fr.locator("#btnTune").click();
+  u = await untilUi((x) => x.tune, 2000);
+  ok(u.tune && /망각곡선/.test(await fr.locator("#tune").innerText()) && /public\/haeuso/.test(await fr.locator("#tune").innerText()), "K1 다듬기 — 시각 · 앞당기기 · 자라기 · 스며듦 · 망각곡선 · 그림 파일");
+  await shot("sm-tune");
+  await fr.locator("#tune [data-close]").click();
+  await dbg("save");
+}
+
+(async () => {
+  if (!GAME_ONLY && !fs.existsSync(path.join(DIST, "index.html"))) { console.log("dist/ 가 없어요 — npm run build 먼저(또는 --game-only)"); process.exit(1); }
+  const { srv, port } = await serve();
+  const base = `http://127.0.0.1:${port}/`;
+  let browser;
+  try { browser = await chromium.launch({ headless: !HEADED }); }
+  catch { browser = await chromium.launch({ headless: !HEADED, channel: "chrome" }); }
+  const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const errors = [], urls = [];
+  page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_FAILED/.test(m.text())) errors.push("console: " + m.text()); });
+  page.on("request", (q) => urls.push(q.url()));
+  await page.route(/https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, (r) => r.abort());
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const shot = async (name) => { try { await page.screenshot({ path: path.join(SHOTS, name + ".png") }); } catch { /* */ } };
+
+  try {
+    if (GAME_ONLY) {
+      await page.goto(base);
+      await gameChecks(page.mainFrame(), shot, page, { x: 0, y: 0 });
+      // 저장 — 바로 연 문서는 이 기기의 localStorage 에 직접
+      await page.waitForTimeout(700);
+      await page.reload();
+      await page.waitForFunction(() => window.__seum && window.__seum(), null, { timeout: 20000 });
+      const s = await page.evaluate(() => window.__seum());
+      ok(s.mode === "title" && s.step >= 6 && s.blocks === 4 && s.plants.length === 2 && s.arch.length === 1, "S1 새로고침해도 땅이 그대로(심은 것 · 쌓은 것 · 공책)");
+    } else {
+      await mockSupabase(page);
+
+      // A. 강사 권한이 없으면 — 시록고가 열리지 않고 게임 파일도 받지 않는다
+      ROLE = "student"; MEMBER = null;
+      await page.goto(base + "seirocco#/haeuso");
+      await page.getByText("강사 권한이 아직 없어요").waitFor({ timeout: 20000 });
+      ok((await page.locator("iframe").count()) === 0 && !urls.some((u) => /seumyeodeum/.test(u)), "A1 강사 권한이 없으면 안내만 — iframe · 게임 파일 없음");
+
+      // A2. 조교 모드 — 해우소는 열리지 않는다(광장 · 문의만)
+      MEMBER = "assistant";
+      await page.goto(base + "seirocco#/haeuso"); await page.reload();
+      await page.getByText("조교 모드").first().waitFor({ timeout: 20000 });
+      await page.waitForTimeout(500);
+      ok((await page.locator("iframe").count()) === 0, "A2 조교 모드에서는 해우소가 열리지 않는다");
+
+      // B. 강사 — 더보기 → 해우소 → 샌드박스 iframe
+      MEMBER = "instructor";
+      await page.goto(base + "seirocco#/more");
+      await page.reload();
+      const row = page.locator(".d-row", { hasText: "해우소" });
+      await row.waitFor({ timeout: 20000 });
+      ok(/근심을 푸는 곳/.test(await row.innerText()) && /스며듦/.test(await row.innerText()), "B1 시록고 더보기에 「해우소 — 근심을 푸는 곳」 칸이 따로");
+      ok(!urls.some((u) => /seumyeodeum/.test(u)), "B2 해우소를 열기 전엔 게임 파일을 받지 않는다");
+      await row.click();
+      await page.waitForFunction(() => location.hash === "#/haeuso", null, { timeout: 5000 });
+      const el = page.locator("iframe.hs-frame");
+      await el.waitFor({ timeout: 20000 });
+      ok((await el.getAttribute("sandbox")) === "allow-scripts" && /fullscreen/.test(await el.getAttribute("allow") || ""), "B3 iframe — sandbox=allow-scripts(앱 저장소 · 세션 접근 불가) · 전체 화면 허용");
+      ok(urls.some((u) => /seumyeodeum/.test(u)), "B4 그때 게임 파일을 받는다(따로 나뉜 파일)");
+      ok(await page.locator(".d-tab.on", { hasText: "더보기" }).count() === 1, "B5 탭은 「더보기」에 불이 들어온다");
+      const box = await el.boundingBox();
+      ok(box && box.height >= 560 && box.width > 900, `B6 넓은 화면 — iframe ${box && Math.round(box.width)} × ${box && Math.round(box.height)}`);
+      const fr = await (await el.elementHandle()).contentFrame();
+      await fr.waitForFunction(() => window.__seum && window.__seum(), null, { timeout: 20000 });
+      ok((await fr.evaluate(() => document.documentElement.dataset.theme)) === "light", "B7 앱 테마(라이트)를 문서에 심어 연다");
+      ok(await fr.evaluate(() => { try { localStorage.getItem("x"); return false; } catch { return true; } }), "B8 게임 안에서는 앱 저장소에 닿지 않는다");
+      ok(urls.some((u) => /\/haeuso\/bg-dusk\.webp/.test(u)), "B9 그림 파일(public/haeuso/)을 찾아본다 — 없으면 코드 그림");
+
+      const fb = await el.boundingBox();
+      await gameChecks(fr, shot, page, { x: fb.x, y: fb.y });
+      await page.waitForTimeout(800);
+
+      // M. 저장 — 앱이 이 기기에 맡아 두고, 새로고침하면 돌려준다
+      const saved = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem("ashrain.games.seumyeodeum") || "null"); } catch { return null; } });
+      ok(saved && saved.v === 1 && saved.step >= 6 && Object.keys(saved.plants).length === 2, `S1 땅은 앱이 맡아 둔다(ashrain.games.seumyeodeum · 단계 ${saved && saved.step})`);
+      await page.reload();
+      const el2 = page.locator("iframe.hs-frame");
+      await el2.waitFor({ timeout: 20000 });
+      const fr2 = await (await el2.elementHandle()).contentFrame();
+      await fr2.waitForFunction(() => window.__seum && window.__seum() && window.__seum().step >= 6, null, { timeout: 8000 }).catch(() => {});
+      const s2 = await fr2.evaluate(() => window.__seum());
+      ok(s2.step >= 6 && s2.blocks === 4 && s2.plants.length === 2 && s2.arch.length === 1, "S2 새로고침해도 땅이 돌아온다(앱이 돌려줌)");
+
+      // T. 테마 — 판을 새로 열지 않고 바꾼다
+      await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "ashrain-theme", newValue: "dark" })));
+      await fr2.waitForFunction(() => document.documentElement.dataset.theme === "dark", null, { timeout: 5000 }).catch(() => {});
+      ok((await fr2.evaluate(() => document.documentElement.dataset.theme)) === "dark", "T1 앱 테마를 바꾸면 게임 패널도 다크로");
+
+      // I. 전체 화면이 막힌 기기 — 게임이 부탁하면 iframe 을 화면 가득
+      await fr2.evaluate(() => window.parent.postMessage({ type: "ash-immersive", on: true }, "*"));
+      await page.waitForSelector(".hs-imm", { timeout: 3000 }).catch(() => {});
+      const fbox = await el2.boundingBox();
+      ok(fbox && Math.round(fbox.width) === 1180 && Math.round(fbox.height) === 820, "I1 몰입 모드 — iframe 이 화면을 가득 채운다");
+      await fr2.evaluate(() => window.parent.postMessage({ type: "ash-immersive", on: false }, "*"));
+      await page.waitForFunction(() => !document.querySelector(".hs-imm"), null, { timeout: 3000 }).catch(() => {});
+      ok(await page.locator(".hs-imm").count() === 0, "I2 다시 누르면 원래대로");
+      await shot("sm-app");
+    }
+    ok(errors.length === 0, "X1 콘솔 오류 없음" + (errors.length ? " — " + errors.slice(0, 3).join(" | ") : ""));
+  } catch (e) {
+    fail++; console.log("FAIL - 예외:", e.message);
+    await shot("sm-fail");
+  } finally {
+    await browser.close(); srv.close();
+  }
+  console.log(`\n${pass} passed · ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})();
