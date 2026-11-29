@@ -2359,7 +2359,7 @@ const W3 = (() => {
     const { i, j } = ft, k = key(i, j), held = S.held, inPlot = i >= 0 && j >= 0 && i < N && j < N;
     const p = propAt(i, j); if (p && S.props[p.id]) return { label: VERB[p.id] || '쓰기', fn: () => useProp(p.id) };
     const m = memoAt(i, j); if (m) return { label: '읽기', fn: () => openMemo(m) };
-    if (S.plants[k]) { if (held && held.k === 'can') return { label: '물 주기', fn: () => water(i, j) }; if (!held) return { label: '보기', fn: () => admire(i, j) }; return null; }
+    if (S.plants[k]) { if (held && held.k === 'can') return { label: '뿌리기', fn: () => water(i, j) }; if (!held) return { label: '보기', fn: () => admire(i, j) }; return null; }
     if (S.blocks[k]) return held && held.k === 'block' ? { label: '쌓기', fn: () => placeBlock(i, j) } : null;
     if (!inPlot || !held) return null;
     if (held.k === 'seed') return free(i, j) ? { label: '심기', fn: () => plant(i, j) } : null;
