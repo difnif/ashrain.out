@@ -92,7 +92,19 @@ button{font:inherit;color:inherit}
 .sheet{width:min(440px,94vw);max-height:min(84vh,680px);overflow:auto;border-radius:20px;background:var(--paper);color:var(--ink);padding:18px 18px 14px;
   box-shadow:0 18px 60px rgba(8,10,28,.45);touch-action:pan-y}
 .sheet h3{margin:0 0 10px;font-family:var(--f-voice);font-size:17px;font-weight:800;letter-spacing:.02em}
-.sheet h3 .me{width:36px;height:36px;border-radius:50%;object-fit:cover;object-position:50% 18%;vertical-align:middle;margin:-4px 9px 0 0;background:var(--paper2);box-shadow:0 0 0 1px var(--line)}
+.sheet h3 .me{display:inline-block;width:36px;height:36px;border-radius:50%;object-fit:cover;object-position:50% 18%;vertical-align:middle;margin:-4px 9px 0 0;background:var(--paper2);box-shadow:0 0 0 1px var(--line);
+  background-repeat:no-repeat}
+/* 함께 다닐 친구(펫) 고르기 */
+.sheet.pets{width:min(560px,96vw)}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.pchips button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;cursor:pointer}
+.pchips button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;max-height:min(52vh,420px);overflow:auto;padding:2px;touch-action:pan-y}
+.pgrid .pc{border:1px solid var(--line);background:var(--paper2);border-radius:14px;padding:6px 4px 6px;cursor:pointer;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:3px}
+.pgrid .pc i{display:block;width:72px;height:72px;background-size:1000% 1000%;background-repeat:no-repeat}
+.pgrid .pc span{font-size:11.5px;font-weight:700;line-height:1.2;text-align:center;word-break:keep-all}
+.pgrid .pc.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset;background:var(--paper)}
+.sheet .pnow{font-size:12.5px;color:var(--mut);margin:-4px 0 10px}
 .sheet textarea{width:100%;min-height:120px;resize:none;border:1px solid var(--line);border-radius:12px;background:var(--paper2);color:var(--ink);
   font-family:var(--f-hand);font-size:26px;line-height:1.25;padding:10px 12px;outline:none;-webkit-user-select:text;user-select:text;touch-action:auto}
 .sheet .cnt{font-size:11.5px;color:var(--mut);text-align:right;margin-top:4px}
@@ -268,7 +280,7 @@ const DAY = 86400000;
 function fresh() {
   const t = Date.now();
   return { v: 1, made: t, last: t, step: 0, flags: {}, av: { x: 6.5, y: 6.5 }, soil: {}, blocks: {}, plants: {}, memos: [], arch: [],
-    held: null, props: {}, tune: { ...DEF_TUNE }, off: 0, nid: 1, built: 0 };
+    held: null, props: {}, tune: { ...DEF_TUNE }, off: 0, nid: 1, built: 0, pet: 'alpaca' };
 }
 function sanitize(d) {
   if (!d || typeof d !== 'object' || d.v !== 1) return null;
@@ -279,6 +291,7 @@ function sanitize(d) {
   if (!Array.isArray(s.arch)) s.arch = [];
   for (const f of ['soil', 'blocks', 'plants', 'props', 'flags']) if (typeof s[f] !== 'object' || Array.isArray(s[f])) s[f] = {};
   if (!s.av || !isFinite(s.av.x) || !isFinite(s.av.y)) s.av = { x: 6.5, y: 6.5 };
+  if (typeof s.pet !== 'string') s.pet = 'alpaca';
   return s;
 }
 let saveT = 0;
@@ -369,6 +382,128 @@ function loadAssets() {
   };
   for (const [k, f] of Object.entries(ASSET)) load(k, f, true);
 }
+// ── 함께 다닐 친구(펫) — 미드저니 세 모습 시트(앞 · 옆 · 뒤)에서 잘라 낸 그림. pets/<id>-f|s|b.webp, 옆모습은 늘 오른쪽을 본다 ──
+//  d: 앞 · 옆 · 뒤 그림 크기(px, 셋이 같은 배율 — 가장 큰 쪽 높이 300), a: 고르기 판(atlas.webp) 자리, z: 몸집(S · M · L), ji: 띠(12지신)
+const PETS = [
+  { id: 'golden-retriever', ko: '골든 리트리버', g: 'dog', z: 'M', d: [[261,300],[289,295],[261,299]], a: 0 },
+  { id: 'dachshund', ko: '닥스훈트', g: 'dog', z: 'M', d: [[284,300],[454,298],[284,298]], a: 1 },
+  { id: 'maltese', ko: '말티즈', g: 'dog', z: 'S', d: [[211,296],[267,294],[212,300]], a: 2 },
+  { id: 'schnauzer', ko: '미니어처 슈나우저', g: 'dog', z: 'M', d: [[208,295],[318,300],[207,295]], a: 3 },
+  { id: 'border-collie', ko: '보더콜리', g: 'dog', z: 'M', d: [[243,291],[244,300],[242,291]], a: 4 },
+  { id: 'black-lab', ko: '블랙 래브라도', g: 'dog', z: 'M', d: [[252,291],[286,292],[252,300]], a: 5 },
+  { id: 'beagle', ko: '비글', g: 'dog', z: 'M', d: [[214,300],[247,298],[211,298]], a: 6 },
+  { id: 'bichon', ko: '비숑 프리제', g: 'dog', z: 'M', d: [[253,300],[274,296],[258,300]], a: 7 },
+  { id: 'samoyed', ko: '사모예드', g: 'dog', z: 'M', d: [[232,290],[297,300],[221,289]], a: 8 },
+  { id: 'sapsali', ko: '삽살개', g: 'dog', z: 'M', d: [[250,296],[297,298],[261,300]], a: 9 },
+  { id: 'shiba', ko: '시바견', g: 'dog', z: 'M', d: [[231,296],[278,300],[231,294]], a: 10 },
+  { id: 'husky', ko: '시베리안 허스키', g: 'dog', z: 'M', d: [[207,299],[242,300],[208,298]], a: 11 },
+  { id: 'shih-tzu', ko: '시츄', g: 'dog', z: 'M', d: [[240,300],[249,298],[236,300]], a: 12 },
+  { id: 'yorkshire', ko: '요크셔테리어', g: 'dog', z: 'S', d: [[190,300],[230,299],[191,300]], a: 13 },
+  { id: 'corgi', ko: '웰시코기', g: 'dog', z: 'M', d: [[204,297],[238,300],[204,294]], a: 14 },
+  { id: 'jindo', ko: '진돗개', g: 'dog', z: 'M', d: [[231,300],[257,299],[219,297]], a: 15, ji: '개' },
+  { id: 'chihuahua', ko: '치와와', g: 'dog', z: 'S', d: [[248,296],[193,300],[243,297]], a: 16 },
+  { id: 'poodle', ko: '토이 푸들', g: 'dog', z: 'S', d: [[253,300],[242,292],[245,298]], a: 17 },
+  { id: 'pug', ko: '퍼그', g: 'dog', z: 'M', d: [[225,297],[271,300],[216,296]], a: 18 },
+  { id: 'pomeranian', ko: '포메라니안', g: 'dog', z: 'S', d: [[254,300],[297,299],[253,299]], a: 19 },
+  { id: 'french-bulldog', ko: '프렌치 불도그', g: 'dog', z: 'M', d: [[231,300],[245,298],[226,298]], a: 20 },
+  { id: 'ragdoll', ko: '랙돌', g: 'cat', z: 'M', d: [[216,296],[263,300],[207,293]], a: 21 },
+  { id: 'russian-blue', ko: '러시안 블루', g: 'cat', z: 'M', d: [[213,300],[222,300],[214,299]], a: 22 },
+  { id: 'munchkin', ko: '먼치킨', g: 'cat', z: 'S', d: [[225,294],[252,300],[225,293]], a: 23 },
+  { id: 'maine-coon', ko: '메인쿤', g: 'cat', z: 'M', d: [[215,299],[243,300],[215,297]], a: 24 },
+  { id: 'bengal', ko: '벵갈', g: 'cat', z: 'M', d: [[222,297],[243,300],[221,295]], a: 25 },
+  { id: 'british-shorthair', ko: '브리티시 쇼트헤어', g: 'cat', z: 'M', d: [[213,292],[194,300],[213,295]], a: 26 },
+  { id: 'calico', ko: '삼색 고양이', g: 'cat', z: 'M', d: [[258,297],[249,300],[259,297]], a: 27 },
+  { id: 'siamese', ko: '샴', g: 'cat', z: 'M', d: [[199,294],[219,300],[199,294]], a: 28 },
+  { id: 'scottish-fold', ko: '스코티시 폴드', g: 'cat', z: 'M', d: [[211,292],[254,292],[202,300]], a: 29 },
+  { id: 'abyssinian', ko: '아비시니안', g: 'cat', z: 'M', d: [[182,298],[210,296],[179,300]], a: 30 },
+  { id: 'orange-tabby', ko: '치즈 태비', g: 'cat', z: 'M', d: [[189,293],[215,298],[187,300]], a: 31 },
+  { id: 'korean-shorthair', ko: '코리안 쇼트헤어', g: 'cat', z: 'M', d: [[250,287],[249,300],[257,289]], a: 32 },
+  { id: 'tuxedo', ko: '턱시도 고양이', g: 'cat', z: 'M', d: [[186,294],[185,300],[169,294]], a: 33 },
+  { id: 'persian', ko: '페르시안', g: 'cat', z: 'M', d: [[252,294],[249,291],[252,300]], a: 34 },
+  { id: 'gcc', ko: '그린칙 코뉴어', g: 'bird', z: 'S', d: [[194,300],[228,298],[195,299]], a: 35 },
+  { id: 'gcc-turquoise', ko: '그린칙 코뉴어 터콰이즈', g: 'bird', z: 'S', d: [[231,296],[252,295],[215,300]], a: 36 },
+  { id: 'gcc-pineapple', ko: '그린칙 코뉴어 파인애플', g: 'bird', z: 'S', d: [[189,300],[213,290],[188,299]], a: 37 },
+  { id: 'macaw', ko: '금강앵무', g: 'bird', z: 'M', d: [[203,300],[262,294],[213,294]], a: 38 },
+  { id: 'crow', ko: '까마귀', g: 'bird', z: 'S', d: [[289,300],[355,298],[289,300]], a: 39 },
+  { id: 'magpie', ko: '까치', g: 'bird', z: 'S', d: [[258,300],[360,296],[229,300]], a: 40 },
+  { id: 'lovebird', ko: '모란앵무', g: 'bird', z: 'S', d: [[212,290],[219,285],[212,300]], a: 41 },
+  { id: 'budgie', ko: '사랑앵무', g: 'bird', z: 'S', d: [[209,299],[276,300],[206,291]], a: 42 },
+  { id: 'eagle-owl', ko: '수리부엉이', g: 'bird', z: 'M', d: [[200,296],[204,298],[200,300]], a: 43 },
+  { id: 'sun-conure', ko: '썬 코뉴어', g: 'bird', z: 'S', d: [[218,300],[261,279],[197,285]], a: 44 },
+  { id: 'eagle', ko: '아기 독수리', g: 'bird', z: 'M', d: [[216,299],[227,296],[217,300]], a: 45 },
+  { id: 'penguin', ko: '아기 펭귄', g: 'bird', z: 'M', d: [[251,300],[227,299],[248,297]], a: 46 },
+  { id: 'owl', ko: '올빼미', g: 'bird', z: 'S', d: [[232,295],[251,300],[235,298]], a: 47 },
+  { id: 'cockatiel', ko: '왕관앵무', g: 'bird', z: 'S', d: [[179,296],[222,295],[180,300]], a: 48 },
+  { id: 'parrotlet-green', ko: '유리앵무 그린', g: 'bird', z: 'S', d: [[204,294],[232,289],[198,300]], a: 49 },
+  { id: 'parrotlet-blue', ko: '유리앵무 블루', g: 'bird', z: 'S', d: [[202,300],[245,283],[202,293]], a: 50 },
+  { id: 'parrotlet-yellow', ko: '유리앵무 옐로', g: 'bird', z: 'S', d: [[227,300],[260,297],[227,295]], a: 51 },
+  { id: 'parrotlet-white', ko: '유리앵무 화이트', g: 'bird', z: 'S', d: [[211,300],[233,299],[214,298]], a: 52 },
+  { id: 'cockatoo', ko: '유황앵무', g: 'bird', z: 'M', d: [[164,297],[210,300],[162,295]], a: 53 },
+  { id: 'jenday', ko: '젠다이 코뉴어', g: 'bird', z: 'S', d: [[228,298],[258,290],[215,300]], a: 54 },
+  { id: 'parrot', ko: '초록 앵무', g: 'bird', z: 'S', d: [[192,298],[199,298],[196,300]], a: 55 },
+  { id: 'quaker-green', ko: '퀘이커 그린', g: 'bird', z: 'S', d: [[240,296],[254,286],[230,300]], a: 56 },
+  { id: 'quaker-lutino', ko: '퀘이커 루티노', g: 'bird', z: 'S', d: [[215,299],[263,292],[215,300]], a: 57 },
+  { id: 'quaker-blue', ko: '퀘이커 블루', g: 'bird', z: 'S', d: [[208,296],[235,291],[207,300]], a: 58 },
+  { id: 'donkey', ko: '당나귀', g: 'horse', z: 'L', d: [[163,300],[170,299],[163,299]], a: 59 },
+  { id: 'western', ko: '서양 망아지', g: 'horse', z: 'L', d: [[152,298],[222,300],[172,298]], a: 60 },
+  { id: 'shetland', ko: '셰틀랜드 포니', g: 'horse', z: 'L', d: [[250,300],[292,295],[241,299]], a: 61 },
+  { id: 'arabian', ko: '아라비안 망아지', g: 'horse', z: 'L', d: [[163,300],[264,299],[162,299]], a: 62 },
+  { id: 'appaloosa', ko: '애펄루사 망아지', g: 'horse', z: 'L', d: [[162,300],[226,299],[162,300]], a: 63 },
+  { id: 'jeju-pony', ko: '제주마', g: 'horse', z: 'L', d: [[222,298],[269,300],[218,298]], a: 64, ji: '말' },
+  { id: 'pony', ko: '조랑말', g: 'horse', z: 'L', d: [[219,299],[260,295],[226,300]], a: 65 },
+  { id: 'clydesdale', ko: '클라이즈데일 망아지', g: 'horse', z: 'L', d: [[162,296],[227,300],[161,296]], a: 66 },
+  { id: 'friesian', ko: '프리지안 망아지', g: 'horse', z: 'L', d: [[223,300],[309,297],[223,299]], a: 67 },
+  { id: 'moon-bear', ko: '반달가슴곰', g: 'bear', z: 'L', d: [[216,290],[187,300],[216,294]], a: 68 },
+  { id: 'polar', ko: '북극곰', g: 'bear', z: 'L', d: [[203,298],[199,300],[203,298]], a: 69 },
+  { id: 'black-bear', ko: '아메리칸 흑곰', g: 'bear', z: 'L', d: [[201,300],[218,293],[202,297]], a: 70 },
+  { id: 'panda', ko: '판다', g: 'bear', z: 'L', d: [[204,300],[206,299],[202,296]], a: 71 },
+  { id: 'pizzly', ko: '피즐리 곰', g: 'bear', z: 'L', d: [[215,297],[221,300],[216,297]], a: 72 },
+  { id: 'grizzly', ko: '회색곰', g: 'bear', z: 'L', d: [[225,297],[219,300],[222,298]], a: 73 },
+  { id: 'dromedary', ko: '단봉낙타', g: 'farm', z: 'L', d: [[194,300],[225,296],[195,295]], a: 74 },
+  { id: 'merino', ko: '메리노 양', g: 'farm', z: 'M', d: [[218,298],[183,295],[218,300]], a: 75 },
+  { id: 'suffolk', ko: '서퍽 양', g: 'farm', z: 'M', d: [[246,299],[193,300],[239,292]], a: 76 },
+  { id: 'calf', ko: '송아지', g: 'farm', z: 'L', d: [[270,299],[240,298],[272,300]], a: 77, ji: '소' },
+  { id: 'bactrian', ko: '쌍봉낙타', g: 'farm', z: 'L', d: [[207,300],[267,296],[210,299]], a: 78 },
+  { id: 'chick', ko: '아기 닭', g: 'farm', z: 'S', d: [[224,298],[227,300],[223,294]], a: 79, ji: '닭' },
+  { id: 'piglet', ko: '아기 돼지', g: 'farm', z: 'M', d: [[270,300],[258,297],[266,299]], a: 80, ji: '돼지' },
+  { id: 'lamb', ko: '아기 양', g: 'farm', z: 'M', d: [[243,299],[191,300],[241,297]], a: 81, ji: '양' },
+  { id: 'goat', ko: '아기 염소', g: 'farm', z: 'M', d: [[218,299],[212,294],[220,300]], a: 82 },
+  { id: 'alpaca', ko: '알파카', g: 'farm', z: 'M', d: [[186,299],[216,300],[185,299]], a: 83 },
+  { id: 'frog', ko: '개구리', g: 'wild', z: 'S', d: [[216,294],[206,300],[216,296]], a: 84 },
+  { id: 'hamster', ko: '골든 햄스터', g: 'wild', z: 'S', d: [[224,300],[234,300],[224,297]], a: 85 },
+  { id: 'chipmunk', ko: '다람쥐', g: 'wild', z: 'S', d: [[199,300],[218,299],[199,300]], a: 86 },
+  { id: 'fennec', ko: '사막여우', g: 'wild', z: 'M', d: [[258,299],[188,300],[246,298]], a: 87 },
+  { id: 'mouse', ko: '생쥐', g: 'wild', z: 'S', d: [[256,290],[241,300],[252,288]], a: 88, ji: '쥐' },
+  { id: 'snake', ko: '아기 뱀', g: 'wild', z: 'S', d: [[200,298],[217,299],[209,300]], a: 89, ji: '뱀' },
+  { id: 'dragon', ko: '아기 용', g: 'wild', z: 'M', d: [[228,300],[241,300],[228,299]], a: 90, ji: '용' },
+  { id: 'monkey', ko: '아기 원숭이', g: 'wild', z: 'M', d: [[263,299],[216,300],[249,299]], a: 91, ji: '원숭이' },
+  { id: 'elephant', ko: '아기 코끼리', g: 'wild', z: 'L', d: [[310,297],[242,300],[310,296]], a: 92 },
+  { id: 'hippo', ko: '아기 하마', g: 'wild', z: 'L', d: [[217,292],[256,300],[220,296]], a: 93 },
+  { id: 'tiger', ko: '아기 호랑이', g: 'wild', z: 'M', d: [[252,300],[254,299],[254,292]], a: 94, ji: '호랑이' },
+  { id: 'squirrel', ko: '청설모', g: 'wild', z: 'S', d: [[182,300],[274,299],[220,297]], a: 95 },
+  { id: 'bunny', ko: '토끼', g: 'wild', z: 'S', d: [[162,299],[179,300],[161,300]], a: 96, ji: '토끼' },
+];
+const PET_JI = ['쥐', '소', '호랑이', '토끼', '용', '뱀', '말', '양', '원숭이', '닭', '개', '돼지'];
+const PET_G = [['all', '전체'], ['ji', '띠'], ['dog', '강아지'], ['cat', '고양이'], ['bird', '새'], ['horse', '말'], ['bear', '곰'], ['farm', '농장'], ['wild', '야생']];
+const PET_H = { S: 0.5, M: 0.66, L: 0.84 };   // 3D에서 가장 큰 모습의 키(칸). 사람은 1.62
+const PET_BASE = ASSET_BASE + 'pets/', PET_COLS = 10, PET_DEF = 'alpaca';
+const petOf = (id) => PETS.find((p) => p.id === id) || PETS.find((p) => p.id === PET_DEF);
+const PIMG = {};   // id → { f, s, b } (CORS로 받은 깨끗한 그림만 3D에 쓴다)
+function loadPet(id) {
+  const p = petOf(id); if (!p || PIMG[p.id]) return;
+  const o = PIMG[p.id] = { n: 0 };
+  for (const v of ['f', 's', 'b']) {
+    const load = (cors) => {
+      const im = new Image(); if (cors) im.crossOrigin = 'anonymous';
+      im.onload = () => { im.__clean = cors; o[v] = im; o.n++; petDirty = true; bgDirty = true; };
+      im.onerror = () => { if (cors) load(false); };
+      im.src = PET_BASE + p.id + '-' + v + '.webp';
+    };
+    load(true);
+  }
+}
+let petDirty = false;
+const petImg = (v) => { const o = S && PIMG[petOf(S.pet).id]; return o && o[v] && o[v].naturalWidth ? o[v] : null; };
 // 시간대 그림은 제 시간에 머물다가, 바뀔 때만 짧게(BG_FADE 시간) 섞인다 — 구도가 다른 두 장이 오래 겹쳐 보이지 않게
 const BG_SPANS = [['bgNight', 19.75, 4.75], ['bgDawn', 4.75, 7.25], ['bgDay', 7.25, 16.75], ['bgDusk', 16.75, 19.75]];
 const BG_FADE = 0.75;
@@ -919,8 +1054,14 @@ function drawMemo(g, m, P, t, T) {
   g.restore();
 }
 // ── 알파카(코드 그림) — 털뭉치, 빛은 늘 화면 왼쪽에서 ──
-function drawAlpaca(g, x, y, face, t, walking, P, alpha, work) {
-  if (IMG.alpaca) {
+function drawAlpaca(g, x, y, face, t, walking, P, alpha, work, codeOnly) {
+  const pim = codeOnly ? null : petImg('s');
+  if (pim) {   // 고른 친구의 옆모습(오른쪽을 봄) — 몸집에 따라 크기를 맞춘다
+    const pp = petOf(S.pet), h = 52 * (PET_H[pp.z] / PET_H.M) * (pim.naturalHeight / 300), w = h * pim.naturalWidth / pim.naturalHeight;
+    const bob = walking ? -Math.abs(Math.sin(t * 11)) * 2.2 : Math.sin(t * 2) * 0.6;
+    g.save(); g.globalAlpha = alpha; shadowAt(g, x, y, Math.max(10, w * 0.32), 4.5, P, 0.35); g.translate(x, y + bob - work * 4); g.scale(face, 1); g.drawImage(tinted(pim), -w / 2, -h + 2, w, h); g.restore(); return;
+  }
+  if (IMG.alpaca && !codeOnly) {
     const im = IMG.alpaca, w = 46, h = w * im.naturalHeight / im.naturalWidth, bob = walking ? -Math.abs(Math.sin(t * 11)) * 2.2 : Math.sin(t * 2) * 0.6;
     g.save(); g.globalAlpha = alpha; shadowAt(g, x, y, 14, 4.5, P, 0.35); g.translate(x, y + bob - work * 4); g.scale(face, 1); g.drawImage(tinted(im), -w / 2, -h + 2, w, h); g.restore(); return;
   }
@@ -1340,6 +1481,7 @@ function onTap(sx, sy) {
   const h = pickAt(sx, sy); if (!h) return;
   const held = S.held;
   if (h.kind === 'avatar') { if (held) drop(); else { AV.work = 0.35; SFX.chime(0.35); } return; }
+  if (h.kind === 'pet') { openPets(); return; }
   if (h.kind === 'prop') { goNear(h.i, h.j, () => useProp(h.id)); return; }
   if (h.kind === 'memo') { goNear(h.i, h.j, () => openMemo(h.m)); return; }
   if (h.kind === 'plant') {
@@ -1423,10 +1565,59 @@ function pastList(T) {
   }
   wrap.appendChild(ul); return wrap;
 }
+// 고른 친구의 얼굴 — 앞모습 그림의 위쪽(머리)을 동그랗게
+function petFace(size = 36) {
+  const p = petOf(S.pet), [w, h] = p.d[0], side = Math.min(w, h * 0.62), k = size / side;
+  const me = document.createElement('span'); me.className = 'me'; me.setAttribute('aria-hidden', 'true');
+  me.style.cssText = `width:${size}px;height:${size}px;background-image:url("${PET_BASE}${p.id}-f.webp");background-size:${(w * k).toFixed(1)}px ${(h * k).toFixed(1)}px;background-position:${(-(w * k - size) / 2).toFixed(1)}px ${(-h * 0.02 * k).toFixed(1)}px`;
+  return me;
+}
+function setPet(id) {
+  const p = PETS.find((q) => q.id === id); if (!p || !S) return false;
+  S.pet = p.id; loadPet(p.id); petDirty = true; bgDirty = true; persist(); return true;
+}
+// 함께 다닐 친구 고르기 — 무리별로 골라 보고, 누르면 바로 바뀐다
+function openPets() {
+  sheetEl.innerHTML = ''; sheetEl.classList.add('pets');
+  const h3 = document.createElement('h3'); h3.textContent = '함께 다닐 친구';
+  const now0 = document.createElement('div'); now0.className = 'pnow';
+  const chips = document.createElement('div'); chips.className = 'pchips';
+  const grid = document.createElement('div'); grid.className = 'pgrid';
+  const rows = Math.ceil(PETS.length / PET_COLS);
+  let g = 'all';
+  const say = () => { now0.textContent = '지금 곁에 있는 친구 · ' + petOf(S.pet).ko; };
+  const draw = () => {
+    grid.innerHTML = '';
+    let list = PETS.filter((p) => g === 'all' || p.g === g || (g === 'ji' && p.ji));
+    if (g === 'ji') list = list.sort((a, b) => PET_JI.indexOf(a.ji) - PET_JI.indexOf(b.ji));   // 쥐 · 소 · 호랑이 … 차례로
+    for (const p of list) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pc' + (p.id === S.pet ? ' on' : ''); b.dataset.pet = p.id;
+      const i = document.createElement('i');
+      i.style.backgroundImage = `url("${PET_BASE}atlas.webp")`;
+      i.style.backgroundPosition = `${(p.a % PET_COLS) / (PET_COLS - 1) * 100}% ${Math.floor(p.a / PET_COLS) / Math.max(1, rows - 1) * 100}%`;
+      const s = document.createElement('span'); s.textContent = g === 'ji' ? p.ji + '띠 · ' + p.ko : p.ko;
+      b.append(i, s);
+      b.addEventListener('click', () => { if (setPet(p.id)) { SFX.pop(); say(); grid.querySelectorAll('.pc.on').forEach((x) => x.classList.remove('on')); b.classList.add('on'); } });
+      grid.appendChild(b);
+    }
+  };
+  for (const [k, l] of PET_G) {
+    const c = document.createElement('button'); c.type = 'button'; c.textContent = l; c.dataset.g = k; if (k === g) c.className = 'on';
+    c.addEventListener('click', () => { g = k; chips.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === c)); draw(); grid.scrollTop = 0; });
+    chips.appendChild(c);
+  }
+  const row = document.createElement('div'); row.className = 'row';
+  const close = document.createElement('button'); close.className = 'btn pri'; close.type = 'button'; close.textContent = '닫기';
+  close.addEventListener('click', () => { sheetOv.hidden = true; });
+  row.appendChild(close);
+  say(); draw();
+  sheetEl.append(h3, now0, chips, grid, row);
+  sheetOv.hidden = false;
+}
 function openBook() {
-  sheetEl.innerHTML = '';
+  sheetEl.innerHTML = ''; sheetEl.classList.remove('pets');
   const h3 = document.createElement('h3'); h3.textContent = '공책';
-  if (IMG.face) { const me = document.createElement('img'); me.className = 'me'; me.src = IMG.face.src; me.alt = ''; h3.prepend(me); }
+  h3.prepend(petFace());
   const ta = document.createElement('textarea'); ta.maxLength = 140; ta.placeholder = '마음에 걸리는 것을 적어요';
   const cnt = document.createElement('div'); cnt.className = 'cnt'; cnt.textContent = '0 / 140';
   const row = document.createElement('div'); row.className = 'row';
@@ -1442,7 +1633,7 @@ function openBook() {
   setTimeout(() => { try { ta.focus(); } catch (e) { /* */ } }, 60);
 }
 function openMemo(m) {
-  sheetEl.innerHTML = '';
+  sheetEl.innerHTML = ''; sheetEl.classList.remove('pets');
   const st = memoState(m, now());
   const h3 = document.createElement('h3'); h3.textContent = '세워 둔 말';
   const p = document.createElement('div'); p.className = 'hand'; p.textContent = m.x;
@@ -1471,6 +1662,8 @@ function openTune() {
   </section>
   <section><b>보기</b><div class="row">${[['behind', '뒷모습'], ['first', '1인칭'], ['iso', '3인칭(위에서)']].map(([v, l]) => `<button class="btn${(t.view || 'behind') === v ? ' pri' : ''}" data-view="${v}">${l}</button>`).join('')}</div>
     <p class="note">${W3.ok ? '3인칭(위에서 보는 땅)은 실내 · 미션용 — 지금은 미리 보기.' : '이 기기에선 3D를 열 수 없어 3인칭으로만 보여요.'}</p></section>
+  <section><b>함께 다니는 친구</b><div class="row" style="justify-content:space-between;align-items:center"><span data-petname></span><button class="btn" data-pets>바꾸기</button></div>
+    <p class="note">미드저니 동물 ${PETS.length}종 — 3D에선 보는 쪽에 따라 앞 · 옆 · 뒤 모습이 바뀐다. 곁에 있는 친구를 눌러도 고를 수 있다.</p></section>
   <section><b>시간 앞당기기</b><div class="row"><button class="btn" data-jump="600000">+10분</button><button class="btn" data-jump="3600000">+1시간</button><button class="btn" data-jump="${DAY}">+1일</button><button class="btn" data-jump="${7 * DAY}">+1주</button></div>
     <p class="note">자라기 · 스며듦 · 바램에만 쓰인다(하늘은 그대로). 지금까지 앞당긴 시간: ${(S.off / 3600000).toFixed(1)}시간</p></section>
   <section><b>자라기 · 스며듦</b>${num('stageMin', '한 단계 자라는 데(분, 물 한 번에 한 단계)', 0.5)}${num('seepMin', '메모가 스며드는 데(분) — 실제로는 검수 시간', 0.5)}</section>
@@ -1480,6 +1673,8 @@ function openTune() {
   <section><b>그림 파일 — public/haeuso/</b><div class="files">${files}</div><p class="note">미드저니 그림을 이 이름으로 두면 코드 그림 대신 쓴다. 빛은 왼쪽, 그림자는 오른쪽.</p></section>
   <section><div class="row"><button class="btn" data-reset>처음부터</button><span style="flex:1"></span><button class="btn pri" data-close>닫기</button></div></section>`;
   tuneEl.querySelectorAll('.mrow .t').forEach((el, k) => { el.textContent = S.memos[k].x; });
+  tuneEl.querySelector('[data-petname]').textContent = petOf(S.pet).ko;
+  tuneEl.querySelector('[data-pets]').addEventListener('click', () => { tuneOv.hidden = true; openPets(); });
   tuneEl.querySelectorAll('input[type=number]').forEach((el) => el.addEventListener('change', () => { const v = parseFloat(el.value); if (isFinite(v) && v >= 0) { S.tune[el.dataset.k] = v; persist(); } }));
   tuneEl.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { S.tune.view = b.dataset.view; applyView(); persist(); openTune(); }));
   tuneEl.querySelector('[data-real]').addEventListener('change', (e) => { S.tune.hourMode = e.target.checked ? 'real' : 'fixed'; tuneEl.querySelector('[data-hour]').disabled = e.target.checked; palKey = ''; persist(); });
@@ -1746,6 +1941,7 @@ function begin() {
 }
 $('#go').addEventListener('click', begin);
 function afterLoad() {
+  loadPet(S.pet);
   AV.x = clamp(+S.av.x || 6.5, 0.5, N - 0.5); AV.y = clamp(+S.av.y || 6.5, 0.5, N - 0.5); AV.path = []; AV.act = null; AV.appear = -99;
   for (const k of Object.keys(propSeen)) delete propSeen[k];
   growAll(); memoTick();
@@ -1981,10 +2177,13 @@ const W3 = (() => {
   const plantH3 = (pl, tex) => (tex.image.height / 2) * (pl.k === 't' ? 0.056 : 0.03);   // 나무는 사람 키보다 크게, 꽃은 무릎께
   const propTex = (p) => okImg(IMG[p.id]) ? imgTex(IMG[p.id]) : codeTex('pr' + p.id, 110, 120, (g, w, h) => { const [cx, cy] = tc(p.i, p.j); g.translate(w / 2 - cx, h - 12 - cy); drawProp(g, p, PN, 0); });
   const lanternTex = () => okImg(IMG.lantern) ? imgTex(IMG.lantern) : codeTex('memo', 50, 70, (g, w, h) => { const [cx, cy] = tc(0, 0); g.translate(w / 2 - cx, h - 8 - cy); drawMemo(g, { i: 0, j: 0, id: 1, st: 'k', S: 1e15, l: 0, at: 0, sp: 1 }, PN, 0, 0); });
-  // 플레이어 — 사람(그림이 오기 전엔 코드로 그린 뒷모습), 펫 — 알파카(옆모습 · 뒷모습)
+  // 플레이어 — 사람(그림이 오기 전엔 코드로 그린 뒷모습), 펫 — 고른 친구의 앞 · 옆 · 뒤(그림이 아직이면 알파카 옛 그림 → 코드 그림)
   const heroTex = () => okImg(IMG.pback) ? imgTex(IMG.pback) : codeTex('hero', 64, 150, (g, w, h) => drawPersonBack(g, w, h));
-  const petSide = () => okImg(IMG.alpaca) ? imgTex(IMG.alpaca) : codeTex('pet', 60, 70, (g, w, h) => drawAlpaca(g, w / 2, h - 6, 1, 0, false, PN, 1, 0));
-  const petBack = () => okImg(IMG.back) ? imgTex(IMG.back) : petSide();
+  const petTexOf = (v) => {
+    const im = petImg(v); if (okImg(im)) return imgTex(im);
+    if (v === 'b' && okImg(IMG.back)) return imgTex(IMG.back);
+    return okImg(IMG.alpaca) ? imgTex(IMG.alpaca) : codeTex('pet', 60, 70, (g, w, h) => drawAlpaca(g, w / 2, h - 6, 1, 0, false, PN, 1, 0, true));
+  };
   const PROP_H = { basket: 0.85, well: 1.75, bricks: 0.95, stump: 1.05 };
   const matCache = new Map();
   const bbMat = (tex, own) => { if (own) return new T3.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.04, fog: true }); let m = matCache.get(tex); if (!m) { m = new T3.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.28, fog: true }); matCache.set(tex, m); } return m; };
@@ -2055,14 +2254,15 @@ const W3 = (() => {
     }
     hero = billboard(heroTex(), 1.62); hero.userData.hit = { kind: 'avatar' }; dyn.add(hero);
     heroBlob = blob(0.42); dyn.add(heroBlob);
-    petS = billboard(petSide(), 0.78, true); petS.material.side = T3.DoubleSide; petS.material.userData.own = true; dyn.add(petS);
-    petB = billboard(petBack(), 0.98, true); petB.material.userData.own = true; dyn.add(petB);
+    petM = billboard(petTexOf(pet.view), PET_H.M, true); petM.material.side = T3.DoubleSide; petM.material.userData.own = true;
+    petM.userData.hit = { kind: 'pet' }; petM.userData.key = ''; dyn.add(petM); pickables.push(petM);
     petBlob = blob(0.34); dyn.add(petBlob);
     tintAll();
   }
-  // ── 펫 — 플레이어의 오른쪽 뒤를 따라다닌다(멀어지면 곁으로 건너온다). 멀어지는 쪽이면 뒷모습, 옆으로 가면 옆모습 ──
-  let petS = null, petB = null, petBlob = null;
-  const pet = { x: 7.3, y: 7.4, vx: 0, vy: 0, side: 1, back: true, init: false };
+  // ── 펫 — 플레이어의 오른쪽 곁을 따라다닌다(멀어지면 곁으로 건너온다). 가는 쪽을 보고, 멈추면 잠시 뒤 사진기(나)를 돌아본다.
+  //    사진기 쪽을 보면 앞모습, 등지면 뒷모습, 그 사이는 옆모습(오른쪽을 보면 그대로, 왼쪽이면 뒤집어) ──
+  let petM = null, petBlob = null;
+  const pet = { x: 7.3, y: 7.4, vx: 0, vy: 0, fx: 0, fy: -1, idle: 0, view: 'b', mir: false, walk: false, init: false, hold: 0 };
   function stepPet(dt) {
     if (!pet.init) { pet.x = AV.x + 0.6; pet.y = AV.y + 0.8; pet.init = true; }
     const [fx, fy] = fwd(), rx = Math.cos(me.yaw), ry = -Math.sin(me.yaw);
@@ -2073,12 +2273,24 @@ const W3 = (() => {
     const ox = pet.x, oy = pet.y; pet.x += pet.vx * dt; pet.y += pet.vy * dt;
     if (!me.land(pet.x, pet.y) && !(pet.x >= 0 && pet.y >= 0 && pet.x < N && pet.y < N)) { pet.x = ox; pet.y = oy; }
     const v = Math.hypot(pet.vx, pet.vy);
-    if (v > 0.25) {
-      const away = (pet.vx * fx + pet.vy * fy) / v, sx = pet.vx * rx + pet.vy * ry;      // 사진기 앞쪽으로 멀어지는가 · 화면에서 오른쪽인가
-      pet.back = away > 0.55; if (Math.abs(sx) > 0.2) pet.side = sx > 0 ? 1 : -1;
+    petFacing(dt, v);
+  }
+  function petFacing(dt, v) {
+    const cx = tX(camera.position.x) - pet.x, cy = tY(camera.position.z) - pet.y, cl = Math.hypot(cx, cy) || 1, ux = cx / cl, uy = cy / cl;
+    if (pet.hold > 0) pet.hold -= dt;                  // 시험용으로 방향을 정해 두었을 때
+    else if (v > 0.25) { pet.fx = pet.vx / v; pet.fy = pet.vy / v; pet.idle = 0; }
+    else if ((pet.idle += dt) > 1.6) {                 // 멈추면 잠시 뒤 나를 돌아본다
+      const k = Math.min(1, dt * 2.2); pet.fx += (ux - pet.fx) * k; pet.fy += (uy - pet.fy) * k;
+      const fl = Math.hypot(pet.fx, pet.fy) || 1; pet.fx /= fl; pet.fy /= fl;
     }
     pet.walk = v > 0.25;
+    const dot = pet.fx * ux + pet.fy * uy, was = pet.view;
+    pet.view = dot > (was === 'f' ? 0.4 : 0.55) ? 'f' : dot < (was === 'b' ? -0.4 : -0.55) ? 'b' : 's';
+    const side = pet.fx * uy - pet.fy * ux;            // 사진기의 오른쪽 = (uy, −ux)
+    if (Math.abs(side) > 0.08 || pet.view !== 's') pet.mir = side < 0;
   }
+  me.petFace = (fx, fy, sec = 5) => { const l = Math.hypot(fx, fy) || 1; pet.fx = fx / l; pet.fy = fy / l; pet.hold = sec; pet.idle = 0; };
+  me.petPut = (x, y) => { pet.x = x; pet.y = y; pet.vx = pet.vy = 0; pet.init = true; };
   // ── 앞 칸 표시 · 손에 든 블록의 그림자 · 밭 눈금 · 이야기가 가리키는 물건 · 누른 자리 ──
   const frontLine = new T3.LineLoop(new T3.BufferGeometry().setFromPoints([new V3(-0.5, 0, -0.5), new V3(0.5, 0, -0.5), new V3(0.5, 0, 0.5), new V3(-0.5, 0, 0.5)]), new T3.LineBasicMaterial({ color: 0xfff1dc, transparent: true, opacity: 0.8, depthTest: false }));
   frontLine.renderOrder = 5; scene.add(frontLine);
@@ -2197,7 +2409,7 @@ const W3 = (() => {
     const list = hero && hero.visible ? [...pickables, hero] : pickables;
     // 사진기와 플레이어 사이라 옅어진 것은 누를 수 없다(그 너머를 누른 것)
     const hits = ray.intersectObjects(list, false).filter((h) => h.object.userData.hit && !(h.object.userData.fade < 0.5));
-    const thing = hits.find((h) => h.object.userData.hit.kind !== 'avatar') || hits[0];
+    const thing = hits.find((h) => h.object.userData.hit.kind !== 'avatar' && h.object.userData.hit.kind !== 'pet') || hits[0];
     if (thing) return thing.object.userData.hit;
     const g = ray.intersectObject(ground, false)[0]; if (!g) return null;
     const x = tX(g.point.x), y = tY(g.point.z), i = Math.floor(x), j = Math.floor(y);
@@ -2211,6 +2423,7 @@ const W3 = (() => {
     if (kind === 'tile') return proj(new V3(wX(a + 0.5), groundY(wX(a + 0.5), wZ(b + 0.5)) + 0.02, wZ(b + 0.5)));
     if (kind === 'memo') { const m = S.memos.find((q) => q.id === a); return m ? proj(new V3(wX(m.i + 0.5), 0.6, wZ(m.j + 0.5))) : null; }
     if (kind === 'avatar') return proj(new V3(wX(AV.x), groundY(wX(AV.x), wZ(AV.y)) + 0.5, wZ(AV.y)));
+    if (kind === 'pet') return petM ? proj(new V3(petM.position.x, petM.position.y + petM.scale.y * 0.5, petM.position.z)) : null;
     return null;
   };
 
@@ -2234,7 +2447,7 @@ const W3 = (() => {
     const hx = wX(AV.x), hz = wZ(AV.y);
     for (const m of bbs) {
       m.rotation.y = Math.atan2(cx - m.position.x, cz - m.position.z);
-      if (m.material.userData.own && m !== hero && m !== petS && m !== petB && !m.userData.fadeSelf) {
+      if (m.material.userData.own && m !== hero && m !== petM && !m.userData.fadeSelf) {
         // 사진기 ↔ 플레이어 선분까지의 거리로 — 그 사이에 서 있으면 옅게
         const ux = hx - cx, uz = hz - cz, L2 = ux * ux + uz * uz || 1, t0 = clamp(((m.position.x - cx) * ux + (m.position.z - cz) * uz) / L2, 0, 1);
         const qx = cx + ux * t0 - m.position.x, qz = cz + uz * t0 - m.position.z, dd = Math.hypot(qx, qz), near = Math.hypot(m.position.x - cx, m.position.z - cz);
@@ -2254,12 +2467,16 @@ const W3 = (() => {
       const a = clamp((T - AV.appear) / 1.6, 0, 1); hero.material.opacity = S.step >= 1 ? a : 0; hero.material.transparent = true;
       heroBlob.position.set(X + 0.08, y0 + 0.025, Z + 0.04); heroBlob.visible = hero.visible && S.step >= 1;
     }
-    if (petS) {
+    if (petM) {
       stepPet(dt);
       const X = wX(pet.x), Z = wZ(pet.y), y0 = groundY(X, Z), bob = pet.walk ? Math.abs(Math.sin(T * 12 + 1)) * 0.05 : 0, show = S.step >= 2;
-      petS.visible = show && !pet.back; petB.visible = show && pet.back; petBlob.visible = show;
-      petS.position.set(X, y0 + bob, Z); petB.position.set(X, y0 + bob, Z); petBlob.position.set(X + 0.06, y0 + 0.025, Z + 0.03);
-      const sx = Math.abs(petS.scale.x); petS.scale.x = sx * pet.side;
+      const pp = petOf(S.pet), pim = petImg(pet.view), mine = okImg(pim), key = pp.id + pet.view + (mine ? 1 : 0);
+      if (petM.userData.key !== key) { petM.userData.key = key; petM.material.map = petTexOf(pet.view); petM.material.needsUpdate = true; }
+      const im = petM.material.map.image, hh = mine ? PET_H[pp.z] * im.height / 300 : PET_H.M * (pet.view === 'b' && okImg(IMG.back) ? 1.25 : 1);
+      petM.scale.set(hh * im.width / im.height * (pet.mir ? -1 : 1), hh, 1);
+      petM.visible = show; petBlob.visible = show;
+      petM.position.set(X, y0 + bob, Z); petBlob.position.set(X + 0.06, y0 + 0.025, Z + 0.03);
+      const br = { S: 0.26, M: 0.34, L: 0.44 }[pp.z] || 0.34; petBlob.scale.set(br * 2, 1, br * 1.4);
     }
     for (const p of PROPS) { const o = propObjs[p.id]; if (o) { const a = propSeen[p.id] !== undefined ? clamp((T - propSeen[p.id]) / 1.4, 0, 1) : 1; o.material.opacity = ease(a) * (o.userData.fade ?? 1); } }
     for (const o of memoObjs) {
@@ -2283,7 +2500,8 @@ const W3 = (() => {
     pad.update(act, rmv); pad.view();
     R.render(scene, camera);
   };
-  me.state = () => ({ on: me.on, ok: me.ok, view: me.view(), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), dist: +me.dist.toFixed(2), front: me.front, act: me.frontAct && me.frontAct.label, hero: !!(hero && hero.visible), objs: pickables.length });
+  me.state = () => ({ on: me.on, ok: me.ok, view: me.view(), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), dist: +me.dist.toFixed(2), front: me.front, act: me.frontAct && me.frontAct.label, hero: !!(hero && hero.visible), objs: pickables.length,
+    pet: petM ? { id: petOf(S.pet).id, view: pet.view, mir: pet.mir, vis: petM.visible, img: okImg(petImg(pet.view)), w: +petM.scale.x.toFixed(3), h: +petM.scale.y.toFixed(3), x: +pet.x.toFixed(2), y: +pet.y.toFixed(2) } : null });
   return me;
 })();
 
@@ -2335,6 +2553,7 @@ window.__seum = () => S && ({
   memos: S.memos.map((m) => { const lk = memoLook(m, now()); return { id: m.id, st: m.st, p: lk.p, R: lk.R, S: m.S / DAY, r: m.r || 0, x: m.x }; }),
   arch: S.arch.map((a) => ({ how: a.how, x: a.x })), av: { x: AV.x, y: AV.y, walking: AV.walking }, sub: subOn ? subFull : '', queue: Q.length,
   pal: P.name, hour: +P.h.toFixed(2), off: S.off, assets: Object.keys(IMG), z: +cam.z.toFixed(3), view: W3.on ? W3.view() : 'iso', w3: W3.state(),
+  pet: S.pet, pets: PETS.length, petImgs: PIMG[petOf(S.pet).id] ? PIMG[petOf(S.pet).id].n : 0,
 });
 window.__smDebug = {
   view: (v) => { S.tune.view = v; applyView(); },
@@ -2358,6 +2577,11 @@ window.__smDebug = {
   lum: (x0, y0, x1, y1) => { try { const d = ctx.getImageData(Math.round(x0 * DPR), Math.round(y0 * DPR), Math.max(1, Math.round((x1 - x0) * DPR)), Math.max(1, Math.round((y1 - y0) * DPR))).data; let t = 0; for (let k = 0; k < d.length; k += 4) t += 0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2]; return t / (d.length / 4); } catch (e) { return -1; } },
   ui: () => ({ start: !startEl.hidden, pick: !pickEl.hidden, picks: [...pickEl.querySelectorAll('.opt span')].map((x) => x.textContent), sheet: !sheetOv.hidden, rm: !rmEl.hidden, rmText: rmEl.textContent, hand: !handEl.hidden, handText: handLbl.textContent, tune: !tuneOv.hidden, sub: subEl.classList.contains('on') ? subTxt.textContent : '' }),
   tune: (k, v) => { S.tune[k] = v; persist(); },
+  pet: (id) => setPet(id),
+  openPets: () => openPets(),
+  book: () => openBook(),
+  petFace: (fx, fy, sec) => { if (W3.petFace) W3.petFace(fx, fy, sec); },
+  petPut: (x, y) => { if (W3.petPut) W3.petPut(x, y); },
 };
 
 // ── 시작 ──

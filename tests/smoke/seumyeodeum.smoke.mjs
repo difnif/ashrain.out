@@ -358,6 +358,47 @@ async function gameChecks(fr, shot, page, off) {
   if (!u.rm) console.log("     · 누른 자리", JSON.stringify(bq), "→", JSON.stringify(await dbg("pick", bq.x, bq.y - 10)), JSON.stringify(uiBefore), JSON.stringify(await fr.evaluate(() => window.__pd)));
   await fr.evaluate(() => { document.querySelector("#rm").hidden = true; });
   await shot("sm-3d-front");
+
+  // N. 함께 다닐 친구(펫) — 고르기 판 · 3D에서 보는 쪽에 따라 앞 · 옆 · 뒤
+  s = await S();
+  ok(s.pets === 97 && s.pet === "alpaca", `N1 친구 ${s.pets}종 · 처음 친구는 알파카`);
+  await fr.locator("#btnTune").click(); await untilUi((x) => x.tune, 2000);
+  ok(/함께 다니는 친구/.test(await fr.locator("#tune").innerText()), "N2 다듬기에 '함께 다니는 친구'");
+  await fr.locator("#tune [data-pets]").click();
+  u = await untilUi((x) => x.sheet, 2000);
+  const nAll = await fr.locator("#sheet .pgrid .pc").count();
+  await fr.locator('#sheet .pchips button[data-g="ji"]').click();
+  const nJi = await fr.locator("#sheet .pgrid .pc").count();
+  ok(u.sheet && nAll === 97 && nJi === 12 && /띠/.test(await fr.locator("#sheet .pchips").innerText()), `N3 고르기 판 — 전체 ${nAll} · 띠(12지신) ${nJi}`);
+  await fr.locator('#sheet .pgrid .pc[data-pet="jindo"]').click();
+  s = await until((x) => x.pet === "jindo", 2000);
+  ok(s.pet === "jindo" && /진돗개/.test(await fr.locator("#sheet .pnow").innerText()), "N4 누르면 바로 그 친구로(띠 · 개 — 진돗개)");
+  await shot("sm-pets");
+  await fr.locator("#sheet .row .btn.pri").click();
+  if (WITH_ART) { s = await until((x) => x.petImgs === 3, 6000); ok(s.petImgs === 3, `N5 앞 · 옆 · 뒤 그림 셋을 받는다(${s.petImgs})`); }
+  // 3D — 친구가 사진기 쪽 · 반대쪽 · 오른쪽 · 왼쪽을 보게 돌려 본다(사진기는 남쪽에서 북쪽을 본다)
+  await dbg("put", 6.5, 9.5); await dbg("aim", 6, 5); await dbg("petPut", 7.35, 9.35); await fr.waitForTimeout(300);
+  await dbg("petFace", 0, 1, 8); await fr.waitForTimeout(250); const pf = (await dbg("w3")).pet;
+  await dbg("petFace", 0, -1, 8); await fr.waitForTimeout(250); const pb = (await dbg("w3")).pet;
+  ok(pf && pf.vis && pf.view === "f" && pb.view === "b", `N6 사진기 쪽을 보면 앞모습 · 등지면 뒷모습(${pf && pf.view} · ${pb && pb.view})`);
+  await dbg("petFace", 1, 0, 8); await fr.waitForTimeout(250); const pr = (await dbg("w3")).pet;
+  await shot("sm-pet-side");
+  await dbg("petFace", -1, 0, 8); await fr.waitForTimeout(250); const pl = (await dbg("w3")).pet;
+  ok(pr.view === "s" && pl.view === "s" && !pr.mir && pl.mir && pr.w > 0 && pl.w < 0, `N7 옆으로 서면 옆모습 — 오른쪽을 보면 그대로, 왼쪽이면 뒤집는다(${pr.w} · ${pl.w})`);
+  if (WITH_ART) ok(pr.img && pf.h < 1 && pf.h > 0.3, `N8 고른 친구(진돗개)의 그림 — 키 ${pf.h}칸`);
+  await dbg("petFace", 0, 1, 8); await fr.waitForTimeout(300);
+  await shot("sm-pet-front");
+  // 곁의 친구를 누르면 고르기 판
+  const ppt = await dbg("proj", "pet");
+  await click(ppt);
+  u = await untilUi((x) => x.sheet, 2000);
+  ok(u.sheet && (await fr.locator("#sheet .pgrid").count()) === 1, "N9 3D에서 곁의 친구를 누르면 고르기 판이 열린다");
+  await fr.locator("#sheet .row .btn.pri").click();
+  // 공책 머리 — 고른 친구의 얼굴
+  await dbg("book"); await fr.waitForTimeout(150);
+  const face = await fr.evaluate(() => { const m = document.querySelector("#sheet h3 .me"); return m ? m.style.backgroundImage : ""; });
+  ok(/jindo-f\.webp/.test(face), "N10 공책 머리에 고른 친구의 얼굴");
+  await fr.evaluate(() => { document.querySelector("#sheetOv").hidden = true; });
   await dbg("save");
 }
 
