@@ -123,10 +123,11 @@ async function gameChecks(fr, shot, page, off) {
   ok(lum > 25, `G2 캔버스에 섬 · 바다가 그려진다(밝기 ${Math.round(lum)})`);
   await shot("sm-title");
   await fr.locator("#go").click({ force: true });
-  s = await until((x) => x.mode === "play" && x.sub === "…들려요?", 3000);
-  ok(s.mode === "play" && s.step === 1 && s.sub === "…들려요?", "G3 누르면 목소리가 먼저 — '…들려요?'");
-  u = await untilUi((x) => /들려요/.test(x.sub), 2500);
-  ok(/들려요/.test(u.sub), "G4 목소리는 자막으로 — 한 글자씩");
+  const DREAM = "어느 날, 꿈에서 내가 나에게 이렇게 말을 했다.";
+  s = await until((x) => x.mode === "play" && x.sub === DREAM, 3000);
+  ok(s.mode === "play" && s.step === 1 && s.sub === DREAM, "G3 누르면 검은 화면에 꿈의 첫 문장(서장)");
+  u = await untilUi((x) => /꿈에서/.test(x.sub), 2500);
+  ok(/꿈에서/.test(u.sub) && (await fr.evaluate(() => document.querySelector("#veil").classList.contains("on"))), "G4 첫 문장도 자막으로 — 한 글자씩, 검은 화면 위에");
   await dbg("flushSub");
   s = await until((x) => x.step === 2 && x.props.includes("basket"), 3000);
   ok(s.step === 2 && s.props.join() === "basket", "G5 '필요한 건 조금 두었어요' — 씨앗 바구니부터 스며 나온다");
