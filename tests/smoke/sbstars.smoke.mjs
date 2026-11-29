@@ -133,6 +133,24 @@ async function sbChecks(fr, shot, app) {
   ok(g8.fuel < 40, `G8 달린 만큼 그 직선의 이동값이 준다(남은 ${g8.fuel && g8.fuel.toFixed(1)}칸)`);
   await shot("sbstars-move");
   await touch(fr, "pointerup", 11, mx + 60, my - 45);
+  // 깜빡임 방지 — 분수 기울기(¼ 같은 두 줄 분수)와 정수 기울기를 오가도 상단 줄 높이가 그대로이고, 전투 캔버스는 그리는 순간(draw)에만 크기를 바꾼다
+  const g8b = await fr.evaluate(async () => {
+    const H = __sbstars, P = H.P, hud = document.getElementById("hud"), cv = document.getElementById("cv"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const proto = HTMLCanvasElement.prototype, outside = [], sets = [];
+    const spy = (k) => { const d = Object.getOwnPropertyDescriptor(proto, k); return { get() { return d.get.call(this); }, set(v) { const st = (new Error().stack || "").split("\n").slice(1, 4).join(" "); sets.push(k); if (!/\bdraw\b/.test(st)) outside.push(st.slice(0, 160)); d.set.call(this, v); }, configurable: true }; };
+    Object.defineProperty(cv, "width", spy("width")); Object.defineProperty(cv, "height", spy("height"));
+    const L0 = P.line, hs = [];
+    for (const [n, d] of [[1, 4], [2, 1], [-2, 3], [3, 1], [1, 4], [-1, 1]]) { P.line = { n, d, b: 1, fuel: 30 }; P.lastMove = H.B.t; await wait(180); hs.push(Math.round(hud.getBoundingClientRect().height * 10) / 10); }
+    P.line = L0;
+    // 화면 배율이 바뀌어도(회전 · 전체 화면 · 창 크기) 지우기와 다시 그리기가 같은 순간에
+    const od = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+    Object.defineProperty(window, "devicePixelRatio", { get: () => 1.5, configurable: true }); dispatchEvent(new Event("resize")); await wait(120);
+    const w15 = cv.width; if (od) Object.defineProperty(window, "devicePixelRatio", od); else delete window.devicePixelRatio; dispatchEvent(new Event("resize")); await wait(120);
+    delete cv.width; delete cv.height;
+    return { hs, outside, sets: sets.length, w15, iw: innerWidth };
+  });
+  ok(new Set(g8b.hs).size === 1, `G8 분수 · 정수 기울기를 오가도 상단 줄 높이 그대로(${[...new Set(g8b.hs)].join(" · ")}px)`);
+  ok(g8b.outside.length === 0 && g8b.sets >= 2 && g8b.w15 === Math.round(g8b.iw * 1.5), `G8 전투 캔버스 크기는 그리는 순간에만 바꾼다(바꿈 ${g8b.sets}번, 그리기 밖 ${g8b.outside.length}번${g8b.outside.length ? " — " + g8b.outside[0] : ""})`);
 
   const ammo0 = await fr.evaluate(() => __sbstars.S.ammo);
   await drag(fr, 12, W - 130, H - 140, -10, -70);
@@ -192,7 +210,7 @@ async function sbChecks(fr, shot, app) {
   await sleep(300);
   await drag(fr, 31, W - 130, H - 140, -70, 0);
   await sleep(500);
-  const z0 = await fr.evaluate(() => ({ on: !!(__sbstars.QZ && __sbstars.QZ.on), panel: document.getElementById("quiz").classList.contains("on"), opts: document.querySelectorAll("#quiz .qo span").length, name: __sbstars.QZ && __sbstars.QZ.d.sh }));
+  const z0 = await fr.evaluate(() => ({ on: !!(__sbstars.QZ && __sbstars.QZ.on), panel: document.getElementById("quiz").classList.contains("on"), opts: document.querySelectorAll("#quiz .qo > span").length, name: __sbstars.QZ && __sbstars.QZ.d.sh }));
   ok(z0.on && z0.panel && z0.opts === 3, `M3 수학자(${z0.name})를 때리면 ①②③ 존과 3지 선다 문제가 나온다`);
   await shot("sbstars-quiz");
   const dm = await fr.evaluate(() => { const H = __sbstars, P = H.P, E = H.U.find((u) => u.team === 1), c0 = H.zoneCenter(0), c1 = H.zoneCenter(1); E.x = c1.x; E.y = 0; E.st.stunT = 1e9; E.hp = E.max; P.x = c0.x; P.y = 0; const inside = H.hurt(E, 1000, P); E.hp = E.max; P.x = c0.x; P.y = 6; const outside = H.hurt(E, 1000, P); E.hp = E.max; E.x = 18; E.y = 13; return { inside, outside }; });
@@ -235,7 +253,7 @@ async function sbChecks(fr, shot, app) {
   for (let i = 0; i < 30; i++) {
     const r = await fr.evaluate(async () => { const H = __sbstars, P = H.P, d = H.U.find((u) => u.dk === "still"); P.x = -3; P.y = 0; P.cd = 0; P.line = null; P.snap = null; P.st.stunT = 0; d.x = -3; d.y = 1.6; d.hp = d.max;
       for (const w of H.dws) w.dead = true; const hp0 = d.hp, mob0 = H.mobs.length;
-      H.doAttack(P, 0, 1, 1.6); await new Promise((r) => setTimeout(r, 650)); const hp1 = d.hp; P.sup = P.ch.sup.need; const used = H.useSuper(P, 0, 1, 1.6);
+      H.doAttack(P, 0, 1, 1.6); await new Promise((r) => setTimeout(r, 650)); const hp1 = d.hp; P.sup = P.ch.sup.need; if (P.ch.sup.t === "pento") { d.x = 8; d.y = -6; } const used = H.useSuper(P, 0, 1, 1.6);
       await new Promise((r) => setTimeout(r, 1100)); return { k: P.ch.k, name: P.ch.name, sup: P.ch.sup.t, atk: hp0 - hp1, used, sup0: P.sup, dws: H.dws.filter((w) => !w.dead).length + H.movers, mobs: H.mobs.length - mob0, st: Object.keys(P.st).filter((k) => typeof P.st[k] === "number" && P.st[k] > H.B.t).length + (P.st.orb ? 1 : 0) + (P.st.duel ? 1 : 0) }; });
     kit.push(r);
     await fr.locator("#chBtn").click(); await sleep(150);
