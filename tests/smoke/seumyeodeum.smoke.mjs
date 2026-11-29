@@ -32,15 +32,16 @@ function serve() {
       if (GAME_ONLY && u.pathname.startsWith("/haeuso/")) {
         // 기본은 그림 없이(코드 그림으로) — --with-art 면 public/haeuso/ 의 미드저니 그림을 그대로 내준다
         const art = path.join(ROOT, "public", decodeURIComponent(u.pathname));
-        if (!WITH_ART || !art.startsWith(path.join(ROOT, "public", "haeuso")) || !fs.existsSync(art)) { res.writeHead(404); res.end(); return; }
-        res.writeHead(200, { "content-type": MIME[path.extname(art)] || "application/octet-stream" }); fs.createReadStream(art).pipe(res); return;
+        const isLib = u.pathname === "/haeuso/three.min.js";
+        if ((!WITH_ART && !isLib) || !art.startsWith(path.join(ROOT, "public", "haeuso")) || !fs.existsSync(art)) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { "content-type": MIME[path.extname(art)] || "application/octet-stream", "access-control-allow-origin": "*" }); fs.createReadStream(art).pipe(res); return;
       }
       let f = GAME;
       if (!GAME_ONLY) {
         f = path.join(DIST, decodeURIComponent(u.pathname));
         if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, "index.html");
       }
-      res.writeHead(200, { "content-type": (MIME[path.extname(f)] || "application/octet-stream") + (f.endsWith(".html") ? "; charset=utf-8" : "") });
+      res.writeHead(200, { "content-type": (MIME[path.extname(f)] || "application/octet-stream") + (f.endsWith(".html") ? "; charset=utf-8" : ""), ...(u.pathname.startsWith("/haeuso/") ? { "access-control-allow-origin": "*" } : {}) });   // vercel.json 과 같이
       fs.createReadStream(f).pipe(res);
     });
     srv.listen(0, "127.0.0.1", () => resolve({ srv, port: srv.address().port }));
@@ -111,6 +112,7 @@ async function gameChecks(fr, shot, page, off) {
 
   // G. 처음 — 소리 표시 하나, 글자는 '들어 보세요'뿐
   await fr.waitForFunction(() => window.__seum && window.__seum(), null, { timeout: 20000 });
+  await dbg("view", "iso");          // 아래 G ~ K 는 3인칭(위에서 보는 땅 — 실내 · 미션용)으로. 3D(뒷모습 · 1인칭)는 맨 뒤 V 에서
   await dbg("hour", 18);
   await fr.waitForTimeout(500);
   let s = await S(), u = await ui();
@@ -136,7 +138,7 @@ async function gameChecks(fr, shot, page, off) {
   await shot("sm-pick");
   await fr.locator('#pick .opt[data-code="p"]').click();
   s = await S(); u = await ui();
-  ok(s.held && s.held.k === "seed" && s.held.t === "p" && u.hand && /분홍 꽃 씨앗/.test(u.handText), "P2 손에 '분홍 꽃 씨앗' — 아래 왼쪽에 든 것이 보인다");
+  ok(s.held && s.held.k === "seed" && s.held.t === "p" && u.hand && /분홍 꽃 씨앗 · 심기/.test(u.handText), "P2 손에 '분홍 꽃 씨앗 · 심기' — 든 것과 할 일이 보인다");
   await idle(); await click(await tile(5, 9));
   s = await until((x) => x.plants.length === 1, 5000);
   ok(s.plants.length === 1 && s.plants[0].at === "5,9" && s.plants[0].s === 0 && s.held && s.held.k === "seed", "P3 빈 땅을 누르면 걸어가 심는다(씨앗은 손에 남는다)");
@@ -238,12 +240,21 @@ async function gameChecks(fr, shot, page, off) {
   await fr.locator("#rm").click();
   s = await S();
   ok(!s.stacks["8,5"] && s.blocks === 4, "L2 누르면 거둔다");
+  {
+    const bt = await tile(10, 5), cd = await page.context().newCDPSession(page), x0 = off.x + bt.x, y0 = off.y + bt.y - 14;
+    await cd.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0, id: 7 }] });
+    for (const [dx, dy] of [[4, 2], [8, -3], [11, 4], [6, 7]]) { await fr.waitForTimeout(90); await cd.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + dx, y: y0 + dy, id: 7 }] }); }
+    await fr.waitForTimeout(420); await cd.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await cd.detach().catch(() => {});
+    u = await untilUi((x) => x.rm, 1500);
+    ok(u.rm, "L3 손가락이 조금 흔들려도(터치 · 11px) 길게 누르면 거두기가 뜬다");
+    await fr.evaluate(() => { document.querySelector("#rm").hidden = true; });
+  }
 
   // D. 내려놓기
   await idle(); await click(await dbg("prop", "well")); await until((x) => x.held && x.held.k === "can", 6000);
   await fr.locator("#hand button").click();
   s = await S(); u = await ui();
-  ok(!s.held && !u.hand, "D1 '내려놓기' — 손이 빈다");
+  ok(!s.held && !u.hand, "D1 '손 비우기' — 손이 빈다");
 
   // C. 보는 눈 — 휠 · 끌기 · 두 손가락
   const z0 = s.z, mid = { x: vp.w * 0.5, y: vp.h * 0.5 };
@@ -277,6 +288,76 @@ async function gameChecks(fr, shot, page, off) {
   ok(u.tune && /망각곡선/.test(await fr.locator("#tune").innerText()) && /public\/haeuso/.test(await fr.locator("#tune").innerText()), "K1 다듬기 — 시각 · 앞당기기 · 자라기 · 스며듦 · 망각곡선 · 그림 파일");
   await shot("sm-tune");
   await fr.locator("#tune [data-close]").click();
+
+  // V. 들어가 보는 땅 — 3D(뒷모습 · 1인칭), 조이스틱 · 행동 단추
+  await dbg("view", "behind"); await dbg("hour", 18); await fr.waitForTimeout(900);
+  let w = await dbg("w3");
+  ok(w.on && w.view === "behind" && w.hero && w.objs > 5, `V1 3D로 연다 — 뒷모습(플레이어가 보인다 · 물건 ${w.objs})`);
+  const band = async (y0, y1) => shotLum(page, { x: off.x + vp.w * 0.2, y: off.y + vp.h * y0, width: vp.w * 0.6, height: vp.h * (y1 - y0) });
+  const lt = await band(0.08, 0.2), lb = await band(0.72, 0.82);
+  ok(lt > 30 && lb > 15 && Math.abs(lt - lb) > 5, `V2 땅과 하늘이 다 보인다(위 ${Math.round(lt)} · 아래 ${Math.round(lb)})`);
+  await shot("sm-3d-behind");
+  // 왼쪽 조이스틱 — 앞으로 걷기
+  await dbg("put", 6.5, 6.5); await dbg("aim", 6, 2); await fr.waitForTimeout(200);
+  let s0 = await S();
+  const jl = await fr.locator("#joyL").boundingBox();
+  await page.mouse.move(jl.x + jl.width / 2, jl.y + jl.height / 2); await page.mouse.down();
+  await page.mouse.move(jl.x + jl.width / 2, jl.y + 6, { steps: 4 }); await fr.waitForTimeout(650); await page.mouse.up(); await fr.waitForTimeout(200);
+  let s1 = await S();
+  ok(s1.av.y < s0.av.y - 0.8 && Math.abs(s1.av.x - s0.av.x) < 0.4, `V3 왼쪽 조이스틱을 올리면 앞으로 걷는다(${s0.av.y.toFixed(1)} → ${s1.av.y.toFixed(1)})`);
+  // 오른쪽 조이스틱 · 화면 끌기 — 둘러보기
+  let y0 = (await dbg("w3")).yaw;
+  const jr = await fr.locator("#joyR").boundingBox();
+  await page.mouse.move(jr.x + jr.width / 2, jr.y + jr.height / 2); await page.mouse.down();
+  await page.mouse.move(jr.x + jr.width - 6, jr.y + jr.height / 2, { steps: 4 }); await fr.waitForTimeout(450); await page.mouse.up();
+  let y1 = (await dbg("w3")).yaw;
+  ok(Math.abs(y1 - y0) > 0.4, `V4 오른쪽 조이스틱으로 둘러본다(${y0} → ${y1})`);
+  s0 = await S();
+  await page.mouse.move(off.x + vp.w * 0.5, off.y + vp.h * 0.35); await page.mouse.down();
+  for (let k = 1; k <= 8; k++) { await page.mouse.move(off.x + vp.w * 0.5 + k * 14, off.y + vp.h * 0.35); await fr.waitForTimeout(16); }
+  await page.mouse.up(); await fr.waitForTimeout(150);
+  const y2 = (await dbg("w3")).yaw; s1 = await S();
+  ok(Math.abs(y2 - y1) > 0.3 && !s1.av.walking && Math.hypot(s1.av.x - s0.av.x, s1.av.y - s0.av.y) < 0.05, "V5 화면을 끌어도 둘러본다(걷지 않는다)");
+  // 시점 — 단추 · 휠
+  await fr.locator("#btnView").click(); await fr.waitForTimeout(700);
+  w = await dbg("w3");
+  ok(w.view === "first" && !w.hero && /뒷모습/.test(await fr.locator("#btnView").innerText()), "V6 시점 단추 — 1인칭(플레이어가 숨고 단추는 '뒷모습')");
+  await shot("sm-3d-first");
+  await page.mouse.move(off.x + vp.w * 0.5, off.y + vp.h * 0.5); await page.mouse.wheel(0, 600); await fr.waitForTimeout(700);
+  w = await dbg("w3");
+  ok(w.view === "behind" && w.dist > 1.2, `V7 휠로 물러나면 다시 뒷모습(거리 ${w.dist})`);
+  // 3D에서 물건 누르기 — 블록 더미로 걸어가 벽돌을 고른다
+  await dbg("put", 9.5, 10.5); await dbg("aim", 9, 8); await fr.waitForTimeout(400);
+  const bp = await dbg("proj", "prop", "bricks");
+  await click(bp);
+  u = await untilUi((x) => x.pick, 5000);
+  ok(u.pick && /벽돌/.test(u.picks.join()), "V8 3D에서도 물건을 누르면 걸어가 쓴다(블록 고르기)");
+  await fr.locator('#pick .opt[data-code="b"]').click();
+  // 눈앞 칸 — 하기(쌓기) · 거두기
+  await dbg("put", 10.5, 11.5); await dbg("aim", 10, 10); await fr.waitForTimeout(400);
+  w = await dbg("w3");
+  ok(w.front && w.front.i === 10 && w.front.j === 10 && w.act === "쌓기" && /쌓기/.test(await fr.locator("#actA").innerText()), `V9 눈앞 칸이 표시되고 '하기' 단추가 '쌓기'로(${w.act})`);
+  await fr.locator("#actA").click(); s = await until((x) => x.stacks["10,10"] === "b", 2000);
+  ok(s.stacks["10,10"] === "b", "V10 '쌓기'를 누르면 눈앞 칸에 블록");
+  await fr.waitForTimeout(300);
+  ok(/거두기/.test(await fr.locator("#actB").innerText()), "V11 '거두기' 단추가 살아난다");
+  await fr.locator("#actB").click(); s = await until((x) => !x.stacks["10,10"], 2000);
+  ok(!s.stacks["10,10"], "V12 '거두기'를 누르면 눈앞 칸의 블록을 거둔다 — 세운 뒤 지울 수 있다");
+  // 손 비우기 단추(손에 든 게 있을 때만)
+  ok(await fr.locator("#actC").isVisible(), "V13 손에 든 게 있으면 '손 비우기' 단추가 보인다");
+  await fr.locator("#actC").click(); s = await S();
+  ok(!s.held && !(await fr.locator("#actC").isVisible()), "V14 '손 비우기'를 누르면 손이 빈다");
+  // 3D에서 길게 누르기 — 거두기
+  await dbg("put", 9.5, 7.5); await dbg("aim", 9, 5); await fr.waitForTimeout(900);
+  const bq = await dbg("proj", "tile", 9, 5);
+  const uiBefore = await ui();
+  await fr.evaluate(() => { window.__pd = []; document.addEventListener('pointerdown', (e) => window.__pd.push(e.target.id || e.target.className || e.target.tagName), true); });
+  await page.mouse.move(off.x + bq.x, off.y + bq.y - 10); await page.mouse.down(); await fr.waitForTimeout(700); await page.mouse.up();
+  u = await untilUi((x) => x.rm, 1500);
+  ok(u.rm && /거두기/.test(u.rmText), "V15 3D에서도 길게 누르면 거두기가 뜬다");
+  if (!u.rm) console.log("     · 누른 자리", JSON.stringify(bq), "→", JSON.stringify(await dbg("pick", bq.x, bq.y - 10)), JSON.stringify(uiBefore), JSON.stringify(await fr.evaluate(() => window.__pd)));
+  await fr.evaluate(() => { document.querySelector("#rm").hidden = true; });
+  await shot("sm-3d-front");
   await dbg("save");
 }
 
@@ -285,8 +366,9 @@ async function gameChecks(fr, shot, page, off) {
   const { srv, port } = await serve();
   const base = `http://127.0.0.1:${port}/`;
   let browser;
-  try { browser = await chromium.launch({ headless: !HEADED }); }
-  catch { browser = await chromium.launch({ headless: !HEADED, channel: "chrome" }); }
+  const GL = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];   // 3D(WebGL)를 소프트웨어로
+  try { browser = await chromium.launch({ headless: !HEADED, args: GL }); }
+  catch { browser = await chromium.launch({ headless: !HEADED, channel: "chrome", args: GL }); }
   const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   const errors = [], urls = [];
@@ -301,9 +383,9 @@ async function gameChecks(fr, shot, page, off) {
     if (GAME_ONLY) {
       await page.goto(base);
       if (WITH_ART) {
-        await page.waitForFunction(() => window.__seum && window.__seum() && window.__seum().assets.length >= 12, null, { timeout: 15000 }).catch(() => {});
+        await page.waitForFunction(() => window.__seum && window.__seum() && window.__seum().assets.length >= 13, null, { timeout: 15000 }).catch(() => {});
         const got = await page.evaluate(() => window.__seum().assets);
-        ok(got.length === 12, `A0 미드저니 그림 12장을 쓴다(${got.length}장)`);
+        ok(got.length === 13 && got.includes("back"), `A0 미드저니 그림 13장을 쓴다 — 펫 뒷모습까지(${got.length}장)`);
       } else {
         ok((await page.evaluate(() => window.__seum && window.__seum() && window.__seum().assets.length)) === 0, "A0 그림 파일이 없으면 코드 그림으로");
       }
@@ -352,10 +434,10 @@ async function gameChecks(fr, shot, page, off) {
       ok((await fr.evaluate(() => document.documentElement.dataset.theme)) === "light", "B7 앱 테마(라이트)를 문서에 심어 연다");
       ok(await fr.evaluate(() => { try { localStorage.getItem("x"); return false; } catch { return true; } }), "B8 게임 안에서는 앱 저장소에 닿지 않는다");
       ok(urls.some((u) => /\/haeuso\/bg-dusk\.webp/.test(u)), "B9 그림 파일(public/haeuso/)을 찾아본다 — 없으면 코드 그림");
-      const ALL = ["bgDawn", "bgDay", "bgDusk", "bgNight", "alpaca", "face", "basket", "well", "bricks", "stump", "lantern", "opening"];
+      const ALL = ["bgDawn", "bgDay", "bgDusk", "bgNight", "alpaca", "face", "basket", "well", "bricks", "stump", "lantern", "opening", "back"];
       await fr.waitForFunction((all) => { const s = window.__seum(); return s && all.every((k) => s.assets.includes(k)); }, ALL, { timeout: 15000 }).catch(() => {});
       const got = (await fr.evaluate(() => window.__seum().assets)) || [];
-      ok(ALL.every((k) => got.includes(k)), `B10 미드저니 그림 12장을 쓴다 — 배경 4 · 여는 장면 · 알파카 · 얼굴 · 소품 5 (${got.length}장)`);
+      ok(ALL.every((k) => got.includes(k)), `B10 미드저니 그림 13장을 쓴다 — 배경 4 · 여는 장면 · 알파카 3 · 소품 5 (${got.length}장)`);
 
       const fb = await el.boundingBox();
       await gameChecks(fr, shot, page, { x: fb.x, y: fb.y });
