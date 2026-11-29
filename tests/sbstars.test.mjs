@@ -8,6 +8,8 @@
 //   5) 이차방정식 4꼴 + 중근: 보이는 식에 두 근이 성립하고 다른 값은 아니다, 두 근의 차(투척 사거리) 1 ~ 9, 순서 바꿔도 정답.
 //   6) 입력 읽기(−2/3 · 0.5 · 2/−3 …), 파스칼 뽑기 × 베르누이 시행(×10 · ×100 비율이 p · pq 에 가까운지, 뽑은 직선이 경기장을 지나는지),
 //      직선 고르기(조이스틱 방향 · 내 자리 → 탈 직선, 반대 방향, 허용각 · 붙는 거리 밖, 연료 0).
+//   7) 수학자 문제(초대형 맵 3지 선다): 다섯 꼴 × 난이도 3 + 수학자 14명 — 보기 셋이 서로 다르고, 정답 번호의 보기가 다시 계산한 값과 같다.
+//   8) 맵: 처치전 28 × 20(예전의 2배) · 초대형 44 × 32, 벽이 원점 대칭, 출발점 · 둥지 · 대장 · 수학자 자리 · ①②③ 존이 벽에 걸리지 않는다.
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -118,6 +120,45 @@ r = pickL([L2], 0, 0, Math.PI / 4); ok(r.best && Math.abs(r.best.fx + 0.5) < 1e-
 r = pickL([L2], 0, 0, Math.PI / 4, 35, 0.5); ok(!r.best && r.far === L2, "6 고르기 — 붙는 거리 밖이면 「가까운 직선」으로만 알린다");
 r = pickL([L1, L3], 2, -4, Math.atan2(-1, 2)); ok(r.best && r.best.L === L3, "6 고르기 — 방향이 맞는 기울기(−½)를 고른다");
 r = pickL([{ ...L1, fuel: 0 }], 0, 0, Math.PI / 4); ok(!r.best, "6 고르기 — 연료 0 인 직선은 안 탄다");
+
+// 7) 수학자 문제 — 3지 선다
+const optVal = (q) => q.opts[q.ai].v;
+const valEq = (v, x) => typeof v === "string" ? v === String(x) : feq(v, typeof x === "number" ? F(x) : x);
+const QCHK = {
+  lin: (q) => { const d = q.data; if (d.x2 !== undefined) return valEq(optVal(q), F(d.y2 - d.y1, d.x2 - d.x1)); if (d.x0 !== undefined) return valEq(optVal(q), d.y0 - d.a.n / d.a.d * d.x0) && Number.isInteger(d.b); return d.a * d.r + d.b === 0 && valEq(optVal(q), d.r); },
+  cnt: (q) => { const d = q.data, v = { dsum: () => pairs.filter(([x, y]) => x + y === d.S).length, pair: () => d.N * (d.N - 1) / 2, line: () => perms(d.N), coins: () => 2 ** d.N }[d.t]; return valEq(optVal(q), v ? v() : d.a * d.b); },
+  prb: (q) => { const d = q.data; if (d.t === "die") return valEq(optVal(q), F(range(6).filter(PRED[d.nm]).length, 6)); if (d.t === "coinall") return valEq(optVal(q), F(1, 2 ** d.N)); return valEq(optVal(q), F(d.r, d.r + d.b)); },
+  eq1: (q) => { const d = q.data; return d.a * d.x + d.b === d.c && valEq(optVal(q), d.x); },
+  eq2: (q) => { const d = q.data, v = d.t === "big" ? Math.max(d.r1, d.r2) : d.t === "sum" ? d.r1 + d.r2 : d.r1 * d.r2; return d.r1 !== d.r2 && valEq(optVal(q), v); },
+};
+const TCHK = {
+  pythagoras: (q, d) => d.a * d.a + d.b * d.b === d.c * d.c && valEq(optVal(q), d.c), gauss: (q, d) => valEq(optVal(q), d.n * (d.n + 1) / 2),
+  euler: (q, d) => d.v - d.e + d.f === 2 && valEq(optVal(q), d.f), archimedes: (q, d) => valEq(optVal(q), d.V * 2 / 3), newton: (q, d) => valEq(optVal(q), d.m * d.a),
+  euclid: (q, d) => SB.gcd(d.a, d.b) === d.g && valEq(optVal(q), d.g), turing: (q, d) => parseInt(d.b, 2) === d.v && valEq(optVal(q), d.v),
+  ramanujan: (q, d) => d.k ? valEq(optVal(q), d.k ** 3) : 9 ** 3 + 10 ** 3 === 1729 && valEq(optVal(q), 10), hypatia: (q, d) => valEq(optVal(q), d.deg),
+  hilbert: (q, d) => /무한히/.test(q.q) ? valEq(optVal(q), 2 * d.n + "호") : valEq(optVal(q), d.n + 1 + "호"), riemann: (q, d) => d.h ? valEq(optVal(q), d.h[0] + d.h[1] + d.h[2]) : valEq(optVal(q), F(1, 2)),
+  nash: (q) => valEq(optVal(q), F(1, 3)), fermat: (q) => ["n = 2", "0쌍"].includes(optVal(q)), conway: (q) => ["태어난다", "2 또는 3"].includes(optVal(q)),
+};
+const q3 = (q, name) => { const ts = q.opts.map((o) => o.t); ok(q.opts.length === 3 && new Set(ts).size === 3 && q.ai >= 0 && q.ai <= 2 && !bad(q.q + ts.join("|") + q.exp), name + " — 보기 셋이 서로 다르고 글에 빈값 없음", { html: q.q + " " + ts.join(" / ") });
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) { const a = q.opts[i].v, b = q.opts[j].v; if (typeof a !== "string" && typeof b !== "string") ok(!feq(a, b), name + " — 보기 값이 서로 다르다(약분해도)", { html: q.q + " " + ts.join(" / ") }); } };
+for (const k of SB.QUIZ_KINDS) for (let tier = 0; tier < 3; tier++) for (let i = 0; i < 1500; i++) { const q = SB.genQuiz(k, tier); seen.add("quiz." + k); q3(q, "7 " + k); ok(QCHK[k](q), `7 ${k} — 정답 번호의 보기 = 다시 계산한 값`, { html: q.q + " " + q.opts.map((o) => o.t).join(" / ") }); }
+ok(SB.QUIZ_THEMES.length === 14, "7 수학자 14명의 마지막 문제");
+for (const th of SB.QUIZ_THEMES) for (let i = 0; i < 800; i++) { const q = SB.genQuiz("lin", 1, th); q3(q, "7 " + th); ok(q.theme === th && TCHK[th](q, q.data), `7 ${th} — 정답 확인`, { html: q.q + " " + q.opts.map((o) => o.t).join(" / ") }); }
+// 8) 맵
+for (const key of ["std", "mega"]) {
+  const M = SB.setMap(key), W8 = SB.WALLS, A = SB.AR;
+  ok(key === "std" ? (A.x1 - A.x0) * (A.y1 - A.y0) === 2 * 20 * 14 : (A.x1 - A.x0) === 44 && (A.y1 - A.y0) === 32, `8 ${M.name} 크기 ${A.x1 - A.x0} × ${A.y1 - A.y0}`);
+  ok(W8.every((w) => W8.some((v) => v.x0 === -w.x1 && v.y0 === -w.y1 && v.x1 === -w.x0 && v.y1 === -w.y0)), `8 ${M.name} 벽 ${W8.length}개 — 원점 대칭`);
+  const free = (x, y, r) => !SB.inWall(x, y, r) && x > A.x0 + r && x < A.x1 - r && y > A.y0 + r && y < A.y1 - r;
+  const yb = A.y0 + 1.8, xs = [0, -3.5, 3.5, -7, 7, -3, 3, -4, 4];
+  ok(xs.every((x) => free(x, yb, 0.55) && free(-x, -yb, 0.55)), `8 ${M.name} 출발점(양 팀 · 5명까지)이 벽에 걸리지 않는다`);
+  if (key === "mega") {
+    ok(M.nests.every(([x, y]) => free(x, y, 1)) && free(M.boss[0], M.boss[1], 1.2) && free(M.sage[0], M.sage[1], 1), "8 둥지 넷 · 대장 · 수학자 자리가 비어 있다");
+    const z = M.zones; let clear = true; for (let x = z.x0; x <= z.x1; x += 0.25) for (let y = z.y0; y <= z.y1; y += 0.25) if (SB.inWall(x, y, 0.5)) clear = false;
+    ok(clear && Math.abs((z.y0 + z.y1) / 2) < 1e-9, "8 ①②③ 존이 벽과 겹치지 않고 양 팀 진영에서 같은 거리(y = 0 중심)");
+  }
+}
+SB.setMap("std");
 const want = ["lin.two", "lin.slope", "lin.par", "lin.icpt", "lin.gen", "lin.shift", "lin.shift2", "lin.graph", "eq2.sq", "eq2.re", "eq2.fac", "eq2.std.중근"];
 ok(want.every((k) => seen.has(k)), "모든 꼴이 한 번 이상 나왔다 — " + [...seen].length + "꼴");
 
