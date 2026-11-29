@@ -447,6 +447,27 @@ try {
   assert.equal(await page.locator(".lsn-pane-list.L .lsn-set").count(), avOfCat("sol").length, "프린트 목록 전부(단원 · 학교급이 달라도)");
   assert.equal(await page.locator(".lsn-pane-list.L .lsn-set.sig").count(), 22, "시그니처 프린트도 같은 목록에");
   await page.screenshot({ path: path.join(SHOTS, "bs-9-dual-menu.png") });
+  // 판이 도는 동안(매 장면 다시 그림) 목록을 내려도 제자리로 튕기지 않는다 — 열 때만 지금 것을 가운데로, 바깥 화면은 그대로
+  const checkHold = async (side) => {
+    const box = page.locator(`.lsn-pane-list.${side} .dsp-list-in`);
+    const onIn = await box.evaluate((el) => { const o = el.querySelector(".lsn-set.on"); if (!o) return null; const b = el.getBoundingClientRect(), r = o.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; });
+    assert.notEqual(onIn, false, `${side} 판 목록 — 열면 지금 것이 보인다`);
+    const bb = await box.boundingBox();
+    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height * 0.7);
+    for (const dy of [700, -300]) {
+      const before = await box.evaluate((el) => el.scrollTop);
+      await page.mouse.wheel(0, dy);
+      await page.waitForTimeout(300);
+      const at = await box.evaluate((el) => el.scrollTop);
+      assert.ok(dy > 0 ? at >= before + 200 : at <= before - 150, `${side} 판 목록이 휠을 따라 움직이지 않는다(제자리로 튕김): ${before} → ${at}`);
+      await page.waitForTimeout(1500);
+      const later = await box.evaluate((el) => el.scrollTop);
+      assert.ok(Math.abs(later - at) <= 2, `${side} 판 목록이 제자리로 튕긴다: ${at} → ${later}`);
+    }
+    assert.equal(await page.evaluate(() => window.scrollY + document.scrollingElement.scrollTop), 0, "바깥 화면은 그대로");
+  };
+  await checkHold("L");
+  step("듀얼 판 목록: 판이 도는 동안 아래로 · 위로 내려도 그 자리 그대로(제자리로 튕기지 않음)");
   await page.locator(".lsn-pane-list.L .lsn-set", { hasText: "심화 64" }).click();
   await page.waitForTimeout(900);
   await wake(page);
@@ -455,6 +476,7 @@ try {
   await page.locator(".lsn-pane-list.R .all-tabs .dsp-chip", { hasText: "주차별" }).click();
   await page.locator(".lsn-pane-list.R .all-sub .dsp-chip", { hasText: "중2" }).click();
   await page.locator(".lsn-pane-list.R .lsn-set").nth(20).waitFor();
+  await checkHold("R");
   await page.locator(".lsn-pane-list.R .lsn-set").nth(20).click();
   await page.waitForTimeout(1800);
   await wake(page);
