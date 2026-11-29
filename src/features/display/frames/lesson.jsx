@@ -57,8 +57,9 @@ let DUAL_ALL = null;
 export function setDualAll(fn) { DUAL_ALL = fn; }
 const dualSpecOf = (spec) => (DUAL_ALL && !spec.all && !spec.ownDual ? DUAL_ALL(spec) || spec : spec);
 
-/** 목록을 열 때 지금 것(sel)이 가운데 오게 — 목록 상자 안에서만 굴린다(무대 · 바깥 화면은 그대로). 머리(.lsn-head)는 위에 붙어 있으므로 그 아래 가운데 */
-function centerIn(box, sel) {
+/** 목록을 열 때 지금 것(sel)이 가운데 오게 — 목록 상자 안에서만 굴린다(무대 · 바깥 화면은 그대로). 머리(.lsn-head)는 위에 붙어 있으므로 그 아래 가운데.
+ *  열 때 한 번만 부를 것 — 듀얼은 판이 도는 동안 매 장면 다시 그리므로, 그릴 때마다 부르면 고르려고 내리던 목록이 제자리로 튕긴다 */
+export function centerIn(box, sel) {
   const on = box?.querySelector?.(sel);
   if (!on || !box.getBoundingClientRect) return;
   const b = box.getBoundingClientRect(), r = on.getBoundingClientRect();

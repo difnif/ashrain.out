@@ -10,7 +10,7 @@
 //   듀얼 두 판의 자리 · 고른 것을 액자마다 따로 기억하고, 처음 열면 두 판 다 단일 모드에서 보던 것(예전 듀얼 기억이 있으면 그대로 옮겨 온다).
 // lesson.jsx 가 이 파일을 들이면 액자 모듈과 서로 물리므로, 이 파일이 읽힐 때 setDualAll 로 넣어 둔다(AdminDisplay 가 들인다).
 // 📄 문서 — 단원 · 유형 · 회차 판은 문제지 · 해설지 · 빠른 정답 · OMR(frames/docsmenu.jsx), 시그니처 프린트 판은 원본 문제지 · 정답(frames/sigdocs.jsx).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GD_SPEC } from "./graphdraw.jsx";
 import { L10_SPEC } from "./lin10.jsx";
 import { AREA_SPEC } from "./area.jsx";
@@ -20,7 +20,7 @@ import { basicScenes, TYPE_NO } from "./basics.jsx";
 import { DocsMenu } from "./docsmenu.jsx";
 import { SigDocsMenu } from "./sigdocs.jsx";
 import { sigOf } from "../../../lib/sigprint.js";
-import { setDualAll } from "./lesson.jsx";
+import { setDualAll, centerIn } from "./lesson.jsx";
 import { lsRead, lsWrite } from "./xkit.jsx";
 import { basicOf, levelOf } from "../basics/index.js";
 import { WGRADES, gradeOf, loadWeekIndex, weekIndexCached, weekMetaCached, parseWeekId, PERIODS, KIND_ICON, weekOfDate } from "../weeks/index.js";
@@ -197,43 +197,58 @@ function AllMenu({ cur, side = "", onPick, onClose }) {
   const on = curRow(cur);
   const T = TABS.find((x) => x.k === tab);
   const stop = (e) => e.stopPropagation();
+  // 듀얼은 판이 도는 동안 매 장면 다시 그린다 — 지금 것을 가운데로 굴리는 일은 열 때와 탭 · 학교급 · 학년을 바꿀 때(목록이 바뀔 때)만.
+  //   그릴 때마다 굴리면 다른 것을 고르려고 내리던 목록이 자꾸 제자리로 튕긴다. 굴리는 것도 목록 상자 안에서만(바깥 화면은 그대로)
+  const box = useRef(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    centerIn(el, ".lsn-set.on");
+  }, [rows]);
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
+  // 줄들은 목록이나 지금 것이 바뀔 때만 다시 만든다(매 장면 다시 그려도 줄은 그대로)
+  const list = useMemo(() => (
+    <div className="lsn-sets">
+      {rows.map((b, i) => [
+        b.grp && b.grp !== rows[i - 1]?.grp ? <div key={"g" + b.key} className="lsn-grp">{b.grp}</div> : null,
+        <button key={b.key} type="button" className={"lsn-set" + (b.key === on ? " on" : "") + (b.hot ? " hot" : "") + (b.sig ? " sig" : "")}
+          onClick={() => pickRef.current(b.key)}>
+          <span className="i" aria-hidden="true">{b.icon || "•"}</span>
+          <span className="t">{b.short}{b.note && <small>{b.note}</small>}</span>
+          <span className="u">{b.sub}</span>
+        </button>,
+      ])}
+    </div>
+  ), [rows, on]);
   return (
     <div className="dsp-list" onPointerDown={stop} onClick={onClose}>
-      <div className="dsp-list-in" onClick={stop} role="dialog" aria-label="문제 풀이 해설 전부">
+      <div className="dsp-list-in" ref={box} onClick={stop} role="dialog" aria-label="문제 풀이 해설 전부">
         <style>{ALL_CSS}</style>
-        <div className="dsp-list-h">
-          <b>{side ? `${side} 판 · ` : ""}문제 풀이 해설 전부</b>
-          <button type="button" onClick={onClose} aria-label="닫기">✕</button>
+        <div className="lsn-head">
+          <div className="dsp-list-h">
+            <b>{side ? `${side} 판 · ` : ""}문제 풀이 해설 전부</b>
+            <button type="button" onClick={onClose} aria-label="닫기">✕</button>
+          </div>
+          <div className="dsp-chips all-tabs" role="tablist" aria-label="콘텐츠 종류">
+            {TABS.map((x) => (
+              <button key={x.k} type="button" role="tab" aria-selected={tab === x.k} className={"dsp-chip" + (tab === x.k ? " on" : "")} onClick={() => setTab(x.k)}>{x.lab}</button>
+            ))}
+          </div>
+          {tab === "unit" && (
+            <div className="dsp-chips all-sub" role="group" aria-label="학교급">
+              {LVS.map((l) => <button key={l} type="button" className={"dsp-chip" + (lv === l ? " on" : "")} aria-pressed={lv === l} onClick={() => setLv(l)}>{l}</button>)}
+            </div>
+          )}
+          {tab === "week" && (
+            <div className="dsp-chips all-sub" role="group" aria-label="학년">
+              {WGRADES.map((g) => <button key={g.gk} type="button" className={"dsp-chip" + (gk === g.gk ? " on" : "")} aria-pressed={gk === g.gk} onClick={() => setGk(g.gk)}>{g.grade}</button>)}
+            </div>
+          )}
+          <p className="dsp-gal-sub">{T.hint}</p>
         </div>
-        <div className="dsp-chips all-tabs" role="tablist" aria-label="콘텐츠 종류">
-          {TABS.map((x) => (
-            <button key={x.k} type="button" role="tab" aria-selected={tab === x.k} className={"dsp-chip" + (tab === x.k ? " on" : "")} onClick={() => setTab(x.k)}>{x.lab}</button>
-          ))}
-        </div>
-        {tab === "unit" && (
-          <div className="dsp-chips all-sub" role="group" aria-label="학교급">
-            {LVS.map((l) => <button key={l} type="button" className={"dsp-chip" + (lv === l ? " on" : "")} aria-pressed={lv === l} onClick={() => setLv(l)}>{l}</button>)}
-          </div>
-        )}
-        {tab === "week" && (
-          <div className="dsp-chips all-sub" role="group" aria-label="학년">
-            {WGRADES.map((g) => <button key={g.gk} type="button" className={"dsp-chip" + (gk === g.gk ? " on" : "")} aria-pressed={gk === g.gk} onClick={() => setGk(g.gk)}>{g.grade}</button>)}
-          </div>
-        )}
-        <p className="dsp-gal-sub">{T.hint}</p>
-        {tab === "week" && !rows.length ? <p className="dsp-gal-sub">{err || "회차 목록을 불러오는 중…"}</p> : (
-          <div className="lsn-sets">
-            {rows.map((b, i) => [
-              b.grp && b.grp !== rows[i - 1]?.grp ? <div key={"g" + b.key} className="lsn-grp">{b.grp}</div> : null,
-              <button key={b.key} type="button" className={"lsn-set" + (b.key === on ? " on" : "") + (b.hot ? " hot" : "") + (b.sig ? " sig" : "")} onClick={() => onPick(b.key)}
-                ref={b.key === on ? (el) => el?.scrollIntoView?.({ block: "center" }) : undefined}>
-                <span className="i" aria-hidden="true">{b.icon || "•"}</span>
-                <span className="t">{b.short}{b.note && <small>{b.note}</small>}</span>
-                <span className="u">{b.sub}</span>
-              </button>,
-            ])}
-          </div>
-        )}
+        {tab === "week" && !rows.length ? <p className="dsp-gal-sub">{err || "회차 목록을 불러오는 중…"}</p> : list}
       </div>
     </div>
   );
