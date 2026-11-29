@@ -1,6 +1,7 @@
 // 스며듦(가제 · 시록고 해우소 #/haeuso) 스모크 — 게임과 시록고의 해우소 자리를 실제 브라우저로 해 본다.
 //   node tests/smoke/seumyeodeum.smoke.mjs [--headed]     빌드 후(dist/ 필요): 강사 권한 · 더보기 → 해우소 · iframe · 테마 · 저장 · 전체 화면 + 게임 검사
-//   node tests/smoke/seumyeodeum.smoke.mjs --game-only    빌드 없이 게임 HTML 한 장만 바로 열어 게임 검사
+//   node tests/smoke/seumyeodeum.smoke.mjs --game-only    빌드 없이 게임 HTML 한 장만 바로 열어 게임 검사(코드 그림)
+//   node tests/smoke/seumyeodeum.smoke.mjs --game-only --with-art    같은 검사를 public/haeuso/ 의 미드저니 그림으로
 // 준비: playwright + Chromium(없으면 설치된 Chrome). 1분 안팎. 걷기 · 고르기 · 심기 · 물 주기 · 쌓기 · 적기 · 세우기 · 길게 누르기 · 휠 · 끌기 ·
 //   두 손가락(CDP 터치)은 진짜 손으로, 시간(자라기 · 스며듦 · 바램)은 게임의 시험 갈고리(__smDebug.jump)로 앞당긴다.
 import http from "node:http";
@@ -20,6 +21,7 @@ const DIST = path.join(ROOT, "dist");
 const GAME = path.join(ROOT, "src/features/games/seumyeodeum.html");
 const HEADED = process.argv.includes("--headed");
 const GAME_ONLY = process.argv.includes("--game-only");
+const WITH_ART = process.argv.includes("--with-art");
 const SHOTS = process.env.SMOKE_SHOTS || path.join(HERE, "shots");
 
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
@@ -27,7 +29,12 @@ function serve() {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
       const u = new URL(req.url, "http://x");
-      if (GAME_ONLY && u.pathname.startsWith("/haeuso/")) { res.writeHead(404); res.end(); return; }   // 그림이 아직 없을 때 — 코드 그림으로
+      if (GAME_ONLY && u.pathname.startsWith("/haeuso/")) {
+        // 기본은 그림 없이(코드 그림으로) — --with-art 면 public/haeuso/ 의 미드저니 그림을 그대로 내준다
+        const art = path.join(ROOT, "public", decodeURIComponent(u.pathname));
+        if (!WITH_ART || !art.startsWith(path.join(ROOT, "public", "haeuso")) || !fs.existsSync(art)) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { "content-type": MIME[path.extname(art)] || "application/octet-stream" }); fs.createReadStream(art).pipe(res); return;
+      }
       let f = GAME;
       if (!GAME_ONLY) {
         f = path.join(DIST, decodeURIComponent(u.pathname));
@@ -73,6 +80,19 @@ async function mockSupabase(page) {
   }, ["sb-placeholder-auth-token", SESSION]);
 }
 
+// 화면 한 조각을 찍어 평균 밝기를 잰다 — 찍은 그림은 맨 위 문서에서 읽는다(데이터 주소라 막히지 않는다)
+async function shotLum(page, clip) {
+  const buf = await page.screenshot({ clip });
+  return page.evaluate(async (b64) => {
+    const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode();
+    const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+    const g = c.getContext("2d"); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data; let t = 0;
+    for (let k = 0; k < d.length; k += 4) t += 0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2];
+    return t / (d.length / 4);
+  }, buf.toString("base64"));
+}
+
 let pass = 0, fail = 0;
 const ok = (c, name) => { if (c) { pass++; console.log("ok   -", name); } else { fail++; console.log("FAIL -", name); } };
 const MIN = 60000, DAY = 86400000;
@@ -95,7 +115,10 @@ async function gameChecks(fr, shot, page, off) {
   await fr.waitForTimeout(500);
   let s = await S(), u = await ui();
   ok(s.v === "v0.1" && s.mode === "title" && s.step === 0 && u.start && !u.hand, "G1 처음 — 소리 표시 하나(빈 섬 땅 위)");
-  ok((await dbg("lum", vp.w * 0.3, vp.h * 0.45, vp.w * 0.7, vp.h * 0.7)) > 25, "G2 캔버스에 섬 · 바다가 그려진다");
+  // 그림 파일(public/haeuso/)을 쓰면 샌드박스 iframe 의 캔버스는 읽을 수 없다(다른 곳의 그림) — 그때는 화면을 찍어 잰다
+  let lum = await dbg("lum", vp.w * 0.3, vp.h * 0.45, vp.w * 0.7, vp.h * 0.7);
+  if (lum < 0) lum = await shotLum(page, { x: off.x + vp.w * 0.3, y: off.y + vp.h * 0.45, width: vp.w * 0.4, height: vp.h * 0.25 });
+  ok(lum > 25, `G2 캔버스에 섬 · 바다가 그려진다(밝기 ${Math.round(lum)})`);
   await shot("sm-title");
   await fr.locator("#go").click({ force: true });
   s = await until((x) => x.mode === "play" && x.sub === "…들려요?", 3000);
@@ -277,6 +300,13 @@ async function gameChecks(fr, shot, page, off) {
   try {
     if (GAME_ONLY) {
       await page.goto(base);
+      if (WITH_ART) {
+        await page.waitForFunction(() => window.__seum && window.__seum() && window.__seum().assets.length >= 12, null, { timeout: 15000 }).catch(() => {});
+        const got = await page.evaluate(() => window.__seum().assets);
+        ok(got.length === 12, `A0 미드저니 그림 12장을 쓴다(${got.length}장)`);
+      } else {
+        ok((await page.evaluate(() => window.__seum && window.__seum() && window.__seum().assets.length)) === 0, "A0 그림 파일이 없으면 코드 그림으로");
+      }
       await gameChecks(page.mainFrame(), shot, page, { x: 0, y: 0 });
       // 저장 — 바로 연 문서는 이 기기의 localStorage 에 직접
       await page.waitForTimeout(700);
@@ -322,6 +352,10 @@ async function gameChecks(fr, shot, page, off) {
       ok((await fr.evaluate(() => document.documentElement.dataset.theme)) === "light", "B7 앱 테마(라이트)를 문서에 심어 연다");
       ok(await fr.evaluate(() => { try { localStorage.getItem("x"); return false; } catch { return true; } }), "B8 게임 안에서는 앱 저장소에 닿지 않는다");
       ok(urls.some((u) => /\/haeuso\/bg-dusk\.webp/.test(u)), "B9 그림 파일(public/haeuso/)을 찾아본다 — 없으면 코드 그림");
+      const ALL = ["bgDawn", "bgDay", "bgDusk", "bgNight", "alpaca", "face", "basket", "well", "bricks", "stump", "lantern", "opening"];
+      await fr.waitForFunction((all) => { const s = window.__seum(); return s && all.every((k) => s.assets.includes(k)); }, ALL, { timeout: 15000 }).catch(() => {});
+      const got = (await fr.evaluate(() => window.__seum().assets)) || [];
+      ok(ALL.every((k) => got.includes(k)), `B10 미드저니 그림 12장을 쓴다 — 배경 4 · 여는 장면 · 알파카 · 얼굴 · 소품 5 (${got.length}장)`);
 
       const fb = await el.boundingBox();
       await gameChecks(fr, shot, page, { x: fb.x, y: fb.y });

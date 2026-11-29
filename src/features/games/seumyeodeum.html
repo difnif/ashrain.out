@@ -32,7 +32,9 @@ button{font:inherit;color:inherit}
 
 /* 처음 — 소리 표시 하나 */
 #start{position:fixed;inset:0;z-index:5;display:flex;align-items:flex-end;justify-content:center;padding-bottom:max(13vh,90px);pointer-events:none}
-#start .cut{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity 1.6s}
+#start .cut{position:absolute;inset:0;background-size:cover;background-position:90% 50%;opacity:0;transition:opacity 1.6s}
+/* 여는 장면 그림(cut-opening.webp)의 알파카가 가운데 소리 표시에 가리지 않게 — 가로 화면은 90%, 세로 화면은 56% 자리로 */
+@media (orientation:portrait){#start .cut{background-position:56% 50%}}
 #start .cut.on{opacity:1}
 #start .cut::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,18,40,0) 45%,rgba(15,18,40,.55))}
 #go{pointer-events:auto;position:relative;width:78px;height:78px;border-radius:50%;border:1.5px solid rgba(255,236,214,.7);background:rgba(255,236,214,.12);
@@ -90,6 +92,7 @@ button{font:inherit;color:inherit}
 .sheet{width:min(440px,94vw);max-height:min(84vh,680px);overflow:auto;border-radius:20px;background:var(--paper);color:var(--ink);padding:18px 18px 14px;
   box-shadow:0 18px 60px rgba(8,10,28,.45);touch-action:pan-y}
 .sheet h3{margin:0 0 10px;font-family:var(--f-voice);font-size:17px;font-weight:800;letter-spacing:.02em}
+.sheet h3 .me{width:36px;height:36px;border-radius:50%;object-fit:cover;object-position:50% 18%;vertical-align:middle;margin:-4px 9px 0 0;background:var(--paper2);box-shadow:0 0 0 1px var(--line)}
 .sheet textarea{width:100%;min-height:120px;resize:none;border:1px solid var(--line);border-radius:12px;background:var(--paper2);color:var(--ink);
   font-family:var(--f-hand);font-size:26px;line-height:1.25;padding:10px 12px;outline:none;-webkit-user-select:text;user-select:text;touch-action:auto}
 .sheet .cnt{font-size:11.5px;color:var(--mut);text-align:right;margin-top:4px}
@@ -321,8 +324,29 @@ function loadAssets() {
     im.src = ASSET_BASE + f;
   }
 }
-const BG_IMGS = [['bgNight', 0], ['bgDawn', 6], ['bgDay', 12.5], ['bgDusk', 18], ['bgNight', 24]];
+// 시간대 그림은 제 시간에 머물다가, 바뀔 때만 짧게(BG_FADE 시간) 섞인다 — 구도가 다른 두 장이 오래 겹쳐 보이지 않게
+const BG_SPANS = [['bgNight', 19.75, 4.75], ['bgDawn', 4.75, 7.25], ['bgDay', 7.25, 16.75], ['bgDusk', 16.75, 19.75]];
+const BG_FADE = 0.75;
+const BG_HAZE = [0.42, 0.62];   // 바다빛 안개: 화면 높이의 어디서부터, 맨 아래 짙기
 const hasBgImg = () => !!(IMG.bgDawn || IMG.bgDay || IMG.bgDusk || IMG.bgNight);
+// 땅에 세우는 그림의 크기 — 칸 너비의 몇 배로(소품), 등은 높이(px)와 그림 안 등불 자리(비율)
+const FIT = { basket: 1.0, well: 0.95, bricks: 1.0, stump: 0.9 };
+const LANTERN = { h: 58, at: [0.235, 0.41] };
+// 그림 파일에도 시간대 빛을 — 밤엔 그늘빛으로 가라앉히고, 해 질 녘엔 아주 살짝 따뜻하게. 팔레트가 바뀔 때만 새로 칠해 둔다
+const TINT = new Map(); let tintKey = null;
+function tinted(im) {
+  if (tintKey !== palKey) { TINT.clear(); tintKey = palKey; }
+  let c = TINT.get(im);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    const k = (1 - P.amb) * 0.55; if (k > 0.01) { g.fillStyle = rgb(P.shade, k); g.fillRect(0, 0, c.width, c.height); }
+    const w = 0.1 * P.litK; if (w > 0.01) { g.fillStyle = rgb(P.lit, w); g.fillRect(0, 0, c.width, c.height); }
+    TINT.set(im, c);
+  }
+  return c;
+}
 
 // ───────────────────────── 6. 배경 — 바다 · 항구 마을 · 하늘 ─────────────────────────
 const BGPAD = 40;
@@ -341,16 +365,24 @@ function coverDraw(g, im, W, H, alpha) {
   g.globalAlpha = alpha; g.drawImage(im, (W - w) / 2, (H - h) * 0.4, w, h); g.globalAlpha = 1;
 }
 function drawBgImages(g, W, H, P) {
-  // 가장 가까운 두 시간대 그림을 섞고, 지금 하늘 빛을 아주 살짝 덧입힌다
-  const h = P.h, have = BG_IMGS.filter(([k]) => IMG[k]);
-  let a = have[0], b = have[have.length - 1];
-  for (let i = 0; i < have.length - 1; i++) if (h >= have[i][1] && h <= have[i + 1][1]) { a = have[i]; b = have[i + 1]; break; }
-  if (h < have[0][1]) { a = have[have.length - 1]; b = have[0]; }
-  const span = ((b[1] - a[1]) + 24) % 24 || 24, t = clamp((((h - a[1]) + 24) % 24) / span, 0, 1);
+  // 지금 시간대 그림을 깔고, 경계 가까이에서만 이웃 그림을 짧게 섞은 뒤, 지금 하늘 빛을 아주 살짝 덧입힌다
+  const h = P.h, n = BG_SPANS.length, cyc = (x) => ((x % 24) + 24) % 24;
+  const ix = Math.max(0, BG_SPANS.findIndex(([, s, e]) => cyc(h - s) < cyc(e - s)));
+  const [, s0, e0] = BG_SPANS[ix], d1 = cyc(h - s0), d2 = cyc(e0 - h);
+  let o = -1, w = 0;
+  if (d2 < BG_FADE / 2) { o = (ix + 1) % n; w = 0.5 - d2 / BG_FADE; }
+  else if (d1 < BG_FADE / 2) { o = (ix + n - 1) % n; w = 0.5 - d1 / BG_FADE; }
+  // 없는 그림은 가까운 시간대 그림으로 — 앞쪽(더 이른 때)부터 찾는다
+  const pick = (k) => { for (let q = 0; q < n; q++) { for (const sg of [-1, 1]) { const im = IMG[BG_SPANS[(k + sg * q + n * 2) % n][0]]; if (im) return im; } } return null; };
+  const A = pick(ix), B = o >= 0 ? pick(o) : null;
   g.fillStyle = rgb(P.skyM); g.fillRect(0, 0, W, H);
-  coverDraw(g, IMG[a[0]], W, H, 1);
-  if (b !== a && t > 0.01) coverDraw(g, IMG[b[0]], W, H, ease(t));
+  coverDraw(g, A, W, H, 1);
+  if (B && B !== A && w > 0.01) coverDraw(g, B, W, H, ease(w));
   g.globalCompositeOperation = 'soft-light'; g.fillStyle = rgb(P.lit, 0.18 * P.litK); g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+  // 아래쪽은 바다빛 안개로 — 그림 앞쪽의 집들이 물러나고, 섬이 바다 위에 앉아 보이게
+  const hz = g.createLinearGradient(0, H * BG_HAZE[0], 0, H);
+  hz.addColorStop(0, rgb(mix(P.sea, P.seaD, 0.35), 0)); hz.addColorStop(1, rgb(mix(P.sea, P.seaD, 0.35), BG_HAZE[1]));
+  g.fillStyle = hz; g.fillRect(0, 0, W, H);
   bgGeo = { W, H, HZ: H * 0.42, sunX: W * 0.2, sunY: H * 0.3, lx: 0, lTop: 0, img: true };
 }
 function genTown(W, H, HZ) {
@@ -706,11 +738,11 @@ function drawPlant(g, cx, cy, pl, t, P, sc) {
 function shadowAt(g, x, y, rx, ry, P, a) { g.fillStyle = rgb(P.shade, (a || 0.3) * (0.6 + 0.4 * P.litK)); ell(g, x + rx * 0.25, y + 1.5, rx, ry); g.fill(); }
 function drawImageProp(g, im, cx, cy, wTiles) {
   const w = TW * wTiles, h = w * im.naturalHeight / im.naturalWidth;
-  g.drawImage(im, cx - w / 2, cy + TH * 0.32 - h, w, h);
+  g.drawImage(tinted(im), cx - w / 2, cy + TH * 0.32 - h, w, h);
 }
 function drawProp(g, p, P, t) {
   const [cx, cy] = tc(p.i, p.j);
-  if (IMG[p.id]) { shadowAt(g, cx, cy, 22, 8, P, 0.25); drawImageProp(g, IMG[p.id], cx, cy, 1.4); return; }
+  if (IMG[p.id]) { const f = FIT[p.id] || 1; shadowAt(g, cx, cy, 22 * f, 8 * f, P, 0.3); drawImageProp(g, IMG[p.id], cx, cy, f); return; }
   if (p.id === 'basket') drawBasket(g, cx, cy, P);
   else if (p.id === 'well') drawWell(g, cx, cy, P, t);
   else if (p.id === 'bricks') drawBricks(g, cx, cy, P);
@@ -811,10 +843,15 @@ function memoLook(m, T) {
   if (m.st === 's') { const p = clamp((T - m.at) / m.sp, 0, 1); return { alpha: 0.35 + 0.65 * p, glow: 0.2 + 0.55 * p, p }; }
   const R = Math.exp(-(T - m.l) / m.S); return { alpha: 0.28 + 0.72 * R, glow: 0.25 + 0.75 * R, R };
 }
-function lanternPos(m, t) { const [cx, cy] = tc(m.i, m.j); return [cx + 9 + Math.sin(t * 1.3 + m.id) * 1.2, cy - 26]; }
+function lanternBox(cx, cy) { const im = IMG.lantern, h = LANTERN.h, w = h * im.naturalWidth / im.naturalHeight; return { x: cx - w / 2, y: cy + TH * 0.32 - h, w, h }; }
+function lanternPos(m, t) {
+  const [cx, cy] = tc(m.i, m.j);
+  if (IMG.lantern) { const b = lanternBox(cx, cy); return [b.x + b.w * LANTERN.at[0], b.y + b.h * LANTERN.at[1]]; }
+  return [cx + 9 + Math.sin(t * 1.3 + m.id) * 1.2, cy - 26];
+}
 function drawMemo(g, m, P, t, T) {
   const [cx, cy] = tc(m.i, m.j), lk = memoLook(m, T);
-  if (IMG.lantern) { g.save(); g.globalAlpha = lk.alpha; shadowAt(g, cx, cy, 12, 4, P, 0.25); drawImageProp(g, IMG.lantern, cx, cy, 0.9); g.restore(); return; }
+  if (IMG.lantern) { const b = lanternBox(cx, cy); g.save(); g.globalAlpha = lk.alpha; shadowAt(g, cx, cy, 10, 3.5, P, 0.28); g.drawImage(tinted(IMG.lantern), b.x, b.y, b.w, b.h); g.restore(); return; }
   const wood = nightize(mix(hexc('#9A6B4A'), P.lit, 0.3 * P.litK), P), woodS = nightize(mix(hexc('#9A6B4A'), P.shade, 0.45), P);
   g.save(); g.globalAlpha = lk.alpha;
   shadowAt(g, cx, cy, 11, 4, P, 0.28);
@@ -838,7 +875,7 @@ function drawMemo(g, m, P, t, T) {
 function drawAlpaca(g, x, y, face, t, walking, P, alpha, work) {
   if (IMG.alpaca) {
     const im = IMG.alpaca, w = 46, h = w * im.naturalHeight / im.naturalWidth, bob = walking ? -Math.abs(Math.sin(t * 11)) * 2.2 : Math.sin(t * 2) * 0.6;
-    g.save(); g.globalAlpha = alpha; shadowAt(g, x, y, 14, 4.5, P, 0.35); g.translate(x, y + bob - work * 4); g.scale(face, 1); g.drawImage(im, -w / 2, -h + 2, w, h); g.restore(); return;
+    g.save(); g.globalAlpha = alpha; shadowAt(g, x, y, 14, 4.5, P, 0.35); g.translate(x, y + bob - work * 4); g.scale(face, 1); g.drawImage(tinted(im), -w / 2, -h + 2, w, h); g.restore(); return;
   }
   const wool = nightize(mix(hexc('#FFF3EA'), P.lit, 0.2 * P.litK), P), woolS = mix(wool, P.shade, 0.42), woolL = lighten(wool, 0.35);
   const legC = nightize(mix(hexc('#EFE2D8'), P.shade, 0.2), P), hoof = nightize(hexc('#8A7A86'), P), pink = nightize(hexc('#F4A7B9'), P);
@@ -1213,8 +1250,17 @@ function zoomAt(sx, sy, z) {
 function pickAt(sx, sy) {
   const [px, py] = toPlane(sx, sy), hits = [];
   if (S.step >= 1) { const [ax, ay] = iso(AV.x, AV.y); if (Math.abs(px - ax) < 17 && py > ay - 58 && py < ay + 6) hits.push({ kind: 'avatar', d: AV.x + AV.y + 0.02 }); }
-  for (const p of PROPS) if (S.props[p.id]) { const [cx, cy] = tc(p.i, p.j); if (Math.abs(px - cx) < 28 && py > cy - 56 && py < cy + 12) hits.push({ kind: 'prop', id: p.id, i: p.i, j: p.j, d: p.i + p.j + 1 }); }
-  for (const m of S.memos) { const [cx, cy] = tc(m.i, m.j); if (px > cx - 11 && px < cx + 18 && py > cy - 46 && py < cy + 8) hits.push({ kind: 'memo', m, i: m.i, j: m.j, d: m.i + m.j + 1 }); }
+  // 그림 파일로 세운 물건은 그림의 크기만큼 눌린다(우물 지붕까지)
+  for (const p of PROPS) if (S.props[p.id]) {
+    const [cx, cy] = tc(p.i, p.j), im = IMG[p.id], w = im ? TW * (FIT[p.id] || 1) : 56, h = im ? w * im.naturalHeight / im.naturalWidth : 0;
+    const top = im ? Math.min(cy - 56, cy + TH * 0.32 - h) : cy - 56;
+    if (Math.abs(px - cx) < Math.max(28, w / 2) && py > top && py < cy + 12) hits.push({ kind: 'prop', id: p.id, i: p.i, j: p.j, d: p.i + p.j + 1 });
+  }
+  for (const m of S.memos) {
+    const [cx, cy] = tc(m.i, m.j), b = IMG.lantern ? lanternBox(cx, cy) : null;
+    const x0 = b ? Math.min(cx - 11, b.x) : cx - 11, x1 = b ? Math.max(cx + 18, b.x + b.w) : cx + 18, y0 = b ? Math.min(cy - 46, b.y) : cy - 46;
+    if (px > x0 && px < x1 && py > y0 && py < cy + 8) hits.push({ kind: 'memo', m, i: m.i, j: m.j, d: m.i + m.j + 1 });
+  }
   for (const [k, pl] of Object.entries(S.plants)) { const [i, j] = unkey(k), [cx, cy] = tc(i, j), h = plantH(pl); if (Math.abs(px - cx) < (pl.k === 't' && pl.s >= 3 ? 20 : 15) && py > cy - h - 8 && py < cy + 10) hits.push({ kind: 'plant', i, j, d: i + j + 1 }); }
   for (const [k, st] of Object.entries(S.blocks)) {
     const [i, j] = unkey(k), H = st.length * BH + (st.endsWith('r') ? BH * 0.95 - BH : 0);
@@ -1319,6 +1365,7 @@ function pastList(T) {
 function openBook() {
   sheetEl.innerHTML = '';
   const h3 = document.createElement('h3'); h3.textContent = '공책';
+  if (IMG.face) { const me = document.createElement('img'); me.className = 'me'; me.src = IMG.face.src; me.alt = ''; h3.prepend(me); }
   const ta = document.createElement('textarea'); ta.maxLength = 140; ta.placeholder = '마음에 걸리는 것을 적어요';
   const cnt = document.createElement('div'); cnt.className = 'cnt'; cnt.textContent = '0 / 140';
   const row = document.createElement('div'); row.className = 'row';
@@ -1571,6 +1618,15 @@ function drawFinish() {
   ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
   if (grainPat) { ctx.globalAlpha = 0.085; ctx.globalCompositeOperation = 'overlay'; ctx.fillStyle = grainPat; ctx.fillRect(0, 0, VW, VH); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
 }
+// 그림 배경일 때 — 섬 둘레에 물빛을 옅게 깔아, 섬이 그림 속 바다 위에 앉아 보이게
+function drawApron() {
+  const [cx, cy] = iso(N / 2, N / 2), rx = N * TW * 0.74;
+  ctx.save(); ctx.translate(cx, cy + SIDE * 0.7); ctx.scale(1, 0.5);
+  const gr = ctx.createRadialGradient(0, 0, rx * 0.3, 0, 0, rx);
+  gr.addColorStop(0, rgb(P.sea, 0.55)); gr.addColorStop(0.62, rgb(P.sea, 0.3)); gr.addColorStop(1, rgb(P.sea, 0));
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (bgDirty) buildBg(P);
@@ -1579,6 +1635,7 @@ function draw() {
   setScreen(); drawSkyLive(ctx, P, T, ox - BGPAD, oy - BGPAD);
   if (groundDirty) buildGround(P);
   setWorld();
+  if (bgGeo.img) drawApron();
   ctx.drawImage(gC, -(N * TW / 2 + GPAD), -GPAD, gC.width / gScale, gC.height / gScale);
   drawWetAndMarks();
   const list = collect(); list.sort((a, b) => a.d - b.d);
