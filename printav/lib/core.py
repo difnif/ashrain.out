@@ -217,6 +217,18 @@ class Ctx:
                 "ans": uf(AV.fixminus(r["ans"]))}
         if fig:
             item["fig"] = fig
+        # 컨셉 문제 초등부(FRAME concept — cbuild.py): 수준 · 단원 · 유형 · 답 꼴(a) · 확인 — 화면에 쓰는 글은 무대 수식 글자 그대로
+        if r.get("cs"):
+            cs = dict(r["cs"])
+            for k in ("check", "given", "find", "stem"):
+                if isinstance(cs.get(k), str):
+                    cs[k] = uf(AV.fixminus(cs[k]))
+            a = cs.get("a")
+            if a and a.get("o"):
+                cs["a"] = dict(a, o=[dict(o, t=uf(AV.fixminus(o["t"]))) for o in a["o"]])
+            if a and a.get("parts"):
+                cs["a"] = dict(a, parts=[dict(p, l=uf(AV.fixminus(p["l"]))) if isinstance(p.get("l"), str) else p for p in a["parts"]])
+            item["cs"] = cs
         # 답 맞춰 보기 — 등록 정보의 답과 수(數)들이 같아야 한다(형식은 달라도 됨)
         chk = r.get("chk", item["ans"])
         if chk is not False:
@@ -235,14 +247,19 @@ class Ctx:
         return item
 
 # ── 파일 쓰기 ────────────────────────────────────────────────────────────────
-OUT_JS = os.path.join(ROOT, "src", "features", "display", "prints")
-def write_js(P, frame):
-    M = P.mod
-    fn = os.path.join(OUT_JS, f"{frame}-{P.code}.js")
-    head = (f"// ashrain.out — 프린트 「{M.TITLE}」({P.code[:3]}-{P.code[3:]}) 해설 문항 — 생성기가 만든 파일(손으로 고치지 말 것)\n"
-            f"// 프린트와 같은 문항 · 같은 답(프린트 등록 정보로 맞춰 봄) · lab 은 프린트의 문항 번호. 생성기: printav/p/{P.code}.py (printav/README.md)\n"
-            "// 한 문항: no · lab · st 단계 · sub 단계 이름 · q 발문 · plan 방침 · lines 판서 [{ s, memo? }] · ans 답 · fig 그림 DSL(frames/figdsl.jsx)\n")
-    body = "export const ITEMS = [\n" + ",\n".join("  " + json.dumps(it, ensure_ascii=False, separators=(",", ":")) for it in P.out) + ",\n];\n"
+# 문항 자료는 앱 번들 밖(public/av-prints/<액자>-<코드>.json)에 둔다 — 고를 때 들여온다(src/features/display/prints/sig2.js 의 SIG2_LOADERS).
+#   번들에 넣으면(예전 src/.../prints/<액자>-<코드>.js) 프린트 60여 장 · 20 MB 남짓을 vite 가 한 번에 다루다 8 GB 기계에서 빌드가 멈춘다.
+#   한 줄에 한 문항(고친 문항만 diff 에 보이게). 한 문항: no · lab · st 단계 · sub 단계 이름 · q 발문 · plan 방침 · lines 판서 [{ s, memo? }] · ans 답 · fig 그림 DSL
+OUT_JSON = os.path.join(ROOT, "public", "av-prints")
+def json_path(frame, code):
+    return os.path.join(OUT_JSON, f"{frame}-{code}.json")
+def write_json(P, frame):
+    os.makedirs(OUT_JSON, exist_ok=True)
+    fn = json_path(frame, P.code)
     with open(fn, "w", encoding="utf-8") as f:
-        f.write(head + body)
+        f.write('{"v":1,"frame":"%s","code":"%s","items":[\n' % (frame, P.code)
+                + ",\n".join(json.dumps(it, ensure_ascii=False, separators=(",", ":")) for it in P.out) + "\n]}\n")
     return fn
+def read_json_items(frame, code):
+    with open(json_path(frame, code), encoding="utf-8") as f:
+        return json.load(f)["items"]

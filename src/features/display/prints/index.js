@@ -5,7 +5,7 @@
 // 문항 파일은 생성기가 만든 것(손으로 고치지 말 것 — 프로젝트 SRC-새시그니처프린트-해설내보내기-v1.py). 한 문항 꼴은 기본기 해설과 같다:
 //   { no, st 단계, sub 단계 이름, q 발문, plan 방침, lines [{ s, memo? }], ans, fig 그림 DSL(frames/figdsl.jsx — must 1 이면 꼭 보이게) }
 // 초등 · 중등 프린트 해설(eprint · mprint — 세트 = 프린트 한 장, key = 프린트 코드)은 printav/ 생성기가 만든 ./sig2.js(머리 정보 · 들여오기)와
-//   ./eprint-<코드>.js · ./mprint-<코드>.js(문항 — lab 은 프린트의 문항 번호 「1-3」 · 「24(1)」, 이름 자리 「＿＿」는 보는 사람 이름 — lib/viewer.js).
+//   public/av-prints/<액자>-<코드>.json(문항 — 번들 밖에서 fetch. lab 은 프린트의 문항 번호 「1-3」 · 「24(1)」, 이름 자리 「＿＿」는 보는 사람 이름 — lib/viewer.js).
 const TIERS = ["기울기가 양수", "기울기가 음수", "음수 좌표", "순서가 바뀐 두 점", "정수 기울기 종합", "멀리 떨어진 두 점",
   "분수 기울기", "분수 기울기 · 약분", "분수 상수항", "분수 종합"];
 const stageOf = (names) => Object.fromEntries(names.map((s, i) => [i + 1, s]));

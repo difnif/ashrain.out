@@ -1,12 +1,12 @@
 # printav — 프린트 해설 문항 만들기
 #   python3 printav/build.py <코드> … [--preview N] [--no-write]
-#   → src/features/display/prints/<액자>-<코드>.js (컨셉 문제 초등부는 public/concept-sets/elem/ — cbuild.py)
+#   → public/av-prints/<액자>-<코드>.json (컨셉 문제 초등부 FRAME "concept" 는 public/concept-sets/elem/ — cbuild.py)
 #   검산이 하나라도 틀리면 파일을 쓰지 않고 끝 코드 1.
 import os, sys, json, subprocess, warnings
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib.core import Print, write_js, ROOT
+from lib.core import Print, write_json, ROOT
 
 SCRATCH = os.environ.get("PRINTAV_SCRATCH") or os.path.join("/tmp", "printav")
 
@@ -32,7 +32,7 @@ def main(argv):
         if P.errors:
             bad += 1
         elif write and frame != "concept":
-            print("   →", os.path.relpath(write_js(P, frame), ROOT))
+            print("   →", os.path.relpath(write_json(P, frame), ROOT))
             bj = os.path.join(HERE, "built.json")
             built = json.load(open(bj, encoding="utf-8")) if os.path.exists(bj) else {}
             tl = getattr(P.mod, "THUMB", None)

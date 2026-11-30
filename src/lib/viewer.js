@@ -4,7 +4,9 @@
 // 화면에 띄울 때 보는 사람 이름 → 없으면 닉네임 → 둘 다 없으면 무작위 이름(한 번 고르면 그 탭에서는 그대로)으로 채운다(Park 2026-11-30).
 //   이름이 세 글자 이상이면 성을 뗀 이름(김세은 → 세은), 받침이 있으면 「세은이가 · 세은이는 · 세은아」.
 //   교실 모니터(#/admin/…)에서는 선생님 이름 대신 무작위 이름.
-// 기억: 로그인하면 App 이 setViewer({ name, nickname }) — 인쇄 창(public/concept-sets/elem/print/*.html)도 같은 이름을 쓰게 localStorage 에 남긴다.
+// 기억: 로그인하면 App 이 setViewer({ name, nickname }) — 다시 열 때(로그인 확인 전)도 같은 이름이 나오게 localStorage 에 남긴다.
+//   쓰는 곳: 프린트 해설 액자(frames/prints.jsx) · 컨셉 문제 초등부(pages/sets — 세트를 불러올 때 common.viewerSet, 해설 영상 elemScenes,
+//   문제지 · 해설지 elemdocs.js 는 이미 채운 세트로 만든다).
 export const SLOT = "＿＿";
 const LSK = "ash.viewer";
 const POOL = ["하나", "서아", "도윤", "지민", "하준", "서연", "민준", "예린", "유나", "시우"];

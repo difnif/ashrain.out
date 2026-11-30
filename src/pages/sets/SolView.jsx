@@ -5,7 +5,7 @@
 //   · 번호로 가기 · 빠른 정답의 번호 칸을 누르면 그 문항의 해설로 간다. ?no=N 이면 열자마자 그 문항으로.
 //   · 인쇄 · 다운로드는 세트 화면의 「자료」와 같다(여기서는 해설지만 바로 인쇄).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { pad2, printUrl } from "../../lib/conceptsets";
+import { pad2, printUrl, isAvSet } from "../../lib/conceptsets";
 import { splitDoc, scopeCss, openPrintWindow, failPrintWindow } from "./printdoc";
 import { ensureLinks, PAGE_W_PX } from "./paper";
 import { ensureSerif, printDocs } from "./common";
@@ -50,8 +50,10 @@ export default function SolView({ catId, set, at, say }) {
   useEffect(() => {
     let alive = true;
     ensureSerif();
-    fetch(printUrl(catId, set.no, "solutions"), { cache: "no-cache" })
-      .then((r) => { if (!r.ok) throw new Error(`해설지를 불러오지 못했어요 (${r.status})`); return r.text(); })
+    // 초등부(시청각 해설 꼴)는 해설지를 문항에서 바로 만든다(./elemdocs.js) — 이름 자리는 이미 보는 사람 이름
+    (isAvSet(set) ? import("./elemdocs.js").then((m) => m.elemDocHtml(set, "solutions"))
+      : fetch(printUrl(catId, set.no, "solutions"), { cache: "no-cache" })
+        .then((r) => { if (!r.ok) throw new Error(`해설지를 불러오지 못했어요 (${r.status})`); return r.text(); }))
       .then((html) => {
         if (!alive || !hostRef.current) return;
         const doc = splitDoc(html);
@@ -125,7 +127,7 @@ export default function SolView({ catId, set, at, say }) {
               <button type="button" className="cs-x" onClick={() => setJump(false)} aria-label="닫기">✕</button></div>
             <div className="cs-jump">
               {set.items.map((it) => (
-                <button key={it.no} type="button" className="cs-jn" onClick={() => { setJump(false); setTimeout(() => go(it.no), 30); }}>{it.no}</button>
+                <button key={it.no} type="button" className="cs-jn" onClick={() => { setJump(false); setTimeout(() => go(it.no), 30); }}>{it.lab ?? it.no}</button>
               ))}
             </div>
           </div>

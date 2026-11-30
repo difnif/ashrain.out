@@ -46,9 +46,13 @@ def main():
                                      order.index(x["after"]) if x["after"] in order else 999, x["key"]))
     head = ("// ashrain.out — 초등 · 중등 프린트 해설 머리 정보 · 들여오기 (prints/sig2.js) — 생성기가 만든 파일(손으로 고치지 말 것 — printav/export.py)\n"
             "// 세트 = 수업에서 나눠 준 프린트 한 장(key = 프린트 코드). n 해설 문항 수 · after 학생앱 유형별 문제 세트에서 이 기본기 단원 뒤 · stage 단계 이름.\n"
-            "// 문항은 고를 때 들여온다(./eprint-<코드>.js · ./mprint-<코드>.js). SIG2_THUMBS 는 액자 목록 그림용 한 문항씩.\n")
+            "// 문항은 고를 때 들여온다(public/av-prints/eprint-<코드>.json · mprint-<코드>.json — 앱 번들 밖). SIG2_THUMBS 는 액자 목록 그림용 한 문항씩.\n")
     body = "export const SIG2 = " + json.dumps({fr: dict(FRAMES[fr], sets=sets[fr]) for fr in FRAMES}, ensure_ascii=False, indent=1) + ";\n\n"
-    body += "export const SIG2_LOADERS = {\n" + "".join(f'  "{fr}:{c}": () => import("./{fr}-{c}.js"),\n' for fr, c in loaders) + "};\n\n"
+    body += ("/** 문항 파일 하나 → { ITEMS } (예전 모듈 들여오기와 같은 꼴) */\n"
+             "const avPrint = (f) => fetch(`/av-prints/${f}.json`, { cache: \"no-cache\" })\n"
+             "  .then((r) => { if (!r.ok) throw new Error(`프린트 해설을 불러오지 못했어요 (${r.status})`); return r.json(); })\n"
+             "  .then((j) => ({ ITEMS: j.items }));\n")
+    body += "export const SIG2_LOADERS = {\n" + "".join(f'  "{fr}:{c}": () => avPrint("{fr}-{c}"),\n' for fr, c in loaders) + "};\n\n"
     body += "export const SIG2_THUMBS = " + json.dumps(thumbs, ensure_ascii=False, separators=(",", ":")) + ";\n"
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(head + body)
