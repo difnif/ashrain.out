@@ -369,6 +369,27 @@ async function gameChecks(fr, shot, page, off) {
   await fr.evaluate(() => { document.querySelector("#rm").hidden = true; });
   await shot("sm-3d-front");
 
+  // Q. 몸짓 — 눈높이 · 통통 튀지 않는 걸음 · 돌아서기 · 쪼그려 심기(시계를 멈추고 한 칸씩 돌려 본다)
+  await dbg("view", "first"); await fr.waitForTimeout(1500);
+  w = await dbg("w3");
+  ok(w.view === "first" && w.anim.eye > 1.35 && w.anim.eye < 1.65, `Q1 1인칭 눈높이 — 사람 키(1.62)의 눈 자리(${w.anim.eye}칸, 예전 0.72)`);
+  await dbg("view", "behind"); await dbg("put", 6.5, 11.5); await dbg("aim", 6, 2); await fr.waitForTimeout(500);
+  await dbg("freeze", true); await dbg("joy", 0, -0.9); await dbg("tick", 0.6);
+  const g1 = (await dbg("w3")).anim; await dbg("tick", 0.2); const g2 = (await dbg("w3")).anim;
+  await dbg("joy", 0, 0); await dbg("tick", 0.8); const g3 = (await dbg("w3")).anim;
+  ok(g1.walk > 0.8 && g2.ph > g1.ph + 0.5 && g1.lift === 0 && g2.lift === 0 && g3.walk < 0.1, `Q2 걸을 때 발은 땅에 — 그림 전체가 튀지 않고 걸음(위상 ${g1.ph} → ${g2.ph})만 돈다, 멈추면 선다(${g3.walk})`);
+  await dbg("heroFace", 0, 1, 3); await dbg("tick", 0.05); const f1 = (await dbg("w3")).anim; await dbg("tick", 0.35); const f2 = await dbg("w3");
+  ok(f1.flip && !f2.anim.flip && f2.heroV.view === "f", "Q3 돌아설 때는 종이를 뒤집듯 가로로 접혔다 펴지며 앞모습으로");
+  await dbg("tick", 0.5); await dbg("held", { k: "seed", t: "p" }); await dbg("put", 1.5, 2.5); await dbg("aim", 1, 0); await dbg("tick", 0.3);
+  w = await dbg("w3");
+  ok(w.anim.held && w.act === "심기", `Q4 손에 든 씨앗이 3D에서도 손에 보인다(눈앞 칸 '${w.act}')`);
+  await fr.locator("#actA").dispatchEvent("pointerdown"); await dbg("tick", 0.4); const q5 = (await dbg("w3")).anim;
+  await dbg("tick", 1.0); const q5b = (await dbg("w3")).anim; s = await S();
+  ok(q5.act === "plant" && q5.crouch > 0.5 && q5.parts > 5 && !q5b.act && q5b.crouch < 0.1 && s.plants.some((p) => p.at === "1,1"), `Q5 심기 — 쪼그려 앉아(${q5.crouch}) 심고 흙이 튄다(입자 ${q5.parts}), 다 심으면 일어선다`);
+  await fr.locator("#actB").dispatchEvent("pointerdown"); await dbg("tick", 0.8); s = await S();      // 시험으로 심은 것은 다시 뽑아 둔다(뒤의 저장 검사가 그대로 보게)
+  ok(!s.plants.some((p) => p.at === "1,1"), "Q6 거두기(뽑기)도 몸짓으로 — 쪼그려 뽑으면 흙이 튀고 사라진다");
+  await dbg("freeze", false); await dbg("held", null);
+
   // N. 함께 다닐 친구(펫) — 고르기 판 · 3D에서 보는 쪽에 따라 앞 · 옆 · 뒤
   s = await S();
   ok(s.pets === 97 && s.pet === "alpaca", `N1 친구 ${s.pets}종 · 처음 친구는 알파카`);

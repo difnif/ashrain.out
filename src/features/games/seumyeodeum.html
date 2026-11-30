@@ -1381,6 +1381,7 @@ function useProp(id) {
   const p = PROPS.find((q) => q.id === id), [cx, cy] = tc(p.i, p.j);
   let [sx, sy] = toScreen(cx, cy - 30);
   if (W3.on) { const q = W3.screenOf('prop', id); sx = q && q.z < 1 ? clamp(q.x, 60, VW - 60) : VW / 2; sy = q && q.z < 1 ? clamp(q.y, 120, VH - 80) : VH / 2; }
+  if (W3.on) W3.act('take', { id });
   if (id === 'basket') openPick('seed', sx, sy);
   else if (id === 'bricks') openPick('block', sx, sy);
   else if (id === 'well') { setHeld({ k: 'can', n: 6 }); SFX.splash(); puff(cx, cy - 16, 10, { col: hexc('#BFE6F2'), v: 26, g: 60, size: 1.6, life: 0.7 }); }
@@ -1394,6 +1395,7 @@ function plant(i, j) {
   S.plants[k] = { k: S.held.t, s: 0, p: 0, w: 0, t: T0, at: T0 };
   const [cx, cy] = tc(i, j);
   puff(cx, cy, 12, { col: nightize(P.soil, P), v: 34, g: 90, size: 1.7, life: 0.6 });
+  if (W3.on) W3.act('plant', { i, j });
   SFX.pluck(); story('plant'); persist();
 }
 function water(i, j) {
@@ -1405,6 +1407,7 @@ function water(i, j) {
   h.n -= 1;
   if (pl.s < PLANT[pl.k].max) { const T0 = now(); pl.t = T0; pl.w = T0 + stageMs() - pl.p; }
   puff(cx + 6, cy - 22, 14, { col: hexc('#A9DDF0'), v: 30, g: 150, ang: Math.PI * 0.62, spread: 0.8, size: 1.5, life: 0.6 });
+  if (W3.on) W3.act('water', { i, j });
   SFX.splash(); updateHand(); story('water'); persist();
 }
 function placeBlock(i, j) {
@@ -1415,6 +1418,7 @@ function placeBlock(i, j) {
   S.blocks[k] = st + h.m; S.built += 1;
   const [cx, cy] = tc(i, j);
   puff(cx, cy - st.length * BH, 10, { col: nightize(lighten(MATS[h.m].c, 0.2), P), v: 30, g: 60, size: 1.6, life: 0.5, spread: 3 });
+  if (W3.on) W3.act('block', { i, j, lv: st.length, m: h.m });
   SFX.thud(); story('block'); persist();
 }
 function placeMemo(i, j) {
@@ -1424,16 +1428,19 @@ function placeMemo(i, j) {
   const m = { id: S.nid++, i, j, x: h.x, at: T0, sp: seepMs(), st: 's', S: 0, l: 0, r: 0 };
   S.memos.push(m); S.held = null; updateHand();
   const [cx, cy] = tc(i, j); motesTo(cx + 8, cy - 12, 18);
+  if (W3.on) W3.act('memo', { i, j, id: m.id });
   SFX.bell(); story('memo'); persist();
 }
 function admire(i, j) {
   const pl = S.plants[key(i, j)]; if (!pl) return;
   const [cx, cy] = tc(i, j);
   if (pl.s >= PLANT[pl.k].max) { puff(cx, cy - plantH(pl), 8, { kind: 'spark', col: hexc('#FFF1C2'), v: 14, size: 2.4, life: 0.9 }); SFX.chime(0.5); }
+  if (W3.on) W3.act('admire', { i, j });
 }
-function nope() { AV.shake = 0.4; SFX.nope(); }
+function nope() { AV.shake = 0.4; SFX.nope(); if (W3.on) W3.act('nope'); }
 function removeAt(h) {
   const k = key(h.i, h.j), [cx, cy] = tc(h.i, h.j);
+  if (W3.on) W3.act('remove', h);
   if (h.kind === 'block') { const st = S.blocks[k] || ''; if (!st) return; S.blocks[k] = st.slice(0, -1); if (!S.blocks[k]) delete S.blocks[k]; puff(cx, cy - (st.length - 1) * BH - 14, 10, { col: lighten(MATS[st.slice(-1)].c, 0.2), v: 26, g: 50, size: 1.6, life: 0.6, spread: 3 }); SFX.pop(); }
   else if (h.kind === 'plant') { delete S.plants[k]; puff(cx, cy - 4, 10, { col: nightize(P.soil, P), v: 26, g: 80, size: 1.6, life: 0.6 }); SFX.pop(); }
   else if (h.kind === 'memo') { const m = h.m; S.memos = S.memos.filter((q) => q !== m); archive(m, 't'); motesTo(cx + 8, cy - 12, 10); SFX.pop(); }
@@ -1594,7 +1601,7 @@ function onTap(sx, sy) {
   if (closeOverlays()) return;
   const h = pickAt(sx, sy); if (!h) return;
   const held = S.held;
-  if (h.kind === 'avatar') { if (held) drop(); else { AV.work = 0.35; SFX.chime(0.35); } return; }
+  if (h.kind === 'avatar') { if (held) drop(); else { AV.work = 0.35; SFX.chime(0.35); if (W3.on) W3.act('happy'); } return; }
   if (h.kind === 'pet') { openPets(); return; }
   if (h.kind === 'prop') { goNear(h.i, h.j, () => useProp(h.id)); return; }
   if (h.kind === 'memo') { goNear(h.i, h.j, () => openMemo(h.m)); return; }
@@ -2072,10 +2079,10 @@ function draw() {
   ctx.globalCompositeOperation = 'lighter'; drawGlows(); ctx.globalCompositeOperation = 'source-over';
   setScreen(); drawFinish();
 }
-let lastDt = 0.016;
+let lastDt = 0.016, frozen = false;     // frozen — 시험용: 시계를 멈추고 __smDebug.tick 으로 한 칸씩
 function frame(ts) {
-  const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts; T += dt; lastDt = dt;
-  try { update(dt); draw(); } catch (e) { if (!frame.err) { frame.err = true; console.error(e); } }
+  const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+  if (!frozen) { T += dt; lastDt = dt; try { update(dt); draw(); } catch (e) { if (!frame.err) { frame.err = true; console.error(e); } } }
   requestAnimationFrame(frame);
 }
 
@@ -2172,7 +2179,7 @@ const W3 = (() => {
   // three.js · WebGL 이 없을 때 — 3인칭으로만 돈다(아래 이름들은 모두 빈 손)
   const no = () => null;
   Object.assign(me, { enable: no, setView: no, view: () => 'iso', state: () => ({ on: false, ok: false }), resize: no, frame: no, pick: no, look: no, zoom: no, mark: no,
-    screenOf: no, faceTile: no, onReveal: no, actA: no, actB: no, land: () => false });
+    screenOf: no, faceTile: no, onReveal: no, actA: no, actB: no, act: no, land: () => false });
   if (!T3) return me;
   const cv3 = $('#cv3');
   let R = null;
@@ -2180,7 +2187,8 @@ const W3 = (() => {
   if (!R || !R.getContext()) return me;
   me.ok = true;
   const V3 = T3.Vector3, C3 = (c) => new T3.Color(c[0] / 255, c[1] / 255, c[2] / 255), setC = (col, c) => col.setRGB(c[0] / 255, c[1] / 255, c[2] / 255);
-  const HALF = N / 2, BH3 = 0.7, SEA = -0.32, EYE = 0.72, D_BEHIND = 2.7, D_MAX = 4.4;
+  // 1인칭 눈높이는 사람 키(1.62칸)의 0.93 — 1.5칸(예전 0.72는 사람 그림이 오기 전 값이라 무릎께였다)
+  const HALF = N / 2, BH3 = 0.7, SEA = -0.32, EYE = PERSON_H * 0.93, HEAD = PERSON_H * 0.8, D_BEHIND = 2.7, D_MAX = 4.4;
   const wX = (x) => x - HALF, wZ = (y) => y - HALF, tX = (X) => X + HALF, tY = (Z) => Z + HALF;
   const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const h21 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -2213,6 +2221,7 @@ const W3 = (() => {
   const TX = {
     glow: cvTex(64, 64, (g, w, h) => radial(g, w, h, [[0, 'rgba(255,255,255,1)'], [0.25, 'rgba(255,255,255,.55)'], [1, 'rgba(255,255,255,0)']])),
     blob: cvTex(64, 64, (g, w, h) => radial(g, w, h, [[0, 'rgba(0,0,0,.55)'], [0.55, 'rgba(0,0,0,.28)'], [1, 'rgba(0,0,0,0)']])),
+    dot: cvTex(32, 32, (g, w, h) => radial(g, w, h, [[0, 'rgba(255,255,255,1)'], [0.5, 'rgba(255,255,255,.9)'], [0.8, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']])),
     ring: cvTex(64, 64, (g, w, h) => { g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 5; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 6, 0, Math.PI * 2); g.stroke(); }),
     // 풀결 — 회색 붓 자국을 겹쳐 땅빛에 곱한다(가까이 가면 붓질이 보이게)
     grass: cvTex(256, 256, (g, w, h) => {
@@ -2361,6 +2370,94 @@ const W3 = (() => {
   const blobMat = new T3.MeshBasicMaterial({ map: TX.blob, transparent: true, depthWrite: false, opacity: 0.5 });
   const FLAT = new T3.PlaneGeometry(1, 1); FLAT.rotateX(-Math.PI / 2);
   const blob = (r) => { const m = new T3.Mesh(FLAT, blobMat); m.scale.set(r * 2, 1, r * 1.4); m.position.y = 0.02; m.renderOrder = 1; return m; };
+
+  // ── 살아 있는 그림 — 주인공 · 펫은 판을 잘게 나눠(정점 셰이더로) 걷기 · 숨쉬기 · 쪼그려 앉기 · 숙이기 · 뻗기를 그린다 ──
+  //    통째로 튀지 않게: 발은 땅에 두고 몸만 오르내리며, 디딤발을 번갈아 든다(사람의 앞 · 뒤 모습은 왼 · 오른발, 네 발 짐승은 앞 · 뒤 반쪽).
+  //    옆모습의 사람은 다리를 앞뒤로 흔들고 가는 쪽으로 조금 기운다. 길이는 모두 '그림 키'에 대한 비율(가로는 uAsp = 키 ÷ 너비로 바꿔 쓴다)
+  const RIG = new T3.PlaneGeometry(1, 1, 10, 30); RIG.translate(0, 0.5, 0);
+  const RIG_HEAD = 'uniform float uWalk; uniform float uPh; uniform float uSide; uniform float uQuad; uniform float uHip; uniform float uAsp;' +
+    ' uniform float uCrouch; uniform float uLean; uniform float uReach; uniform float uBreath; uniform float uShake;';
+  const RIG_BODY = `vec3 transformed = vec3(position);
+  {
+    float y = position.y, x = position.x, hip = uHip;
+    float legW = 1.0 - smoothstep(0.0, hip, y), hipW = 1.0 - legW, kneeW = legW * hipW * 4.0;
+    float up = clamp((y - hip) / max(0.05, 1.0 - hip), 0.0, 1.0);
+    float s1 = sin(uPh), c2 = cos(2.0 * uPh), dy = 0.0, dx = 0.0;
+    dy += uWalk * 0.02 * (0.5 - 0.5 * c2) * hipW;
+    float wR = smoothstep(-0.05, 0.05, x);
+    float lift = mix(max(0.0, s1), max(0.0, -s1), wR);
+    dy += uWalk * lift * mix(0.06 * (1.0 - uSide), 0.07, uQuad) * legW;
+    dx += (1.0 - uQuad) * uSide * uWalk * 0.085 * s1 * legW;
+    dx += (1.0 - uSide) * uWalk * 0.015 * s1 * hipW;
+    dx += (1.0 - uQuad) * uSide * uWalk * 0.04 * up;
+    dy += uQuad * uWalk * 0.012 * sin(2.0 * uPh + 1.2) * up;
+    dy += (1.0 - uWalk) * 0.007 * sin(uBreath) * up;
+    dy -= uCrouch * 0.42 * hip * hipW;
+    dx += uSide * uCrouch * 0.07 * kneeW;
+    dx += uSide * uLean * 0.16 * up * up;
+    dy -= uLean * mix(0.12, 0.05, uSide) * up * (1.0 - hip) + uSide * uLean * 0.04 * up * up;
+    dy += uReach * 0.05 * up;
+    dx += uShake * 0.035 * up;
+    transformed.x = x * (1.0 + uCrouch * 0.16 * kneeW * (1.0 - uSide)) + dx * uAsp;
+    transformed.y = y + dy;
+  }`;
+  function rigMat(tex) {
+    const U = {}; for (const k of ['uWalk', 'uPh', 'uSide', 'uQuad', 'uHip', 'uAsp', 'uCrouch', 'uLean', 'uReach', 'uBreath', 'uShake']) U[k] = { value: 0 };
+    U.uHip.value = 0.47; U.uAsp.value = 3;
+    const m = new T3.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.04, fog: true, side: T3.DoubleSide });
+    m.userData.own = true; m.userData.rig = U;
+    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + RIG_HEAD).replace('#include <begin_vertex>', RIG_BODY); };
+    m.customProgramCacheKey = () => 'seum-rig-1';
+    return m;
+  }
+  function rigBoard(tex, h) { const im = tex.image, m = new T3.Mesh(RIG, rigMat(tex)); m.scale.set(h * im.width / im.height, h, 1); bbs.push(m); return m; }
+  // 몸짓 — 0 → 1 → 1 → 0 으로 오르내리는 곡선을 겹쳐 만든다(u = 0 ~ 1)
+  const bump = (u, a, b, c, d) => (u < a ? 0 : u < b ? ease((u - a) / (b - a)) : u < c ? 1 : u < d ? 1 - ease((u - c) / (d - c)) : 0);
+  const POSE = {
+    plant: { dur: 0.95, f: (u) => { const c = bump(u, 0, 0.28, 0.62, 0.95); return { crouch: c, lean: c * 0.55 }; } },
+    water: { dur: 1.25, f: (u) => { const c = bump(u, 0, 0.16, 0.8, 1); return { lean: c * (0.42 + 0.07 * Math.sin(u * 24)), crouch: c * 0.12 }; } },
+    block: { dur: 0.75, f: (u) => { const p = bump(u, 0.24, 0.42, 0.5, 0.75); return { reach: bump(u, 0, 0.16, 0.2, 0.38), lean: p * 0.6, crouch: p * 0.25 }; } },
+    memo: { dur: 0.95, f: (u) => { const c = bump(u, 0, 0.25, 0.55, 0.9); return { crouch: c * 0.6, lean: c * 0.45 }; } },
+    take: { dur: 0.8, f: (u) => ({ lean: bump(u, 0, 0.25, 0.4, 0.62) * 0.7, reach: bump(u, 0.45, 0.6, 0.66, 0.8) * 0.6 }) },
+    remove: { dur: 0.8, f: (u) => { const c = bump(u, 0, 0.22, 0.32, 0.5); return { crouch: c * 0.7, lean: c * 0.4, reach: bump(u, 0.45, 0.58, 0.64, 0.8) * 0.7 }; } },
+    admire: { dur: 0.9, f: (u) => ({ lean: Math.sin(u * Math.PI * 2) * 0.2 * (1 - u), reach: bump(u, 0, 0.2, 0.4, 0.62) * 0.35 }) },
+    nope: { dur: 0.45, f: (u) => ({ shake: Math.sin(u * Math.PI * 6) * (1 - u) }) },
+    happy: { dur: 0.7, f: (u) => ({ reach: bump(u, 0, 0.18, 0.3, 0.7) * 0.9, crouch: bump(u, 0, 0.08, 0.1, 0.2) * 0.2 }) },
+  };
+  // 한 사람(또는 펫)의 몸짓 상태 — ph: 걸음의 위상(걸은 거리로 돈다), walk: 걷는 정도, act: 하고 있는 몸짓, flip: 돌아서는 중
+  const rigA = (hip, quad, cyc) => ({ ph: 0, walk: 0, crouch: 0, lean: 0, reach: 0, shake: 0, step: 0, act: null, flip: null, shown: null, hip, quad, cyc, px: NaN, py: NaN, onStep: null });
+  const HA = rigA(0.47, 0, 1.05), PA = rigA(0.42, 1, 1.6);
+  const PET_HIP = { dog: 0.42, cat: 0.38, bird: 0.3, horse: 0.5, bear: 0.38, farm: 0.42, wild: 0.42 };   // 그림 키에서 다리가 차지하는 몫
+  function rigStep(A, mat, dt, moved, H, side, asp) {
+    const walking = dt > 0 && moved / dt > 0.25 && moved < 1;
+    A.walk += ((walking ? 1 : 0) - A.walk) * Math.min(1, dt * 9);
+    if (walking) A.ph += moved / (H * A.cyc) * Math.PI * 2;
+    else if (A.walk < 0.04) A.ph = Math.round(A.ph / Math.PI) * Math.PI;      // 멈추면 두 발을 모은 자리로
+    const st = Math.floor(A.ph / Math.PI); if (st !== A.step) { A.step = st; if (A.walk > 0.5 && A.onStep) A.onStep(); }
+    let pz = null;
+    if (A.act) { const u = (T - A.act.t0) / A.act.dur; if (u >= 1) A.act = null; else if (u >= 0) pz = POSE[A.act.kind].f(u); }
+    const k = Math.min(1, dt * 18);
+    for (const c of ['crouch', 'lean', 'reach']) A[c] += (((pz && pz[c]) || 0) - A[c]) * k;
+    A.shake = (pz && pz.shake) || 0;
+    const U = mat.userData.rig; if (!U) return;
+    U.uWalk.value = A.walk; U.uPh.value = A.ph; U.uSide.value = side ? 1 : 0; U.uQuad.value = A.quad; U.uHip.value = A.hip; U.uAsp.value = asp;
+    U.uCrouch.value = A.crouch; U.uLean.value = A.lean; U.uReach.value = A.reach; U.uShake.value = A.shake; U.uBreath.value = T * 2.3 + A.hip * 7;
+  }
+  // 돌아서기 — 보는 쪽(앞 · 옆 · 뒤 · 좌우)이 바뀌면 종이를 뒤집듯 가로로 접혔다 펴지며 바꾼다(0.22초). 돌려주는 값은 가로 배율
+  function flipStep(A, want, swap) {
+    if (!A.shown) { A.shown = want; swap(want); return 1; }
+    if (A.flip) {
+      const u = (T - A.flip.t0) / 0.22;
+      if (u >= 0.5 && !A.flip.done) { A.flip.done = true; A.shown = A.flip.to; swap(A.shown); }
+      if (u >= 1) { A.flip = null; return 1; }
+      return Math.max(0.04, Math.abs(Math.cos(Math.PI * u)));
+    }
+    if (want.k !== A.shown.k) {
+      if (want.v === A.shown.v && want.m === A.shown.m) { A.shown = want; swap(want); return 1; }     // 그림만 새로 왔을 때는 바로
+      A.flip = { t0: T, to: want, done: false };
+    }
+    return 1;
+  }
   // 둘레 나무 · 풀꽃(꾸밈) — 언덕에 흩어 둔다
   const deco = new T3.Group(); scene.add(deco);
   { const r = rng(63);
@@ -2395,7 +2492,11 @@ const W3 = (() => {
   const soilMat = new T3.MeshLambertMaterial({ map: soilTex }), soilWetMat = new T3.MeshLambertMaterial({ map: soilTex, color: 0x9a8c86 });
   let hero = null, heroBlob = null; const memoObjs = [], propObjs = {};
   const glowMat = () => new T3.SpriteMaterial({ map: TX.glow, color: 0xffc98a, blending: T3.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 });
-  function clearDyn() { for (const c of [...dyn.children]) { dyn.remove(c); if (c.material && c.material.userData && c.material.userData.own) c.material.dispose(); } pickables.length = 0; memoObjs.length = 0; for (const k of Object.keys(propObjs)) delete propObjs[k]; bbs.length = 0; for (const c of deco.children) if (c.geometry === QUAD) bbs.push(c); }
+  function clearDyn() {
+    for (const c of [...dyn.children]) { dyn.remove(c); if (c.material && c.material.userData && c.material.userData.own) c.material.dispose(); }
+    pickables.length = 0; memoObjs.length = 0; for (const k of Object.keys(propObjs)) delete propObjs[k]; bbs.length = 0; for (const c of deco.children) if (c.geometry === QUAD) bbs.push(c);
+    for (let k = live.length - 1; k >= 0; k--) if (!live[k].ghost) live.splice(k, 1);    // 남은 등장은 다시 세울 때 키로 이어 붙인다
+  }
   function build() {
     clearDyn();
     const T0 = now();
@@ -2408,27 +2509,37 @@ const W3 = (() => {
       const [i, j] = unkey(k), X = wX(i + 0.5), Z = wZ(j + 0.5);
       for (let lv = 0; lv < st.length; lv++) {
         const t = st[lv], m = new T3.Mesh(t === 'r' ? ROOF : BOX, blockMat[t] || blockMat.b);
-        m.position.set(X, t === 'r' ? BH3 * lv + BH3 * 0.475 : BH3 * (lv + 0.5), Z); m.userData.hit = { kind: 'block', i, j }; dyn.add(m); pickables.push(m);
+        m.position.set(X, t === 'r' ? BH3 * lv + BH3 * 0.475 : BH3 * (lv + 0.5), Z); m.userData.hit = { kind: 'block', i, j, lv }; dyn.add(m); pickables.push(m);
+        attachSpawn(m, `b${i},${j},${lv}`);
       }
     }
+    for (const k of [...shownStage.keys()]) if (!S.plants[k]) shownStage.delete(k);
     for (const [k, pl] of Object.entries(S.plants)) {
-      const [i, j] = unkey(k), tex = plantTex(pl), m = billboard(tex, plantH3(pl, tex), true); m.material.userData.own = true;
+      // 물을 주면 자람은 바로 기록되지만, 그림은 물이 닿을 때(pop 시작) 바뀐다. 시간이 흘러 자란 것은 다시 세울 때 톡 커지며
+      let s = pl.s; const was = shownStage.get(k), sp = spawnQ.get('p' + k);
+      if (sp && sp.kind === 'pop' && T < sp.t0 && was !== undefined && was < s) s = was;
+      else if (was !== undefined && s > was && !sp) spawnQ.set('p' + k, { kind: 'pop', t0: T });
+      shownStage.set(k, s);
+      const [i, j] = unkey(k), tex = plantTex({ ...pl, s }), m = billboard(tex, plantH3({ ...pl, s }, tex), true); m.material.userData.own = true;
       m.position.set(wX(i + 0.5), 0, wZ(j + 0.5)); m.userData.hit = { kind: 'plant', i, j }; dyn.add(m); pickables.push(m);
+      attachSpawn(m, 'p' + k);
     }
     for (const mm of S.memos) {
       const m = billboard(lanternTex(), 1.35, true); m.material.userData.own = true; m.position.set(wX(mm.i + 0.5), 0, wZ(mm.j + 0.5)); m.userData.hit = { kind: 'memo', m: mm, i: mm.i, j: mm.j }; dyn.add(m); pickables.push(m);
       const gl = new T3.Sprite(glowMat()); gl.material.userData.own = true; gl.scale.set(0.9, 0.9, 1); dyn.add(gl);
       const b = blob(0.3); b.position.set(m.position.x + 0.08, 0.02, m.position.z); dyn.add(b);
       memoObjs.push({ m: mm, bb: m, gl });
+      attachSpawn(m, 'm' + mm.id);
     }
-    hero = billboard(heroTexOf(heroF.view), PERSON_H, true); hero.material.side = T3.DoubleSide; hero.material.userData.own = true;
-    hero.userData.hit = { kind: 'avatar' }; hero.userData.key = ''; dyn.add(hero);
+    hero = rigBoard(heroTexOf(HA.shown ? HA.shown.v : heroF.view), PERSON_H);
+    hero.userData.hit = { kind: 'avatar' }; dyn.add(hero); HA.shown = null; HA.flip = null;
     heroBlob = blob(0.42); dyn.add(heroBlob);
-    petM = billboard(petTexOf(pet.view), PET_H.M, true); petM.material.side = T3.DoubleSide; petM.material.userData.own = true;
-    petM.userData.hit = { kind: 'pet' }; petM.userData.key = ''; dyn.add(petM); pickables.push(petM);
+    petM = rigBoard(petTexOf(PA.shown ? PA.shown.v : pet.view), PET_H.M);
+    petM.userData.hit = { kind: 'pet' }; dyn.add(petM); pickables.push(petM); PA.shown = null; PA.flip = null;
     petBlob = blob(0.34); dyn.add(petBlob);
     tintAll();
   }
+  const rebuild = () => { me.sig = ''; me.sigT = 0; };
   // ── 펫 — 플레이어의 오른쪽 곁을 따라다닌다(멀어지면 곁으로 건너온다). 가는 쪽을 보고, 멈추면 잠시 뒤 사진기(나)를 돌아본다.
   //    사진기 쪽을 보면 앞모습, 등지면 뒷모습, 그 사이는 옆모습(오른쪽을 보면 그대로, 왼쪽이면 뒤집어) ──
   let petM = null, petBlob = null;
@@ -2476,7 +2587,7 @@ const W3 = (() => {
   me.petFace = (fx, fy, sec = 5) => { const l = Math.hypot(fx, fy) || 1; pet.fx = fx / l; pet.fy = fy / l; pet.hold = sec; pet.idle = 0; };
   me.petPut = (x, y) => { pet.x = x; pet.y = y; pet.vx = pet.vy = 0; pet.init = true; };
   // ── 앞 칸 표시 · 손에 든 블록의 그림자 · 밭 눈금 · 이야기가 가리키는 물건 · 누른 자리 ──
-  const frontLine = new T3.LineLoop(new T3.BufferGeometry().setFromPoints([new V3(-0.5, 0, -0.5), new V3(0.5, 0, -0.5), new V3(0.5, 0, 0.5), new V3(-0.5, 0, 0.5)]), new T3.LineBasicMaterial({ color: 0xfff1dc, transparent: true, opacity: 0.8, depthTest: false }));
+  const frontLine = new T3.LineLoop(new T3.BufferGeometry().setFromPoints([new V3(-0.5, 0, -0.5), new V3(0.5, 0, -0.5), new V3(0.5, 0, 0.5), new V3(-0.5, 0, 0.5)]), new T3.LineBasicMaterial({ color: 0xfff1dc, transparent: true, opacity: 0.8 }));   // 주인공 뒤에 가리면 가려지게
   frontLine.renderOrder = 5; scene.add(frontLine);
   const ghost = new T3.Mesh(BOX, new T3.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false })); scene.add(ghost);
   const gridPts = []; for (let k = 0; k <= N; k++) { gridPts.push(new V3(-HALF + k, 0.02, -HALF), new V3(-HALF + k, 0.02, HALF), new V3(-HALF, 0.02, -HALF + k), new V3(HALF, 0.02, -HALF + k)); }
@@ -2484,9 +2595,220 @@ const W3 = (() => {
   const hint = new T3.Mesh(FLAT, new T3.MeshBasicMaterial({ map: TX.glow, color: 0xffd9a8, transparent: true, depthWrite: false, blending: T3.AdditiveBlending })); hint.scale.set(2.2, 1, 1.6); scene.add(hint);
   const mark = new T3.Mesh(FLAT, new T3.MeshBasicMaterial({ map: TX.ring, transparent: true, depthWrite: false, opacity: 0 })); scene.add(mark); let markT = -9;
 
+  // ── 입자 — 흙 · 물방울 · 먼지 · 반짝임. 점 하나하나가 화면을 향한 동그라미(크기는 칸 단위, 멀수록 작게) ──
+  const PMAX = 700, pGeo = new T3.BufferGeometry();
+  const pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), pSz = new Float32Array(PMAX), pAl = new Float32Array(PMAX);
+  pGeo.setAttribute('position', new T3.BufferAttribute(pPos, 3)); pGeo.setAttribute('pcol', new T3.BufferAttribute(pCol, 3));
+  pGeo.setAttribute('psz', new T3.BufferAttribute(pSz, 1)); pGeo.setAttribute('pal', new T3.BufferAttribute(pAl, 1));
+  const pMat = new T3.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uTex: { value: TX.dot }, uScale: { value: 500 } },
+    vertexShader: 'attribute vec3 pcol; attribute float psz; attribute float pal; uniform float uScale; varying vec3 vC; varying float vA;' +
+      ' void main(){ vC = pcol; vA = pal; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = psz * uScale / max(0.12, -mv.z); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform sampler2D uTex; varying vec3 vC; varying float vA; void main(){ float a = texture2D(uTex, gl_PointCoord).a * vA; if (a < 0.01) discard; gl_FragColor = vec4(vC, a); }',
+  });
+  const pts = new T3.Points(pGeo, pMat); pts.frustumCulled = false; pts.renderOrder = 6; scene.add(pts);
+  const PS = [];
+  const PCOL = { soil: '#6E4A31', soilL: '#A27552', water: '#B5E3F4', waterD: '#7DC2E4', dust: '#EFE3CC', spark: '#FFF1C2', mote: '#FFDDB0', leaf: '#8DBE7A', brick: '#F0B597', wood: '#D2A276', glass: '#DDF0FA', roof: '#8592CF' };
+  const pcol = (c) => { const h = hexc(PCOL[c] || c); return [h[0] / 255 * tintCol.r, h[1] / 255 * tintCol.g, h[2] / 255 * tintCol.b]; };
+  const rr = (a) => (Array.isArray(a) ? a[0] + Math.random() * (a[1] - a[0]) : a);
+  // o: x · y · z(가운데), jit(흩어짐), vy · vh(위 · 옆 빠르기), dir([dx, dz] 쏠림), g(중력), drag, size, a(진하기), life, col(이름 · 여럿), floor(땅에 닿으면 끝), rise(떠오름)
+  function emit(n, o) {
+    for (let k = 0; k < n && PS.length < PMAX; k++) {
+      const a = Math.random() * Math.PI * 2, vh = rr(o.vh ?? 0.5) * Math.sqrt(Math.random()), j = o.jit ?? 0.08;
+      const life = rr(o.life ?? 0.7), cols = Array.isArray(o.col) ? o.col : [o.col || 'dust'];
+      PS.push({ x: o.x + (Math.random() - 0.5) * j * 2, y: o.y + (Math.random() - 0.5) * (o.jy ?? j), z: o.z + (Math.random() - 0.5) * j * 2,
+        vx: Math.cos(a) * vh + (o.dir ? o.dir[0] : 0), vy: rr(o.vy ?? 1), vz: Math.sin(a) * vh + (o.dir ? o.dir[1] : 0),
+        g: o.g ?? 9, drag: o.drag ?? 0, size: rr(o.size ?? 0.07), a: o.a ?? 1, life, max: life, col: pcol(cols[(Math.random() * cols.length) | 0]),
+        floor: o.floor, hit: o.hit, grow: o.grow || 0 });
+    }
+  }
+  function stepP3(dt) {
+    let n = 0;
+    for (let k = PS.length - 1; k >= 0; k--) {
+      const p = PS[k]; p.life -= dt;
+      if (p.life > 0) {
+        p.vy -= p.g * dt; if (p.drag) { const d = Math.exp(-p.drag * dt); p.vx *= d; p.vy *= d; p.vz *= d; }
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.size += p.grow * dt;
+        if (p.floor !== undefined && p.y < p.floor && p.vy < 0) { p.life = 0; if (p.hit) p.hit(p); }
+      }
+      if (p.life <= 0) { PS.splice(k, 1); continue; }
+    }
+    for (const p of PS) {
+      const f = p.life / p.max, i3 = n * 3;
+      pPos[i3] = p.x; pPos[i3 + 1] = p.y; pPos[i3 + 2] = p.z; pCol[i3] = p.col[0]; pCol[i3 + 1] = p.col[1]; pCol[i3 + 2] = p.col[2];
+      pSz[n] = p.size; pAl[n] = p.a * Math.min(1, f * 2.5); n++;
+    }
+    pGeo.setDrawRange(0, n);
+    for (const k of ['position', 'pcol', 'psz', 'pal']) pGeo.attributes[k].needsUpdate = true;
+  }
+  // 물줄기 — 손에서 칸까지 포물선으로 물방울을 잇달아 보낸다
+  const streams = [];
+  // 잠시 뒤에 할 일(몸짓에 맞춰 흙이 튀거나 블록이 내려앉게)
+  const later = [];
+  const after = (sec, fn) => later.push({ t: T + sec, fn });
+  // 새로 생긴 것 · 자란 것의 등장 — 다시 세울 때(build)마다 키로 찾아 이어 붙인다
+  const spawnQ = new Map();      // 키 → { kind, t0 }
+  const SPAWN_DUR = { grow: 0.55, pop: 0.5, drop: 0.55, rise: 0.65 };
+  const live = [];               // 지금 움직이는 것 { m, kind, t0, x, y, z, sx, sy, sz, ghost }
+  const fxG = new T3.Group(); scene.add(fxG);   // 거둔 것의 남은 모습(사라지는 동안)
+  function attachSpawn(m, k) {
+    const sp = spawnQ.get(k); if (!sp) return;
+    if (T - sp.t0 > (SPAWN_DUR[sp.kind] || 0.6)) { spawnQ.delete(k); return; }
+    live.push({ m, kind: sp.kind, t0: sp.t0, x: m.position.x, y: m.position.y, z: m.position.z, sx: m.scale.x, sy: m.scale.y, sz: m.scale.z });
+  }
+  const shownStage = new Map();  // 밭 칸 → 지금 보이는 자람 단계(물을 주면 물이 닿을 때 바뀌게)
+  const easeBack = (u) => { const c = 1.9; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); };
+  const bounce = (u) => { const n = 7.5625, d = 2.75; if (u < 1 / d) return n * u * u; if (u < 2 / d) return n * (u -= 1.5 / d) * u + 0.75; if (u < 2.5 / d) return n * (u -= 2.25 / d) * u + 0.9375; return n * (u -= 2.625 / d) * u + 0.984375; };
+  function stepLive() {
+    for (let k = live.length - 1; k >= 0; k--) {
+      const L = live[k], m = L.m, dur = SPAWN_DUR[L.kind] || L.dur || 0.6, u = (T - L.t0) / dur;
+      if (u >= 1) {
+        if (L.ghost) { fxG.remove(m); if (m.material && m.material.dispose) m.material.dispose(); }
+        else { m.position.set(L.x, L.y, L.z); m.scale.set(L.sx, L.sy, L.sz); }
+        live.splice(k, 1); continue;
+      }
+      if (L.kind === 'grow') { const s = u < 0 ? 0.001 : Math.max(0.001, easeBack(u)); m.scale.set(L.sx * s, L.sy * s, L.sz); }
+      else if (L.kind === 'pop') { const b = u < 0 ? 0 : Math.sin(Math.PI * u) * (1 - u * 0.4); m.scale.set(L.sx * (1 + 0.18 * b), L.sy * (1 + 0.12 * b), L.sz); }
+      else if (L.kind === 'rise') { const s = u < 0 ? 0.001 : Math.max(0.001, easeBack(u)); m.scale.set(L.sx, L.sy * s, L.sz); }
+      else if (L.kind === 'drop') {
+        if (u < 0) { m.visible = false; continue; } m.visible = true;
+        const b = bounce(Math.min(1, u * 1.15)); m.position.y = L.y + (1 - b) * 1.3;
+        const sq = u > 0.3 ? Math.sin(Math.min(1, (u - 0.3) / 0.35) * Math.PI) * 0.12 : 0; m.scale.set(L.sx * (1 + sq), L.sy * (1 - sq), L.sz * (1 + sq));
+      } else if (L.kind === 'gone-block') {
+        // 거둔 블록 — 톡 떠올랐다가 작아지며 사라진다
+        const e = Math.max(0, u), s = Math.max(0.001, 1 - ease(e));
+        m.position.y = L.y + Math.sin(Math.min(1, e * 1.6) * Math.PI * 0.5) * 0.45; m.rotation.y = e * 1.2; m.scale.set(L.sx * s, L.sy * s, L.sz * s);
+      } else if (L.kind === 'gone-plant') { const s = 1 - ease(Math.max(0, u)); m.scale.set(L.sx * (1 + (1 - s) * 0.3), L.sy * s + 0.001, 1); }
+      else if (L.kind === 'gone-memo') { const e = ease(Math.max(0, u)); m.position.y = L.y + e * 0.9; m.material.opacity = 1 - e; }
+      if (L.ghost && m.geometry === QUAD) m.rotation.y = Math.atan2(camera.position.x - m.position.x, camera.position.z - m.position.z);
+    }
+  }
+  // 손에 든 것 — 3D에서도 손에 보이게(뒷모습이면 오른손, 1인칭이면 화면 아래)
+  const heldM = new T3.Mesh(QUAD, new T3.MeshBasicMaterial({ transparent: true, alphaTest: 0.05, fog: true, side: T3.DoubleSide })); heldM.visible = false; heldM.renderOrder = 3; scene.add(heldM);
+  let heldKey = '';
+  const heldKeyOf = (h) => (h ? [h.k, h.t || h.m || '', h.k === 'can' ? (h.n > 0 ? 1 : 0) : ''].join(':') : '');
+  const HAND = new V3();
+  function handPos(out) {
+    // 오른손 자리 — 보이는 모습에 따라(뒤: 사진기 오른쪽, 앞: 왼쪽, 옆: 보는 쪽 앞)
+    const X = wX(AV.x), Z = wZ(AV.y), y0 = groundY(X, Z), cx = camera.position.x - X, cz = camera.position.z - Z, cl = Math.hypot(cx, cz) || 1, ux = cx / cl, uz = cz / cl;
+    const rx = uz, rz = -ux, v = HA.shown ? HA.shown.v : 'b', sm = HA.shown && HA.shown.m ? -1 : 1;
+    const side = v === 'b' ? 0.2 : v === 'f' ? -0.2 : 0.2 * sm, fwdk = v === 's' ? 0.14 : 0;
+    const crouchDrop = HA.crouch * 0.42 * HA.hip * PERSON_H, bob = HA.walk * 0.02 * PERSON_H * (0.5 - 0.5 * Math.cos(2 * HA.ph));
+    out.set(X + rx * side + ux * 0.07 + (v === 's' ? rx * sm * fwdk : 0), y0 + PERSON_H * 0.46 - crouchDrop + bob + HA.reach * 0.08 + Math.sin(HA.ph) * 0.02 * HA.walk, Z + rz * side + uz * 0.07 + (v === 's' ? rz * sm * fwdk : 0));
+    // 숙이면 손이 앞으로
+    if (HA.lean > 0.01) { const [fx, fy] = [heroF.fx, heroF.fy]; out.x += fx * HA.lean * 0.3; out.z += fy * HA.lean * 0.3; out.y -= HA.lean * 0.12; }
+    return out;
+  }
+  const heldTexOf = (k) => codeTex('held:' + k, 40, 40, (g, w, h) => drawHeldIcon(g, w / 2, h / 2 - 2, 1.05, PN));
+  function stepHeld() {
+    const k = heldKeyOf(S.held), first = me.dist < 0.35;
+    if (k !== heldKey) { heldKey = k; if (k) { heldM.material.map = heldTexOf(k); heldM.material.needsUpdate = true; heldM.material.color.copy(tintCol); } }
+    const show = !!k && mode === 'play' && S.step >= 1 && (first || (hero && hero.visible));
+    heldM.visible = show; if (!show) return;
+    const tilt = HA.act && HA.act.kind === 'water' ? -0.9 * bump((T - HA.act.t0) / HA.act.dur, 0, 0.16, 0.8, 1) : 0;
+    if (first) {
+      // 1인칭 — 화면 오른쪽 아래, 걸음에 맞춰 살짝 흔들린다
+      const cp = camera.position, f = new V3(), up = new V3(0, 1, 0); camera.getWorldDirection(f); const r = new V3().crossVectors(f, up).normalize(), u2 = new V3().crossVectors(r, f);
+      const sw = Math.sin(HA.ph) * 0.012 * HA.walk, bb = Math.abs(Math.cos(HA.ph)) * 0.01 * HA.walk;
+      heldM.position.copy(cp).addScaledVector(f, 0.62).addScaledVector(r, 0.2 + sw).addScaledVector(u2, -0.27 + bb - HA.lean * 0.08);
+      heldM.scale.set(0.15, 0.15, 1);
+    } else { handPos(heldM.position); heldM.position.y -= 0.12; heldM.scale.set(0.32, 0.32, 1); }
+    heldM.rotation.set(0, Math.atan2(camera.position.x - heldM.position.x, camera.position.z - heldM.position.z), 0);
+    heldM.rotateZ((HA.shown && HA.shown.m) || (HA.shown && HA.shown.v === 'f') ? -tilt : tilt);
+  }
+  // 물줄기 — 물뿌리개 주둥이에서 칸으로, 포물선을 따라 물방울을 잇달아 보낸다(땅에 닿으면 작게 튄다)
+  function stepStreams(dt) {
+    for (let k = streams.length - 1; k >= 0; k--) {
+      const s = streams[k]; if (T > s.t1) { streams.splice(k, 1); continue; } if (T < s.t0) continue;
+      s.acc = (s.acc || 0) + dt * 70;
+      while (s.acc >= 1) {
+        s.acc -= 1; const h = handPos(HAND), fl = 0.42 + Math.random() * 0.08, g = 9;
+        const tx = s.x + (Math.random() - 0.5) * 0.34, tz = s.z + (Math.random() - 0.5) * 0.34, sx = h.x + heroF.fx * 0.14, sy = h.y + 0.02, sz = h.z + heroF.fy * 0.14;
+        emit(1, { x: sx, y: sy, z: sz, jit: 0.015, vh: 0, dir: [(tx - sx) / fl, (tz - sz) / fl], vy: (s.y - sy + 0.5 * g * fl * fl) / fl, g, size: [0.035, 0.06], col: ['water', 'waterD'], a: 0.9, life: fl + 0.2, floor: s.y,
+          hit: (p) => { if (Math.random() < 0.35) emit(2, { x: p.x, y: p.y + 0.02, z: p.z, jit: 0.03, vh: 0.5, vy: [0.6, 1.1], g: 7, size: 0.03, col: 'water', a: 0.75, life: 0.3 }); } });
+      }
+    }
+  }
+  // 발자국 먼지 — 디딜 때마다 발밑에 조금
+  HA.onStep = () => {
+    if (!hero || !hero.visible) return;
+    const X = wX(AV.x), Z = wZ(AV.y), y0 = groundY(X, Z), rx = Math.cos(me.yaw), rz = -Math.sin(me.yaw), sd = HA.step % 2 ? 1 : -1;
+    emit(3, { x: X + rx * 0.07 * sd, y: y0 + 0.04, z: Z + rz * 0.07 * sd, jit: 0.05, vh: 0.25, vy: [0.15, 0.35], g: -0.15, drag: 2.5, size: [0.08, 0.12], grow: 0.2, col: 'dust', a: 0.2, life: [0.4, 0.6] });
+  };
+  PA.onStep = () => { if (!petM || !petM.visible || Math.random() < 0.5) return; const X = wX(pet.x), Z = wZ(pet.y); emit(1, { x: X, y: groundY(X, Z) + 0.03, z: Z, jit: 0.06, vh: 0.2, vy: 0.2, g: -0.1, drag: 2.5, size: 0.09, grow: 0.2, col: 'dust', a: 0.28, life: 0.45 }); };
+
+  // ── 몸짓 · 효과 — 놀이(심기 · 뿌리기 · 쌓기 · 세우기 · 고르기 · 거두기 · 보기)가 일어나면 불린다 ──
+  //    상태는 바로 바뀌고, 그림은 몸짓에 맞춰 조금 늦게(흙이 튀고, 블록이 내려앉고, 물이 닿으면 자란다)
+  const tileTop = (i, j) => { const X = wX(i + 0.5), Z = wZ(j + 0.5); return [X, groundY(X, Z), Z]; };
+  const findDyn = (fn) => dyn.children.filter((c) => c.userData && c.userData.hit && fn(c.userData.hit));
+  function ghostOf(src, kind, extra) {
+    if (!src) return;
+    const g = new T3.Mesh(src.geometry, src.material.clone()); g.position.copy(src.position); g.rotation.copy(src.rotation); g.scale.copy(src.scale);
+    if (g.material.map) g.material.transparent = true;
+    fxG.add(g); src.visible = false;
+    live.push({ m: g, kind, t0: T, dur: 0.45, ghost: true, x: g.position.x, y: g.position.y, z: g.position.z, sx: g.scale.x, sy: g.scale.y, sz: g.scale.z, ...extra });
+  }
+  const FX = {
+    plant: ({ i, j }) => {
+      const [X, Y, Z] = tileTop(i, j);
+      spawnQ.set(`p${key(i, j)}`, { kind: 'grow', t0: T + 0.3 });
+      after(0.18, () => { const h = handPos(HAND); emit(1, { x: h.x, y: h.y, z: h.z, jit: 0.01, vh: 0, dir: [(X - h.x) / 0.25, (Z - h.z) / 0.25], vy: 0.2, g: 9, size: 0.06, col: 'soil', life: 0.4, floor: Y }); });
+      after(0.3, () => emit(16, { x: X, y: Y + 0.03, z: Z, jit: 0.16, vh: [0.4, 1.0], vy: [1.2, 2.2], g: 9, size: [0.04, 0.08], col: ['soil', 'soilL'], life: [0.5, 0.8], floor: Y }));
+    },
+    water: ({ i, j }) => {
+      const [X, Y, Z] = tileTop(i, j);
+      streams.push({ t0: T + 0.18, t1: T + 0.95, x: X, y: Y + 0.03, z: Z });
+      const k = key(i, j); if (S.plants[k] && shownStage.get(k) !== undefined && S.plants[k].s > shownStage.get(k)) { spawnQ.set('p' + k, { kind: 'pop', t0: T + 0.62 }); after(0.62, rebuild); after(0.64, () => emit(10, { x: X, y: Y + 0.3, z: Z, jit: 0.25, jy: 0.4, vh: 0.2, vy: [0.2, 0.6], g: -0.2, drag: 1.5, size: [0.05, 0.09], col: ['spark', 'leaf'], life: [0.6, 1.0] })); }
+    },
+    block: ({ i, j, lv, m }) => {
+      const [X, , Z] = tileTop(i, j), Y = BH3 * lv;
+      spawnQ.set(`b${i},${j},${lv}`, { kind: 'drop', t0: T + 0.2 });
+      after(0.2 + 0.55 * 0.36 / 1.15, () => emit(18, { x: X, y: Y + 0.04, z: Z, jit: 0.45, jy: 0.02, vh: [0.6, 1.2], vy: [0.2, 0.6], g: 1, drag: 3, size: [0.08, 0.15], grow: 0.15, col: ['dust', { b: 'brick', w: 'wood', g: 'glass', r: 'roof' }[m] || 'dust'], a: 0.6, life: [0.5, 0.8] }));
+    },
+    memo: ({ i, j, id }) => {
+      const [X, Y, Z] = tileTop(i, j);
+      spawnQ.set('m' + id, { kind: 'rise', t0: T + 0.32 });
+      after(0.3, () => emit(14, { x: X, y: Y + 0.5, z: Z, jit: 0.4, jy: 0.6, vh: 0.15, vy: [0.2, 0.5], g: -0.25, drag: 1.2, size: [0.05, 0.08], col: ['mote', 'spark'], life: [0.8, 1.3] }));
+    },
+    take: ({ id }) => {
+      const p = PROPS.find((q) => q.id === id); if (!p) return;
+      const [X, Y, Z] = tileTop(p.i, p.j), top = (PROP_H[id] || 1) * 0.55;
+      if (id === 'well') after(0.25, () => emit(16, { x: X, y: Y + top, z: Z, jit: 0.18, vh: [0.3, 0.8], vy: [1.2, 2.2], g: 8, size: [0.04, 0.07], col: ['water', 'waterD'], life: [0.5, 0.8], floor: Y }));
+      else after(0.25, () => emit(id === 'bricks' ? 12 : 9, { x: X, y: Y + top, z: Z, jit: 0.25, jy: 0.3, vh: 0.25, vy: [0.3, 0.7], g: id === 'bricks' ? 2 : -0.2, drag: 1.5, size: [0.05, 0.1], col: id === 'bricks' ? ['dust', 'brick'] : ['spark', 'mote'], life: [0.6, 1.0] }));
+    },
+    remove: (h) => {
+      const [X, Y, Z] = tileTop(h.i, h.j);
+      if (h.kind === 'block') {
+        const top = findDyn((u) => u.kind === 'block' && u.i === h.i && u.j === h.j).sort((a, b) => b.position.y - a.position.y)[0];
+        ghostOf(top, 'gone-block');
+        emit(10, { x: X, y: top ? top.position.y : Y, z: Z, jit: 0.4, vh: 0.6, vy: [0.3, 0.8], g: 2, drag: 2.5, size: [0.06, 0.12], col: 'dust', a: 0.55, life: [0.4, 0.7] });
+      } else if (h.kind === 'plant') {
+        ghostOf(findDyn((u) => u.kind === 'plant' && u.i === h.i && u.j === h.j)[0], 'gone-plant');
+        after(0.12, () => emit(14, { x: X, y: Y + 0.03, z: Z, jit: 0.16, vh: [0.4, 0.9], vy: [1.0, 2.0], g: 9, size: [0.04, 0.08], col: ['soil', 'soilL', 'leaf'], life: [0.5, 0.8], floor: Y }));
+      } else if (h.kind === 'memo') {
+        ghostOf(findDyn((u) => u.kind === 'memo' && u.i === h.i && u.j === h.j)[0], 'gone-memo');
+        emit(14, { x: X, y: Y + 0.6, z: Z, jit: 0.3, jy: 0.6, vh: 0.2, vy: [0.4, 0.9], g: -0.4, drag: 1, size: [0.05, 0.08], col: ['mote', 'spark'], life: [0.8, 1.2] });
+      }
+      rebuild();
+    },
+    admire: ({ i, j }) => { const [X, Y, Z] = tileTop(i, j), pl = S.plants[key(i, j)], top = pl ? (pl.k === 't' ? 1.6 : 0.55) : 0.5; emit(12, { x: X, y: Y + top, z: Z, jit: 0.35, jy: 0.4, vh: 0.15, vy: [0.1, 0.4], g: -0.15, drag: 1.2, size: [0.05, 0.09], col: ['spark', 'mote'], life: [0.7, 1.2] }); },
+    happy: () => { const X = wX(AV.x), Z = wZ(AV.y), Y = groundY(X, Z); emit(10, { x: X, y: Y + PERSON_H * 0.9, z: Z, jit: 0.3, jy: 0.3, vh: 0.2, vy: [0.2, 0.5], g: -0.1, drag: 1.2, size: [0.05, 0.08], col: ['spark', 'mote'], life: [0.7, 1.1] }); },
+  };
+  me.act = (kind, o = {}) => {
+    if (!me.on) return;
+    const P0 = POSE[kind];
+    let tx = null, ty = null;
+    if (o.i !== undefined) { tx = o.i + 0.5; ty = o.j + 0.5; }
+    else if (o.id) { const p = PROPS.find((q) => q.id === o.id); if (p) { tx = p.i + 0.5; ty = p.j + 0.5; } }
+    if (tx !== null) { const dx = tx - AV.x, dy = ty - AV.y, l = Math.hypot(dx, dy); if (l > 0.05) { heroF.fx = dx / l; heroF.fy = dy / l; heroF.hold = Math.max(heroF.hold, (P0 ? P0.dur : 0.6) + 0.4); } }
+    if (P0) HA.act = { kind, t0: T, dur: P0.dur };
+    if (FX[kind]) FX[kind](o);
+    me.sigT = 0;
+  };
+
   // ── 시간대 빛 ──
   let tintCol = new T3.Color(1, 1, 1), lastPal = '';
-  function tintAll() { for (const m of [...matCache.values()]) m.color.copy(tintCol); for (const c of dyn.children) if (c.material && c.material.map && c.geometry === QUAD) c.material.color.copy(tintCol); }
+  function tintAll() { for (const m of [...matCache.values()]) m.color.copy(tintCol); for (const c of dyn.children) if (c.material && c.material.map && (c.geometry === QUAD || c.geometry === RIG)) c.material.color.copy(tintCol); heldM.material.color.copy(tintCol); }
   function applyPalette(P) {
     setC(skyU.top.value, P.skyT); setC(skyU.mid.value, P.skyM); setC(skyU.bot.value, P.skyB); setC(skyU.sunC.value, P.sun);
     const alt = clamp(P.sunH, -0.2, 1) * 1.15 + 0.06; skyU.sunD.value.set(-Math.cos(alt), Math.sin(alt), 0.34).normalize(); skyU.sunA.value = P.sunA;
@@ -2521,12 +2843,16 @@ const W3 = (() => {
   function placeCamera(dt) {
     me.dist += (me.distT - me.dist) * (1 - Math.pow(0.0005, dt));
     const X = wX(AV.x), Z = wZ(AV.y), y0 = groundY(X, Z), cp = Math.cos(me.pitch), f = new V3(-Math.sin(me.yaw) * cp, Math.sin(me.pitch), -Math.cos(me.yaw) * cp);
-    if (me.dist < 0.35) { camPos.set(X, y0 + EYE, Z); camAt.copy(camPos).add(f); }
+    if (me.dist < 0.35) {
+      // 1인칭 — 걸을 때 눈이 아주 조금 오르내린다(두 발이 엇갈릴 때 가장 높게), 쪼그려 앉으면 눈도 내려간다
+      const bob = HA.walk * 0.012 * (0.5 - 0.5 * Math.cos(2 * HA.ph)) - HA.crouch * 0.42 * HA.hip * PERSON_H * 0.9 - HA.lean * 0.1;
+      camPos.set(X, y0 + EYE + bob, Z); camAt.copy(camPos).add(f);
+    }
     else {
-      const head = new V3(X, y0 + 0.8, Z);
-      camPos.copy(head).addScaledVector(f, -me.dist); camPos.y += 0.3 + me.dist * 0.1;
+      const head = new V3(X, y0 + HEAD, Z);
+      camPos.copy(head).addScaledVector(f, -me.dist); camPos.y += 0.22 + me.dist * 0.1;
       const gy = groundY(camPos.x, camPos.z) + 0.3; if (camPos.y < gy) camPos.y = gy;
-      camAt.copy(head).addScaledVector(f, 2.4);
+      camAt.copy(head).addScaledVector(f, 2.4); camAt.y -= 0.25;
     }
     camera.position.copy(camPos); camera.lookAt(camAt);
   }
@@ -2612,7 +2938,10 @@ const W3 = (() => {
   };
 
   // ── 한 장면 ──
-  me.resize = () => { R.setPixelRatio(DPR); R.setSize(VW, VH, false); camera.aspect = VW / VH; camera.fov = VW < VH ? 72 : 60; camera.updateProjectionMatrix(); };
+  me.resize = () => {
+    R.setPixelRatio(DPR); R.setSize(VW, VH, false); camera.aspect = VW / VH; camera.fov = VW < VH ? 72 : 60; camera.updateProjectionMatrix();
+    pMat.uniforms.uScale.value = (VH * DPR / 2) / Math.tan(camera.fov * Math.PI / 360);   // 입자 크기(칸) → 화면 px
+  };
   me.enable = (on) => {
     me.on = !!on && me.ok;
     document.body.classList.toggle('w3', me.on); cv3.hidden = !me.on;
@@ -2643,30 +2972,47 @@ const W3 = (() => {
     for (const c of clouds) { const u = c.userData; u.a += u.v * dt * 0.02; c.position.set(cx + Math.cos(u.a) * u.d, u.y, cz + Math.sin(u.a) * u.d); }
     waveTex.offset.set(T * 0.006, T * 0.0042);
     beam.rotation.y = T * 0.5;
-    // 주인공 — 뒷모습에선 보이고, 1인칭에선 숨는다
+    // 주인공 — 뒷모습에선 보이고, 1인칭에선 숨는다. 걷기 · 숨쉬기 · 몸짓은 정점 셰이더(rigStep), 돌아서기는 종이 뒤집기(flipStep)
     if (hero) {
-      const X = wX(AV.x), Z = wZ(AV.y), y0 = groundY(X, Z), bob = AV.walking ? Math.abs(Math.sin(T * 11)) * 0.06 : Math.sin(T * 2) * 0.01;
-      hero.position.set(X, y0 + bob - AV.work * 0.1 + (AV.shake > 0 ? 0 : 0), Z); hero.visible = me.dist > 0.6;
-      if (AV.shake > 0) hero.position.x += Math.sin(AV.shake * 60) * 0.04;
-      const a = clamp((T - AV.appear) / 1.6, 0, 1); hero.material.opacity = S.step >= 1 ? a : 0; hero.material.transparent = true;
+      const X = wX(AV.x), Z = wZ(AV.y), y0 = groundY(X, Z);
+      const moved = Number.isFinite(HA.px) ? Math.hypot(AV.x - HA.px, AV.y - HA.py) : 0; HA.px = AV.x; HA.py = AV.y;
+      hero.position.set(X, y0, Z); hero.visible = me.dist > 0.6;
+      const a = clamp((T - AV.appear) / 1.6, 0, 1); hero.material.opacity = S.step >= 1 ? a : 0;
       heroFacing(dt);
-      const pp = personOf(S.who), mine = okImg(personImg(heroF.view)), hk = pp.id + heroF.view + (mine ? 1 : 0);
-      if (hero.userData.key !== hk) { hero.userData.key = hk; hero.material.map = heroTexOf(heroF.view); hero.material.needsUpdate = true; }
-      const him = hero.material.map.image, hh = mine ? PERSON_H * him.height / 640 : PERSON_H;
-      hero.scale.set(hh * him.width / him.height * (mine && heroF.mir ? -1 : 1), hh, 1);
-      heroBlob.position.set(X + 0.08, y0 + 0.025, Z + 0.04); heroBlob.visible = hero.visible && S.step >= 1;
+      const pp = personOf(S.who), mine = okImg(personImg(heroF.view));
+      const want = { v: heroF.view, m: mine && heroF.mir, img: mine, k: pp.id + heroF.view + (mine && heroF.mir ? 'm' : '') + (mine ? 1 : 0) };
+      const fk = flipStep(HA, want, (w) => { hero.material.map = heroTexOf(w.v); });
+      const him = hero.material.map.image, hh = HA.shown.img ? PERSON_H * him.height / 640 : PERSON_H, ww = hh * him.width / him.height;
+      hero.scale.set(ww * (HA.shown.m ? -1 : 1) * fk, hh, 1);
+      rigStep(HA, hero.material, dt, moved, hh, HA.shown.v === 's', hh / ww);
+      // 시험 갈고리 · 상태에는 '돌아선 뒤'의 모습을 적는다(돌아서는 동안에도)
+      const tim = mine ? personImg(heroF.view) : him, th = mine ? PERSON_H * tim.height / 640 : PERSON_H;
+      hero.userData.nom = { w: th * tim.width / tim.height * (want.m ? -1 : 1), h: th };
+      const sq = 1 - HA.walk * 0.06 * (0.5 - 0.5 * Math.cos(2 * HA.ph)) + HA.crouch * 0.12;
+      heroBlob.position.set(X + 0.08, y0 + 0.025, Z + 0.04); heroBlob.scale.set(0.84 * sq, 1, 0.59 * sq); heroBlob.visible = hero.visible && S.step >= 1;
     }
     if (petM) {
       stepPet(dt);
-      const X = wX(pet.x), Z = wZ(pet.y), y0 = groundY(X, Z), bob = pet.walk ? Math.abs(Math.sin(T * 12 + 1)) * 0.05 : 0, show = S.step >= 2;
-      const pp = petOf(S.pet), pim = petImg(pet.view), mine = okImg(pim), key = pp.id + pet.view + (mine ? 1 : 0);
-      if (petM.userData.key !== key) { petM.userData.key = key; petM.material.map = petTexOf(pet.view); petM.material.needsUpdate = true; }
-      const im = petM.material.map.image, hh = mine ? PET_H[pp.z] * im.height / 300 : PET_H.M * (pet.view === 'b' && okImg(IMG.back) ? 1.25 : 1);
-      petM.scale.set(hh * im.width / im.height * (pet.mir ? -1 : 1), hh, 1);
+      const X = wX(pet.x), Z = wZ(pet.y), y0 = groundY(X, Z), show = S.step >= 2;
+      const moved = Number.isFinite(PA.px) ? Math.hypot(pet.x - PA.px, pet.y - PA.py) : 0; PA.px = pet.x; PA.py = pet.y;
+      const pp = petOf(S.pet), mine = okImg(petImg(pet.view));
+      const want = { v: pet.view, m: pet.mir, img: mine, k: pp.id + pet.view + (pet.mir ? 'm' : '') + (mine ? 1 : 0) };
+      const fk = flipStep(PA, want, (w) => { petM.material.map = petTexOf(w.v); });
+      const im = petM.material.map.image, hh = PA.shown.img ? PET_H[pp.z] * im.height / 300 : PET_H.M * (PA.shown.v === 'b' && okImg(IMG.back) ? 1.25 : 1), ww = hh * im.width / im.height;
+      petM.scale.set(ww * (PA.shown.m ? -1 : 1) * fk, hh, 1);
+      PA.hip = PET_HIP[pp.g] || 0.42; PA.quad = pp.g === 'bird' ? 0 : 1;
+      rigStep(PA, petM.material, dt, moved, hh, PA.shown.v === 's', hh / ww);
+      const tim = mine ? petImg(pet.view) : im, th = mine ? PET_H[pp.z] * tim.height / 300 : hh;
+      petM.userData.nom = { w: th * tim.width / tim.height * (pet.mir ? -1 : 1), h: th };
       petM.visible = show; petBlob.visible = show;
-      petM.position.set(X, y0 + bob, Z); petBlob.position.set(X + 0.06, y0 + 0.025, Z + 0.03);
+      petM.position.set(X, y0, Z); petBlob.position.set(X + 0.06, y0 + 0.025, Z + 0.03);
       const br = { S: 0.26, M: 0.34, L: 0.44 }[pp.z] || 0.34; petBlob.scale.set(br * 2, 1, br * 1.4);
     }
+    // 손에 든 것 · 몸짓에 맞춘 일 · 입자 · 등장하는 것
+    stepHeld();
+    for (let k = later.length - 1; k >= 0; k--) if (T >= later[k].t) { const f = later[k].fn; later.splice(k, 1); f(); }
+    stepStreams(dt);
+    stepLive(); stepP3(dt);
     for (const p of PROPS) { const o = propObjs[p.id]; if (o) { const a = propSeen[p.id] !== undefined ? clamp((T - propSeen[p.id]) / 1.4, 0, 1) : 1; o.material.opacity = ease(a) * (o.userData.fade ?? 1); } }
     for (const o of memoObjs) {
       const lk = memoLook(o.m, T0); o.bb.material.opacity = lk.alpha * (o.bb.userData.fade ?? 1);
@@ -2690,8 +3036,9 @@ const W3 = (() => {
     R.render(scene, camera);
   };
   me.state = () => ({ on: me.on, ok: me.ok, view: me.view(), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), dist: +me.dist.toFixed(2), front: me.front, act: me.frontAct && me.frontAct.label, hero: !!(hero && hero.visible), objs: pickables.length,
-    heroV: hero ? { id: personOf(S.who).id, view: heroF.view, mir: heroF.mir, img: okImg(personImg(heroF.view)), w: +hero.scale.x.toFixed(3), h: +hero.scale.y.toFixed(3) } : null,
-    pet: petM ? { id: petOf(S.pet).id, view: pet.view, mir: pet.mir, vis: petM.visible, img: okImg(petImg(pet.view)), w: +petM.scale.x.toFixed(3), h: +petM.scale.y.toFixed(3), x: +pet.x.toFixed(2), y: +pet.y.toFixed(2) } : null });
+    heroV: hero ? { id: personOf(S.who).id, view: heroF.view, mir: heroF.mir, img: okImg(personImg(heroF.view)), w: +((hero.userData.nom || hero.scale).w ?? hero.scale.x).toFixed(3), h: +((hero.userData.nom || hero.scale).h ?? hero.scale.y).toFixed(3) } : null,
+    pet: petM ? { id: petOf(S.pet).id, view: pet.view, mir: pet.mir, vis: petM.visible, img: okImg(petImg(pet.view)), w: +((petM.userData.nom || {}).w ?? petM.scale.x).toFixed(3), h: +((petM.userData.nom || {}).h ?? petM.scale.y).toFixed(3), x: +pet.x.toFixed(2), y: +pet.y.toFixed(2) } : null,
+    anim: { walk: +HA.walk.toFixed(2), ph: +HA.ph.toFixed(2), act: HA.act ? HA.act.kind : '', crouch: +HA.crouch.toFixed(2), lean: +HA.lean.toFixed(2), parts: PS.length, held: heldM.visible, flip: !!HA.flip, eye: +camera.position.y.toFixed(2), lift: hero ? +(hero.position.y - groundY(hero.position.x, hero.position.z)).toFixed(4) : 0 } });
   return me;
 })();
 
@@ -2776,6 +3123,9 @@ window.__smDebug = {
   who: (id) => setWho(id),
   openPeople: () => openPeople(),
   heroFace: (fx, fy, sec) => { if (W3.heroFace) W3.heroFace(fx, fy, sec); },
+  freeze: (on) => { frozen = !!on; },
+  held: (h) => setHeld(h),
+  tick: (sec, fps = 30) => { const d = 1 / fps; for (let t = 0; t < sec - 1e-6; t += d) { T += d; lastDt = d; update(d); draw(); } },
 };
 
 // ── 시작 ──
