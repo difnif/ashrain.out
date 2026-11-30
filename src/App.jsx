@@ -8,6 +8,7 @@ import HomeDash from "./components/HomeDash";
 import Gate from "./gate/Gate";
 import { rolePath } from "./shared/roles";
 import { learnAccess } from "./lib/learnAccess";
+import { setViewer } from "./lib/viewer";
 // 학생앱 베타 — 문제풀이 허브(#/solve/*, 내부에서 화면별 분할)
 import SolveRouter from "./pages/solve/SolveRouter";
 // ui-v3 셸 — 하단 탭바 4개(대시보드·공부하기·학습 도구·게시판) + 상단 서브탭, 기능 화면은 FeatureBar
@@ -218,7 +219,7 @@ function AppRoutes() {
 
   // 로그인 시 프로필 + 간편인증 수준 조회 (+ 가입 확정, 미성년 보호자 동의 상태)
   useEffect(() => {
-    if (!session) { setProf(undefined); setAalOk(undefined); setGOk(undefined); setGranted(false); return; }
+    if (!session) { setProf(undefined); setAalOk(undefined); setGOk(undefined); setGranted(false); setViewer(null); return; }
     let alive = true;
     (async () => {
       // 가입 예약 확정 — 이메일 인증 후 첫 로그인 1회 (예약된 전화·고유번호를 프로필에 반영)
@@ -235,7 +236,7 @@ function AppRoutes() {
       }
       const [{ data: p }, { data: aal }, { data: lg }] = await Promise.all([
         supabase.from("profiles")
-          .select("role, member_code, trial_expires_at, merged_into, phone_verified, is_minor, birth_date")
+          .select("role, member_code, trial_expires_at, merged_into, phone_verified, is_minor, birth_date, name, nickname")
           .eq("id", session.user.id).maybeSingle(),
         supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
         // 표가 없거나 조회가 실패하면 data 가 null → 허용 없음(기존 동작)
@@ -244,6 +245,7 @@ function AppRoutes() {
       if (!alive) return;
       setGranted(!!lg);
       setProf(p ?? null);
+      setViewer(p);      // 프린트 해설 · 컨셉 문제 초등부의 이름 자리(lib/viewer.js)
       setAalOk(!(aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2"));
       if (p?.is_minor && p?.role !== "admin") {
         const { data: gs } = await supabase.from("guardian_consents")

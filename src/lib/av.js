@@ -7,7 +7,8 @@
 //                  기본기 해설 단원(초등 · 중등 · 고등, frames/basics.jsx — 단원마다 한 장, 1 ~ 5단계 100문항, 학년을 넘나듦)
 //                  + 시그니처 프린트(해설 액자의 세트 하나 = 한 장 — frames/index.js 의 prints: 그래프 그리기 기본 96 · 심화 64,
 //                    10단계 계산 세트 1 · 2, 그래프와 넓이 100 · 240 · 넓이 이등분 · 넓이로 미지수, 두 점 → 식 1 ~ 5세트,
-//                    교점 활용 · 만날 조건 쉬운 판 · 중~상 판 · 삼각형 조건, 경우의 수와 확률 100제 넷 — after 단원 바로 뒤에, key 「액자:세트」).
+//                    교점 활용 · 만날 조건 쉬운 판 · 중~상 판 · 삼각형 조건, 경우의 수와 확률 100제 넷 — after 단원 바로 뒤에, key 「액자:세트」,
+//                    초등 · 중등 프린트 해설(eprint · mprint — 수업에서 나눠 준 프린트 한 장씩 · 프린트마다 after 단원 뒤에, key 「eprint:<코드>」)).
 //                  단계는 프린트 안에(액자의 단계 목록) — 단계마다 쪼갠 줄(유형)은 목록에 두지 않는다(예전 주소 #/av/e-ten.3 은 그대로 열림).
 //                  학교급(level)으로 나눠 보인다(AV_LEVELS — 학생앱 상단 버튼). 학년 꼬리표 대신 학년 범위(grade = span).
 //   · unit — 콘텐츠의 주요 단원(lib/units.js). 꾹 누르면 우물이 떠서 앞 · 같은 · 다음 단원 콘텐츠를 추천한다(components/WellPick.jsx).
@@ -33,7 +34,7 @@ const SCENES = [
   { key: "scenes-geo", grp: "geo", icon: "🔷", title: "도형 애니메이션", desc: "도형이 접히고 펼쳐지고 돌아가요. 오른쪽 위 「초등 | 중등」을 누르면 같은 장면이 짝 장면으로 겹쳐 넘어가요." },
   { key: "scenes-data", grp: "data", icon: "🎲", title: "경우의 수 · 확률 애니메이션", desc: "줄 세우기 · 뽑기 · 확률을 움직이는 그림으로. 「초등 | 중등」으로 같은 장면을 두 학년 눈높이로 봐요." },
 ];
-const ICON = { hanoi: "🗼", monty: "🚪", branch: "🔀", galton: "⚪", soccer: "⚽", essay: "📖", graph: "📈", lin10: "🔢", area: "📐", lin2: "✏️", meet: "⚡", cnt100: "🎯",
+const ICON = { eprint: "🧾", mprint: "📗", hanoi: "🗼", monty: "🚪", branch: "🔀", galton: "⚪", soccer: "⚽", essay: "📖", graph: "📈", lin10: "🔢", area: "📐", lin2: "✏️", meet: "⚡", cnt100: "🎯",
   soccerfn: "🥅", hoopfn: "🏀", batfn: "⚾", badminton: "🏸", tennis: "🎾", tabletennis: "🏓", volleyball: "🏐", jokgu: "🦶", sepak: "🦵",
   golf: "⛳", cue: "🎱", bowl: "🎳", pouch: "👝", lexi: "🔤", lineup: "🧍", crowd: "🔍" };
 const LEVEL_FRAME = Object.fromEntries(LEVELS.map((L) => [L.level, L.frame]));
@@ -59,11 +60,13 @@ const frameItem = (f) => ({
 const LESSONS = FRAMES.filter((x) => x.lesson && !x.basics);
 const SOL = BASICS.map(basicItem);
 for (const f of LESSONS) {
-  const its = (f.prints || []).map((p) => printItem(f, p));
-  let i = SOL.findIndex((x) => x.key === f.after);
-  if (i < 0) { SOL.push(...its); continue; }
-  while (SOL[i + 1]?.sig && SOL[i + 1].level === f.level) i++;    // 같은 단원 뒤에 이미 붙은 프린트 다음
-  SOL.splice(i + 1, 0, ...its);
+  for (const p of f.prints || []) {
+    const it = printItem(f, p);
+    let i = SOL.findIndex((x) => x.key === (p.after || f.after));      // 프린트마다 after 가 다를 수 있다(초등 · 중등 프린트 해설)
+    if (i < 0) { SOL.push(it); continue; }
+    while (SOL[i + 1]?.sig && SOL[i + 1].level === it.level) i++;    // 같은 단원 뒤에 이미 붙은 프린트 다음
+    SOL.splice(i + 1, 0, it);
+  }
 }
 const FRAME_ONLY = LESSONS.map(frameItem);
 

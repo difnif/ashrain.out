@@ -4,11 +4,20 @@
 //   고를 때 들여온다(frames/prints.jsx 의 spec.ready · load — 해설 액자 공통 틀이 「불러오는 중」을 보인다).
 // 문항 파일은 생성기가 만든 것(손으로 고치지 말 것 — 프로젝트 SRC-새시그니처프린트-해설내보내기-v1.py). 한 문항 꼴은 기본기 해설과 같다:
 //   { no, st 단계, sub 단계 이름, q 발문, plan 방침, lines [{ s, memo? }], ans, fig 그림 DSL(frames/figdsl.jsx — must 1 이면 꼭 보이게) }
+// 초등 · 중등 프린트 해설(eprint · mprint — 세트 = 프린트 한 장, key = 프린트 코드)은 printav/ 생성기가 만든 ./sig2.js(머리 정보 · 들여오기)와
+//   ./eprint-<코드>.js · ./mprint-<코드>.js(문항 — lab 은 프린트의 문항 번호 「1-3」 · 「24(1)」, 이름 자리 「＿＿」는 보는 사람 이름 — lib/viewer.js).
 const TIERS = ["기울기가 양수", "기울기가 음수", "음수 좌표", "순서가 바뀐 두 점", "정수 기울기 종합", "멀리 떨어진 두 점",
   "분수 기울기", "분수 기울기 · 약분", "분수 상수항", "분수 종합"];
 const stageOf = (names) => Object.fromEntries(names.map((s, i) => [i + 1, s]));
+import { SIG2, SIG2_LOADERS } from "./sig2.js";
+/** 초등 · 중등 프린트 해설 — 세트 = 프린트(key 프린트 코드 · 이름 · 단계 이름) */
+const sig2Frame = (F) => ({
+  title: F.title, keys: F.sets.map((x) => x.key),
+  sets: Object.fromEntries(F.sets.map((x) => [x.key, { key: x.key, name: x.title, short: x.short, code: x.code, stage: x.stage, icon: x.icon, grade: x.grade, unit: x.unit }])),
+});
 
 export const PRINT_FRAMES = {
+  ...Object.fromEntries(Object.entries(SIG2).map(([k, F]) => [k, sig2Frame(F)])),
   lin2: {
     title: "두 점을 지나는 일차함수의 식 해설",
     keys: [1, 2, 3, 4, 5],
@@ -40,6 +49,7 @@ const LOADERS = {
   "lin2:4": () => import("./lin2-4.js"), "lin2:5": () => import("./lin2-5.js"),
   "meet:ix": () => import("./meet-ix.js"), "meet:mE": () => import("./meet-mE.js"), "meet:mH": () => import("./meet-mH.js"),
   "meet:tri": () => import("./meet-tri.js"), "meet:ntri": () => import("./meet-ntri.js"),
+  ...SIG2_LOADERS,
 };
 const CACHE = new Map();
 const WAIT = new Map();

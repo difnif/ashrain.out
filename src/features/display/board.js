@@ -91,7 +91,8 @@ function layOnce(it, T, R, colR, split = 0) {
   const boxes = [];
   const wOf = (s, z, wt) => mathWidth(s, z, wt);
   // ① 문제 — 판 너비를 다 쓴다
-  const qTxt = it.no === "" || it.no == null ? it.q : `${it.no}. ${it.q}`;   // 번호가 없으면(개념 설명의 움직이는 예시) 문제만
+  const head = it.lab ?? it.no;                                                   // lab — 프린트의 문항 번호(「1-3」 · 「24(1)」)
+  const qTxt = head === "" || head == null ? it.q : `${head}. ${it.q}`;   // 번호가 없으면(개념 설명의 움직이는 예시) 문제만
   const qParts = wrapMath(qTxt, T.q, W0, 560);
   let y = R.top;
   const q = qParts.map((s, i) => {
