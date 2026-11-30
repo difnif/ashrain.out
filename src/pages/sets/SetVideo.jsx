@@ -103,7 +103,7 @@ function useCats(catId, set) {
       const lv = {};
       for (const it of set.items || []) lv[it.lv] = (lv[it.lv] || 0) + 1;
       const own = { id: catId, title: CATEGORIES.find((c) => c.id === catId)?.title || catId, icon: set.icon,
-        sets: [{ no: set.no, short: set.short, title: set.title, icon: set.icon, lv, n: set.items?.length || 0 }] };
+        sets: [{ no: set.no, short: set.short, title: set.title, icon: set.icon, lv, n: set.items?.length || 0, ...(set.stages ? { stage: set.stages } : {}) }] };
       setCats(has ? ok : [...ok.filter((c) => c.id !== catId), own]);
     });
     return () => { live = false; };

@@ -1,5 +1,5 @@
 // 시청각 해설 — 유형별 문제 세트 = 프린트마다 한 줄(기본기 단원 · 시그니처 프린트가 같은 서열) 시험.  node tests/display-prints.test.mjs
-// ① 시그니처 프린트(frames/index.js 의 prints — 22장) — 해설 액자 여섯의 세트와 하나씩(같은 key · 차례) · 문항 수 n = 장면 수 · 번호 1 ~ n.
+// ① 시그니처 프린트(frames/index.js 의 prints — 중2 22장 + 초등 · 중등 프린트 해설 41 · 22장 = 85장) — 해설 액자의 세트와 하나씩(같은 key · 차례) · 문항 수 n = 장면 수 · 번호 1 ~ n.
 // ② 학생앱 항목(lib/av.js) — 프린트마다 #/av/<액자>:<세트> · cat sol · 해설 · 교과서 단원 · 학년 · n · 그 단원 바로 뒤 · 예전 액자 주소 · 우물 카드.
 // ③ 재생 — 고른 프린트로 단일 모드(숫자 세트 lin10:2 도) · 본 기록은 프린트 key 로(printSeen: 처음 연 횟수 · 가장 멀리 · 다 봤음).
 // ④ 듀얼 「전부」 — 프린트 key 풀이 · 이름표는 학생앱과 같은 이름 · 단계(1 ~ 5 · 10 · 없음) · 반쪽 판 장면 수 · 📄 원본 프린트(문제지 · 정답).
@@ -45,6 +45,7 @@ export { loadType } from ${J("src/lib/avtypes.js")};
 export { WGRADES } from ${J("src/features/display/weeks/index.js")};
 export { AV_ITEMS, avOfCat, avOfLevel, avItem, printItemOf, printSeen, unitCard, avRelated } from ${J("src/lib/av.js")};
 export { hasPrint } from ${J("src/lib/avsrc.js")};
+export { sigOf } from ${J("src/lib/sigprint.js")};
 export { readHist, histDone } from ${J("src/lib/avHistory.js")};
 export { recommend } from ${J("src/lib/recommend.js")};
 export { unitLabel } from ${J("src/lib/units.js")};
@@ -71,8 +72,8 @@ export const menu = (spec, cur, side = "왼쪽") => { const M = spec.Menu; retur
   const PR = LESSONS.flatMap((f) => f.prints.map((p) => ({ f, p, key: `${f.key}:${p.set}` })));
   const specOf = (fk) => m.LESSON_FRAMES.find((F) => F.fk === fk).spec;
 
-  await test("시그니처 프린트 — 해설 액자 여섯의 세트와 하나씩(같은 key · 차례) · 모두 22장 · 문항 수 n = 장면 수 · 번호 1 ~ n · 이름 겹침 없음", async () => {
-    assert.deepEqual(LESSONS.map((f) => f.key), m.LESSON_FRAMES.map((F) => F.fk), "해설 액자 여섯 = 듀얼 「전부」의 액자 여섯");
+  await test("시그니처 프린트 — 해설 액자의 세트와 하나씩(같은 key · 차례) · 모두 85장(중2 22 · 초등 41 · 중등 22) · 문항 수 n = 장면 수 · 번호 1 ~ n · 이름 겹침 없음", async () => {
+    assert.deepEqual(LESSONS.map((f) => f.key), m.LESSON_FRAMES.map((F) => F.fk), "해설 액자 = 듀얼 「전부」의 액자");
     for (const f of LESSONS) {
       assert.deepEqual(f.prints.map((p) => p.set), specOf(f.key).sets.map((S) => S.key), `${f.key} 세트 key(숫자는 숫자로)`);
       for (const p of f.prints) {
@@ -86,7 +87,9 @@ export const menu = (spec, cur, side = "왼쪽") => { const M = spec.Menu; retur
         assert.ok(!/순열|조합|여사건|배반|√|\d!/.test(p.title + p.desc), `${f.key}:${p.set} 중2 용어`);
       }
     }
-    assert.equal(PR.length, 22);
+    assert.equal(PR.length, 85);
+    assert.equal(PR.filter((x) => x.f.key === "eprint").length, 41, "초등 프린트 해설 41장");
+    assert.equal(PR.filter((x) => x.f.key === "mprint").length, 22, "중등 프린트 해설 22장");
     const sol = m.avOfCat("sol");
     assert.equal(new Set(sol.map((x) => x.title)).size, sol.length, "유형별 문제 세트 이름 겹침");
     for (const { key } of PR) { const it = m.avItem(key); assert.equal(sol.filter((x) => x.short === it.short).length, 1, `${key} 짧은 이름 겹침`); }
@@ -101,13 +104,13 @@ export const menu = (spec, cur, side = "왼쪽") => { const M = spec.Menu; retur
       assert.equal(it.frame, f.key);
       assert.equal(it.set, p.set, `${key} 세트 key 그대로(${typeof p.set})`);
       assert.equal(it.cat, "sol"); assert.equal(it.kind, "해설");
-      assert.equal(it.level, "중등"); assert.equal(it.grade, "중2"); assert.equal(it.unit, f.unit); assert.equal(it.n, p.n);
+      assert.equal(it.level, p.level || "중등"); assert.equal(it.grade, p.grade || "중2"); assert.equal(it.unit, p.unit || f.unit); assert.equal(it.n, p.n);
       assert.equal(it.title, p.title); assert.equal(it.icon, p.icon);
       assert.equal(m.printItemOf(f.key, String(p.set)), it, `${key} printItemOf`);
       assert.equal(m.hasPrint(key), false, `${key} 앱 프린트 문서 없음`);
       // 그 단원(after) 뒤에 이어서 — 사이에 기본기 단원이 끼지 않는다
-      const i = keys.indexOf(f.after), j = keys.indexOf(key);
-      assert.ok(i >= 0 && j > i && keys.slice(i + 1, j).every((k) => sol.find((x) => x.key === k).sig), `${key} 은 ${f.after} 바로 뒤 묶음`);
+      const af = p.after || f.after, i = keys.indexOf(af), j = keys.indexOf(key);
+      assert.ok(i >= 0 && j > i && keys.slice(i + 1, j).every((k) => sol.find((x) => x.key === k).sig), `${key} 은 ${af} 바로 뒤 묶음`);
     }
     for (const b of m.BASICS) assert.equal(m.avItem(b.id).n, b.n || 100, `${b.id} 문항 수`);
     for (const f of LESSONS) {
@@ -119,9 +122,9 @@ export const menu = (spec, cur, side = "왼쪽") => { const M = spec.Menu; retur
 
   await test("우물 카드 · 추천 — 프린트도 유형별 문제 세트 카드(중2 · kind 단원) · 프린트를 누르면 같은 · 앞 · 다음 단원 6가지(자기 빼고)", () => {
     const pool = m.avOfCat("sol").map(m.unitCard);
-    const g = m.WGRADES.findIndex((x) => x.grade === "중2");
     const none = { mastery: {}, watched: {} };
-    for (const { key } of PR) {
+    for (const { p, key } of PR) {
+      const g = m.WGRADES.findIndex((x) => x.grade === String(p.grade || "중2").split("~")[0]);
       const c = m.unitCard(m.avItem(key));
       assert.equal(c.gidx, g, `${key} 학년 차례`);
       assert.equal(c.kind, "단원");
@@ -182,8 +185,12 @@ export const menu = (spec, cur, side = "왼쪽") => { const M = spec.Menu; retur
       assert.deepEqual(A.stages(key).map((x) => x.v), specOf(f.key).stages(p.set).map((x) => x.v), `${key} 단계`);
       assert.equal(A.scenes(key, 1, 0).length, p.n, `${key} 장면`);
       const tx = A.topExtra({ set: key, open: false, onOpen() {}, poke() {} });
-      assert.ok(tx && tx.props.sig?.key === key && tx.props.sig.code === p.code, `${key} 📄 원본 프린트(코드 ${p.code})`);
       const fx = specOf(f.key).topExtra({ set: p.set, open: false, onOpen() {}, poke() {} });
+      if (p.orig === 0) {                                     // 학생 한 명을 위해 만든 프린트 — 원본(이름이 적힘)은 내놓지 않는다
+        assert.ok(!tx && !fx && m.sigOf(key) === null, `${key} 📄 없음(학생 이름이 적힌 원본)`);
+        continue;
+      }
+      assert.ok(tx && tx.props.sig?.key === key && tx.props.sig.code === p.code, `${key} 📄 원본 프린트(코드 ${p.code})`);
       assert.ok(fx && fx.props.sig?.key === key, `${key} 해설 액자 오른쪽 위 📄`);
     }
     assert.deepEqual(A.stages("cnt100:sel").map((x) => x.v), [1, 2, 3, 4, 5]);
@@ -200,7 +207,7 @@ export const menu = (spec, cur, side = "왼쪽") => { const M = spec.Menu; retur
       assert.ok(!BAD.test(h), bad(h));
     }
     const sig = (m.menu(A, "m-lin").match(/class="lsn-set( on)?( hot)? sig"/g) || []).length;
-    assert.equal(sig, 22, "시그니처 프린트 줄 22");
+    assert.equal(sig, 85, "시그니처 프린트 줄 85");
   });
 
   await test("기본기 해설 보기 칩 — 「🧩 유형」은 유형 보기로 열렸을 때만 · 예전에 기억한 유형 보기는 유형별 문제 세트로 · 주차별 학년은 그대로", async () => {

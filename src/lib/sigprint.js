@@ -15,10 +15,11 @@ export const SIG_DOCS = [
 /** 「WF7-QYN」 → 「WF7QYN」(저장소 폴더 이름) */
 export const codeKey = (code) => String(code || "").replace(/-/g, "").toUpperCase();
 export const sigPdfUrl = (code, doc) => `${FILES_BASE}/av/sig/${codeKey(code)}/${doc}.pdf`;
-/** 콘텐츠 key(「meet:tri」)가 원본을 받을 수 있는 시그니처 프린트면 그 항목(lib/av.js — code 있음), 아니면 null */
+/** 콘텐츠 key(「meet:tri」)가 원본을 받을 수 있는 시그니처 프린트면 그 항목(lib/av.js — code 있음), 아니면 null
+ *  학생 한 명을 위해 만든 프린트(orig 0 — 원본에 그 학생 이름이 적혀 있다)는 원본을 내놓지 않는다(앱의 해설은 이름 자리를 보는 사람 이름으로). */
 export function sigOf(key) {
   const it = avItem(key);
-  return it && it.sig && it.code ? it : null;
+  return it && it.sig && it.code && it.orig !== 0 ? it : null;
 }
 export const sigFileBase = (it) => `${it.level}-${String(it.short).replace(/[\s·/\\:*?"<>|()—~]+/g, "")}`;
 export const sigDownloadName = (it, doc) => `${sigFileBase(it)}-${(SIG_DOCS.find((d) => d.id === doc) || SIG_DOCS[0]).suf}.pdf`;

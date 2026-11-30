@@ -7,6 +7,8 @@
 // 기억(기기): ash.cs.video — 단일 모드 { set, sp, st } · .mode 단일/듀얼 · .dual 두 판 · 자리(벽시계)는 세트마다
 //   ash.cs.video.<범주>.<NN>(전체 — 예전 해설 영상 자리 그대로 이어진다) · ash.cs.video.<범주>.<NN>.<단계>.
 import { videoScenes, VIDEO_STAGES } from "./videoScenes.jsx";
+import { elemScenes, elemStages } from "./elemScenes.jsx";
+// 초등부(elem — 시청각 해설 꼴 세트 fmt "av")는 장면을 해설 액자 판으로(./elemScenes.jsx), 단계는 세트의 단계(index 의 stage)로.
 
 export const VIDEO_LSK = "ash.cs.video";
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -33,6 +35,7 @@ export function videoSets(cats) {
       out.push({
         key: videoKey(c.id, no), cat: c.id, no, name: s.title || s.short, short: `${pad2(no)} ${s.short}`, icon: s.icon || c.icon,
         sub: s.title || s.short, grp: `${c.icon ? `${c.icon} ` : ""}${c.title} · ${g.title}`, lv: s.lv || null, n: s.n || 0,
+        ...(s.stage ? { stage: s.stage } : {}),
       });
     }
   }
@@ -49,6 +52,7 @@ export function videoSpec(cats, src) {
   const stageCache = new Map();
   const stages = (k) => {
     if (stageCache.has(k)) return stageCache.get(k);
+    if (byKey.get(k)?.stage) { const L = elemStages(byKey.get(k).stage); stageCache.set(k, L); return L; }
     const lv = byKey.get(k)?.lv;
     const L = VIDEO_STAGES.filter((x) => !lv || (lv[x.lv] ?? 0) > 0).map((x) => {
       const n = lv?.[x.lv];
@@ -64,7 +68,7 @@ export function videoSpec(cats, src) {
     sets,
     setMenu: { word: "세트", title: "컨셉 문제 세트", hint: `고르면 그 세트를 보던 자리에서 이어 봐요 · ${counts}` },
     stages,
-    scenes: (k, sp, st) => videoScenes(src.get(k), sp, st),
+    scenes: (k, sp, st) => { const S = src.get(k); return S?.fmt === "av" ? elemScenes(S, sp, st) : videoScenes(S, sp, st); },
     /** 자리 기억 — 전체(단계 0)는 예전 해설 영상과 같은 이름이라 그대로 이어진다 */
     posKey: (lsk, k, st) => { const p = parseVideoKey(k); return p ? `${lsk}.${p.cat}.${pad2(p.no)}${st ? `.${st}` : ""}` : `${lsk}.${k}.${st}`; },
     ready: (k) => !!src.get(k),

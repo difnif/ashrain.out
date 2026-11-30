@@ -5,6 +5,10 @@ export const LEVEL_NAME = { 하: "기본", 중: "발전", 상: "심화" };
 /** 답 꼴 안내 — 입력 칸 위 한 줄 */
 export function kindLabel(item) {
   const a = item?.a || {};
+  if (a.k === "opt") return "알맞은 것을 하나 골라요";
+  if (a.k === "txt") return a.u ? `답을 써요 (단위 ${a.u}는 빼도 돼요)` : "답을 낱말이나 수로 써요";
+  if (a.k === "multi") return "칸마다 답을 써요 — 그리기 칸은 해설을 보고 스스로 확인해요";
+  if (a.k === "open") return "종이에 해 보고, 해설을 열어 스스로 확인해요";
   if (a.k === "frac") return "확률은 기약분수로 — 분자와 분모를 칸에 써요 (0 · 1 은 분자 칸에만)";
   if (a.k === "pick") return "옳은 것을 모두 골라요";
   if (a.k === "pair") return `${(a.l || []).join(" · ")}을 차례로 써요`;

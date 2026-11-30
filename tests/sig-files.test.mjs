@@ -1,5 +1,6 @@
 // node tests/sig-files.test.mjs — 시그니처 프린트 원본 받기(lib/sigprint.js · scripts/sig-files.mjs) 시험. 실패 시 exit 1.
-// ① 프린트 코드: 해설 액자 시그니처 프린트 22장 모두 코드(6글자 · 프린트 코드 글자) · 겹침 없음 · 액자 세트에 적힌 코드와 같음.
+// ① 프린트 코드: 해설 액자 시그니처 프린트 85장 모두 코드(6글자 · 프린트 코드 글자) · 겹침 없음 · 액자 세트에 적힌 코드와 같음.
+//    학생 한 명을 위해 만든 초등 · 중등 프린트(orig 0 — 원본에 그 학생 이름)는 올리지 않는다 → 올리는 코드 54개.
 // ② 앱: sigOf(key) — 시그니처 프린트만 · 공개 주소 av/sig/<코드>/{problems,answers}.pdf · 받은 파일 이름.
 // ③ 워크플로 스크립트: 정답 문서 고르기(빠른정답 > 정답해설 > 해설 > 정답 PDF) · 보관함 자리(<선생님>/tt/<경로>) ·
 //    가짜 서버로 collect — 표에서 코드 찾기(가장 최근) · PDF 받기 · 20 MB · PDF 아님 · 없는 코드 건너뛰기 · build-sig.json.
@@ -22,12 +23,15 @@ const { AREA_SETS } = await imp("src/features/display/area.js");
 const { PRINT_FRAMES } = await imp("src/features/display/prints/index.js");
 const SP = await imp("src/lib/sigprint.js");
 
-await test("프린트 코드: 시그니처 프린트 22장 모두 · 6글자 · 겹침 없음 · 세트에 적힌 코드와 같음", () => {
+await test("프린트 코드: 시그니처 프린트 85장 모두 · 6글자 · 겹침 없음 · 세트에 적힌 코드와 같음 · 학생 이름 원본(orig 0) 31장은 올리지 않음", () => {
   const L = S.sigCodes(FRAMES);
-  const prints = FRAMES.filter((f) => f.lesson && !f.basics).flatMap((f) => f.prints.map((p) => `${f.key}:${p.set}`));
-  assert.equal(prints.length, 22);
-  assert.deepEqual(L.map((x) => x.key), prints, "모든 시그니처 프린트에 코드");
-  assert.equal(new Set(L.map((x) => x.code)).size, 22, "코드 겹침");
+  const all = FRAMES.filter((f) => f.lesson && !f.basics).flatMap((f) => f.prints.map((p) => ({ key: `${f.key}:${p.set}`, p })));
+  assert.equal(all.length, 85);
+  assert.ok(all.every(({ p }) => /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}-?[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/.test(p.code)), "모든 시그니처 프린트에 코드");
+  const prints = all.filter(({ p }) => p.orig !== 0).map((x) => x.key);
+  assert.equal(all.filter(({ p }) => p.orig === 0).length, 31, "학생 이름이 적힌 원본");
+  assert.deepEqual(L.map((x) => x.key), prints, "올리는 시그니처 프린트");
+  assert.equal(new Set(L.map((x) => x.code)).size, prints.length, "코드 겹침");
   for (const x of L) assert.match(x.code, /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/, x.key);
   const byKey = Object.fromEntries(L.map((x) => [x.key, x.code]));
   for (const [k, s] of Object.entries(AREA_SETS)) assert.equal(byKey[`area:${k}`], S.codeKey(s.code), `area:${k}`);
@@ -83,7 +87,7 @@ await test("스크립트: 가짜 서버로 collect — 가장 최근 것 · 원�
     const u = new URL(url);
     if (u.pathname === "/rest/v1/tt_prints") {
       const codes = u.searchParams.get("code").replace(/^in\.\(|\)$/g, "").split(",");
-      assert.ok(codes.includes("N76K3X") && codes.length === 22, "시그니처 코드 전부를 한 번에");
+      assert.ok(codes.includes("N76K3X") && codes.length === 54, "시그니처 코드 전부를 한 번에(학생 이름 원본 빼고)");
       return new Response(JSON.stringify(rows), { status: 200, headers: { "content-type": "application/json" } });
     }
     const m = u.pathname.match(/^\/storage\/v1\/object\/teacher-tool\/(.+)$/);
@@ -93,7 +97,7 @@ await test("스크립트: 가짜 서버로 collect — 가장 최근 것 · 원�
   const logs = [];
   const r = await S.collect({ base: "https://x.supabase.co", key: "KEY", out, frames: FRAMES, fetchImpl: fake, log: (s) => logs.push(s) });
   assert.deepEqual(r.found.sort(), ["MACKR8", "SQ9HWR", "TKKEXN", "WF7QYN"]);
-  assert.equal(r.missing.length, 18, "보관함에 없는 코드는 건너뜀");
+  assert.equal(r.missing.length, S.sigCodes(FRAMES).length - 4, "보관함에 없는 코드는 건너뜀");
   assert.ok(r.missing.includes("N76K3X") && r.missing.includes("BZ8R58"));
   const B = JSON.parse(fs.readFileSync(path.join(out, "build-sig.json"), "utf8"));
   assert.equal(B.cat, "sig"); assert.equal(B.bucket, "concept-sets");

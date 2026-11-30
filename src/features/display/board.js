@@ -91,7 +91,8 @@ function layOnce(it, T, R, colR, split = 0) {
   const boxes = [];
   const wOf = (s, z, wt) => mathWidth(s, z, wt);
   // ① 문제 — 판 너비를 다 쓴다
-  const qTxt = it.no === "" || it.no == null ? it.q : `${it.no}. ${it.q}`;   // 번호가 없으면(개념 설명의 움직이는 예시) 문제만
+  const head = it.lab ?? it.no;                                                   // lab — 프린트의 문항 번호(「1-3」 · 「24(1)」)
+  const qTxt = head === "" || head == null ? it.q : `${head}. ${it.q}`;   // 번호가 없으면(개념 설명의 움직이는 예시) 문제만
   const qParts = wrapMath(qTxt, T.q, W0, 560);
   let y = R.top;
   const q = qParts.map((s, i) => {
@@ -391,11 +392,15 @@ export function boardScroll(Lo, P, t) {
   if (!Lo.scroll) return 0;
   const lim = Lo.scroll.bottom - 10;
   const need = (bot) => Math.max(0, bot - lim);
-  const evs = [...Lo.rows.map((r, i) => [P.lines[i].a, need(r.bot)]), [P.ans, need(Lo.bottom)]];
+  const evs = [...Lo.rows.map((r, i) => [P.lines[i].a, need(r.bot), i]), [P.ans, need(Lo.bottom), Lo.rows.length]];
   let off = 0;
-  for (const [ta, v] of evs) {
+  for (const [ta, v, i] of evs) {
     if (v <= off) continue;
-    const k = seg(t, ta - 150, ta + 550, E.sine);
+    // 새 줄이 나타나기 150 ms 전부터 미리 흐른다 — 다만 칸이 좁아(반쪽 판 · 긴 문제 + 그림) 한 줄이 칸을 거의 다 채우면
+    // 미리 흐르는 동안 지금 줄 윗부분이 칸 밖으로 밀려나므로, 그때는 새 줄이 나타날 때부터 흐른다.
+    const prev = Lo.rows[i - 1];
+    const early = prev && prev.top - (off + (v - off) * seg(ta, ta - 150, ta + 550, E.sine)) < Lo.scroll.top - 4 ? 0 : 150;
+    const k = seg(t, ta - early, ta + 550, E.sine);
     if (k <= 0) break;
     off += (v - off) * k;
     if (k < 1) break;

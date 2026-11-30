@@ -4,6 +4,9 @@
 //   must: 1 — 꼭 보여야 하는 그림(「다음 그래프 · 표」를 읽는 문항): 남은 빈자리가 모자라면 그림 칸을 먼저 떼고 판서가 흐른다(../board.js).
 //   요소 k: L 선 · P 꺾은선/다각형 · R 직사각형 · C 원 · D 점 · T 글자(무대 수식 문법) · A 각 표시(a0 → a1 도, 동쪽 0 · 시계 반대 +)
 //          G 격자(nx × ny 칸 — 10칸 상자 · 분수 막대) · B 십 모형 막대(n 칸) · X × 표시(지우기)
+//          M 여러 꺾은선 한 묶음(pl: [[x, y, x, y, …], …] · zc 1 이면 모두 닫힘, [0/1 …] 이면 하나씩 · eo 짝홀 칠) — 프린트 그림을 옮긴 것(printav/)
+//          I 그림(래스터 · x y w h · src 데이터 주소) — 빗금 무늬 · 그림 칸. 기본은 진하기를 가림막으로 써 테마 색(c, 기본 ink)으로 칠한다
+//            (흑백 선 그림이 어두운 테마에서도 보이게) · tint "none" 이면 색 그대로 종이 카드 위에(삽화)
 //   적지 않은 값은 기본값: c ink · sw 3 · z 30 · a m(가운데) · b 600 · at q · 글자 바탕 테두리 있음(ho 0 이면 없음)
 //   at: "q"(문제와 함께) · "p"(방침) · 정수 i(판서 i번째 줄) · "a"(답) — 그때 나타난다. dl 늦춤(ms) · un 사라지는 때
 //   c 선 색 · f 칠 색(팔레트 이름) · fo 칠 진하기 · sw 선 굵기 · d 점선 · ar 화살촉(1 끝 · 2 양쪽) · dr 그리듯이 · hl 그 줄일 때 빛남
@@ -63,6 +66,36 @@ function partial(pts, k) {
 }
 const polyLen = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += hyp(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; };
 const clampMs = (v, a, b) => Math.max(a, Math.min(b, v));
+/** M 요소: 꺾은선마다 점 목록 [[x, y], …] · 닫힘 여부 */
+const MPTS = new WeakMap();
+function mPolys(el) {
+  if (MPTS.has(el)) return MPTS.get(el);
+  const zc = el.zc;
+  const out = (el.pl || []).map((a, i) => {
+    const pts = [];
+    for (let j = 0; j + 1 < a.length; j += 2) pts.push([a[j], a[j + 1]]);
+    const z = Array.isArray(zc) ? !!zc[i] : !!zc;
+    return { pts, z, len: polyLen(z && pts.length > 2 ? [...pts, pts[0]] : pts) };
+  });
+  MPTS.set(el, out);
+  return out;
+}
+const mLen = (el) => mPolys(el).reduce((s, q) => s + q.len, 0);
+const ptsD = (pts, z) => pts.length ? "M" + pts.map((q) => `${+q[0].toFixed(1)},${+q[1].toFixed(1)}`).join("L") + (z ? "Z" : "") : "";
+/** 앞에서부터 k(0 ~ 1)만큼 — 꺾은선을 차례로 긋는다 */
+function mPath(el, k) {
+  const ps = mPolys(el);
+  if (k >= 1) return ps.map((q) => ptsD(q.pts, q.z && q.pts.length > 2)).join("");
+  let rem = mLen(el) * Math.max(0, k), d = "";
+  for (const q of ps) {
+    if (rem <= 0) break;
+    const pts = q.z && q.pts.length > 2 ? [...q.pts, q.pts[0]] : q.pts;
+    if (rem >= q.len) { d += ptsD(q.pts, q.z && q.pts.length > 2); rem -= q.len; continue; }
+    d += ptsD(partial(pts, q.len ? rem / q.len : 1), false);
+    rem = 0;
+  }
+  return d;
+}
 /** 요소마다 나타나는 데 걸리는 시간(ms) — 길이 · 폭에 맞춰 */
 function enterMs(el) {
   switch (el.k) {
@@ -70,10 +103,12 @@ function enterMs(el) {
     case "P": { const closed = !(el.z === false || el.z === 0); const d = polyLen(closed ? [...el.pts, el.pts[0]] : el.pts);
       return el.dr ? clampMs(420 + d * 0.9, 560, 1200) : clampMs(200 + d * 0.5, 260, 700); }
     case "C": return clampMs(260 + el.r * 2.2, 320, 760);
+    case "M": { const d = mLen(el); return el.dr ? clampMs(420 + d * 0.9, 560, 1400) : clampMs(200 + d * 0.5, 260, 900); }
     case "A": return clampMs(300 + Math.abs(el.a1 - el.a0) * 1.6, 340, 760);
     case "R": return clampMs(220 + (el.w + el.h) * 0.35, 260, 560);
     case "G": return clampMs(260 + (el.cw * el.nx + el.ch * el.ny) * 0.3, 320, 620);
     case "B": return 420;
+    case "I": return 520;
     case "D": return 360;
     case "X": return 380;
     case "T": return clampMs(150 + mathWidth(el.s, el.z || 30, el.b || 600) * 0.9, 200, 620);
@@ -126,6 +161,35 @@ function drawEl(el, C, p, glow, id) {
         out.push(arrowHead(x1, y1, x2, y2, 9 + sw * 2.2, sc, "h"));
       }
       return <g>{out}</g>;
+    }
+    case "M": {
+      const full = mPath(el, 1), out = [];
+      const fr = el.eo ? "evenodd" : "nonzero";
+      if (halo) out.push(<path key="g" d={full} fill="none" stroke={C.gold} strokeWidth={sw + 12} strokeOpacity={ho} strokeLinejoin="round" strokeLinecap="round" />);
+      if (el.f) out.push(<path key="f" d={full} fill={fill} fillRule={fr} fillOpacity={fo * (el.c === "none" ? seg(p, 0, 1) : seg(p, 0.55, 1))} stroke="none" />);
+      if (el.c !== "none") out.push(<path key="l" d={p >= 1 ? full : mPath(el, p)} fill="none" stroke={sc} strokeWidth={sw} strokeDasharray={dash} strokeLinejoin="round" strokeLinecap="round" />);
+      if (el.ar && p >= 0.98) {
+        const ps = mPolys(el), q = ps[ps.length - 1]?.pts || [];
+        if (q.length > 1) out.push(arrowHead(q[q.length - 2][0], q[q.length - 2][1], q[q.length - 1][0], q[q.length - 1][1], 9 + sw * 2.2, sc, "h"));
+      }
+      return <g>{out}</g>;
+    }
+    case "I": {
+      const mid = `${id}-im`;
+      const node = el.tint === "none" ? (
+        <g>
+          <rect x={el.x - 6} y={el.y - 6} width={el.w + 12} height={el.h + 12} rx={8} fill={C.card || "#fff"} stroke={C.cardEdge || "none"} strokeWidth={1.5} />
+          <image href={el.src} x={el.x} y={el.y} width={el.w} height={el.h} preserveAspectRatio="none" />
+        </g>
+      ) : (
+        <g>
+          <mask id={mid} maskUnits="userSpaceOnUse" x={el.x} y={el.y} width={el.w} height={el.h}>
+            <image href={el.src} x={el.x} y={el.y} width={el.w} height={el.h} preserveAspectRatio="none" />
+          </mask>
+          <rect x={el.x} y={el.y} width={el.w} height={el.h} fill={col(el.c, C.ink)} mask={`url(#${mid})`} />
+        </g>
+      );
+      return wipe(el.x, el.y, el.w, el.h, node);
     }
     case "R": {
       const node = (
@@ -251,7 +315,14 @@ export function dslBox(f) {
       case "L": { const h = el.ar ? 9 + (el.sw ?? 3) * 2.2 : 0; r = [Math.min(el.x, el.x2) - p - h, Math.min(el.y, el.y2) - p - h, Math.max(el.x, el.x2) + p + h, Math.max(el.y, el.y2) + p + h]; break; }
       case "P": { const xs = el.pts.map((q) => q[0]), ys = el.pts.map((q) => q[1]), h = el.ar ? 9 + (el.sw ?? 3) * 2.2 : 0;
         r = [Math.min(...xs) - p - h, Math.min(...ys) - p - h, Math.max(...xs) + p + h, Math.max(...ys) + p + h]; break; }
+      case "M": {
+        let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+        for (const q of mPolys(el)) for (const [x, y] of q.pts) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+        const h = el.ar ? 9 + (el.sw ?? 3) * 2.2 : 0;
+        r = Number.isFinite(a) ? [a - p - h, b - p - h, c + p + h, d + p + h] : null; break;
+      }
       case "R": r = [el.x - p, el.y - p, el.x + el.w + p, el.y + el.h + p]; break;
+      case "I": { const q = el.tint === "none" ? 7 : 1; r = [el.x - q, el.y - q, el.x + el.w + q, el.y + el.h + q]; break; }
       case "C": case "A": r = [el.x - el.r - p, el.y - el.r - p, el.x + el.r + p, el.y + el.r + p]; break;
       case "D": { const q = (el.r ?? 8) + 4; r = [el.x - q, el.y - q, el.x + q, el.y + q]; break; }
       case "G": r = [el.x - p, el.y - p, el.x + el.cw * el.nx + p, el.y + el.ch * el.ny + p]; break;

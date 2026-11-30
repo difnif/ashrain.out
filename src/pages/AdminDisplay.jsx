@@ -43,7 +43,7 @@ import { GraphFrame, GraphThumb } from "../features/display/frames/graphdraw.jsx
 import { Lin10Frame, Lin10Thumb } from "../features/display/frames/lin10.jsx";
 import { AreaFrame, AreaThumb } from "../features/display/frames/area.jsx";
 import { Cnt100Frame, Cnt100Thumb } from "../features/display/frames/cnt100.jsx";
-import { Lin2Frame, Lin2Thumb, MeetFrame, MeetThumb } from "../features/display/frames/prints.jsx";
+import { Lin2Frame, Lin2Thumb, MeetFrame, MeetThumb, EprintFrame, MprintFrame, Sig2Thumb } from "../features/display/frames/prints.jsx";
 import { hanoiTimeline } from "../features/display/hanoi";
 import { CURIO_LABS, CurioThumb } from "../features/display/frames/curio.jsx";
 import { BASIC_LABS, BasicsThumb } from "../features/display/frames/basics.jsx";
@@ -493,6 +493,7 @@ function FrameGallery({ C, mode, view, onPick, onClose, onScenes }) {
                 {f.key === "area" && <AreaThumb C={C} />}
                 {f.key === "lin2" && <Lin2Thumb C={C} />}
                 {f.key === "meet" && <MeetThumb C={C} />}
+                {(f.key === "eprint" || f.key === "mprint") && <Sig2Thumb fk={f.key} C={C} />}
                 {f.key === "cnt100" && <Cnt100Thumb C={C} />}
                 {BASIC_LABS[f.key] && <BasicsThumb fkey={f.key} C={C} />}
                 {CURIO_LABS[f.key] && <CurioThumb fkey={f.key} C={C} mode={mode} />}
@@ -546,6 +547,7 @@ function AvGallery({ C, mode, av, onClose, onExit }) {
                   {it.key === "area" && <AreaThumb C={C} />}
                   {it.key === "lin2" && <Lin2Thumb C={C} />}
                   {it.key === "meet" && <MeetThumb C={C} />}
+                  {(it.key === "eprint" || it.key === "mprint") && <Sig2Thumb fk={it.key} C={C} />}
                   {it.key === "cnt100" && <Cnt100Thumb C={C} />}
                   {CURIO_LABS[it.key] && <CurioThumb fkey={it.key} C={C} mode={mode} />}
                   {(!f || it.set) && <text x={W / 2} y={560} textAnchor="middle" fontSize="220">{it.icon}</text>}
@@ -568,7 +570,7 @@ function AvGallery({ C, mode, av, onClose, onExit }) {
 /* ══════════ 액자 무대 ══════════ */
 const UI = { Btn, Ic, FrameIc };
 const LABS = { monty: MontyFrame, branch: BranchFrame, galton: GaltonFrame, graph: GraphFrame, lin10: Lin10Frame, area: AreaFrame,
-  lin2: Lin2Frame, meet: MeetFrame, cnt100: Cnt100Frame, ...BASIC_LABS, ...CURIO_LABS };
+  lin2: Lin2Frame, meet: MeetFrame, eprint: EprintFrame, mprint: MprintFrame, cnt100: Cnt100Frame, ...BASIC_LABS, ...CURIO_LABS };
 function FrameStage({ fkey, ...rest }) {
   if (fkey === "hanoi") return <HanoiFrame ui={UI} {...rest} />;
   if (LABS[fkey]) { const Lab = LABS[fkey]; return <Lab ui={UI} {...rest} />; }

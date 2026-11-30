@@ -26,11 +26,17 @@ async function getJson(url) {
   return r.json();
 }
 
-/** 범주 목록 — 「경우의 수와 확률」(prob · 중2-2) · 「일차함수와 그래프」(lin · 중2-1 · 과학 단원별) */
+/** 범주 목록 — 「경우의 수와 확률」(prob · 중2-2) · 「일차함수와 그래프」(lin · 중2-1 · 과학 단원별) · 「초등부」(elem — 수업 프린트)
+ *  av: 문항이 시청각 해설 꼴(프린트 — printav/cbuild.py: 그림 DSL · 판서 줄)이라 해설 · 영상 · 인쇄를 그 꼴로 그리고, OMR · 종이처럼 풀기는 없다. */
 export const CATEGORIES = [
   { id: "prob", title: "경우의 수와 확률", sub: "중2-2 · 주제별 50제", icon: "🎲" },
   { id: "lin", title: "일차함수와 그래프", sub: "중2-1 · 과학 단원별 50제", icon: "📈" },
+  { id: "elem", title: "초등부", sub: "초2 ~ 초5 · 수업 프린트", icon: "🌱", av: true },
 ];
+/** 범주 하나(없으면 null) */
+export const catInfo = (id) => CATEGORIES.find((c) => c.id === id) || null;
+/** 시청각 해설 꼴 세트인가(초등부) — 세트 JSON 의 fmt "av" */
+export const isAvSet = (set) => set?.fmt === "av";
 
 export async function loadIndex(cat = "prob") {
   if (indexCache?.[cat]) return indexCache[cat];
@@ -182,9 +188,40 @@ function stripUnit(s, u) {
   return t.replace(/[^\d)]+$/u, "").trim();
 }
 
+// ── 초등부 답 꼴: opt(보기 하나 ①~⑤) · txt(글 — 받는 답 여럿) · multi(칸 여럿) · open(스스로 확인) ─────────────
+export const MARKS = "①②③④⑤⑥⑦⑧⑨⑩";
+export const PART_SEP = " | ";
+/** 글 답 맞춰 보기용 — 빈칸 · 쉼표 · 마침표 · 가운뎃점 빼고, 빼기 기호 하나로 */
+export function normTxt(s) {
+  return unify(s).replace(/`/g, "").replace(/[\s,.·:]/g, "").replace(/요$/u, "").toLowerCase();
+}
+const numHead = (s) => { const m = unify(s).replace(/[\s,]/g, "").match(/^(\d+(?:\.\d+)?)([^\d]*)$/u); return m ? { n: Number(m[1]), u: m[2] } : null; };
+/** 글 답 하나 — 받는 답(v: 글 하나 또는 여럿) 가운데 하나와 같으면 정답. 수 + 단위 답은 단위를 빼고 써도 된다(5명 ← 5) */
+function judgeTxt(a, s) {
+  const acc = (Array.isArray(a.v) ? a.v : [a.v]).map(String);
+  const t = normTxt(s);
+  if (acc.some((x) => normTxt(x) === t)) return true;
+  if (a.x) return false;                                    // x: 글 그대로만(「2씩 작아집니다」를 「2」로 받지 않게)
+  const g = numHead(s);
+  if (!g) return false;
+  return acc.some((x) => { const h = numHead(x); return h && h.n === g.n && (!g.u || normTxt(g.u) === normTxt(h.u)); });
+}
+/** 보기 하나 — 「③」 · 「3」 · 「3번」 */
+function pickMark(s) {
+  const t = unify(s).replace(/\s+/g, "");
+  const m = t.match(/^([①-⑩])/u);
+  if (m) return m[1];
+  const d = t.match(/^(\d+)번?$/);
+  return d && +d[1] >= 1 && +d[1] <= MARKS.length ? MARKS[+d[1] - 1] : null;
+}
+
 /** 정답의 '쓰는 꼴' — OMR 판독 결과와 같은 꼴 ("12" · "5/12" · "ㄱ, ㄷ" · "14, 21" · "−3" · "y = 2x + 3" · "(2, −1)") */
 export function rawOf(item) {
   const a = item?.a || {};
+  if (a.k === "opt") return a.v;
+  if (a.k === "txt") return Array.isArray(a.v) ? a.v[0] : String(a.v ?? "");
+  if (a.k === "multi") return (a.parts || []).map((p) => rawOf({ a: p })).join(PART_SEP);
+  if (a.k === "open") return "";
   if (a.k === "frac") return a.d === 1 ? String(a.n) : `${a.n}/${a.d}`;
   if (a.k === "pick") return (a.v || []).join(", ");
   if (a.k === "pair") return `${a.v[0]}, ${a.v[1]}`;
@@ -207,7 +244,22 @@ export function answerText(item) {
 export function judge(item, raw) {
   const a = item?.a || {};
   const s = String(raw ?? "").trim();
+  if (a.k === "open") return { ok: null, note: "해설을 보고 스스로 확인해요", self: true };
+  if (a.k === "multi") {
+    const P = a.parts || [];
+    const got = String(raw ?? "").split(PART_SEP);
+    const rs = P.map((p, i) => (p.k === "open" ? { ok: null, self: true } : judge({ a: p }, got[i] ?? "")));
+    const need = rs.filter((r) => !r.self);
+    if (!need.length) return { ok: null, note: "해설을 보고 스스로 확인해요", self: true, parts: rs };
+    if (need.some((r) => r.ok === null)) return { ok: null, note: "빈칸을 모두 채워 주세요", parts: rs };
+    return { ok: need.every((r) => r.ok), note: "", parts: rs };
+  }
   if (!s) return { ok: null, note: "" };
+  if (a.k === "opt") {
+    const m = pickMark(s);
+    return m ? { ok: m === a.v, note: "" } : { ok: null, note: "보기 번호를 골라 주세요" };
+  }
+  if (a.k === "txt") return { ok: judgeTxt(a, s), note: "" };
   if (s.includes("?")) return { ok: null, note: "읽지 못한 자리가 있어요" };
   if (a.k === "int") {
     const v = toInt(s);

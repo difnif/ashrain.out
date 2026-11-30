@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../supabaseClient";
 import {
   loadIndex, loadSet, loadFiles, fileInfo, fmtBytes, DOCS, pdfUrl, pdfRawUrl, printUrl, downloadName,
-  readProgress, setProgressUser, parseRat, parseLine, parsePt, ratText, lineText,
+  readProgress, setProgressUser, parseRat, parseLine, parsePt, ratText, lineText, isAvSet, PART_SEP,
 } from "../../lib/conceptsets";
+import { personalizeDeep, viewerName } from "../../lib/viewer";
 import { layoutCard, cardHtml } from "../../lib/omr/grid.js";
 import { zipStore } from "../../lib/zipstore";
 import { mountAll } from "../../lib/figanim";
@@ -52,12 +53,27 @@ export function useSetData(cat, no) {
     let alive = true;
     setSt({ set: null, cat: null, files: null, err: null });
     Promise.all([loadSet(cat, no), loadIndex(cat), loadFiles(cat)])
-      .then(([set, c, files]) => { if (alive) setSt({ set, cat: c, files, err: null }); })
+      .then(([set, c, files]) => { if (alive) setSt({ set: viewerSet(set), cat: c, files, err: null }); })
       .catch((e) => { if (alive) setSt({ set: null, cat: null, files: null, err: e?.message || String(e) }); });
     return () => { alive = false; };
   }, [cat, no]);
   return st;
 }
+
+/** 초등부 세트 — 이야기 속 이름 자리(＿＿)를 보는 사람 이름으로(lib/viewer.js). 같은 이름이면 같은 객체를 돌려준다 */
+const VIEWER_SETS = new WeakMap();
+export function viewerSet(set) {
+  if (!isAvSet(set)) return set;
+  const nm = viewerName();
+  const hit = VIEWER_SETS.get(set);
+  if (hit && hit.nm === nm) return hit.set;
+  const out = personalizeDeep(set, nm);
+  VIEWER_SETS.set(set, { nm, set: out });
+  return out;
+}
+
+/** 무대 수식 글자 → 단추 · 칸에 쓰는 평문(` 단위 표시 · {a/b} 분수 · ‹강조›) */
+export const plainMath = (s) => String(s ?? "").replace(/`/g, "").replace(/\{(\d+)\/(\d+)\}/g, "$1/$2").replace(/[‹›]/g, "");
 
 export function useProgress(cat, no, uid) {
   const [p, setP] = useState(() => (uid === undefined ? { items: {}, omr: [] } : readProgress(cat, no)));
@@ -159,6 +175,61 @@ export function AnswerInput({ item, value, onChange, onSubmit, disabled, state }
       </div>
     );
   }
+  if (k === "opt") {
+    const opts = a.o || [];
+    const len = Math.max(0, ...opts.map((o) => plainMath(o.t).length));
+    const fit = len <= 3 ? "" : len <= 12 ? "mid " : "wide ";
+    return (
+      <div className={"cs-oin " + fit + cls} role="radiogroup" aria-label="보기 고르기">
+        {opts.map((o, i) => (
+          <button key={o.m} ref={i === 0 ? first : undefined} type="button" role="radio" aria-checked={value === o.m}
+            className={"cs-opt" + (value === o.m ? " on" : "")} disabled={disabled} onClick={() => onChange(o.m)}>
+            <b>{o.m}</b>{o.t ? <span>{plainMath(o.t)}</span> : null}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  if (k === "txt") {
+    return (
+      <div className={"cs-iin " + cls}>
+        <input ref={first} className="sv-in cs-ii cs-ti" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label="답"
+          value={value || ""} disabled={disabled} placeholder={a.ph || "답"} onChange={(e) => onChange(e.target.value)} onKeyDown={key} />
+        {a.u && <em className="cs-unit">{a.u}</em>}
+      </div>
+    );
+  }
+  if (k === "multi") {
+    const parts = a.parts || [];
+    const vals = String(value || "").split(PART_SEP);
+    const setI = (i, v) => onChange(parts.map((_, j) => (j === i ? v : vals[j] ?? "")).join(PART_SEP));
+    let firstSet = false;
+    const takeFirst = () => { if (firstSet) return undefined; firstSet = true; return first; };
+    return (
+      <div className={"cs-min " + cls}>
+        {parts.map((p, i) => (
+          <div key={i} className="cs-ml">
+            <span className="cs-mlab">{plainMath(p.l || `(${i + 1})`)}</span>
+            {p.k === "open" ? <span className="cs-mopen">✍ 그리기 · 쓰기 — 해설에서 확인</span>
+              : p.k === "opt" ? (
+                <span className="cs-mopts">{(p.o || []).map((o) => (
+                  <button key={o.m} type="button" className={"cs-opt sm" + (vals[i] === o.m ? " on" : "")} disabled={disabled}
+                    ref={takeFirst()} onClick={() => setI(i, o.m)}><b>{o.m}</b>{o.t ? <span>{plainMath(o.t)}</span> : null}</button>
+                ))}</span>
+              ) : (
+                <input ref={takeFirst()} className="sv-in cs-ii" inputMode={p.k === "int" ? "numeric" : "text"} autoComplete="off" spellCheck={false}
+                  aria-label={plainMath(p.l || `${i + 1}번째 답`)} value={vals[i] ?? ""} disabled={disabled}
+                  onChange={(e) => setI(i, e.target.value)} onKeyDown={key} />
+              )}
+            {p.u && p.k !== "open" && <em className="cs-unit">{p.u}</em>}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (k === "open") {
+    return <div className={"cs-openin " + cls}>✍ 종이에 해 보고, 아래 「해설 보기」로 스스로 확인해요</div>;
+  }
   if (k === "frac") {
     const [n = "", d = ""] = String(value || "").split("/");
     const set = (nn, dd) => onChange(dd ? `${nn}/${dd}` : nn);
@@ -232,6 +303,7 @@ async function fetchText(url) {
 
 /** 고른 문서를 한 창에서 인쇄 */
 export async function printDocs(catId, set, picks, win) {
+  if (isAvSet(set)) return printElemDocs(set, picks, win);
   const order = DOCS.map((d) => d.id).filter((id) => picks.includes(id));
   const parts = [];
   for (const id of order) {
@@ -261,6 +333,59 @@ async function fetchPdf(url) {
   try { r = await fetch(url, { cache: "no-cache" }); } catch { throw new Error("NET"); }
   if (!r.ok) throw new Error("NOFILE");
   return new Uint8Array(await r.arrayBuffer());
+}
+
+// ── 초등부 자료: 문제지 · 해설지를 문항 자료에서 바로 만들어 인쇄(./elemdocs.js — 그림을 찍느라 눌렀을 때 들여온다) ──
+export const ELEM_DOCS = DOCS.filter((d) => d.id !== "omr");
+const ELEM_PICK_KEY = "ash.cs.elem.docs";
+export async function printElemDocs(set, picks, win) {
+  const { elemDocHtml } = await import("./elemdocs.js");
+  const order = ELEM_DOCS.map((d) => d.id).filter((id) => picks.includes(id));
+  const parts = order.map((id) => ({ kind: "doc", cls: id === "problems" ? "cs-p" : "cs-s", html: elemDocHtml(set, id) }));
+  const names = order.map((id) => ELEM_DOCS.find((d) => d.id === id).label).join(" · ");
+  fillPrintWindow(win, composePrint(parts, `${set.key} ${names}`));
+}
+export function ElemDocsPanel({ set, say }) {
+  const [picks, setPicks] = useState(() => {
+    try { const v = JSON.parse(localStorage.getItem(ELEM_PICK_KEY) || "null"); if (Array.isArray(v) && v.length) return v.filter((x) => ELEM_DOCS.some((d) => d.id === x)); } catch { /* 무시 */ }
+    return ["problems"];
+  });
+  const [busy, setBusy] = useState(false);
+  const tog = (id) => setPicks((p) => {
+    const n = p.includes(id) ? p.filter((x) => x !== id) : [...p, id];
+    try { localStorage.setItem(ELEM_PICK_KEY, JSON.stringify(n)); } catch { /* 무시 */ }
+    return n;
+  });
+  const onPrint = () => {
+    if (!picks.length) { say("인쇄할 자료를 하나 이상 골라 주세요"); return; }
+    const win = openPrintWindow();
+    if (!win) { say("새 창이 막혔어요 — 브라우저에서 이 사이트의 팝업을 허용해 주세요"); return; }
+    setBusy(true);
+    printElemDocs(set, picks, win)
+      .catch((e) => failPrintWindow(win, e?.message || "인쇄를 준비하지 못했어요"))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="cs-card cs-docs">
+      <div className="cs-ch"><b>📂 자료</b><span>문제지 · 해설지를 골라 인쇄해요</span></div>
+      <div className="cs-dchips" role="group" aria-label="자료 고르기">
+        {ELEM_DOCS.map((d) => {
+          const on = picks.includes(d.id);
+          return (
+            <button key={d.id} type="button" className={"cs-dchip" + (on ? " on" : "")} aria-pressed={on} onClick={() => tog(d.id)}>
+              <span className="ck" aria-hidden="true">{on ? "✓" : ""}</span>
+              <span className="ic" aria-hidden="true">{d.ic}</span>
+              <span className="nm">{d.label}<small>{set.items.length}문항</small></span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="cs-dbtns">
+        <button className="sv-btn pri" disabled={busy} onClick={onPrint}>{busy ? "준비 중…" : "🖨 바로 인쇄"}</button>
+      </div>
+      <p className="cs-dnote">수업 프린트의 문항 그대로 — 이야기 속 이름은 보는 사람 이름으로 들어가요. 파일로 받으려면 인쇄 창에서 「PDF로 저장」을 골라요.</p>
+    </div>
+  );
 }
 
 export function DocsPanel({ catId, set, files, say }) {

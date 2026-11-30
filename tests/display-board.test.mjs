@@ -1,5 +1,5 @@
 // node tests/display-board.test.mjs — 해설 액자의 공통 틀(frames/lesson.jsx)과 글자 판 배치(board.js) 검산. 실패 시 exit 1.
-// ① 조작이 모두 같다: 해설 액자(lesson — 일차함수 셋 · 경우의 수 100제 · 기본기 해설 초등 · 중등 · 고등)가 같은 틀로 단일 · 듀얼을 그리고,
+// ① 조작이 모두 같다: 해설 액자(lesson — 일차함수 셋 · 경우의 수 100제 · 기본기 해설 초등 · 중등 · 고등 · 프린트 해설 초등 · 중등)가 같은 틀로 단일 · 듀얼을 그리고,
 //    같은 단추(보기 · 세트(기본기는 단원 목록) · 빠르기 0.75× ~ 2× · 목록 · 두 막대 · ⇄)를 가진다.
 // ② 글자 크기: 두 벌(기본 · 촘촘)뿐 — 판서 37 이상 · 문제 36 이상(약 1 m 에서 읽히게), 방침 칸 글자도 같은 벌.
 // ③ 그림: 글자를 다 놓고 남은 빈자리에 — 글자 칸과 겹치지 않고, 화면(단일 무대 · 듀얼 반쪽)의 25% 이하, 배율 0.6 이상, 판 안.
@@ -20,6 +20,13 @@ function test(name, fn) {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "display-board-"));
+// 초등 · 중등 프린트 해설(eprint · mprint)의 문항은 번들 밖 public/av-prints — 앱처럼 fetch 로 들여온다
+globalThis.fetch = async (url) => {
+  const f = path.join(ROOT, "public", String(url).split("?")[0]);
+  if (!fs.existsSync(f)) return { ok: false, status: 404, json: async () => null };
+  const b = fs.readFileSync(f);
+  return { ok: true, status: 200, json: async () => JSON.parse(b.toString("utf8")) };
+};
 try {
   const { build } = await import(pathToFileURL(path.join(ROOT, "node_modules/esbuild/lib/main.js")).href);
   const entry = path.join(tmp, "entry.jsx");
@@ -38,17 +45,18 @@ import { C100_SPEC } from ${F("frames/cnt100.jsx")};
 import { AREA_SPEC } from ${F("frames/area.jsx")};
 import { GD_SPEC } from ${F("frames/graphdraw.jsx")};
 import { basicsSpec } from ${F("frames/basics.jsx")};
-import { LIN2_SPEC, MEET_SPEC } from ${F("frames/prints.jsx")};
+import { LIN2_SPEC, MEET_SPEC, EPRINT_SPEC, MPRINT_SPEC } from ${F("frames/prints.jsx")};
 import { PRINT_FRAMES, printCached, loadPrintFrame } from ${F("prints/index.js")};
+import { sigOf } from ${JSON.stringify(path.join(ROOT, "src/lib/sigprint.js"))};
 import { LEVELS, BASICS, loadBasic, basicCached } from ${F("basics/index.js")};
 import { l10Plan } from ${F("lin10.js")};
 import { arPlan, AREA_SETS } from ${F("area.js")};
 import { L10_SETS } from ${F("lin10.js")};
 import { C100_SETS } from ${F("cnt100.js")};
-export { FRAMES, boardLayout, boardScroll, STAGE_REGION, PANE_REGION, BOARD_TYPE, FIG_AREA, FIG_MIN, wrapMath, LESSON_SPEEDS, paneLoad, l10Plan, arPlan };
-export const SPECS = { lin10: L10_SPEC, cnt100: C100_SPEC, area: AREA_SPEC, graph: GD_SPEC, lin2: LIN2_SPEC, meet: MEET_SPEC,
+export { FRAMES, boardLayout, boardScroll, STAGE_REGION, PANE_REGION, BOARD_TYPE, FIG_AREA, FIG_MIN, wrapMath, LESSON_SPEEDS, paneLoad, l10Plan, arPlan, printCached, sigOf };
+export const SPECS = { lin10: L10_SPEC, cnt100: C100_SPEC, area: AREA_SPEC, graph: GD_SPEC, lin2: LIN2_SPEC, meet: MEET_SPEC, eprint: EPRINT_SPEC, mprint: MPRINT_SPEC,
   ...Object.fromEntries(LEVELS.map((L) => [L.frame, basicsSpec(L.key)])) };
-export const loadAll = () => Promise.all([...BASICS.map((b) => loadBasic(b.id)), loadPrintFrame("lin2"), loadPrintFrame("meet")]);
+export const loadAll = () => Promise.all([...BASICS.map((b) => loadBasic(b.id)), ...["lin2", "meet", "eprint", "mprint"].map(loadPrintFrame)]);
 export const loadOne = (id) => loadBasic(id);
 export const basicReady = (id) => !!basicCached(id);
 /** 글자 판 가족 — [이름, 문항들, 배치(문항, 판), 박자표] (기본기 단원은 들여온 뒤에) */
@@ -58,6 +66,8 @@ export const fams = () => [
   ["area", Object.values(AREA_SETS).flatMap((s) => s.items), areaLayout, arPlan],
   ["basics", BASICS.flatMap((b) => basicCached(b.id).items), l10Layout, l10Plan],
   ["prints", ["lin2", "meet"].flatMap((fk) => PRINT_FRAMES[fk].keys.flatMap((k) => printCached(fk, k))), l10Layout, l10Plan],
+  ["eprint", PRINT_FRAMES.eprint.keys.flatMap((k) => printCached("eprint", k)), l10Layout, l10Plan],
+  ["mprint", PRINT_FRAMES.mprint.keys.flatMap((k) => printCached("mprint", k)), l10Layout, l10Plan],
 ];
 const props = (th) => ({ C: PALETTE[th], ui: { Btn, Ic, FrameIc }, ctl: true, poke: () => {}, inert: false, isFs: false, toggleFs: () => {},
   onTheme: () => {}, onGallery: () => {}, onExit: () => {}, mode: "m", onMode: () => {} });
@@ -77,6 +87,7 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
   const BAD = /NaN|undefined|Infinity|\[object Object\]/;
   const bad = (s) => (s.match(/.{50}(NaN|undefined|Infinity|\[object Object\]).{30}/) || [""])[0];
   const LESSONS = m.FRAMES.filter((f) => f.lesson).map((f) => f.key);
+  const SIG2F = new Set(["eprint", "mprint"]);
   const FAMS0 = { v: null };
 
   // 기본기 단원: 단일 · 듀얼 첫 그림이 「불러오는 중」인지 먼저 보고, 그다음 다 들여온다
@@ -94,8 +105,8 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
   await m.loadAll();
   const FAMS = m.fams();
 
-  test("해설 액자 아홉이 모두 공통 틀 — 세트 · 단계 · 장면(반쪽 판 그리기 · 풀이 눈금 · 목록 글자 · 큰 제목)", () => {
-    assert.equal(LESSONS.length, 9);
+  test("해설 액자 열하나가 모두 공통 틀 — 세트 · 단계 · 장면(반쪽 판 그리기 · 풀이 눈금 · 목록 글자 · 큰 제목)", () => {
+    assert.equal(LESSONS.length, 11);
     assert.deepEqual(m.LESSON_SPEEDS, [0.75, 1, 1.5, 2]);
     const lsks = new Set();
     for (const k of LESSONS) {
@@ -108,7 +119,9 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
         const st = S.stages(set.key);
         for (const sp of m.LESSON_SPEEDS) {
           const L = S.scenes(set.key, sp, 0);
-          assert.ok(L.length >= 60, `${k}/${set.key} 장면 수 ${L.length}`);
+          // 프린트 해설(eprint · mprint)은 세트 = 프린트 한 장 — 장면 수 = 그 프린트의 문항 수(스무 문항 남짓도 있다)
+          if (SIG2F.has(k)) assert.equal(L.length, m.printCached(k, set.key).length, `${k}/${set.key} 장면 수 = 문항 수`);
+          else assert.ok(L.length >= 60, `${k}/${set.key} 장면 수 ${L.length}`);
           if (sp !== 1 || (S.setMenu && set.key !== S.sets[0].key && set.key !== S.sets.at(-1).key)) continue;
           assert.equal(new Set(L.map((x) => x.key)).size, L.length, `${k} 장면 key`);
           for (const sc of L) {
@@ -122,7 +135,7 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
     }
   });
 
-  test("단일 · 듀얼 그리기: 아홉 액자 모두 같은 단추(보기 · 세트/단원 · 빠르기 넷 · 목록 · 두 막대 · 듀얼은 판마다 · ⇄) — 두 테마 오류 없음", () => {
+  test("단일 · 듀얼 그리기: 열한 액자 모두 같은 단추(보기 · 세트/단원 · 빠르기 넷 · 목록 · 두 막대 · 듀얼은 판마다 · ⇄) — 두 테마 오류 없음", () => {
     let cnt = 0;
     for (const k of LESSONS) {
       const S = m.SPECS[k];
@@ -141,7 +154,9 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
             assert.equal((h.match(/class="scb-long /g) || []).length, 2, `${k} 판마다 긴 막대`);
             assert.ok(h.includes("왼쪽 빠르기") && h.includes("오른쪽 빠르기"), `${k} 판마다 빠르기`);
           } else assert.ok(h.includes("이 장면 반복") && h.includes("dsp-ctl"), `${k} 단일 조작`);
-          if (S.topExtra) assert.ok(h.includes('aria-label="문서"'), `${k} ${mode} 📄 문서`);
+          // 📄 원본 프린트 — 학생 한 명을 위해 만든 프린트(orig 0 — 원본에 그 학생 이름)는 내놓지 않는다(lib/sigprint.sigOf)
+          if (S.topExtra && SIG2F.has(k)) assert.equal(h.includes('aria-label="문서"'), !!m.sigOf(`${k}:${S.defSet}`), `${k} ${mode} 📄 문서`);
+          else if (S.topExtra) assert.ok(h.includes('aria-label="문서"'), `${k} ${mode} 📄 문서`);
         }
       }
       delete store[S.lsk + ".mode"];

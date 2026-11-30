@@ -15,7 +15,7 @@ import { GD_SPEC } from "./graphdraw.jsx";
 import { L10_SPEC } from "./lin10.jsx";
 import { AREA_SPEC } from "./area.jsx";
 import { C100_SPEC } from "./cnt100.jsx";
-import { LIN2_SPEC, MEET_SPEC } from "./prints.jsx";
+import { LIN2_SPEC, MEET_SPEC, EPRINT_SPEC, MPRINT_SPEC } from "./prints.jsx";
 import { basicScenes, TYPE_NO } from "./basics.jsx";
 import { DocsMenu } from "./docsmenu.jsx";
 import { SigDocsMenu } from "./sigdocs.jsx";
@@ -29,7 +29,7 @@ import { typeMeta } from "../../../lib/avtypes.js";
 import { unitLabel } from "../../../lib/units.js";
 import { AV_LEVELS, avOfCat, printItemOf } from "../../../lib/av.js";
 
-/** 해설 액자 여섯 — 세트 key 앞에 액자 key 를 붙인다(「graph:basic」) · 차례는 frames/index.js 와 같게 */
+/** 해설 액자 여덟(초등 · 중등 프린트 해설 — 세트 = 프린트 코드) — 세트 key 앞에 액자 key 를 붙인다(「graph:basic」) · 차례는 frames/index.js 와 같게 */
 export const LESSON_FRAMES = [
   { fk: "graph", spec: GD_SPEC, icon: "📈", short: "그래프 그리기" },
   { fk: "lin10", spec: L10_SPEC, icon: "🔢", short: "10단계 계산" },
@@ -37,6 +37,8 @@ export const LESSON_FRAMES = [
   { fk: "lin2", spec: LIN2_SPEC, icon: "✏️", short: "두 점 → 식" },
   { fk: "meet", spec: MEET_SPEC, icon: "⚡", short: "교점 · 만날 조건" },
   { fk: "cnt100", spec: C100_SPEC, icon: "🎯", short: "경우의 수 100제" },
+  { fk: "eprint", spec: EPRINT_SPEC, icon: "🧾", short: "초등 프린트" },
+  { fk: "mprint", spec: MPRINT_SPEC, icon: "📗", short: "중등 프린트" },
 ];
 const FRAME_RE = new RegExp(`^(${LESSON_FRAMES.map((f) => f.fk).join("|")}):(.+)$`);
 const STAGES5 = [1, 2, 3, 4, 5];

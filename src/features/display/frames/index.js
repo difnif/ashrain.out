@@ -19,8 +19,14 @@
 //            한 줄씩(key 「<액자>:<세트>」 — #/av/cnt100:sel). { set(세트 key 그대로 — 숫자면 숫자), code(프린트 코드), title, short, icon, n(문항 수), desc }.
 //            code 로 원본 프린트(문제지 · 정답)를 받는다 — 강사도구 보관함에 등록된 원본을 워크플로 push-sig-files 가 공개 저장소에 올린다(lib/sigprint.js).
 //            단계(1 ~ 5단계 · 10단계)는 프린트 안에 — 액자의 단계 목록(L)으로 고른다. 새 시그니처 프린트를 넣으면 여기에 한 줄.
-// 순서: 하노이의 탑 · 해설 액자 여섯 · 기본기 해설 셋(초등 · 중등 · 고등) · 실험 액자 셋 · 장면 묶음 둘 · 수학 호기심 열여섯
+//            초등 · 중등 프린트 해설(eprint · mprint)은 프린트마다 학년 · 단원 · after 가 달라 프린트 쪽에 적는다(생성기 printav/ → ../prints/sig2.js).
+// 순서: 하노이의 탑 · 해설 액자 여섯 · 기본기 해설 셋(초등 · 중등 · 고등) · 프린트 해설 둘(초등 · 중등) · 실험 액자 셋 · 장면 묶음 둘 · 수학 호기심 열여섯
 import { LEVELS } from "../basics/index.js";
+import { SIG2 } from "../prints/sig2.js";
+
+/** 초등 · 중등 프린트 해설(printav/ 생성기 — ../prints/sig2.js) → 시그니처 프린트 목록(프린트마다 학년 · 단원 · after 가 다르다) */
+const sig2Prints = (F) => F.sets.map((x) => ({ set: x.key, code: x.code, icon: x.icon, n: x.n, title: x.title, short: x.short, desc: x.desc,
+  grade: x.grade, level: x.level, unit: x.unit, after: x.after, ...(x.orig === 0 ? { orig: 0 } : {}) }));   // orig 0: 학생 이름이 적힌 원본 — 내놓지 않음
 
 export const FRAMES = [
   { key: "hanoi", title: "하노이의 탑",
@@ -80,6 +86,10 @@ export const FRAMES = [
         desc: "자리 고정 → 양 끝 → 이웃 · 이웃하지 않기 → 이웃 + 양 끝 · 확률 → 빈자리에 넣기, 5단계 100문항." },
     ] },
   ...LEVELS.map((L) => ({ key: L.frame, lesson: true, basics: true, level: L.level, title: L.title, desc: L.desc })),
+  { key: "eprint", lesson: true, grade: "초2~초6", level: "초등", unit: "e3-2:분수", title: SIG2.eprint.title,
+    desc: SIG2.eprint.desc, prints: sig2Prints(SIG2.eprint) },
+  { key: "mprint", lesson: true, grade: "중1", level: "중등", unit: "m1-1:좌표평면과 그래프", title: SIG2.mprint.title,
+    desc: SIG2.mprint.desc, prints: sig2Prints(SIG2.mprint) },
   { key: "monty", lab: true, title: "몬티홀 — 바꿀까, 그대로 둘까?",
     desc: "문을 눌러 고르고, 사회자가 문을 연 뒤 바꿀지 정해요. 문 수를 바꿔 가며 기록을 모아요." },
   { key: "branch", lab: true, title: "갈림길과 구슬 — 하나씩, 한꺼번에",

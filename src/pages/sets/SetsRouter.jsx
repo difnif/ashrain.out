@@ -8,18 +8,21 @@
 //                                  선생님(S펜) · 학생(터치 모니터) 동시 필기 · 두 손가락 확대 · 이동(PaperBoard.jsx · boardview.js · palm.js)
 //   #/sets/<범주>/<NN>/sol         해설지 바로 보기 — 인쇄용 해설지를 화면 폭에 맞춰 펼침(빠른 정답 번호 → 그 해설, ?no=N)
 // 목록(범주 · 아이콘)은 공부하기 탭(#/study/sets[/<범주>])에 있다.
+// 초등부(elem — 시청각 해설 꼴 세트, lib/conceptsets isAvSet): 한 문제씩 풀기는 ElemSolve(그림 DSL · 움직이는 판서), 해설지 · 인쇄는 문항에서 바로(elemdocs.js),
+//   OMR 채점 · 종이처럼 풀기는 없다(그 주소로 오면 세트 화면으로).
 import { lazy, Suspense, useMemo, useState } from "react";
 import FeatureBar, { FbAct } from "../../components/FeatureBar";
-import { pad2, progressSummary, readPaper } from "../../lib/conceptsets";
+import { pad2, progressSummary, readPaper, isAvSet } from "../../lib/conceptsets";
 import { LEVELS } from "./labels";
 import { layoutCard } from "../../lib/omr/grid.js";
-import { DocsPanel, Toast, useCsUser, useIsAdmin, useProgress, useSay, useSetData } from "./common";
+import { DocsPanel, ElemDocsPanel, Toast, useCsUser, useIsAdmin, useProgress, useSay, useSetData } from "./common";
 import { LV_COLOR, safeHtml } from "./render";
 import "../solve/solve.css";
 import "../../components/item.css";
 import "./sets.css";
 
 const ItemSolve = lazy(() => import("./ItemSolve"));
+const ElemSolve = lazy(() => import("./ElemSolve"));
 const OmrGrade = lazy(() => import("./OmrGrade"));
 const PaperSolve = lazy(() => import("./PaperSolve"));
 const SetVideo = lazy(() => import("./SetVideo"));
@@ -48,9 +51,12 @@ function SetScreen({ r, theme }) {
   const title = set ? `${pad2(set.no)} ${set.short}` : "컨셉 문제";
   const back = r.view === "home" ? `#/study/sets/${r.cat}` : `#/sets/${r.cat}/${pad2(r.no)}`;
   const fall = <div className="cs-wrap sv-muted">불러오는 중…</div>;
+  const av = isAvSet(set);
+  if (av && (r.view === "omr" || r.view === "paper" || r.view === "board")) { location.replace(`#/sets/${r.cat}/${pad2(r.no)}`); return fall; }
   let body;
   if (err) body = <div className="cs-wrap"><div className="sv-empty">세트를 불러오지 못했어요.<br />{err}</div></div>;
   else if (!set) body = fall;
+  else if (r.view === "q" && av) body = <Suspense fallback={fall}><ElemSolve catId={r.cat} set={set} qno={r.qno} uid={uid} say={setSay} theme={theme} /></Suspense>;
   else if (r.view === "q") body = <Suspense fallback={fall}><ItemSolve catId={r.cat} set={set} qno={r.qno} uid={uid} say={setSay} /></Suspense>;
   else if (r.view === "omr") body = <Suspense fallback={fall}><OmrGrade catId={r.cat} set={set} uid={uid} say={setSay} /></Suspense>;
   else if (r.view === "paper" || r.view === "board") body = uid === undefined ? fall : <Suspense fallback={fall}><PaperSolve catId={r.cat} set={set} say={setSay} startMode={r.view === "board" ? "teacher" : "student"} /></Suspense>;
@@ -59,10 +65,11 @@ function SetScreen({ r, theme }) {
   else body = <SetHome catId={r.cat} set={set} cat={cat} files={files} uid={uid} say={setSay} />;
   const actions = set && (r.view === "q" || r.view === "paper" || r.view === "board" || r.view === "sol")
     ? <FbAct onClick={() => (location.hash = `#/sets/${r.cat}/${pad2(r.no)}`)}>목록</FbAct>
-    : set && r.view === "home" ? <FbAct pri onClick={() => (location.hash = `#/sets/${r.cat}/${pad2(r.no)}/omr`)}>📷 OMR 채점</FbAct> : null;
+    : set && r.view === "home" && !av ? <FbAct pri onClick={() => (location.hash = `#/sets/${r.cat}/${pad2(r.no)}/omr`)}>📷 OMR 채점</FbAct> : null;
+  const qlab = av && r.view === "q" ? (set.items.find((x) => x.no === r.qno)?.lab ?? r.qno) : r.qno;
   return (
     <>
-      <FeatureBar theme={theme} title={title} sub={r.view === "q" ? `${r.qno}번` : r.view === "omr" ? "OMR 채점" : r.view === "paper" || r.view === "board" ? "종이처럼 풀기" : r.view === "sol" ? "해설지" : cat?.title || ""} back={back} actions={actions} />
+      <FeatureBar theme={theme} title={title} sub={r.view === "q" ? `${qlab}번` : r.view === "omr" ? "OMR 채점" : r.view === "paper" || r.view === "board" ? "종이처럼 풀기" : r.view === "sol" ? "해설지" : cat?.title || ""} back={back} actions={actions} />
       {body}
       <Toast msg={say} />
     </>
@@ -90,7 +97,8 @@ function SetHome({ catId, set, cat, files, uid, say }) {
   const paper = useMemo(() => (uid === undefined ? { answers: {}, graded: null } : readPaper(catId, set.no)), [catId, set.no, uid]);
   const paperN = Object.keys(paper.answers || {}).length;
   const pct = sum.n ? Math.round((sum.done / sum.n) * 100) : 0;
-  const omrPages = useMemo(() => layoutCard({ cat: catId, no: set.no, items: set.items }).pages.length, [catId, set]);
+  const av = isAvSet(set);
+  const omrPages = useMemo(() => (av ? 0 : layoutCard({ cat: catId, no: set.no, items: set.items }).pages.length), [catId, set, av]);
   const admin = useIsAdmin();
   return (
     <div className="cs-wrap">
@@ -103,6 +111,9 @@ function SetHome({ catId, set, cat, files, uid, say }) {
           <div className="cs-pt">푼 문항 <b>{sum.done}</b>/{sum.n} · 맞힘 <b>{sum.ok}</b>{lastOmr ? ` · 최근 채점 ${lastOmr.score}/${lastOmr.n}` : ""}</div>
         </div>
       </div>
+      {av ? (
+        <button className="sv-btn pri full cs-go" onClick={() => go(nextNo)}>☝ {sum.done ? `이어서 풀기 · ${set.items.find((x) => x.no === nextNo)?.lab ?? nextNo}번` : "한 문제씩 풀기 · 1번부터"}</button>
+      ) : (
       <div className={admin ? "cs-gorow" : undefined}>
         <button className="sv-btn pri full cs-go" onClick={() => (location.hash = `#/sets/${catId}/${pad2(set.no)}/paper`)}>
           📝 {paper.graded ? `채점한 문제지 보기 · ${paper.graded.score}/${paper.graded.n}` : paperN ? `이어서 풀기 · 문제지 ${paperN}/${set.items.length}칸` : "바로 풀기 · 문제지 그대로"}
@@ -112,15 +123,16 @@ function SetHome({ catId, set, cat, files, uid, say }) {
             onClick={() => (location.hash = `#/sets/${catId}/${pad2(set.no)}/board`)}>✍ 강사 모드</button>
         )}
       </div>
+      )}
       <div className="cs-go2">
-        <button className="sv-btn" onClick={() => go(nextNo)}>☝ 한 문제씩 풀기{sum.done ? ` · ${nextNo}번` : ""}</button>
+        {!av && <button className="sv-btn" onClick={() => go(nextNo)}>☝ 한 문제씩 풀기{sum.done ? ` · ${nextNo}번` : ""}</button>}
         <button className="sv-btn" onClick={() => (location.hash = `#/sets/${catId}/${pad2(set.no)}/sol`)}>📘 해설지 보기</button>
         <button className="sv-btn" onClick={() => (location.hash = `#/sets/${catId}/${pad2(set.no)}/video`)}>🎬 해설 영상</button>
       </div>
 
-      <DocsPanel catId={catId} set={set} files={files} say={say} />
+      {av ? <ElemDocsPanel set={set} say={say} /> : <DocsPanel catId={catId} set={set} files={files} say={say} />}
 
-      <div className="cs-card cs-omrcard">
+      {!av && <div className="cs-card cs-omrcard">
         <div className="cs-ch"><b>📷 OMR 채점</b><span>카드에 칠하고 찍으면 바로 채점</span></div>
         <p className="cs-dnote" style={{ marginTop: 0 }}>{catId === "lin"
           ? <>문제지를 풀고 OMR 카드({omrPages}쪽)의 칸에 답(수 · 식 · 점)을 손으로 한 줄로 쓰고 보기는 칠한 뒤, 쪽마다 사진을 찍어요. 손글씨는 AI가 읽고, 확인한 뒤 채점하면 틀린 문항의 해설로 바로 가요.</>
@@ -135,7 +147,7 @@ function SetHome({ catId, set, cat, files, uid, say }) {
             ))}
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="cs-sec">문항 <small>{list.length}</small></div>
       <div className="cs-chips">
@@ -149,7 +161,7 @@ function SetHome({ catId, set, cat, files, uid, say }) {
             const p = prog.items[it.id];
             return (
               <button key={it.id} className="cs-row" onClick={() => go(it.no)}>
-                <span className="no">{it.no}</span>
+                <span className={"no" + (av && String(it.lab).length > 2 ? " lab" : "")}>{av ? it.lab : it.no}</span>
                 <span className="lv" style={{ background: LV_COLOR[it.lv] }}>{it.lv}</span>
                 <span className="tx"><b dangerouslySetInnerHTML={{ __html: safeHtml(it.ty) }} /><small>{it.cat} · {it.sp}</small></span>
                 <span className={"st" + (p ? (p.ok ? " ok" : " bad") : "")}>{p ? (p.ok ? "✓" : "✗") : ""}</span>
