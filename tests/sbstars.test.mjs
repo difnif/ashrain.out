@@ -182,6 +182,15 @@ for (const key of ["std", "mega"]) {
     ok(inside && Math.abs((z.x0 + z.x1) / 2) < 1e-9, `9 ①②③ 존(${pk.k})이 열린 광장 안 · 두 스터디룸에서 같은 거리`);
   }
   ok(Math.abs(H.pockets[0].sage.y + H.pockets[1].sage.y) < 1e-9 && Math.abs(H.pockets[0].zones.y0 + H.pockets[1].zones.y1) < 1e-9, "9 위 · 아래 광장이 x축 대칭");
+  ok(R === 130 && Math.abs(H.DD[3][0] - 260) < 1e-9, `9 맵이 예전(한 변 26칸)의 5배 — 한 변 ${R}칸, 두 스터디룸 사이 ${H.DD[3][0]}칸`);
+  for (const pk of H.pockets) {
+    const q = pk.plaza, p = pk.path, n0 = H.nodes[pk.node];
+    ok(Math.abs(n0.x - p.x0) < 1e-9 && Math.abs(n0.y - p.y0) < 1e-9 && Math.abs(p.y1 - q.y) < 1e-9, `9 광장 길(${pk.k})이 도로 갈림길에서 광장 가운데까지`);
+    let corr = true, shut = true; for (let y = Math.min(p.y0, p.y1); y <= Math.max(p.y0, p.y1); y += 0.25) for (let x = -p.w / 2 + 0.6; x <= p.w / 2 - 0.6; x += 0.25) { if (!SB.hexWalk(x, y, 0.45, W, open)) corr = false; if (Math.abs(y - p.y0) > 3 && SB.hexWalk(x, y, 0.45, W, null)) shut = false; }
+    ok(corr && shut, `9 광장 길(${pk.k}, 폭 ${p.w}) — 열리면 끝까지 걷고 닫히면 막힌다`);
+    let clear = true; for (let a = 0; a < 6.283; a += 0.05) { const x = q.x + Math.cos(a) * q.r, y = q.y + Math.sin(a) * q.r; for (const s0 of H.segs) if (SB.segDist(x, y, s0) < H.WMAX / 2 + 0.5) clear = false; if (!SB.inHex(x, y, 1)) clear = false; }
+    ok(clear, `9 광장(${pk.k}, 반지름 ${q.r})이 대각선이 아닌 빈터에 — 도로를 끝까지 넓혀도 겹치지 않는다`);
+  }
   let lot = 0, road = 0; for (let x = -R; x <= R; x += 0.5) for (let y = -H.ap; y <= H.ap; y += 0.5) { if (!SB.inHex(x, y, 0)) continue; if (SB.hexWalk(x, y, 0.45, W, null)) road++; else lot++; }
   ok(lot > road * 0.3 && road > 0, `9 처음에는 도로 밖 빈터가 남아 있다(도로 ${road} · 빈터 ${lot} 칸)`);
   ok(!SB.hexWalk(0, H.ap - 0.1, 0.45, W, null) && !SB.hexWalk(R + 1, 0, 0.45, W, open), "9 6각형 밖 · 닫힌 빈터는 못 걷는다");
