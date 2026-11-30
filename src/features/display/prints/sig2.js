@@ -525,6 +525,128 @@ export const SIG2 = {
      "6": "뺄셈 결과는 어디에?",
      "7": "계산 결과보다 작은 자연수"
     }
+   },
+   {
+    "key": "Z7X7JC",
+    "code": "Z7X-7JC",
+    "icon": "🍰",
+    "n": 120,
+    "title": "분수의 곱셈 — 따라 쓰며 익히기 120문제",
+    "short": "분수의 곱셈 120",
+    "desc": "분자끼리 · 분모끼리 곱하고, 곱한 다음 약분하고, 가분수는 대분수로 — 분수 막대와 넓이 모형으로 보며 12단계(120문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-2:분수의 곱셈",
+    "after": "e-fmul",
+    "stage": {
+     "1": "(단위분수) × (자연수)",
+     "2": "(진분수) × (자연수)",
+     "3": "(진분수) × (자연수) — 답을 대분수로",
+     "4": "(자연수) × (진분수)",
+     "5": "(단위분수) × (단위분수)",
+     "6": "(진분수) × (진분수)",
+     "7": "곱한 다음 약분하기",
+     "8": "(가분수) × (자연수) — 답은 대분수로",
+     "9": "(가분수) × (자연수) — 수가 조금 큰 것",
+     "10": "(대분수) × (자연수)",
+     "11": "(대분수) × (자연수) — 자연수 부분이 큰 것",
+     "12": "(가분수) · (대분수) × (자연수) 섞어서"
+    }
+   },
+   {
+    "key": "B64AB3",
+    "code": "B64-AB3",
+    "icon": "✖️",
+    "n": 200,
+    "title": "소수의 곱셈 — 세로셈 따라 쓰기 200문제",
+    "short": "소수의 곱셈 세로셈 200",
+    "desc": "오른쪽 끝을 맞춰 자연수처럼 곱한 뒤, 두 수의 소수점 아래 자리 수를 더한 만큼 오른쪽부터 세어 소수점을 찍어요(200문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-2:소수의 곱셈",
+    "after": "e-dmul",
+    "stage": {
+     "1": "(1보다 큰 소수) × (자연수)",
+     "2": "(소수) × (자연수) — 받아올림",
+     "3": "(소수 두 자리 수) × (자연수)",
+     "4": "(자연수) × (1보다 작은 소수)",
+     "5": "(1보다 작은 소수) × (1보다 작은 소수)",
+     "6": "(1보다 큰 소수) × (1보다 작은 소수)",
+     "7": "(소수 두 자리 수) × (1보다 작은 소수)",
+     "8": "(1보다 큰 소수) × (1보다 큰 소수) — 두 줄 곱"
+    }
+   },
+   {
+    "key": "FMRWXA",
+    "code": "FMR-WXA",
+    "icon": "🔁",
+    "n": 30,
+    "title": "소수의 곱셈 · 바르게 계산하기 30문제",
+    "short": "바르게 계산하기 30",
+    "desc": "잘못 계산한 식을 □로 쓰고, 거꾸로 계산해 어떤 수를 구한 뒤 바르게 곱해요 — 화살표 세 줄로(30문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-2:소수의 곱셈",
+    "after": "e-dmul",
+    "stage": {
+     "1": "어떤 수가 자연수",
+     "2": "어떤 수가 소수 한 자리",
+     "3": "소수 두 자리까지"
+    }
+   },
+   {
+    "key": "74M9RR",
+    "code": "74M-9RR",
+    "icon": "⬠",
+    "n": 28,
+    "title": "다각형 — 보기에서 나머지 한 각 · 정다각형 찾기",
+    "short": "보기에서 한 각 · 정다각형",
+    "desc": "보기의 도형에서 모든 각의 합 (변의 수 − 2) × 180°를 구해 나머지 한 각을 찾고, 변과 각이 모두 같은 정다각형을 골라요(28문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-2:다각형",
+    "after": "e-shape",
+    "stage": {
+     "1": "나머지 한 각 구하기",
+     "2": "정다각형 · 각의 합으로 고르기"
+    }
+   },
+   {
+    "key": "BZPETC",
+    "code": "BZP-ETC",
+    "icon": "🛑",
+    "n": 18,
+    "title": "정다각형의 각의 크기 따라 쓰기",
+    "short": "정다각형 한 각",
+    "desc": "정삼각형부터 정이십각형까지 — 한 꼭짓점에서 나눈 삼각형 수 × 180°가 모든 각의 합, 변의 수로 나누면 한 각(18문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-2:다각형",
+    "after": "e-shape",
+    "stage": {
+     "1": "정삼각형 ~ 정칠각형",
+     "2": "정팔각형 ~ 정십이각형",
+     "3": "정십삼각형 ~ 정이십각형"
+    }
+   },
+   {
+    "key": "DSNVFW",
+    "code": "DSN-VFW",
+    "icon": "🔺",
+    "n": 60,
+    "title": "다각형 — 그림 보고 답하기 60문제",
+    "short": "그림 보고 다각형 60",
+    "desc": "꼭짓점에 하나씩 번호를 붙여 세고 — 꼭짓점 · 변 · 각의 수는 언제나 같아요 · 모든 각의 합 (변의 수 − 2) × 180° · 정다각형의 한 각(60문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-2:다각형",
+    "after": "e-shape",
+    "stage": {
+     "1": "꼭짓점 · 변 · 각의 수",
+     "2": "몇 각형?",
+     "3": "모든 각의 크기의 합",
+     "4": "정다각형의 한 각"
+    }
    }
   ]
  },
@@ -541,12 +663,17 @@ export const SIG2_LOADERS = {
   "eprint:4K7TE2": () => import("./eprint-4K7TE2.js"),
   "eprint:589Z9T": () => import("./eprint-589Z9T.js"),
   "eprint:5QB95Z": () => import("./eprint-5QB95Z.js"),
+  "eprint:74M9RR": () => import("./eprint-74M9RR.js"),
   "eprint:74TYZZ": () => import("./eprint-74TYZZ.js"),
   "eprint:A2RTHS": () => import("./eprint-A2RTHS.js"),
+  "eprint:B64AB3": () => import("./eprint-B64AB3.js"),
   "eprint:BT7T6U": () => import("./eprint-BT7T6U.js"),
+  "eprint:BZPETC": () => import("./eprint-BZPETC.js"),
   "eprint:CNMNVJ": () => import("./eprint-CNMNVJ.js"),
+  "eprint:DSNVFW": () => import("./eprint-DSNVFW.js"),
   "eprint:ED7M9E": () => import("./eprint-ED7M9E.js"),
   "eprint:EXBPH4": () => import("./eprint-EXBPH4.js"),
+  "eprint:FMRWXA": () => import("./eprint-FMRWXA.js"),
   "eprint:GDR7A7": () => import("./eprint-GDR7A7.js"),
   "eprint:JTS4QX": () => import("./eprint-JTS4QX.js"),
   "eprint:M3AWT3": () => import("./eprint-M3AWT3.js"),
@@ -560,6 +687,7 @@ export const SIG2_LOADERS = {
   "eprint:XMU3G4": () => import("./eprint-XMU3G4.js"),
   "eprint:XVDH8G": () => import("./eprint-XVDH8G.js"),
   "eprint:YH46XS": () => import("./eprint-YH46XS.js"),
+  "eprint:Z7X7JC": () => import("./eprint-Z7X7JC.js"),
   "eprint:ZH7RJH": () => import("./eprint-ZH7RJH.js"),
   "eprint:ZREG5T": () => import("./eprint-ZREG5T.js"),
 };
