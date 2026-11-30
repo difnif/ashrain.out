@@ -2,7 +2,9 @@
 // ① 외부 보고서(매쓰플랫 PDF) 글자 읽기 ② 원천(외부 보고서 · 교재 채점 · 프린트 채점) 합산 ③ 스캔 발췌 후보 15개 ④ 연구자료 고르기
 // 서비스 중에는 LLM을 쓰지 않는다 — 모두 정해진 규칙.
 
-// ───────────────────────────── ① 외부 보고서 글자 읽기
+// ───────────────────────────── ① 외부 보고서 글자 읽기 (매쓰플랫 두 양식은 mfparse.js, 그 밖은 아래 느슨한 읽기)
+import { isMathflat, parseMathflat, ownMonth } from "./mfparse.js";
+export { ownMonth };
 const DAY = (y, m, d) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 const num = (s) => Number(String(s).replace(/,/g, ""));
 const HEAD_WORDS = /^(유형|단원|영역|문항|합계|전체|총계|구분|순위|번호|학습량|정답률|오답률|등급|난이도|기간|날짜|월|주|이름|학년|학습\s*기간)$/;
@@ -51,6 +53,7 @@ export function parseTypeLine(line) {
 }
 
 export function parseExtText(text, fileName = "") {
+  if (isMathflat(text)) { const d = parseMathflat(text, fileName); return { ...d, name: d.name || nameFromFile(fileName) }; }
   const raw = String(text || "");
   const flat = raw.replace(/[ \t]+/g, " ");
   const one = flat.replace(/\s+/g, " ");
@@ -91,7 +94,8 @@ export function parseExtText(text, fileName = "") {
   if (cm) comment = raw.slice(cm.index + cm[0].length).replace(/\s+\n/g, "\n").trim().slice(0, 3000);
   return {
     name: nameFromFile(fileName), period_start: period?.start || null, period_end: period?.end || null,
-    template: totals.difficulty != null ? "new" : "old", totals, types, comment, notes,
+    template: totals.difficulty != null ? "new" : "old", totals, types, comment, notes, source: "other",
+    month: period ? ownMonth(period.start, period.end, "") : null, sheets: [], books: [], detail: {},
   };
 }
 
@@ -140,25 +144,29 @@ export function keepRounds(byRound, gid, chosen) {
 }
 
 // 합산: ext = [{totals, types, period_start, period_end}], prints = [g (byRound는 고른 차만)], books = [{title, items:[{id, topic, first, final}]}]
+// g.dup = 외부 보고서에 이미 들어간 프린트(매쓰플랫에서도 채점) — 학습량 · 유형 비중에서는 빼고, 처음 정답률 · 고친 비율 · 발췌에는 쓴다
 export function summarize(ext, prints, books) {
   const P = prints.map((g) => ({ g, st: itemStates(g).filter((s) => s.first) }));
+  const PV = P.filter((x) => !x.g.dup);
   const vol = {
     ext: ext.reduce((a, e) => a + (e.totals?.n_items || 0), 0),
-    prints: P.reduce((a, x) => a + x.st.length, 0),
+    prints: PV.reduce((a, x) => a + x.st.length, 0),
     books: books.reduce((a, b) => a + b.items.filter((i) => i.first).length, 0),
   };
   vol.total = vol.ext + vol.prints + vol.books;
   // 첫 풀이 정답률(외부 보고서는 보고서 정답률 그대로, 강사도구 기록은 1차)
   let o1 = 0, n1 = 0, fixedN = 0, wrong1 = 0, taught = 0, finalX = 0;
-  for (const { st } of P) for (const s of st) {
+  let o1v = 0, n1v = 0;                                     // 학습량에 넣는 것만(외부 보고서와 겹치는 프린트 빼고)
+  for (const { g, st } of P) for (const s of st) {
     if (s.first === "U") continue;
     n1++; if (s.first === "O") o1++;
+    if (!g.dup) { n1v++; if (s.first === "O") o1v++; }
     if (s.first === "X") { wrong1++; if (s.final === "O") fixedN++; else finalX++; }
     if (s.taught) taught++;
   }
   for (const b of books) for (const s of b.items) {
     if (!s.first || s.first === "U") continue;
-    n1++; if (s.first === "O") o1++;
+    n1++; if (s.first === "O") o1++; n1v++; if (s.first === "O") o1v++;
     if (s.first === "X") { wrong1++; if (s.final === "O") fixedN++; else finalX++; }
   }
   const extN = ext.reduce((a, e) => a + (e.totals?.n_items || 0), 0);
@@ -168,6 +176,10 @@ export function summarize(ext, prints, books) {
     ext: extN && ext.every((e) => e.totals?.n_wrong != null) ? Math.round((100 * (extN - extW)) / extN) : null, ext_n: extN,
     fixed: wrong1 ? Math.round((100 * fixedN) / wrong1) : null, wrong1, fixedN, finalX, taught,
   };
+  // 전체 처음 정답률 — 외부 보고서 정답 + 강사도구 처음 맞힘(겹치는 것 빼고)
+  const extOk = ext.every((e) => e.totals?.n_wrong != null);
+  const allN = (extOk ? extN : 0) + n1v, allO = (extOk ? extN - extW : 0) + o1v;
+  rates.all = allN ? Math.round((100 * allO) / allN) : null;
   // 유형 — 출제 수 · 첫 풀이 오답 · 난이도(하 · 중 · 상 · 모름)
   const T = new Map();
   const add = (name, src, n, wrong, band = null) => {
@@ -178,7 +190,7 @@ export function summarize(ext, prints, books) {
     t.diff[band || "모름"] += n;
   };
   for (const e of ext) for (const r of e.types || []) add(r.name, "ext", r.n || 0, r.wrong || 0, r.difficulty ? DIFF_BAND(r.difficulty) : null);
-  for (const { g, st } of P) for (const s of st) add(s.tag || s.topic || g.print.title, "print", 1, s.first === "X" ? 1 : 0, RATE_BAND(s.rate));
+  for (const { g, st } of PV) for (const s of st) add(s.tag || s.topic || g.print.title, "print", 1, s.first === "X" ? 1 : 0, RATE_BAND(s.rate));
   for (const b of books) for (const s of b.items) if (s.first) add(s.topic || b.title, "book", 1, s.first === "X" ? 1 : 0, null);
   const types = [...T.values()].map((t) => ({ ...t, src: [...t.src], rate: t.n ? Math.round((100 * t.wrong) / t.n) : 0 }))
     .sort((a, b) => b.n - a.n || b.wrong - a.wrong);
@@ -191,18 +203,32 @@ export function summarize(ext, prints, books) {
     }
     return { name: t.name, n: t.n, first: f ? Math.round((100 * fo) / f) : (t.n ? 100 - t.rate : null), final: l ? Math.round((100 * lo) / l) : null };
   });
-  // 주요 출제 프린트 — 문항이 많은 차례로 4개
-  const mainPrints = P.filter((x) => x.st.length).map(({ g, st }) => {
+  // 주요 출제 프린트 — 문항이 많은 차례로 4개(강사도구 프린트 + 외부 보고서 학습지 목록, 같은 이름은 하나로)
+  const fromP = P.filter((x) => x.st.length).map(({ g, st }) => {
     const a = st.filter((s) => s.first !== "U");
     const days = st.map((s) => s.firstDay).filter(Boolean).sort();
     return { gid: g.id, title: g.print.title, code: g.print.code, kind: g.print.kind, n: st.length,
       first: a.length ? Math.round((100 * a.filter((s) => s.first === "O").length) / a.length) : null,
       final: a.length ? Math.round((100 * a.filter((s) => s.final === "O").length) / a.length) : null,
       day: days[0] || null, thumb: (g.items.find((i) => i.png) || {}).png ? `${g.print.code}/${g.items.find((i) => i.png).png}` : null };
-  }).sort((a, b) => b.n - a.n).slice(0, 4);
-  const used = P.filter((x) => x.st.length);
-  const sheets = { n: used.length, wrong: used.filter((x) => x.g.print.kind === "wrong").length, retried: used.filter((x) => x.st.some((st) => st.finalRound > st.firstRound)).length };
+  });
+  const fromE = [];
+  for (const e of ext) for (const x of e.sheets || []) fromE.push({ gid: null, title: x.name, code: "", kind: /오답/.test(x.tag + x.name) ? "wrong" : "", n: x.n, first: x.rate, final: null, day: x.day, thumb: null });
+  const seenT = new Set(fromP.map((x) => titleKey(x.title)));
+  const mainPrints = [...fromP, ...fromE.filter((x) => !seenT.has(titleKey(x.title)))].sort((a, b) => b.n - a.n || (b.thumb ? 1 : 0) - (a.thumb ? 1 : 0)).slice(0, 4);
+  const used = PV.filter((x) => x.st.length);
+  const eSheets = ext.flatMap((e) => e.sheets || []);
+  const sheets = { n: used.length + eSheets.length, wrong: used.filter((x) => x.g.print.kind === "wrong").length + eSheets.filter((x) => /오답/.test(x.tag + x.name)).length,
+    retried: used.filter((x) => x.st.some((st) => st.finalRound > st.firstRound)).length };
   return { vol, rates, types, focus, mainPrints, sheets };
+}
+// 프린트 이름 비교용(띄어쓰기 · 기호 빼고)
+export const titleKey = (s) => String(s || "").replace(/[^0-9A-Za-z가-힣]/g, "").toLowerCase();
+// 강사도구 프린트가 외부 보고서 학습지와 같은 것인지(같은 이름이거나 한쪽이 다른 쪽을 품음)
+export function sameSheet(a, b) {
+  const x = titleKey(a), y = titleKey(b);
+  if (!x || !y) return false;
+  return x === y || (Math.min(x.length, y.length) >= 6 && (x.includes(y) || y.includes(x)));
 }
 export const DIFF_BAND = (d) => { const v = Number(d); return !isFinite(v) ? null : v < 2.4 ? "하" : v < 2.8 ? "중" : "상"; };
 
@@ -246,7 +272,8 @@ function scoreState(s, repeatN) {
   if (s.first === "O") return { reason: "praise", score: 1 };
   return null;
 }
-export function pickCandidates(files, bookFiles = [], limit = 15, perFile = 4) {
+export function pickCandidates(files, bookFiles = [], limit = 15, perFile = null) {
+  if (perFile == null) perFile = Math.max(4, Math.ceil(limit / Math.max(1, files.length + bookFiles.length)));
   const all = [];
   for (const f of files) {
     const P = Math.max(1, f.print.pages || 1);
@@ -284,13 +311,37 @@ export function pickCandidates(files, bookFiles = [], limit = 15, perFile = 4) {
   // 칭찬 몫 2자리 남기기(있으면) · 파일마다 perFile 개까지
   const out = [], per = new Map();
   const take = (c) => { const n = per.get(c.file) || 0; if (n >= perFile || out.includes(c)) return false; per.set(c.file, n + 1); out.push(c); return true; };
-  const nPraise = Math.min(2, sorted.filter((c) => c.reason === "praise").length);
+  const nPraise = Math.min(Math.max(1, Math.round(limit * 0.13)), sorted.filter((c) => c.reason === "praise").length);   // 15 → 2, 24 → 3, 30 → 4
   for (const c of sorted) { if (out.length >= limit - nPraise) break; if (c.reason !== "praise") take(c); }
   let np = 0;
   for (const c of sorted) { if (np >= nPraise || out.length >= limit) break; if (c.reason === "praise" && take(c)) np++; }
   for (const c of sorted) { if (np >= nPraise || out.length >= limit) break; if (c.reason === "praise" && !out.includes(c)) { out.push(c); np++; } }   // 파일 몫이 차도 칭찬 몫은
   for (const c of sorted) { if (out.length >= limit) break; take(c); }          // 남으면 마저(파일 몫 안에서)
+  for (const c of sorted) { if (out.length >= limit) break; if (!out.includes(c)) out.push(c); }   // 스캔본이 적으면 파일 몫 없이
   return out.slice(0, limit);
+}
+
+// 발췌 분량 — 후보(pool)에서 보낼 것(send)을 고른다. 문서는 한 쪽에 6개.
+export const EXCERPT_PLANS = [
+  { id: "std", pool: 24, send: 12, label: "기본 24 → 12", why: "보낼 수의 두 배를 보여 줘 이유별로 고를 여지가 있고, 12개는 2쪽을 꽉 채워요. 고르는 데 10분 안팎." },
+  { id: "quick", pool: 15, send: 10, label: "빠르게 15 → 10", why: "시스템 차례를 거의 그대로 믿고 몇 개만 바꿀 때. 2쪽째가 4칸만 차요." },
+  { id: "judge", pool: 30, send: 10, label: "골라내기 30 → 10", why: "강사 판단을 가장 많이 쓰는 판. 스캔본이 많은 달, 고를 시간이 있을 때." },
+  { id: "thick", pool: 30, send: 18, label: "두툼하게 30 → 18", why: "첫 보고서 · 학기말처럼 분량으로 보여 줄 때. 3쪽을 꽉 채워요." },
+];
+export const planOf = (id) => EXCERPT_PLANS.find((p) => p.id === id) || EXCERPT_PLANS[0];
+// 보낼 것 미리 고르기 — 이유가 섞이도록 정해진 돌림 차례로(한 바퀴 7자리: 고친 풀이 3 · 다지는 중/여러 번 틀림 2 · 함께 푼 문제 1 · 처음부터 맞힘 1)
+// 모자란 이유의 자리는 다음 차례가 채운다. 자리 없는(box 없는) 후보는 빼고 고른다.
+const CYCLE = ["fixed", "weak", "fixed", "taught", "fixed", "weak", "praise"];
+export function autoChoose(cands, send, hasBox = (c) => !!c.box) {
+  const q = { fixed: [], weak: [], taught: [], praise: [] };
+  for (const c of cands) if (hasBox(c)) (q[c.reason === "repeat" || c.reason === "still" ? "weak" : c.reason] || []).push(c);
+  const out = [];
+  let i = 0, idle = 0;
+  while (out.length < send && idle < CYCLE.length) {
+    const c = q[CYCLE[i++ % CYCLE.length]].shift();
+    if (c) { out.push(c.key); idle = 0; } else idle++;
+  }
+  return cands.map((c) => c.key).filter((k) => out.includes(k));
 }
 
 // ───────────────────────────── ④ 연구자료 고르기 — 코멘트 낱말로 점수

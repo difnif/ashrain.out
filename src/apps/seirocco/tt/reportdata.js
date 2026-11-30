@@ -3,7 +3,8 @@
 import { T, all, must, put, uid } from "./sb";
 import { itemsOf, marksOf, sessionsOf, scanList, bookOf } from "./backend";
 import { roundMarks, gradedDays, localDay, nowIso, newCode, daysBetween } from "./logic";
-import { parseExtText, summarize, keepRounds, itemStates, monthSeries, pickCandidates } from "./reportcore";
+import { parseExtText, summarize, keepRounds, itemStates, monthSeries, pickCandidates, sameSheet } from "./reportcore";
+import { mergeRules } from "./commentgen";
 
 const engine = () => import("./engine/index.js");
 export const REPORT_SQL = "보고서 표가 DB에 아직 없어요 — supabase/2026-12_tt_reports.sql 을 넣어야 저장할 수 있어요";
@@ -49,10 +50,26 @@ export async function reportDelete(id) {
   return rq("tt_reports", () => T("tt_reports").delete().eq("id", id));
 }
 
+// ───────────────────────────── 코멘트 규칙 (강사마다 하나) — 표가 없으면 이 브라우저에
+const RULES_LS = "tt:report:rules";
+export async function rulesGet() {
+  try {
+    const r = await rq("tt_report_rules", () => T("tt_report_rules").select("rules").maybeSingle());
+    if (r) return mergeRules(r.rules);
+  } catch (e) { if (e.message !== REPORT_SQL) throw e; }
+  try { return mergeRules(JSON.parse(localStorage.getItem(RULES_LS) || "null")); } catch { return mergeRules(null); }
+}
+export async function rulesSave(rules) {
+  try { localStorage.setItem(RULES_LS, JSON.stringify(rules)); } catch { /* */ }
+  const owner = await uid();
+  await rq("tt_report_rules", () => T("tt_report_rules").upsert({ owner, rules, updated_at: nowIso() }, { onConflict: "owner" }));
+  return true;
+}
+
 // ───────────────────────────── 외부 보고서 (매쓰플랫 PDF)
 export async function extList(sid) {
   try {
-    return await rq("tt_ext_reports", () => T("tt_ext_reports").select("id,student_id,source,period_start,period_end,template,path,name,totals,types,comment,created_at")
+    return await rq("tt_ext_reports", () => T("tt_ext_reports").select("id,student_id,source,period_start,period_end,month,template,path,name,totals,types,sheets,books,detail,comment,created_at")
       .eq("student_id", sid).eq("deleted", false).order("period_end", { ascending: false }));
   } catch (e) { if (e.message === REPORT_SQL) return null; throw e; }
 }
@@ -73,7 +90,8 @@ export async function extSave(d, file = null) {
     await put(path, file, "application/pdf");
   }
   const row = { student_id: d.student_id, source: d.source || "mathflat", period_start: d.period_start, period_end: d.period_end,
-    template: d.template || "", path, name: d.file_name || d.name || "", totals: d.totals || {}, types: d.types || [],
+    month: d.month || d.period_end.slice(0, 7), template: d.template || "", path, name: d.file_name || d.name || "", totals: d.totals || {}, types: d.types || [],
+    sheets: d.sheets || [], books: d.books || [], detail: d.detail || {},
     comment: d.comment || "", updated_at: nowIso() };
   if (d.raw_text !== undefined) row.raw_text = d.raw_text || "";          // 고치기 때는 읽어 둔 원문을 그대로 둠
   if (d.id) return rq("tt_ext_reports", () => T("tt_ext_reports").update(row).eq("id", d.id).select("*").single());
@@ -137,7 +155,7 @@ export async function scansOf(gids) {
 
 // ───────────────────────────── 짜기: 합산 · 달마다 · 발췌 후보 15
 // picks = {ext:[id], rounds:["gid:r"], books:["pid:day:r"]}, off = 뺀 스캔 id
-export async function build(sid, period, picks, off = []) {
+export async function build(sid, period, picks, off = [], pool = 24) {
   const extAll = (await extList(sid)) || [];
   const ext = extAll.filter((e) => (picks.ext || []).includes(e.id));
   const chosen = new Set(picks.rounds || []);
@@ -158,7 +176,9 @@ export async function build(sid, period, picks, off = []) {
       for (const [seq, x] of m) mm.set(seq, { result: x.result, taught: !!x.taught, day: localDay(x.at) });
       byRound.set(r, mm);
     }
-    G.push({ id: g.id, print: { title: p.title, code: p.code, kind: p.kind, pages: p.pages || 1 }, items: itemCache.get(p.id), byRound });
+    // 매쓰플랫에서도 채점해 외부 보고서에 이미 들어간 프린트 — 학습량에서는 뺀다
+    const dup = ext.some((e) => (e.sheets || []).some((x) => sameSheet(x.name, p.title)));
+    G.push({ id: g.id, dup, print: { title: p.title, code: p.code, kind: p.kind, pages: p.pages || 1 }, items: itemCache.get(p.id), byRound });
   }
   // 교재 채점
   const books = [], bookFiles = [];
@@ -197,8 +217,8 @@ export async function build(sid, period, picks, off = []) {
   for (const m of summary.mainPrints) m.sheet = prints.find((p) => p.code === m.code)?.files?.sheet || null;     // 첫 쪽 그림으로 보여 줄 시험지
   // 달마다 학습량 — 외부 보고서는 기간 끝 달에, 강사도구 기록은 문항마다 처음 채점한 날
   const rows = [];
-  for (const e of ext) rows.push({ day: e.period_end, src: "ext", n: e.totals?.n_items || 0 });
-  for (const g of G) for (const s of itemStates(g)) if (s.first && s.firstDay) rows.push({ day: s.firstDay, src: "prints", n: 1 });
+  for (const e of ext) rows.push({ day: (e.month ? e.month + "-15" : e.period_end), src: "ext", n: e.totals?.n_items || 0 });   // 외부 보고서는 한 달 몫
+  for (const g of G) if (!g.dup) for (const s of itemStates(g)) if (s.first && s.firstDay) rows.push({ day: s.firstDay, src: "prints", n: 1 });
   for (const b of books) for (const it of b.items) if (it.first) rows.push({ day: it.day, src: "books", n: 1 });
   const months = monthSeries(rows, period.end, Math.min(6, Math.max(2, Math.ceil(daysBetween(period.start, period.end) / 30) + 1)));
   // 발췌 후보 — 고른 채점의 스캔본(뺀 것 말고)
@@ -206,8 +226,10 @@ export async function build(sid, period, picks, off = []) {
   const repeat = await repeatMap(sid, gids);
   const files = [];
   for (const g of G) for (const s of scans.filter((x) => x.grading_id === g.id)) files.push({ scan: s, gid: g.id, print: g.print, states: itemStates(g), repeat });
-  const cands = pickCandidates(files, bookFiles, 15);
-  return { summary, months, cands, ext: ext.map((e) => ({ id: e.id, period_start: e.period_start, period_end: e.period_end, totals: e.totals, n_types: (e.types || []).length })),
+  const cands = pickCandidates(files, bookFiles, pool);
+  const detail = Object.assign({}, ...ext.map((e) => e.detail || {}));
+  return { summary, months, cands, detail, dup: G.filter((g) => g.dup).map((g) => g.id),
+    ext: ext.map((e) => ({ id: e.id, period_start: e.period_start, period_end: e.period_end, month: e.month, totals: e.totals, n_types: (e.types || []).length })),
     gradings: G.map((g) => ({ id: g.id, title: g.print.title, code: g.print.code })), n_scans: scans.length };
 }
 

@@ -5,12 +5,12 @@
         → 발췌 후보 15개 → 학부모에게 보낼 10개 → 강사 코멘트 → 연구자료 검토 · 첨부 결정 → 자가진단 용지(앞 학생 · 뒤 학부모) → 문서 열기 */
 import * as B from "./backend";
 import * as D from "./reportdata";
-import { REASONS, matchResearch, parseTypeTable } from "./reportcore";
+import { REASONS, matchResearch, parseTypeTable, EXCERPT_PLANS, planOf, autoChoose, sameSheet, ownMonth } from "./reportcore";
+import { draftComment, findAvoid, mergeRules, PART_LABELS } from "./commentgen";
 import { RESEARCH, researchById } from "./research";
 import { reportHtml, REASON_C } from "./reportdoc";
 import { todayStr } from "./logic";
 
-const SEND = 10;           // 학부모에게 보내는 발췌 수
 const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "");
 const fmtCode = (c) => (c && c.length === 6 ? c.slice(0, 3) + "-" + c.slice(3) : c || "");
 const lsKey = (sid) => `tt:report:draft:${sid}`;
@@ -29,7 +29,11 @@ export function defaultTitle(p) {
   const mid = new Date((a + b) / 2);
   return `${mid.getUTCMonth() + 1}월 학습 보고서`;
 }
-const overlaps = (e, p) => e.period_start <= p.end && e.period_end >= p.start;
+// 외부 보고서는 한 달 몫(month) — 보고서 기간의 몫 달과 같으면 미리 고른다
+const reportMonth = (p) => ownMonth(p.start, p.end, "");
+const extMonth = (e) => e.month || ownMonth(e.period_start, e.period_end, "");
+const monthKo = (m) => (m ? `${+m.slice(5, 7)}월` : "");
+const overlaps = (e, p) => extMonth(e) === reportMonth(p);
 
 // 스캔 쪽 그림에서 자리(0~1)를 잘라 data URL로
 async function cropData(scanId, page, box, maxW = 1000) {
@@ -89,6 +93,7 @@ async function editor(ctx, { sid, id }) {
   const stu = (await D.students()).find((s) => s.id === st.student_id);
   if (!stu) throw new Error("학생을 찾지 못했어요");
   let ext = null, src = null, scans = [], built = null, dirty = false, suggest = null;
+  let rules = await D.rulesGet();
   const P = () => ({ start: st.period_start, end: st.period_end });
   const mark = () => { dirty = true; if (!st.id) lsSet(lsKey(st.student_id), { ...st, fresh: false }); };
 
@@ -124,14 +129,14 @@ async function editor(ctx, { sid, id }) {
     if (ext === null) { el.innerHTML = `<h3 style="margin-top:0">① 외부 보고서</h3><p class="small" style="color:var(--warn)">${esc(D.REPORT_SQL)}</p>`; return; }
     el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">① 외부 보고서 <span class="small sub">매쓰플랫 등</span></h3>
       <label class="btn ghost small">매쓰플랫 보고서 PDF 등록<input type="file" accept=".pdf,application/pdf" id="rpExtFile" hidden></label></div>
-      <p class="small sub">매쓰플랫 월별 막대는 채점한 날로 잘려서 쓰지 않아요. 기간을 넉넉히 잡아 받은 보고서의 <b>기간 합계 · 유형별 풀이 수 · 오답 수</b>만 씁니다.</p>
+      <p class="small sub">매쓰플랫 월별 막대는 채점한 날로 잘려서 쓰지 않아요. 기간을 넉넉히 잡아 받은 보고서 하나를 <b>한 달 몫</b>으로 넣고, 기간 합계 · 단원별 풀이 수 · 학습지 목록을 씁니다.</p>
       ${ext.length ? `<table class="rp-tbl">${ext.map((e) => `<tr><td><label><input type="checkbox" data-ext="${e.id}" ${st.picks.ext.includes(e.id) ? "checked" : ""}>
-        ${md(e.period_start)} ~ ${md(e.period_end)}</label></td><td>${e.totals?.n_items ?? "?"}문항 · 오답 ${e.totals?.n_wrong ?? "?"}${e.totals?.difficulty != null ? ` · 난이도 ${e.totals.difficulty}` : ""}</td>
-        <td class="small sub">유형 ${(e.types || []).length}개 · ${e.template === "new" ? "신양식" : e.template === "old" ? "구양식" : ""}</td>
+        <b>${monthKo(extMonth(e))} 몫</b> <span class="small sub">${md(e.period_start)} ~ ${md(e.period_end)}</span></label></td><td>${e.totals?.n_items ?? "?"}문항 · 정답률 ${e.totals?.accuracy ?? "?"}%${e.totals?.difficulty != null ? ` · 난이도 ${e.totals.difficulty}` : ""}</td>
+        <td class="small sub">단원 ${(e.types || []).length} · 학습지 ${(e.sheets || []).length} · 교재 ${(e.books || []).length} · ${e.template === "new" ? "신양식" : e.template === "old" ? "구양식" : ""}</td>
         <td class="nowrap">${e.path ? `<a class="btn ghost small" href="${"#tt=" + encodeURIComponent(e.path)}" data-keep="1">원본</a>` : ""}
         <button class="btn ghost small" data-extedit="${e.id}">고치기</button><button class="btn ghost small" data-extdel="${e.id}">지우기</button></td></tr>`).join("")}</table>`
         : `<div class="empty">${esc(stu.name)} 학생의 외부 보고서가 아직 없어요</div>`}`;
-    $$("[data-ext]", el).forEach((c) => (c.onchange = () => { const v = Number(c.dataset.ext); st.picks.ext = c.checked ? [...new Set([...st.picks.ext, v])] : st.picks.ext.filter((x) => x !== v); mark(); }));
+    $$("[data-ext]", el).forEach((c) => (c.onchange = () => { const v = Number(c.dataset.ext); st.picks.ext = c.checked ? [...new Set([...st.picks.ext, v])] : st.picks.ext.filter((x) => x !== v); mark(); drawSrc(); drawComment(); }));
     $$("[data-extedit]", el).forEach((b) => (b.onclick = async () => { const e = ext.find((x) => x.id === Number(b.dataset.extedit)); await extForm({ ...e }, null); }));
     $$("[data-extdel]", el).forEach((b) => (b.onclick = async () => {
       if (!(await ctx.modal(`<h2>외부 보고서 지우기</h2><p>목록에서 뺍니다(원본 PDF는 남아 있어요).</p>`, [{ label: "그만두기", value: false, cls: "ghost" }, { label: "지우기", value: true, cls: "warn" }]))) return;
@@ -149,19 +154,22 @@ async function editor(ctx, { sid, id }) {
   // 읽은 내용 확인 · 고치기 → 저장
   async function extForm(d, file) {
     const typesTxt = (d.types || []).map((t) => `${t.name}\t${t.n}\t${t.wrong}`).join("\n");
+    const month = d.month || ownMonth(d.period_start, d.period_end, d.title || "") || "";
     const T0 = d.totals || {};
     const warnName = d.name && d.name !== stu.name ? `<p class="small" style="color:var(--x)">파일 이름의 학생은 「${esc(d.name)}」이에요. ${esc(stu.name)} 학생 보고서가 맞는지 확인해 주세요.</p>` : "";
     const v = await ctx.modal(`<h2>외부 보고서 확인</h2>${warnName}
       ${(d.notes || []).length ? `<p class="small" style="color:var(--warn)">${d.notes.map(esc).join(" · ")}</p>` : ""}
       <div class="rp-form">
         <label>기간 <input type="date" name="a" value="${esc(d.period_start || "")}"> ~ <input type="date" name="b" value="${esc(d.period_end || "")}"></label>
+        <label>넣을 달 <input type="month" name="mon" value="${esc(month)}"></label>
         <label>양식 <select name="tpl"><option value="old" ${d.template !== "new" ? "selected" : ""}>구양식</option><option value="new" ${d.template === "new" ? "selected" : ""}>신양식(평균 난이도 있음)</option></select></label>
         <label>푼 문항 <input name="n" type="number" min="0" value="${T0.n_items ?? ""}"></label>
         <label>오답 수 <input name="w" type="number" min="0" value="${T0.n_wrong ?? ""}"></label>
         <label>정답률(%) <input name="acc" type="number" min="0" max="100" step="0.1" value="${T0.accuracy ?? ""}"></label>
         <label>평균 난이도 <input name="dif" type="number" min="0" max="5" step="0.01" value="${T0.difficulty ?? ""}"></label>
       </div>
-      <p class="small sub" style="margin:10px 0 4px">유형별 — 한 줄에 「유형 이름 ⇥ 푼 문항 ⇥ 오답 수」 (표를 그대로 붙여 넣어도 돼요)</p>
+      <p class="small sub" style="margin:10px 0 4px">읽은 것: 학습지 ${(d.sheets || []).length}개 · 교재 ${(d.books || []).length}권 · 유형별 진단 ${Object.keys(d.detail || {}).length}단원${d.name ? ` · 이름 ${esc(d.name)}` : ""}${d.grade ? ` · ${esc(d.grade)}` : ""}</p>
+      <p class="small sub" style="margin:4px 0 4px">단원별 — 한 줄에 「단원 이름 ⇥ 푼 문항 ⇥ 오답 수」 (표를 그대로 붙여 넣어도 돼요)</p>
       <textarea name="types" rows="9" style="width:100%;font-size:13px">${esc(typesTxt)}</textarea>
       <details><summary class="small sub">보고서에 적힌 코멘트(참고용)</summary><textarea name="cm" rows="4" style="width:100%">${esc(d.comment || "")}</textarea></details>
       <div class="modal-actions"><button class="btn ghost" data-x="0">그만두기</button><button class="btn" data-x="1">저장</button></div>`, [], {
@@ -171,7 +179,7 @@ async function editor(ctx, { sid, id }) {
         box.querySelector('[data-x="1"]').onclick = () => {
           const g = (n) => box.querySelector(`[name="${n}"]`).value;
           const num = (n) => (g(n) === "" ? undefined : Number(g(n)));
-          done({ a: g("a"), b: g("b"), tpl: g("tpl"), n: num("n"), w: num("w"), acc: num("acc"), dif: num("dif"), types: g("types"), cm: g("cm") });
+          done({ a: g("a"), b: g("b"), mon: g("mon"), tpl: g("tpl"), n: num("n"), w: num("w"), acc: num("acc"), dif: num("dif"), types: g("types"), cm: g("cm") });
         };
       },
     });
@@ -184,7 +192,8 @@ async function editor(ctx, { sid, id }) {
     if (totals.n_items != null && totals.n_wrong == null && totals.accuracy != null) totals.n_wrong = Math.round(totals.n_items * (1 - totals.accuracy / 100));
     if (totals.n_items != null && totals.n_wrong != null) totals.n_correct = totals.n_items - totals.n_wrong;
     try {
-      const row = await D.extSave({ ...d, student_id: stu.id, period_start: v.a, period_end: v.b, template: v.tpl, totals, types: parseTypeTable(v.types), comment: v.cm }, file);
+      const T1 = { ...(d.totals || {}), ...totals };
+      const row = await D.extSave({ ...d, student_id: stu.id, period_start: v.a, period_end: v.b, month: v.mon || "", template: v.tpl, totals: T1, types: parseTypeTable(v.types), comment: v.cm }, file);
       ext = await D.extList(stu.id);
       if (overlaps(row, P())) st.picks.ext = [...new Set([...st.picks.ext, row.id])];
       mark(); drawExt(); toast("외부 보고서를 저장했어요");
@@ -200,9 +209,11 @@ async function editor(ctx, { sid, id }) {
     const rows = [...byG.values()].sort((a, b) => a[a.length - 1].last.localeCompare(b[b.length - 1].last));
     const on = (k) => st.picks.rounds.includes(k);
     const nOn = src.rounds.filter((r) => on(r.key)).reduce((a, r) => a + r.n, 0);
-    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">② 채점 기록 고르기 <span class="small sub">채점한 날을 보고</span></h3>
+    const extSheets = (ext || []).filter((e) => st.picks.ext.includes(e.id)).flatMap((e) => e.sheets || []);
+    const dupOf = (t) => extSheets.some((x) => sameSheet(x.name, t));
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">② 채점 기록 고르기 <span class="small sub">채점한 날을 보고 · 이 칸들은 강사만 보고 문서에는 나오지 않아요</span></h3>
       <span class="small">프린트 ${nOn}문항 골랐어요 <button class="btn ghost small" id="rpInside">기간 안 것만</button></span></div>
-      ${rows.length ? `<table class="rp-tbl rp-src">${rows.map((rs) => `<tr><td><b>${esc(rs[0].title)}</b> <span class="small sub code">${esc(fmtCode(rs[0].code))}</span>${rs[0].kind === "wrong" ? ` <span class="tag">오답</span>` : ""}</td>
+      ${rows.length ? `<table class="rp-tbl rp-src">${rows.map((rs) => `<tr><td><b>${esc(rs[0].title)}</b> <span class="small sub code">${esc(fmtCode(rs[0].code))}</span>${rs[0].kind === "wrong" ? ` <span class="tag">오답</span>` : ""}${dupOf(rs[0].title) ? ` <span class="tag" title="고른 외부 보고서의 학습지 목록에 같은 이름이 있어요">매쓰플랫과 겹침 · 학습량에서 뺌</span>` : ""}</td>
         <td>${rs.map((r) => `<label class="rp-rd ${on(r.key) ? "on" : ""} ${r.last < st.period_start || r.last > st.period_end ? "out" : ""}" title="${r.first === r.last ? r.first : r.first + " ~ " + r.last}에 채점">
           <input type="checkbox" data-rd="${r.key}" ${on(r.key) ? "checked" : ""}>${r.round}차 ${md(r.first)}${r.last !== r.first ? "~" + md(r.last) : ""} · ${r.n}</label>`).join("")}</td></tr>`).join("")}</table>`
         : `<div class="empty">이 기간 앞뒤로 채점한 프린트가 없어요</div>`}
@@ -251,10 +262,13 @@ async function editor(ctx, { sid, id }) {
     const cs = st.scans.cands || [];
     const chosen = new Set(st.scans.chosen);
     const s = built?.summary;
-    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">④ 풀이 발췌 <span class="small sub">시스템이 15개를 고르면, 그중 ${SEND}개를 학부모에게 보내요</span></h3>
-      <button class="btn" id="rpBuild">${cs.length ? "다시 뽑기" : "자료 짜기 · 발췌 후보 15개 뽑기"}</button></div>
-      ${s ? `<p class="small" style="margin:8px 0">이번 기간 <b>${s.vol.total}</b>문항(매쓰플랫 ${s.vol.ext} · 프린트 ${s.vol.prints} · 교재 ${s.vol.books}) · 처음 정답률 ${s.rates.first ?? s.rates.ext ?? "–"}% · 틀린 뒤 고친 비율 ${s.rates.fixed ?? "–"}% · 유형 ${s.types.length}개</p>` : ""}
-      ${cs.length ? `<p class="small"><b id="rpNSel">${chosen.size}</b>/${SEND} 골랐어요 · 점수: 고친 풀이 &gt; 다지는 중 · 여러 번 틀림 &gt; 함께 푼 문제 &gt; 처음부터 맞힘(칭찬 2자리)</p>
+    const plan = planOf(st.options.plan), SEND = plan.send;
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">④ 풀이 발췌 <span class="small sub">시스템이 후보 ${plan.pool}개를 뽑고, 그중 ${SEND}개를 학부모에게 보내요</span></h3>
+      <button class="btn" id="rpBuild">${cs.length ? "다시 뽑기" : `자료 짜기 · 후보 ${plan.pool}개 뽑기`}</button></div>
+      <div class="chips" style="margin:8px 0">${EXCERPT_PLANS.map((p) => `<label class="rp-rd ${p.id === plan.id ? "on" : ""}" title="${esc(p.why)}"><input type="radio" name="rpPlan" value="${p.id}" ${p.id === plan.id ? "checked" : ""}>${esc(p.label)}${p.id === "std" ? " (권장)" : ""}</label>`).join("")}</div>
+      <p class="small sub" style="margin:0 0 6px">${esc(plan.why)}</p>
+      ${s ? `<p class="small" style="margin:8px 0">이번 기간 <b>${s.vol.total}</b>문항(매쓰플랫 ${s.vol.ext} · 프린트 ${s.vol.prints} · 교재 ${s.vol.books}) · 처음 정답률 ${s.rates.all ?? "–"}% · 틀린 뒤 고친 비율 ${s.rates.fixed ?? "–"}% · 단원 · 유형 ${s.types.length}개${built.dup?.length ? ` · 매쓰플랫과 겹친 프린트 ${built.dup.length}장은 학습량에서 뺐어요` : ""}</p>` : ""}
+      ${cs.length ? `<p class="small"><b id="rpNSel">${chosen.size}</b>/${SEND} 골랐어요 · 미리 고른 것은 고친 풀이 3 : 다지는 중 2 : 함께 푼 문제 1 : 처음부터 맞힘 1 비율로 섞었어요</p>
         <div class="rp-cands">${cs.map((c) => {
           const ed = st.scans.edits[c.key] || {};
           const box = ed.box || c.box;
@@ -267,6 +281,13 @@ async function editor(ctx, { sid, id }) {
             <textarea data-cap rows="2">${esc(ed.cap ?? REASONS[c.reason][1])}</textarea></div>`;
         }).join("")}</div>` : `<div class="empty">원천과 스캔본을 고른 뒤 뽑아 주세요</div>`}`;
     $("#rpBuild", el).onclick = () => doBuild(true);
+    $$('[name="rpPlan"]', el).forEach((r) => (r.onchange = () => {
+      st.options.plan = r.value; mark();
+      const p2 = planOf(r.value);
+      if (st.scans.cands.length < p2.pool && st.scans.cands.length) return doBuild(true);      // 후보가 모자라면 다시 뽑기
+      st.scans.chosen = autoChoose(st.scans.cands, p2.send, (c) => !!((st.scans.edits[c.key] || {}).box || c.box));
+      drawCands();
+    }));
     $$(".rp-cand", el).forEach((card) => {
       const c = cs.find((x) => x.key === card.dataset.k);
       const ed = () => (st.scans.edits[c.key] = st.scans.edits[c.key] || {});
@@ -276,7 +297,7 @@ async function editor(ctx, { sid, id }) {
       card.querySelector("[data-pick]").onchange = (e) => {
         let ch = st.scans.chosen.filter((k) => k !== c.key);
         if (e.target.checked) {
-          if (ch.length >= SEND) { e.target.checked = false; return toast(`${SEND}개까지만 보낼 수 있어요. 하나를 먼저 빼 주세요`); }
+          if (ch.length >= SEND) { e.target.checked = false; return toast(`${SEND}개까지 보낼 수 있어요. 하나를 먼저 빼 주세요(분량은 위에서 바꿀 수 있어요)`); }
           if (!((st.scans.edits[c.key] || {}).box || c.box)) { e.target.checked = false; return toast("자리를 먼저 정해 주세요"); }
           ch.push(c.key);
         }
@@ -323,14 +344,16 @@ async function editor(ctx, { sid, id }) {
     const btn = $("#rpBuild");
     if (btn) { btn.disabled = true; btn.innerHTML = `<span class="busy"></span>짜는 중…`; }
     try {
-      built = await D.build(st.student_id, P(), st.picks, st.scans.off);
+      const plan = planOf(st.options.plan);
+      built = await D.build(st.student_id, P(), st.picks, st.scans.off, plan.pool);
       if (fresh || !st.scans.cands.length) {
         const keep = new Set(built.cands.map((c) => c.key));
         st.scans.cands = built.cands.map(({ key, scan_id, scan_round, page, box, gid, seq, label, title, code, reason, score }) => ({ key, scan_id, scan_round, page, box, gid, seq, label, title, code, reason, score }));
-        // 앞에서 고른 것은 남기고, 모자라면 자리가 있는 후보 차례로 채움
-        const ch = st.scans.chosen.filter((k) => keep.has(k));
-        for (const c of st.scans.cands) { if (ch.length >= SEND) break; if (!ch.includes(c.key) && (c.box || (st.scans.edits[c.key] || {}).box)) ch.push(c.key); }
-        st.scans.chosen = st.scans.cands.map((c) => c.key).filter((k) => ch.includes(k));
+        // 앞에서 고른 것은 남기고, 모자라면 이유가 섞이도록 채움
+        const boxOf = (c) => !!((st.scans.edits[c.key] || {}).box || c.box);
+        const keep2 = st.scans.chosen.filter((k) => keep.has(k)).slice(0, plan.send);
+        const rest = autoChoose(st.scans.cands.filter((c) => !keep2.includes(c.key)), plan.send - keep2.length, boxOf);
+        st.scans.chosen = st.scans.cands.map((c) => c.key).filter((k) => keep2.includes(k) || rest.includes(k));
         mark();
       }
     } catch (e) { toast(e.message, 5000); }
@@ -340,12 +363,64 @@ async function editor(ctx, { sid, id }) {
   // ── ⑥ 코멘트 · ⑦ 연구자료 · ⑧ 자가진단
   function drawComment() {
     const el = $("#rpComment");
-    el.innerHTML = `<h3 style="margin-top:0">⑤ 강사 코멘트</h3>
-      <textarea id="rpCm" rows="8" style="width:100%;font-size:15px;line-height:1.6" placeholder="이번 달 수업에서 본 것, 잘한 점, 다음 달에 다질 것…">${esc(st.comment)}</textarea>
-      <p class="small sub" id="rpCmN"></p>`;
-    const n = () => ($("#rpCmN").textContent = `${$("#rpCm").value.length}자`);
+    const refs = (ext || []).filter((e) => st.picks.ext.includes(e.id) && (e.comment || "").trim());
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">⑤ 강사 코멘트 <span class="small sub">규칙대로 초안을 지은 뒤 직접 고쳐요</span></h3>
+      <span><button class="btn ghost" id="rpCmRules">코멘트 규칙</button> <button class="btn" id="rpCmGen">규칙대로 초안 짓기</button></span></div>
+      <textarea id="rpCm" rows="12" style="width:100%;font-size:15px;line-height:1.6;margin-top:8px" placeholder="「규칙대로 초안 짓기」를 누르거나 직접 쓰세요">${esc(st.comment)}</textarea>
+      <p class="small" id="rpCmN"></p>
+      ${refs.length ? `<details><summary class="small sub">매쓰플랫 보고서에 적었던 코멘트 보기(참고)</summary>${refs.map((e) => `<div class="small" style="white-space:pre-wrap;border-left:3px solid var(--line);padding:4px 10px;margin:6px 0">${esc(e.comment)}</div>`).join("")}</details>` : ""}`;
+    const n = () => {
+      const t = $("#rpCm").value, bad = findAvoid(t, rules.avoid);
+      $("#rpCmN").innerHTML = `${t.length}자${bad.length ? ` · <b style="color:var(--x)">쓰지 않기로 한 말이 있어요: ${bad.map(esc).join(", ")}</b>` : ""}`;
+    };
     n();
     $("#rpCm").oninput = (e) => { st.comment = e.target.value; n(); mark(); };
+    $("#rpCmRules").onclick = async () => { if (await rulesModal()) { drawComment(); drawSelf(); } };
+    $("#rpCmGen").onclick = async () => {
+      if (st.comment.trim() && !(await ctx.modal(`<h2>초안을 새로 지을까요?</h2><p>지금 적힌 코멘트를 새 초안으로 바꿔요.</p>`, [{ label: "그만두기", value: false, cls: "ghost" }, { label: "새로 짓기", value: true }]))) return;
+      const b = $("#rpCmGen"); b.disabled = true; b.innerHTML = `<span class="busy"></span>숫자를 모으는 중…`;
+      try {
+        if (!built) built = await D.build(st.student_id, P(), st.picks, st.scans.off, planOf(st.options.plan).pool);
+        const mm = /(\d{1,2})\s*월/.exec(st.title || "");
+        st.comment = draftComment({ name: stu.name, month: mm ? `${+mm[1]}월` : monthKo(reportMonth(P())), summary: built.summary, extDetail: built.detail }, rules);
+        mark(); drawComment();
+      } catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = "규칙대로 초안 짓기"; }
+    };
+  }
+  // 코멘트 규칙 — 인사말 · 맺음말 · 어조 · 부르는 말 · 쓰지 않을 말 · 넣을 문단 · 설문 상담 칸
+  async function rulesModal() {
+    const r = mergeRules(rules);
+    const v = await ctx.modal(`<h2>코멘트 규칙</h2>
+      <p class="small sub">초안을 지을 때마다 이 규칙을 따라요. {학생} {이름} {달}을 쓰면 바꿔 넣어요(예: 「{달} {학생}의 공부를 정리했습니다」).</p>
+      <div class="rp-rules">
+        <label>인사말<textarea name="greeting" rows="2">${esc(r.greeting)}</textarea></label>
+        <label>맺음말<textarea name="closing" rows="2">${esc(r.closing)}</textarea></label>
+        <div class="row"><b class="small">어조</b><label><input type="radio" name="tone" value="formal" ${r.tone !== "soft" ? "checked" : ""}> ~습니다</label><label><input type="radio" name="tone" value="soft" ${r.tone === "soft" ? "checked" : ""}> ~해요</label>
+          <b class="small" style="margin-left:18px">부르는 말</b><label><input type="radio" name="call" value="given" ${r.call !== "full" ? "checked" : ""}> 도원이</label><label><input type="radio" name="call" value="full" ${r.call === "full" ? "checked" : ""}> 김도원 학생</label></div>
+        <label>쓰지 않을 말 <span class="small sub">쉼표로 나눠요. 이 말이 든 문장은 초안에서 빼고, 고칠 때도 알려 줘요</span><input name="avoid" value="${esc(r.avoid.join(", "))}"></label>
+        <div><b class="small">넣을 문단</b><div class="row" style="flex-wrap:wrap;gap:4px 14px">${Object.keys(PART_LABELS).map((k) => `<label><input type="checkbox" name="part" value="${k}" ${r.parts[k] ? "checked" : ""}> ${PART_LABELS[k]}</label>`).join("")}</div></div>
+        <label>다음 달 계획 문장 <span class="small sub">비우면 기본 문장</span><input name="next" value="${esc(r.next)}"></label>
+        <label>가정에 드리는 부탁 <span class="small sub">비우면 기본 문장</span><input name="home" value="${esc(r.home)}"></label>
+        <label><input type="checkbox" name="counsel" ${r.survey?.counsel === false ? "" : "checked"}> 학부모 설문에 상담 가능 요일 · 시간 칸 넣기</label>
+      </div>
+      <div class="modal-actions"><button class="btn ghost" data-x="0">그만두기</button><button class="btn" data-x="1">저장</button></div>`, [], {
+      cls: "wide",
+      onOpen: (box, done) => {
+        const g = (n) => box.querySelector(`[name="${n}"]`);
+        box.querySelector('[data-x="0"]').onclick = () => done(null);
+        box.querySelector('[data-x="1"]').onclick = () => {
+          const parts = {};
+          box.querySelectorAll('[name="part"]').forEach((c) => (parts[c.value] = c.checked));
+          done({ greeting: g("greeting").value, closing: g("closing").value, tone: box.querySelector('[name="tone"]:checked').value,
+            call: box.querySelector('[name="call"]:checked').value, avoid: g("avoid").value.split(/[,，\n]/).map((x) => x.trim()).filter(Boolean),
+            parts, next: g("next").value.trim(), home: g("home").value.trim(), survey: { counsel: g("counsel").checked } });
+        };
+      },
+    });
+    if (!v) return false;
+    rules = mergeRules(v); rules.survey = v.survey;
+    try { await D.rulesSave(rules); toast("규칙을 저장했어요"); } catch (e) { toast(e.message + " (이 브라우저에는 적어 뒀어요)", 6000); }
+    return true;
   }
   function drawResearch() {
     const el = $("#rpResearch");
@@ -367,7 +442,7 @@ async function editor(ctx, { sid, id }) {
     const el = $("#rpSelf");
     el.innerHTML = `<h3 style="margin-top:0">⑦ 자가진단 용지</h3>
       <label><input type="checkbox" id="rpSc" ${st.options.selfcheck ? "checked" : ""}> 넣기 — 앞뒤 1장(앞면 학생용 · 뒷면 학부모용). 양면 인쇄하면 한 장이 되게 앞면을 홀수 쪽에 둬요.</label>
-      <p class="small sub">학생용: 이번 달 돌아보기 6문항 · 「어떤 질문이 더 좋을까?」 한 문항 · 다시 풀어 보기(보내는 발췌 중 다지는 중인 문제). 학부모용: 지켜본 모습 5문항 · 다시 풀어 보기 결과 · 하고 싶은 말. 오른쪽 위 코드로 돌려받은 용지를 이 보고서와 묶어요.</p>`;
+      <p class="small sub">처음이라 간단하게: 학생용은 이번 달 돌아보기 4문항 · 「어떤 질문이 더 좋을까?」 1문항 · 한 줄 쓰기. 학부모용은 교육관 5문항${rules.survey?.counsel === false ? "" : " · 상담 희망 여부와 가능한 요일(주말 포함) · 시간대 · 방법"} · 하고 싶은 말. 학원에 다시 내는 1장이고, 오른쪽 위 코드로 이 보고서와 묶어요.</p>`;
     $("#rpSc", el).onchange = (e) => { st.options.selfcheck = e.target.checked; mark(); };
   }
 
@@ -396,13 +471,14 @@ async function editor(ctx, { sid, id }) {
   $("#rpOpen").onclick = async () => {
     const chosen = st.scans.cands.filter((c) => st.scans.chosen.includes(c.key));
     if (!st.picks.ext.length && !st.picks.rounds.length && !st.picks.books.length) return toast("원천을 하나 이상 골라 주세요");
+    const SEND = planOf(st.options.plan).send;
     if (chosen.length < SEND && !(await ctx.modal(`<h2>발췌가 ${chosen.length}개예요</h2><p>${SEND}개를 다 고르지 않았어요. 이대로 열까요?</p>`, [{ label: "돌아가기", value: false, cls: "ghost" }, { label: "이대로 열기", value: true }]))) return;
     const w = window.open("", "_blank");
     if (w) w.document.write(`<p style="font-family:sans-serif;padding:20px">보고서를 짜는 중…</p>`);
     try {
       if (!st.code) await save(true);
       if (!st.code) st.code = "";
-      built = await D.build(st.student_id, P(), st.picks, st.scans.off);
+      built = await D.build(st.student_id, P(), st.picks, st.scans.off, planOf(st.options.plan).pool);
       const excerpts = [];
       for (const c of chosen) {
         const ed = st.scans.edits[c.key] || {};
@@ -417,7 +493,7 @@ async function editor(ctx, { sid, id }) {
       }
       const html = reportHtml({ title: st.title, code: st.code, student: { name: stu.name, grade: stu.grade || "" }, period: P(), summary: built.summary,
         months: built.months, mainPrints, excerpts, comment: st.comment, research: st.research.map(researchById).filter(Boolean), selfcheck: st.options.selfcheck,
-        redo: excerpts.map((e, i) => ({ no: i + 1, title: e.title, label: e.label, reason: e.reason })).filter((e) => e.reason === "still" || e.reason === "repeat") });
+        survey: { counsel: rules.survey?.counsel !== false } });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       if (w) w.location.href = url; else window.open(url, "_blank");
     } catch (e) {
@@ -430,7 +506,7 @@ async function editor(ctx, { sid, id }) {
     drawSrc();
     ext = await D.extList(stu.id);
     if (st.fresh && ext) st.picks.ext = ext.filter((e) => overlaps(e, P())).map((e) => e.id);
-    drawExt();
+    drawExt(); drawComment();
     try { src = await D.sources(stu.id, st.period_start, st.period_end); } catch (e) { src = { rounds: [], books: [], bookNote: e.message }; toast(e.message, 4000); }
     if (st.fresh) {
       st.picks.rounds = src.rounds.filter((r) => r.on).map((r) => r.key);

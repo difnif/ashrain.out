@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { nameFromFile, parsePeriod, parseTypeLine, parseExtText, parseTypeTable, summarize, itemStates, keepRounds, monthSeries,
   pickCandidates, normBox, matchResearch, RATE_BAND, DIFF_BAND } from "../src/apps/seirocco/tt/reportcore.js";
 import { RESEARCH } from "../src/apps/seirocco/tt/research.js";
+import { parseMathflat, ownMonth } from "../src/apps/seirocco/tt/mfparse.js";
+import { draftComment, findAvoid, callName, DEFAULT_RULES } from "../src/apps/seirocco/tt/commentgen.js";
+import { autoChoose, EXCERPT_PLANS, planOf, sameSheet } from "../src/apps/seirocco/tt/reportcore.js";
 import { reportPages, reportHtml, monthChart } from "../src/apps/seirocco/tt/reportdoc.js";
 
 test("파일 이름 · 기간 읽기", () => {
@@ -133,23 +136,123 @@ test("연구자료 — 코멘트 낱말로 제안, 없으면 빈 목록", () => 
   for (const x of RESEARCH) { assert.ok(x.cite && x.gist && x.apply && x.cues.length, x.id); }
 });
 
-test("문서 — 자가진단 앞면은 홀수 쪽, 뒤에 학부모용", () => {
-  const s = summarize([], [G()], []);
+test("문서 — 자가진단 앞면은 홀수 쪽, 뒤에 학부모용 · 원천 이름은 안 나옴", () => {
+  const s = summarize([{ totals: { n_items: 100, n_wrong: 20 }, types: [{ name: "기울기", n: 100, wrong: 20 }], sheets: [{ tag: "연산", name: "일차함수 연산", day: "2026-11-05", n: 60, rate: 80 }] }], [G()], []);
   const base = { title: "11월 학습 보고서", code: "7KQ3MP", student: { name: "김지민", grade: "중2" }, period: { start: "2026-11-01", end: "2026-12-01" },
     summary: s, months: monthSeries([], "2026-12-01", 2), mainPrints: s.mainPrints, comment: "잘했어요", research: [RESEARCH[0]], selfcheck: true };
   const ex = (n) => Array.from({ length: n }, (_, i) => ({ img: "data:image/jpeg;base64,", title: "프린트", label: String(i + 1), reason: "fixed", reason_ko: "고친 풀이", cap: "설명" }));
-  for (const n of [0, 6, 10]) {
+  for (const n of [0, 6, 10, 12, 18]) {
     const pages = reportPages({ ...base, excerpts: ex(n) });
     const sIdx = pages.findIndex((p) => p.includes("학생용"));
     assert.equal(sIdx % 2, 0, `발췌 ${n}개: 학생용이 ${sIdx + 1}쪽`);
-    assert.ok(pages[sIdx + 1].includes("학부모용"));
+    assert.ok(pages[sIdx + 1].includes("학부모님께 여쭙니다"));
     assert.equal(sIdx + 2, pages.length);
   }
   const html = reportHtml({ ...base, excerpts: ex(10) });
   assert.match(html, /7KQ-3MP/);
   assert.match(html, /@ashrain\.out/);
   assert.match(html, /성적표가 아닙니다/);
+  assert.match(html, /토요일/);                                   // 상담 가능 요일(주말 포함)
+  assert.ok(!/매쓰플랫|강사도구/.test(html), "원천 이름이 문서에 나오면 안 돼요");
   assert.ok(!/<script/.test(html.replace(/onclick="print\(\)"/, "")));
+  assert.ok(!reportHtml({ ...base, excerpts: ex(2), survey: { counsel: false } }).includes("토요일"));
   const noSelf = reportPages({ ...base, excerpts: ex(10), selfcheck: false });
   assert.ok(!noSelf.some((p) => p.includes("학생용")));
+});
+
+// ───────────── 매쓰플랫 양식 — 실제 보고서의 줄 모양을 본뜬 가짜 글(이름 · 숫자는 지어낸 것)
+const OLD = ["2025-10-01 ~ 2025-11-03", "REPORT", "2025년 9-10월 보고서_ 홍길동", "홍길동", "중학교 1학년", "", "study report", "OVERVIEW 종합", "정답률\t등급", "91%\t1",
+  "COMMENTS 담당 선생님 의견", "안녕하세요 박선생입니다.", "_", "감사합니다.", "", "\f", "2025-10-01 ~ 2025-11-03", "study report", "ACHIEVEMENT 학습내역", "전체 문제 수", "문제 수\t정답률", "학습지\t200\t91%", "200", "학습지",
+  "학습지명\t날짜\t문항 수\t정답률", "유형별 학습 기본 도형\t2025-10-14\t120\t94%", "쪽지시험 10/24 원과 부채꼴\t2025-10-24\t80\t86%", "\f",
+  "2025-10-01 ~ 2025-11-03", "study report", "기본 도형", "RESULT 진단결과", "전체 정답률\t풀어본 총 문항 수", "94%\t120", "대표 우수 유형\t대표 취약 유형", "유형별 진단",
+  "1\t도형\t100%", "2\t맞꼭지각의 성질의 활용(1)\t50%", "전체 평균\t홍길동 학생", "\f", "study report", "원과 부채꼴", "RESULT 진단결과", "전체 정답률\t풀어본 총 문항 수", "86%\t80", "유형별 진단", "1\t중심각의 크기와 호의 길이(1)\t40%"].join("\n");
+const NEW = ["2026.10.01 - 2026.10.31", "2026.10", "Monthly Report", "2026년 10월 보고서", "초등학교 6학년 홍길동 학생", "\f", "월간분석\t홍길동 학생", "학습내역 반영 기간 ㅣ 2026.10.01 - 2026.10.31",
+  "3등급\t\t학원 내 동일 학년 평균 등급\t\t정답률 77%\t학원 내 동일 학년 평균 정답률", "300문항 채점\t학원 내 동일 학년 평균 학습 문항수\t난이도 2.1\t학원 내 동일 학년 평균 난이도", "선생님 의견", "10월에는 원의 넓이를 공부했습니다.", "\f",
+  "학습내역\t홍길동 학생", "총 300문항을 풀었어요!", "교재에서\t학습지에서", "100문항 정답률 73%\t200문항 정답률 79%", "교재", "종류\t교재명\t페이지\t문항수\t정답률", "시중교재\t최상위수학S - 초등수학6-2\t84p - 157p\t100문항\t73%",
+  "학습지", "태그\t학습지명\t채점일\t문항수\t정답률", "연산\t[중1-1] 20.곱셈과 나눗셈 기호의 생략\t2026.10.01\t150문항\t76%", "10월현행\t평\t가\t초6-2 (5)원의 넓이\t2026.10.29\t50문항\t90%", "\f",
+  "학습성과\t홍길동 학생", "개정\t단원명\t문항수\t정답률", "15개정\t원주와 지름\t100문항\t48%", "22개정\t원주와 지름\t50문항\t90%", "22개정\t문자의 사용과 식의 계산\t150문항\t80%", "\f",
+  "진단결과\t홍길동 학생", "원주와 지름 15개정\t학습내역 반영 기간 ㅣ 2026.10.01 - 2026.10.31", "전체 정답률\t풀어본 총 문항 수", "48%\t100", "우수유형\t1\t원주율 알아보기\t100%", "취약유형\t4\t지름/반지름이 ★배일 때 원주 구하기\t0%", "11\t색\t칠한 부분의 둘레 구하기\t0%"].join("\n");
+
+test("매쓰플랫 구양식 — 기간 · 합계 · 학습지 · 단원(진단결과) · 코멘트", () => {
+  const d = parseMathflat(OLD, "2025년 9-10월 보고서_ 홍길동_홍길동.pdf");
+  assert.equal(d.template, "old"); assert.equal(d.name, "홍길동"); assert.equal(d.grade, "중1");
+  assert.equal(d.period_start, "2025-10-01"); assert.equal(d.period_end, "2025-11-03");
+  assert.equal(d.month, "2025-10");                                   // 두 달짜리 → 날이 많은 달
+  assert.equal(d.totals.n_items, 200); assert.equal(d.totals.accuracy, 91); assert.equal(d.totals.n_wrong, 18);
+  assert.deepEqual(d.sheets.map((x) => [x.name, x.day, x.n, x.rate]), [["유형별 학습 기본 도형", "2025-10-14", 120, 94], ["쪽지시험 10/24 원과 부채꼴", "2025-10-24", 80, 86]]);
+  assert.deepEqual(d.types.map((t) => [t.name, t.n, t.wrong]), [["기본 도형", 120, 7], ["원과 부채꼴", 80, 11]]);
+  assert.equal(d.detail["기본 도형"][1].rate, 50);
+  assert.match(d.comment, /안녕하세요/); assert.ok(!/study report/.test(d.comment));
+  assert.deepEqual(d.notes, []);
+});
+
+test("매쓰플랫 신양식 — 월간분석 · 교재 · 학습지(태그) · 학습성과(개정 합침) · 진단 유형", () => {
+  const d = parseMathflat(NEW, "2026년 10월 보고서_홍길동.pdf");
+  assert.equal(d.template, "new"); assert.equal(d.name, "홍길동"); assert.equal(d.grade, "초6"); assert.equal(d.month, "2026-10");
+  assert.equal(d.totals.n_items, 300); assert.equal(d.totals.accuracy, 77); assert.equal(d.totals.difficulty, 2.1); assert.equal(d.totals.grade, 3);
+  assert.deepEqual(d.totals.split, { books: { n: 100, rate: 73 }, sheets: { n: 200, rate: 79 } });
+  assert.deepEqual(d.books.map((b) => [b.name, b.pages, b.n]), [["최상위수학S - 초등수학6-2", "84~157", 100]]);
+  assert.deepEqual(d.sheets.map((x) => [x.tag, x.name, x.n]), [["연산", "[중1-1] 20.곱셈과 나눗셈 기호의 생략", 150], ["10월현행평가", "초6-2 (5)원의 넓이", 50]]);
+  const u = d.types.find((t) => t.name === "원주와 지름");
+  assert.equal(u.n, 150); assert.equal(u.wrong, 52 + 5);
+  const det = d.detail["원주와 지름 (15개정)"];
+  assert.deepEqual(det.map((x) => [x.no, x.name, x.rate]), [[1, "원주율 알아보기", 100], [4, "지름/반지름이 ★배일 때 원주 구하기", 0], [11, "색칠한 부분의 둘레 구하기", 0]]);
+  assert.equal(d.comment, "10월에는 원의 넓이를 공부했습니다.");
+});
+
+test("넣을 달 — 제목의 한 달, 두 달이면 날 많은 달, 제목 오타는 기간으로", () => {
+  assert.equal(ownMonth("2026-10-01", "2026-11-07", "2026년 10월 보고서"), "2026-10");
+  assert.equal(ownMonth("2025-10-01", "2025-11-03", "2025년 9-10월 보고서"), "2025-10");
+  assert.equal(ownMonth("2025-09-01", "2025-10-13", "20205년 9월 보고서"), "2025-09");
+  assert.equal(ownMonth("2026-07-01", "2026-09-01", ""), "2026-08");       // 같으면 늦은 달
+});
+
+test("외부 보고서와 겹치는 프린트는 학습량에서 빼고, 처음 정답률은 합쳐 셈", () => {
+  assert.ok(sameSheet("[중1-1] 20.곱셈과 나눗셈 기호의 생략", "중1-1 20 곱셈과 나눗셈 기호의 생략"));
+  assert.ok(!sameSheet("원의 넓이", "원기둥"));
+  const ext = [{ totals: { n_items: 100, n_wrong: 20 }, types: [{ name: "기울기", n: 100, wrong: 20 }], sheets: [{ tag: "", name: "일차함수 프린트", day: "2026-11-03", n: 5, rate: 40 }] }];
+  const g = { ...G(), dup: true };
+  const s = summarize(ext, [g], []);
+  assert.equal(s.vol.prints, 0); assert.equal(s.vol.total, 100);
+  assert.equal(s.rates.first, 40);                                        // 강사도구 처음 정답률은 그대로
+  assert.equal(s.rates.all, 80);                                          // 겹친 것은 빼고 합침
+  assert.equal(s.types.find((t) => t.name === "기울기").n, 100);
+  const s2 = summarize(ext, [G()], []);
+  assert.equal(s2.rates.all, Math.round((100 * (80 + 2)) / 105));
+  assert.ok(s2.mainPrints.length >= 1 && s2.mainPrints.length <= 4);
+});
+
+test("발췌 분량 — 계획 · 미리 고르기(이유 섞기, 자리 없는 것 빼기)", () => {
+  assert.equal(planOf("nope").id, "std");
+  assert.deepEqual(EXCERPT_PLANS.map((p) => [p.pool, p.send]), [[24, 12], [15, 10], [30, 10], [30, 18]]);
+  const mk = (r, n, box = true) => Array.from({ length: n }, (_, i) => ({ key: `${r}${i}`, reason: r, box: box ? [0, 0, 1, 1] : null }));
+  const cands = [...mk("fixed", 10), ...mk("still", 4), ...mk("repeat", 3), ...mk("taught", 3), ...mk("praise", 4), ...mk("fixed", 2, false).map((c) => ({ ...c, key: "nb" + c.key }))];
+  const ch = autoChoose(cands, 12);
+  assert.equal(ch.length, 12);
+  const by = (r) => ch.filter((k) => cands.find((c) => c.key === k).reason === r).length;
+  assert.equal(by("fixed"), 6); assert.equal(by("still") + by("repeat"), 3); assert.equal(by("taught"), 2); assert.equal(by("praise"), 1);   // 3:2:1:1 돌림
+  assert.ok(!ch.some((k) => k.startsWith("nb")));
+  assert.deepEqual(ch, cands.map((c) => c.key).filter((k) => ch.includes(k)));  // 후보 차례 그대로
+  assert.equal(autoChoose(mk("fixed", 3), 12).length, 3);                    // 모자라면 있는 만큼
+});
+
+test("코멘트 초안 — 규칙(인사말 · 어조 · 부르는 말 · 쓰지 않을 말)", () => {
+  assert.equal(callName("김도원"), "도원이"); assert.equal(callName("민지아"), "지아"); assert.equal(callName("김도원", "full"), "김도원 학생");
+  const summary = summarize([{ totals: { n_items: 200, n_wrong: 30 }, types: [{ name: "원과 부채꼴", n: 120, wrong: 10 }, { name: "다면체", n: 80, wrong: 30 }] }], [G()], []);
+  const d = { name: "김도원", month: "11월", summary, extDetail: { "다면체": [{ no: 1, name: "회전체의 단면", rate: 20 }, { no: 2, name: "다면체의 면", rate: 100 }] } };
+  const a = draftComment(d, DEFAULT_RULES);
+  assert.ok(a.startsWith(DEFAULT_RULES.greeting));
+  assert.ok(a.trim().endsWith("감사합니다."));
+  assert.match(a, /11월에는 원과 부채꼴, 다면체/);
+  assert.match(a, /원과 부채꼴 단원은 실수가 적어/);
+  assert.match(a, /다면체 단원은 아직 다지는 중/);
+  assert.match(a, /「회전체의 단면」/);
+  assert.match(a, /도원이와 함께/);
+  assert.match(a, /습니다/);
+  const b = draftComment(d, { ...DEFAULT_RULES, tone: "soft", call: "full", greeting: "{달} {학생}의 공부를 정리했어요.", avoid: ["다지는 중"], parts: { ...DEFAULT_RULES.parts, home: true } });
+  assert.ok(b.startsWith("11월 김도원 학생의 공부를 정리했어요."));
+  assert.ok(!/다지는 중/.test(b));
+  assert.match(b, /김도원 학생과 함께/);
+  assert.ok(!/습니다\./.test(b.replace(/감사합니다\./, "")));
+  assert.deepEqual(findAvoid("반에서 1등이고 등급이 좋아요", ["등급", "1등", "석차"]), ["등급", "1등"]);
 });

@@ -2,6 +2,7 @@
 // 쪽: ① 한눈에(학습량 · 오답 분포 · 유형별 출제 비중 ↔ 오답률 · 난이도) ② 집중 학습 + 주요 출제 프린트(수업 방식) ③④ 풀이 발췌 10 ⑤ 선생님 코멘트 · 연구자료
 //     ⑥⑦ 자가진단 용지 앞(학생) · 뒤(학부모) — 양면 인쇄 때 한 장이 되도록 앞면을 홀수 쪽에 둔다.
 // 「성적표」가 아니다: 수업 중 연습 기록이라는 말을 문서에 늘 적는다.
+// 원천(매쓰플랫 · 강사도구 · 교재)은 강사만 고르고 보며, 문서에는 어디서 온 숫자인지 적지 않는다.
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtCode = (c) => (c && c.length === 6 ? c.slice(0, 3) + "-" + c.slice(3) : c || "");
@@ -9,7 +10,6 @@ const md = (d) => (d ? `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일` : "");
 const pct = (v) => (v == null ? "–" : `${v}%`);
 const C = { ext: "#94a3b8", prints: "#0f766e", books: "#d97706", wrong: "#e76f51", soft: "#f1f5f9", ink: "#1f2937", mute: "#64748b", line: "#e2e8f0" };
 const DIFF_C = { 하: "#99f6e4", 중: "#2dd4bf", 상: "#0f766e", 모름: "#e2e8f0" };
-const SRC_KO = { ext: "매쓰플랫", prints: "프린트", books: "교재" };
 export const REASON_C = { fixed: "#16a34a", still: "#d97706", repeat: "#dc2626", taught: "#2563eb", praise: "#0f766e" };
 
 // ───────────────────────────── 그림(SVG)
@@ -20,13 +20,8 @@ export function monthChart(months, w = 330, h = 150) {
   let x = 24 + gap / 2, out = "";
   for (const m of months) {
     let y = H + 6;
-    for (const k of ["ext", "books", "prints"]) {
-      const v = m[k]; if (!v) continue;
-      const bh = (v / max) * (H - 14);
-      y -= bh;
-      out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${C[k]}" rx="2"/>`;
-    }
     const tot = m.ext + m.prints + m.books;
+    if (tot) { const bh = (tot / max) * (H - 14); y -= bh; out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${C.prints}" rx="2"/>`; }
     if (tot) out += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="9" text-anchor="middle" fill="${C.ink}">${tot}</text>`;
     out += `<text x="${(x + bw / 2).toFixed(1)}" y="${H + 19}" font-size="10" text-anchor="middle" fill="${C.mute}">${+m.month.slice(5, 7)}월</text>`;
     x += bw + gap;
@@ -60,12 +55,15 @@ function typeTable(s) {
   const T = s.types.slice(0, 9);
   const nTot = s.types.reduce((a, t) => a + t.n, 0) || 1;
   const shareMax = Math.max(1, ...T.map((t) => t.n / nTot)), rateMax = 100;
-  return `<div class="box"><h3>유형별 출제 비중 · 오답률 나란히</h3>
-    <table class="cmp"><tr><th>유형</th><th>낸 비중</th><th></th><th>처음 풀 때 오답률</th><th></th><th>난이도(하 · 중 · 상)</th></tr>
+  // 난이도를 아는 문항이 40% 넘을 때만 난이도 칸을 보인다
+  const known = s.types.reduce((a, t) => a + t.n - (t.diff?.모름 || 0), 0);
+  const showDiff = known / nTot >= 0.4;
+  return `<div class="box"><h3>단원 · 유형별 출제 비중과 오답률</h3>
+    <table class="cmp"><tr><th>단원 · 유형</th><th>낸 비중</th><th></th><th>처음 풀 때 오답률</th><th></th>${showDiff ? "<th>난이도(하 · 중 · 상)</th>" : ""}</tr>
     ${T.map((t) => `<tr><td class="nm">${esc(t.name)}</td><td>${hbar(t.n / nTot, shareMax, C.prints, 90)}</td><td class="nv">${Math.round((100 * t.n) / nTot)}%<small> ${t.n}</small></td>
-      <td>${hbar(t.rate, rateMax, C.wrong, 90)}</td><td class="nv">${t.rate}%</td><td>${diffBar(t.diff, 120)}</td></tr>`).join("")}</table>
-    <div class="lg">${Object.keys(DIFF_C).map((k) => `<span><i style="background:${DIFF_C[k]}"></i>${k}</span>`).join("")}</div>
-    <p class="note">많이 낸 유형인데 오답률이 높으면 아직 다지는 중, 많이 냈는데 오답률이 낮으면 익숙해진 유형이에요. 난이도는 매쓰플랫 문항 정답률(전체 학생)과 보고서 평균 난이도로 나눴고, 알 수 없는 문항은 「모름」이에요.</p></div>`;
+      <td>${hbar(t.rate, rateMax, C.wrong, 90)}</td><td class="nv">${t.rate}%</td>${showDiff ? `<td>${diffBar(t.diff, 120)}</td>` : ""}</tr>`).join("")}</table>
+    ${showDiff ? `<div class="lg">${Object.keys(DIFF_C).map((k) => `<span><i style="background:${DIFF_C[k]}"></i>${k}</span>`).join("")}</div>` : ""}
+    <p class="note">많이 낸 단원인데 오답률이 높으면 아직 다지는 중, 많이 냈는데 오답률이 낮으면 익숙해진 단원이에요.${showDiff ? " 난이도는 문항마다 다른 학생들이 맞힌 비율로 나눴어요." : ""}</p></div>`;
 }
 
 function pageOverview(d, n) {
@@ -75,18 +73,16 @@ function pageOverview(d, n) {
   const wTot = wrongTypes.reduce((a, t) => a + t.wrong, 0);
   const top = wrongTypes.slice(0, 6), rest = wrongTypes.slice(6).reduce((a, t) => a + t.wrong, 0);
   const wMax = Math.max(1, ...top.map((t) => t.wrong), rest);
-  const srcs = [["ext", v.ext], ["prints", v.prints], ["books", v.books]].filter(([, x]) => x);
   return `<section class="page">${head(d)}
   <div class="kpis">
-    ${kpi(v.total.toLocaleString("ko-KR"), "이번 기간 푼 문항", srcs.map(([k, x]) => `${SRC_KO[k]} ${x}`).join(" · "))}
-    ${kpi(pct(r.first ?? r.ext), "처음 풀 때 맞힌 비율", r.first != null ? `강사도구 기록 ${r.first_n}문항` : r.ext != null ? "매쓰플랫 보고서 기준" : "")}
+    ${kpi(v.total.toLocaleString("ko-KR"), "이번 기간 푼 문항", (s.sheets?.n ? `프린트 · 테스트 ${s.sheets.n}장 포함` : ""))}
+    ${kpi(pct(r.all ?? r.first), "처음 풀 때 맞힌 비율", "채점한 문항 전체")}
     ${kpi(pct(r.fixed), "틀린 뒤 다시 풀어 고친 비율", r.wrong1 ? `틀린 ${r.wrong1}문항 중 ${r.fixedN}문항` : "")}
     ${kpi(r.taught || 0, "선생님과 함께 푼 문항", "방법을 함께 익힌 문제")}
   </div>
   <div class="two">
     <div class="box"><h3>달마다 푼 문항</h3>${monthChart(d.months)}
-      <div class="lg">${["prints", "books", "ext"].map((k) => `<span><i style="background:${C[k]}"></i>${SRC_KO[k]}</span>`).join("")}</div>
-      <p class="note">매쓰플랫 문항은 보고서 기간 합계를 끝나는 달에 넣었어요(채점한 날로 잘리지 않게).</p></div>
+      <p class="note">숙제를 늦게 채점해도 푼 달에 들어가도록 맞췄어요.</p></div>
     <div class="box"><h3>오답이 어디에 모였나</h3>
       ${top.length ? `<table class="bars">${top.map((t) => `<tr><td class="nm">${esc(t.name)}</td><td>${hbar(t.wrong, wMax, C.wrong)}</td><td class="nv">${t.wrong}</td></tr>`).join("")}
         ${rest ? `<tr><td class="nm">그 밖</td><td>${hbar(rest, wMax, "#fbbf9f")}</td><td class="nv">${rest}</td></tr>` : ""}</table>
@@ -120,7 +116,7 @@ function pageClass(d, n) {
   ${flowBox(s)}
   <div class="box"><h3>주요 출제 프린트 — 이렇게 수업했어요</h3>
     <div class="mps">${mp.length ? mp.map((p) => `<div class="mp">${p.thumb ? `<img src="${p.thumb}" alt="">` : `<div class="noth">${esc(p.kind === "wrong" ? "오답 프린트" : "프린트")}</div>`}
-      <b>${esc(p.title)}</b><span>${esc(fmtCode(p.code))} · ${p.n}문항${p.day ? ` · ${md(p.day)}` : ""}</span>
+      <b>${esc(p.title)}</b><span>${p.n}문항${p.day ? ` · ${md(p.day)}` : ""}</span>
       <span>처음 ${pct(p.first)}${p.final != null && p.final !== p.first ? ` → 마지막 ${pct(p.final)}` : ""}</span></div>`).join("") : `<p class="note">고른 프린트 채점이 없어요.</p>`}</div>
     <p class="note">${esc(d.method || "새 단원 문제와 지난 오답을 섞어 내고, 틀린 문제는 다음 시간에 다시 풀게 해요. 다시 틀리면 따로 모아 오답 프린트로 냅니다.")}</p></div>
   ${foot(n)}</section>`;
@@ -147,49 +143,47 @@ function pageComment(d, n) {
   ${foot(n)}</section>`;
 }
 
-const SCALE = ["전혀 아니다", "아니다", "그렇다", "매우 그렇다"];
-const scaleRow = (q) => `<tr><td class="q">${esc(q)}</td>${SCALE.map(() => `<td class="ck"><i></i></td>`).join("")}</tr>`;
-const scaleHead = `<tr><th></th>${SCALE.map((s) => `<th>${s}</th>`).join("")}</tr>`;
+// 자가진단 용지 — 앞뒤 1장. 앞: 학생 간단 설문(극히 일부만 점검) · 뒤: 학부모 교육관 설문 + 상담 가능 시간. 학원에 다시 낸다.
+const box = (t) => `<span class="cb"><i></i>${esc(t)}</span>`;
+const q = (no, text, opts, wide = false) => `<div class="sq"><p>${no ? `<b>${no}.</b> ` : ""}${esc(text)}</p><div class="ops${wide ? " w" : ""}">${opts.map(box).join("")}</div></div>`;
 function pageSelfStudent(d, n) {
-  const redo = (d.redo || []).slice(0, 3);
   return `<section class="page sc">${head(d, true)}
-  <h2>자가진단 · 학생용 <small>앞면</small></h2>
-  <p class="lead">정답은 없어요. 이번 달 내 모습에 가장 가까운 칸에 ✓ 해 주세요.</p>
-  <table class="scale">${scaleHead}${[
-    "모르는 문제가 나오면 먼저 혼자 생각해 본다.",
-    "틀린 문제를 다시 풀 때 왜 틀렸는지 찾아본다.",
-    "선생님 설명을 듣고 내 말로 다시 설명할 수 있다.",
-    "한 문제를 다른 방법으로도 풀어 본 적이 있다.",
-    "숙제를 정해진 날에 나눠서 했다.",
-    "수학 시간에 궁금한 것을 물어본 적이 있다.",
-  ].map(scaleRow).join("")}</table>
+  <h2>이번 달 돌아보기 · 학생용 <small>앞면</small></h2>
+  <p class="lead">정답은 없어요. 내 모습에 가장 가까운 것 하나에 ✓ 해 주세요.</p>
+  <div class="box">
+    ${q(1, "이번 달 수학 공부는 어땠나요?", ["재미있었다", "보통이었다", "힘들었다"])}
+    ${q(2, "모르는 문제가 나오면 나는 먼저…", ["혼자 더 생각해 본다", "선생님께 바로 묻는다", "넘어가고 나중에 본다"])}
+    ${q(3, "틀린 문제를 다시 풀 때 나는…", ["왜 틀렸는지 먼저 찾는다", "처음부터 다시 푼다", "답을 보고 고친다"])}
+    ${q(4, "숙제는 어떻게 했나요?", ["나눠서 했다", "하루에 몰아서 했다", "다 못 했다"])}
+  </div>
   <div class="box"><h3>어떤 질문이 더 좋을까?</h3>
-    <p>문제를 풀다 막혔어요. 선생님께 한 가지만 물어볼 수 있다면, 어떤 질문을 고를까요? 하나에 ○ 해 주세요.</p>
-    <ol class="qq"><li>답이 뭐예요?</li><li>이 공식 쓰면 돼요?</li><li>제가 여기까지 이렇게 했는데, 다음에 무엇을 구해야 할지 모르겠어요.</li></ol>
-    <p class="mini">고른 까닭을 한 줄로 써 보세요.</p><div class="line"></div></div>
-  <div class="box"><h3>다시 풀어 보기</h3>
-    ${redo.length ? `<p>보고서의 풀이 발췌 중 아래 문제를 풀이를 가리고 다시 풀어 보세요. 다 풀면 학부모님께 보여 드려요.</p>
-      <ul class="redo">${redo.map((r) => `<li><b>${r.no}번 발췌</b> · ${esc(r.title)} ${esc(r.label)}번 <span class="ok">□ 혼자 풀었어요</span></li>`).join("")}</ul>`
-      : `<p>이번 달 프린트에서 가장 어려웠던 문제 하나를 골라 다시 풀어 보세요.</p>`}
-    <p class="mini">이번 달 가장 기억에 남는 질문이나 깨달은 것</p><div class="line"></div><div class="line"></div></div>
+    <p>문제를 풀다 막혔어요. 선생님께 한 가지만 물어볼 수 있다면 어떤 질문을 할까요? 하나에 ✓ 해 주세요.</p>
+    <div class="ops col">${["답이 뭐예요?", "이 공식 쓰면 돼요?", "여기까지 이렇게 했는데, 다음에 무엇을 구해야 할지 모르겠어요."].map(box).join("")}</div></div>
+  <div class="box"><h3>한 줄 쓰기</h3>
+    <p class="mini">이번 달 가장 자신 있어진 것</p><div class="line"></div>
+    <p class="mini">아직 어려운 것 · 선생님께 하고 싶은 말</p><div class="line"></div><div class="line"></div></div>
   ${foot(n)}</section>`;
 }
 function pageSelfParent(d, n) {
+  const sv = d.survey || {};
   return `<section class="page sc">${head(d, true)}
-  <h2>자가진단 · 학부모용 <small>뒷면</small></h2>
-  <p class="lead">아이를 지켜보신 대로 ✓ 해 주세요. 평가가 아니라 다음 달 수업을 맞추는 데 씁니다.</p>
-  <table class="scale">${scaleHead}${[
-    "아이가 집에서 수학 이야기를 꺼낸 적이 있다.",
-    "숙제를 몰아서 하지 않고 나눠서 했다.",
-    "막힌 문제를 바로 묻기보다 먼저 생각해 보았다.",
-    "틀린 문제를 다시 풀 때 짜증보다 궁금함이 컸다.",
-    "보고서의 풀이 발췌를 아이와 함께 보았다.",
-  ].map(scaleRow).join("")}</table>
-  <div class="box"><h3>다시 풀어 보기를 함께 하셨나요?</h3>
-    <p class="opts"><span>□ 혼자 다 풀었다</span><span>□ 도움을 받아 풀었다</span><span>□ 못 풀었다</span><span>□ 해 보지 못했다</span></p></div>
-  <div class="box"><h3>선생님께 하고 싶은 말</h3><p class="mini">요즘 아이의 공부 모습, 궁금하신 점, 바라시는 점을 자유롭게 적어 주세요.</p>
-    <div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
-  <p class="ret">이 장을 다음 수업 때 아이 편에 보내 주세요. 오른쪽 위 코드 <b>${esc(fmtCode(d.code))}</b>로 이번 보고서와 묶어 둡니다.</p>
+  <h2>학부모님께 여쭙니다 <small>뒷면</small></h2>
+  <p class="lead">수업 방향을 맞추는 데 씁니다. 가까운 것에 ✓ 해 주시고, 이 장을 다음 수업 때 학원에 보내 주세요.</p>
+  <div class="box">
+    ${q(1, "수학 공부에서 더 중요하게 보시는 것은?", ["빠른 진도", "깊은 이해", "둘 다 비슷하게"])}
+    ${q(2, "아이가 문제를 틀렸을 때 바라시는 방식은?", ["바로 풀이를 알려 주기", "스스로 다시 생각해 보게 하기"])}
+    ${q(3, "선행과 현행 심화 중에서는?", ["선행 위주", "현행 심화 위주", "아이에게 맞게"])}
+    ${q(4, "숙제 양은?", ["지금보다 많이", "지금 정도", "지금보다 적게"])}
+    ${q(5, "보고서에서 더 보고 싶은 것은?", ["점수 · 결과", "풀이 과정 · 공부 태도", "둘 다"])}
+  </div>
+  ${sv.counsel === false ? "" : `<div class="box"><h3>상담</h3>
+    ${q("", "상담을 원하시나요?", ["원해요", "지금은 괜찮아요"])}
+    ${q("", "가능한 요일", ["월~금", "토요일", "일요일"])}
+    ${q("", "가능한 시간대", ["오전", "오후(12~18시)", "저녁(18시 이후)"])}
+    ${q("", "편한 방법", ["전화", "학원 방문", "문자"])}
+    <p class="mini">따로 편한 날짜 · 시간이 있으면 적어 주세요.</p><div class="line"></div></div>`}
+  <div class="box"><h3>선생님께 하고 싶은 말</h3><div class="line"></div><div class="line"></div><div class="line"></div></div>
+  <p class="ret">오른쪽 위 코드 <b>${esc(fmtCode(d.code))}</b>로 이번 보고서와 묶어 둡니다.</p>
   ${foot(n)}</section>`;
 }
 const blankPage = (d, n) => `<section class="page">${head(d, true)}<div class="blank">메모 — 다음 장(자가진단 용지)이 앞뒤 한 장이 되도록 비워 둔 쪽이에요.</div>${foot(n)}</section>`;
@@ -269,7 +263,9 @@ table{border-collapse:collapse}
 .qq{margin:4px 0 6px 18px;padding:0}.qq li{margin:4px 0}
 .mini{font-size:8pt;color:${C.mute};margin:6px 0 2px}
 .line{border-bottom:1px solid #94a3b8;height:11mm}
-.redo{margin:4px 0;padding-left:18px}.redo li{margin:4px 0}.redo .ok{color:${C.mute};margin-left:8px}
+.sq{padding:5px 0;border-top:1px solid ${C.soft}}.sq:first-child{border-top:0}.sq p{margin:0 0 4px;font-size:10pt}
+.ops{display:flex;flex-wrap:wrap;gap:6px 18px}.ops.col{flex-direction:column;gap:7px;margin-top:4px}
+.cb{display:inline-flex;align-items:center;gap:6px;font-size:10pt}.cb i{display:inline-block;width:12px;height:12px;border:1.5px solid ${C.ink};border-radius:3px}
 .opts{display:flex;flex-wrap:wrap;gap:16px;margin:4px 0}
 .ret{font-size:9pt;margin-top:8px}
 `;
