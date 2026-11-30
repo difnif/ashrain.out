@@ -1,5 +1,7 @@
 /* 애쉬레인 강사도구 PC — 화면 (2026-11-10)
-   라우트: #/tt/convert · #/tt/register · #/tt/grade[/코드[/학생id]] · #/tt/class · #/tt/students[/id] · #/tt/prints · #/tt/print/코드 · #/tt/log */
+   라우트: #/tt/convert[/for/학생id] · #/tt/register[/lib/코드[/학생id] | /for/학생id] · #/tt/grade[/코드[/학생id]] · #/tt/class · #/tt/students[/id] · #/tt/prints · #/tt/print/코드 · #/tt/log
+   학생 화면 맨 위 「프린트 내기 · 채점」: 코드 하나로 프린트함에 넣고(보관함 · 지운 프린트도) 그 학생에게 출제 → 바로 채점 (2026-11-30)
+   맨 위 칸은 프린트 코드면 채점, 학생 이름이면 그 학생 화면 */
 import * as B from "./backend";
 import { importView, pcAutoSync } from "./importer";
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
@@ -175,9 +177,9 @@ function scanPanel(el, gid, scans, onChange = () => {}, opts = {}) {
   draw();
 }
 // 창 안에서는 창을 하나 더 띄울 수 없어서(창이 하나뿐) 지우기 확인은 그 자리에서: 한 번 누르면 「지울까요?」, 3초 안에 한 번 더 누르면 지움
-function confirmInline(b) {
+function confirmInline(b, ask = "지울까요?") {
   if (b.dataset.armed === "1") return true;
-  b.dataset.armed = "1"; const t = b.textContent; b.textContent = "지울까요?"; b.classList.add("armed");
+  b.dataset.armed = "1"; const t = b.textContent; b.textContent = ask; b.classList.add("armed");
   setTimeout(() => { if (b.isConnected) { b.dataset.armed = ""; b.textContent = t; b.classList.remove("armed"); } }, 3000);
   return false;
 }
@@ -259,6 +261,10 @@ const shortWhen = (s) => { if (!s) return ""; const d = day(s); return (d === to
 let today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 /* ───────────────────────── 라우터 (채점 중 이탈 확인 포함) */
+let stuQ = "";              // 학생 목록 찾기 (맨 위 칸에서 이름으로 찾았을 때도 여기에)
+let focusAdd = false;       // 맨 위 칸에서 학생을 찾아 열면 그 학생 화면 「프린트 추가」 칸에 커서
+let lastAdded = null;       // 학생 화면에서 방금 낸 프린트 { sid, code, how, title, book }
+let pendingDraft = null;    // 학생 화면에서 넣은 보관함 코드가 문항 확인이 필요할 때의 초안 { code, sid, d } — 등록 화면이 다시 받지 않게
 let leaveGuard = null;      // () => Promise<boolean>
 let curHash = location.hash;
 let busyNav = false;
@@ -300,17 +306,44 @@ function route() {
   (R || viewConvert)(...parts.slice(1)).catch((e) => { view.innerHTML = `<div class="card"><h2>문제가 생겼어요</h2><p class="sub">${esc(e.message)}</p></div>`; });
 }
 
+// 맨 위 칸: 프린트 코드면 채점, 학생 이름이면 그 학생 화면(「프린트 추가」에 커서) — 여럿이면 학생 목록을 그 이름으로 찾아 둠
+const HANGUL = /[가-힣ㄱ-ㅎㅏ-ㅣ]/;
 $("#tt-codeForm").onsubmit = (e) => {
   e.preventDefault();
-  const c = normCode($("#tt-codeInput").value);
-  if (c.length !== 6) return toast("코드 6글자를 넣어 주세요 (예: 7KQ-3MP)");
+  const raw = $("#tt-codeInput").value.trim();
+  if (HANGUL.test(raw)) { $("#tt-codeInput").value = ""; openStudentByName(raw); return; }
+  const c = normCode(raw);
+  if (c.length !== 6) return toast("프린트 코드 6글자(예: 7KQ-3MP)나 학생 이름을 넣어 주세요");
   $("#tt-codeInput").value = "";
   location.hash = "#/tt/grade/" + c;
 };
 $("#tt-codeInput").addEventListener("input", (e) => {
+  if (e.isComposing || HANGUL.test(e.target.value)) return;          // 학생 이름은 그대로 (한글 조합 중에 글자를 지우지 않게)
   const c = normCode(e.target.value);
   e.target.value = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3, 6) : c;
 });
+// 이름으로 학생 찾기: 이름이 똑같은 학생 → 그 학생, 아니면 이름에 들어간 학생이 하나뿐이면 그 학생
+function findStudents(list, q) {
+  const t = String(q || "").replace(/\s+/g, "");
+  if (!t) return list;
+  const same = list.filter((s) => s.name.replace(/\s+/g, "") === t);
+  if (same.length) return same;
+  return list.filter((s) => s.name.replace(/\s+/g, "").includes(t) || (s.grade && s.grade.replace(/\s+/g, "") === t));
+}
+async function openStudentByName(q) {
+  let list;
+  try { list = await B.api("students"); } catch (e) { return toast(e.message, 4000); }
+  const hits = findStudents(list, q);
+  if (hits.length === 1) {
+    focusAdd = true;
+    const h = "#/tt/students/" + hits[0].id;
+    if (location.hash === h) route(); else location.hash = h;
+    return;
+  }
+  if (!hits.length) toast(`「${q}」 학생을 찾지 못했어요`, 3000);
+  stuQ = q;
+  if (location.hash === "#/tt/students") route(); else location.hash = "#/tt/students";
+}
 
 /* 학생 이름 칩 입력: 쉼표·줄바꿈·Enter로 나눔 + 기존 학생 고르기 */
 function nameChips(el, students, initial = [], onChange = () => {}) {
@@ -343,13 +376,17 @@ function seg(el, options, value, onChange) {
 }
 
 /* ───────────────────────── 1. 변환 */
-async function viewConvert(arg) {
+// #/tt/convert · 학생 화면에서: #/tt/convert/for/<학생id> (출제 대상에 그 학생을 넣어 둠)
+async function viewConvert(sub, a) {
   const [settings, students] = await Promise.all([api("settings"), api("students")]);
   today = settings.today || today;
+  const forS = sub === "for" ? students.find((x) => x.id === Number(a)) || null : null;
   const d = settings.defaults || {};
   const st = { files: [], template: d.template || "문정중", label: d.label || "서답형", mode: d.mode || "each" };
   view.innerHTML = `
-    <h1>매쓰플랫 프린트 → 시험지 변환</h1>
+    <h1>매쓰플랫 프린트 → 시험지 변환${forS ? ` <span class="sub">· ${esc(forS.name)}에게 내기</span>` : ""}</h1>
+    ${forS ? `<div class="card forbar"><span>변환하면 프린트함에 들어가고 <b>${esc(forS.name)}</b>에게 바로 출제돼요 (출제 대상에 넣어 두었어요).</span>
+      <a class="btn ghost small" href="#/tt/students/${forS.id}">← ${esc(forS.name)} 화면</a></div>` : ""}
     <div class="grid2">
       <div>
         <div class="drop" id="drop"><b>PDF를 여기에 끌어다 놓으세요</b><span class="sub">또는 눌러서 고르기 · 여러 개 가능 · 빠른정답 PDF를 같이 놓으면 정답이 채워져요</span>
@@ -379,7 +416,7 @@ async function viewConvert(arg) {
   seg($("#oTpl"), TEMPLATES, st.template, (v) => (st.template = v));
   seg($("#oLabel"), [["서답형", "서답형"], ["단답형", "단답형"]], st.label, (v) => (st.label = v));
   seg($("#oMode"), [["each", "파일마다 따로 (일괄)"], ["merge", "하나로 합치기"]], st.mode, (v) => { st.mode = v; draw(); });
-  const targets = nameChips($("#oTargets"), students, []);
+  const targets = nameChips($("#oTargets"), students, forS ? [forS.name] : []);
   const fileIn = $("#fileIn"), drop = $("#drop");
   const add = (list) => {
     for (const f of list) {
@@ -420,9 +457,11 @@ async function viewConvert(arg) {
           answer_design: $("#oAnsDesign").checked },
       });
       const anonN = r.made.reduce((a, p) => a + (p.anon_removed || 0), 0);
-      out.innerHTML = `<h2 style="margin-top:18px">만든 시험지</h2>` + (anonN ? `<div class="card" style="background:#f0fdf4;border-color:#bbf7d0">PDF에 적힌 학생 이름을 지우고 이름 없는 판으로 저장했어요. 이름은 「이름 넣어 출력」에서 넣어요.</div>` : "") + r.made.map(printCard).join("") +
+      out.innerHTML = `<h2 style="margin-top:18px">만든 시험지</h2>` + (anonN ? `<div class="card" style="background:#f0fdf4;border-color:#bbf7d0">PDF에 적힌 학생 이름을 지우고 이름 없는 판으로 저장했어요. 이름은 「이름 넣어 출력」에서 넣어요.</div>` : "") +
+        r.made.map((p) => printCard(p) + `<div class="assign" data-acode="${p.code}"></div>`).join("") +
         r.errors.map((e) => `<div class="card" style="border-color:#fca5a5"><b>변환 못 함</b> · ${esc(e.files.join(", "))}<div class="sub small">${esc(e.error)}</div></div>`).join("");
       bindPrintCards(out);
+      r.made.forEach((p) => assignRow($(`[data-acode="${p.code}"]`, out), p, students, forS));
       st.files = []; draw();
       toast(`${r.made.length}개 만들었어요` + (r.errors.length ? ` · ${r.errors.length}개 실패` : ""));
     } catch (e) {
@@ -446,6 +485,34 @@ function printCard(p) {
 }
 function bindPrintCards(el) {
   $$("[data-out]", el).forEach((b) => (b.onclick = () => printOut(b.dataset.out)));
+}
+// 등록 · 변환 결과 아래 「출제 · 채점」 줄 — 낸 학생을 누르면 그 학생 채점, 학생을 고르면 바로 출제 (프린트함에 들르지 않고)
+async function assignRow(el, p, students, forS = null) {
+  if (!el) return;
+  try { p = await B.api("prints/" + p.code); } catch { /* 채점 기록 없이 그대로 */ }      // 채점을 끝낸 학생은 「채점 보기」로 (다시 열면 고치기가 되므로)
+  const draw = () => {
+    const tset = new Set(p.targets.map((t) => t.id));
+    const rest = students.filter((x) => x.active && !tset.has(x.id));
+    const gOf = (sid) => (p.gradings || []).find((g) => g.student_id === sid);
+    if (!el.isConnected) return;
+    el.innerHTML = `<div class="assignrow"><b class="small">출제 · 채점</b>
+      ${p.targets.map((t) => `<a class="chip pick" style="text-decoration:none" href="${gradeHref(p.code, t.id, gOf(t.id))}" title="${esc(t.name)} ${gradeWord(gOf(t.id))}">${esc(t.name)} ${gradeWord(gOf(t.id))} →</a>`).join("") || `<span class="sub small">아직 낸 학생이 없어요</span>`}
+      ${rest.length ? `<select class="tin" data-aadd style="min-width:0;width:auto"><option value="">+ 출제할 학생…</option>${rest.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>` : ""}
+      ${forS ? `<a class="btn ghost small" href="#/tt/students/${forS.id}" style="margin-left:auto">← ${esc(forS.name)} 화면</a>` : ""}</div>`;
+    const sel = $("[data-aadd]", el);
+    if (sel) sel.onchange = async () => {
+      const sid = Number(sel.value);
+      if (!sid) return;
+      sel.disabled = true;
+      try {
+        await api(`students/${sid}/prints`, { code: p.code });
+        p = await B.api("prints/" + p.code);
+        toast(`${(students.find((x) => x.id === sid) || {}).name || "학생"}에게 냈어요 — 이름을 누르면 채점`);
+      } catch (e) { toast(e.message, 4000); }
+      if (el.isConnected) draw();
+    };
+  };
+  draw();
 }
 
 /* 이름 넣어 출력: 고른 학생마다 이름을 찍은 사본을 한 파일로 (저장본은 이름 없는 판 그대로) */
@@ -477,14 +544,20 @@ async function printOut(code, onlySid) {
 }
 
 /* ───────────────────────── 1-2. 프린트 등록 (내가 만든 프린트·애쉬레인 앱에서 출력한 문제) */
-async function viewRegister(sub, libCode) {
+// #/tt/register · #/tt/register/lib/<코드> · 학생 화면에서: #/tt/register/for/<학생id> · #/tt/register/lib/<코드>/<학생id> (등록하면 그 학생에게 바로 출제)
+async function viewRegister(sub, a, b) {
   const students = await api("students");
+  const libCode = sub === "lib" ? a : "";
+  const forSid = sub === "for" ? Number(a) : sub === "lib" && b ? Number(b) : 0;
+  const forS = forSid ? students.find((x) => x.id === forSid) || null : null;
   const st = { sheet: null, answer: null, manifest: null };
   view.innerHTML = `
-    <h1>프린트 등록</h1>
+    <h1>프린트 등록${forS ? ` <span class="sub">· ${esc(forS.name)}에게 내기</span>` : ""}</h1>
+    ${forS ? `<div class="card forbar"><span><b>${esc(forS.name)}</b>에게 낼 프린트를 등록해요 — 등록하면 프린트함에 들어가고 <b>${esc(forS.name)}</b>에게 바로 출제돼요.</span>
+      <a class="btn ghost small" href="#/tt/students/${forS.id}">← ${esc(forS.name)} 화면</a></div>` : ""}
     <div class="card" id="libCard"><div class="row" style="justify-content:space-between"><h2 style="margin:0">보관함에서 코드로 등록</h2>
       <span class="sub small">Claude와 만든 프린트 원본이 모여 있는 곳 — 쓸 것만 코드로 등록하면 프린트함에 보이고 채점할 수 있어요</span></div>
-      <form class="row" id="libForm" autocomplete="off" style="margin-top:10px"><input class="tin" id="libCode" placeholder="프린트 코드 (예: 7KQ-3MP)" maxlength="9" style="font-size:18px;font-weight:800;letter-spacing:2px;width:230px;text-transform:uppercase">
+      <form class="row" id="libForm" autocomplete="off" style="margin-top:10px"><input class="tin codein" id="libCode" placeholder="프린트 코드 (예: 7KQ-3MP)" maxlength="9" style="font-size:18px;font-weight:800;letter-spacing:2px;width:230px;text-transform:uppercase">
         <button class="btn">보관함에서 받아 등록</button><button type="button" class="btn ghost" id="libList">보관함 목록</button></form>
       <div id="libOut"></div></div>
     <h2 style="margin-top:22px">PDF를 올려 등록</h2>
@@ -527,17 +600,38 @@ async function viewRegister(sub, libCode) {
   drawSlots();
 
   // 보관함
-  const libReg = async (code) => {
+  const libReg = async (code, restore = false) => {
     const out = $("#rout");
     out.innerHTML = `<div class="card" style="margin-top:16px"><span class="busy"></span>보관함에서 <span class="code">${esc(fmtCode(code))}</span>를 받아 문항을 나누는 중…</div>`;
     out.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (forS) {           // 학생을 정해 두었으면: 보관함 · 프린트함 · 지운 프린트 어디에 있든 넣고 그 학생에게 출제
+      try {
+        const r = await api(`students/${forS.id}/prints`, { code, restore });
+        if (r.deleted) {
+          out.innerHTML = `<div class="card" style="border-color:#fca5a5;margin-top:16px"><b>프린트함에서 지운 프린트예요</b> · <span class="code">${esc(r.code_fmt)}</span> ${esc(r.title)}
+            <div class="row" style="margin-top:8px"><button class="btn small" id="rRestore">되살려서 ${esc(forS.name)}에게 출제</button></div></div>`;
+          $("#rRestore").onclick = () => libReg(code, true);
+          return;
+        }
+        if (r.draft) return regReview(r.draft, students, forS);
+        if (r.book) { out.innerHTML = `<div class="card" style="margin-top:16px"><b>교재 「${esc(r.title)}」</b> — ${esc(HOW_KO[r.how] || HOW_KO.book)} <a class="btn ghost small" href="#/tt/books/${r.code}">교재 화면</a></div>`; return; }
+        out.innerHTML = `<h2 style="margin-top:18px">${esc(HOW_KO[r.how] || HOW_KO.assigned)}</h2>${printCard(r.print)}<div class="assign"></div>`;
+        bindPrintCards(out);
+        assignRow($(".assign", out), r.print, students, forS);
+        toast(`${fmtCode(code)} — ${forS.name}에게 ${r.how === "already" ? "이미 냈어요" : "냈어요"}`);
+      } catch (e) {
+        out.innerHTML = `<div class="card" style="border-color:#fca5a5;margin-top:16px"><b>보관함에서 등록하지 못했어요</b><div class="sub">${esc(e.message)}</div></div>`;
+      }
+      return;
+    }
     try {
       const d = await api("library/register", { code });
       if (d.done) {    // 문항을 이미 나눠 둔 것이거나, 등록 정보로 바로 등록한 것
         out.innerHTML = `<h2 style="margin-top:18px">${d.auto ? "보관함에서 바로 등록했어요" : "보관함에서 꺼냈어요"}</h2>`
           + (d.auto ? `<p class="sub small">문항 ${d.n_items}개 · 정답 ${d.n_answers}개${d.n_sols ? ` · 해설 그림 ${d.n_sols}개` : ""}${(d.targets || []).length ? ` · 대상 ${d.targets.map(esc).join(", ")}` : ""} — 학생 이름은 지운 판으로 넣었어요.</p>` : "")
-          + printCard(d.print);
+          + printCard(d.print) + `<div class="assign"></div>`;
         bindPrintCards(out);
+        assignRow($(".assign", out), d.print, students);
         toast(fmtCode(code) + " 등록했어요");
         return;
       }
@@ -565,7 +659,8 @@ async function viewRegister(sub, libCode) {
       $("#libRows").innerHTML = rows.length ? `<table class="t" style="margin-top:8px"><tr><th>코드</th><th>제목</th><th>학년</th><th>만든 날</th><th>파일</th><th></th></tr>
         ${rows.slice(0, 300).map((e) => `<tr><td class="code">${esc(e.code_fmt)}</td><td><b>${esc(e.title)}</b>${e.sub ? `<div class="small muted">${esc(e.sub)}</div>` : ""}${(e.for || []).length ? `<div class="small muted">대상: ${e.for.map(esc).join(", ")}</div>` : ""}</td>
           <td class="small">${esc(e.grade || e.level || "")}</td><td class="sub small">${esc(e.made || "")}</td><td class="small">${(e.roles || []).map(esc).join(" · ")}</td>
-          <td>${e.registered ? `<a class="btn small ghost" href="#/tt/print/${e.code}">등록됨</a>` : e.deleted ? `<span class="tag" title="프린트함 「지운 프린트」에서 되살리세요">지운 프린트</span>` : `<button class="btn small" data-lib="${e.code}">등록</button>`}</td></tr>`).join("")}</table>
+          <td>${forS ? `<button class="btn small${e.registered ? " ghost" : ""}" data-lib="${e.code}" title="${e.registered ? "프린트함에 있는 프린트 — " : e.deleted ? "지운 프린트 — 되살려서 " : "등록하고 "}${esc(forS.name)}에게 출제">${e.registered ? "출제" : e.deleted ? "되살려 출제" : "등록 · 출제"}</button>`
+            : e.registered ? `<a class="btn small ghost" href="#/tt/print/${e.code}">등록됨</a>` : e.deleted ? `<span class="tag" title="프린트함 「지운 프린트」에서 되살리세요">지운 프린트</span>` : `<button class="btn small" data-lib="${e.code}">등록</button>`}</td></tr>`).join("")}</table>
         ${rows.length > 300 ? `<p class="sub small">처음 300개만 보여요 — 찾기를 쓰세요</p>` : ""}` : `<div class="empty" style="margin-top:8px">찾는 것이 없어요</div>`;
       $$("[data-lib]").forEach((b) => (b.onclick = () => libReg(b.dataset.lib)));
     };
@@ -576,7 +671,12 @@ async function viewRegister(sub, libCode) {
   $("#libList").onclick = showLib;
   if (sub === "lib") {
     const c = normCode(libCode);
-    if (c.length === 6) { $("#libCode").value = fmtCode(c); libReg(c); } else showLib();
+    const pd = pendingDraft && pendingDraft.code === c && pendingDraft.sid === forSid ? pendingDraft : null;
+    pendingDraft = null;
+    if (c.length === 6) {
+      $("#libCode").value = fmtCode(c);
+      if (pd) { regReview(pd.d, students, forS); $("#rout").scrollIntoView({ block: "start" }); } else libReg(c);
+    } else showLib();
   }
 
   $("#ranalyze").onclick = async () => {
@@ -587,7 +687,7 @@ async function viewRegister(sub, libCode) {
       const body = {};
       for (const k of ["sheet", "answer", "manifest"]) if (st[k]) { const u = await upload(st[k]); body[k] = { id: u.id, name: u.name }; }
       const d = await api("register/analyze", body);
-      regReview(d, students);
+      regReview(d, students, forS);
     } catch (e) {
       out.innerHTML = `<div class="card" style="border-color:#fca5a5"><b>문항을 나누지 못했어요</b><div class="sub">${esc(e.message)}</div></div>`;
       btn.disabled = false;
@@ -595,7 +695,7 @@ async function viewRegister(sub, libCode) {
   };
 }
 
-function regReview(d, students) {
+function regReview(d, students, forS = null) {
   const out = $("#rout");
   const base = d.base;
   const items = d.items.map((it) => ({ ...it, keep: true }));
@@ -629,7 +729,7 @@ function regReview(d, students) {
   let level = (d.library && ["초등", "중등", "고등"].includes(d.library.level) && d.library.level) || store.get("regLevel", "중등");
   seg($("#rlevel"), [["초등", "초등"], ["중등", "중등"], ["고등", "고등"]], level, (v) => { level = v; store.set("regLevel", v); });
   const known = new Set(students.map((x) => x.name));
-  const targets = nameChips($("#rtargets"), students, ((d.library && d.library.for) || []).filter((n) => known.has(n)));
+  const targets = nameChips($("#rtargets"), students, [...((d.library && d.library.for) || []).filter((n) => known.has(n)), ...(forS ? [forS.name] : [])]);
   const modes = [["items", "문항별로 자르기"], ["pages", "쪽 단위 (그림 없이)"]];
   seg($("#rmode"), d.method === "pages" ? [modes[1]] : modes, mode, (v) => { mode = v; draw(); });
   $("#rpages").onclick = () => modal(`<h2>시험지</h2><div class="ansimgs">${d.pages.map((s) => `<img src="${fileUrl(base + "/" + s)}" alt="">`).join("")}</div>`);
@@ -673,8 +773,9 @@ function regReview(d, students) {
       const list = cur();
       const p = await api("register/commit", { draft: d.draft, title: $("#rtitle").value, sub: $("#rsub").value, label, level, targets: targets.get(), mode,
         count: list.length, items: list.map((it, i) => ({ seq: mode === "pages" ? i + 1 : it.seq, label: it.label, answer: it.answer, choice: it.choice, keep: it.keep })) });
-      out.innerHTML = `<h2 style="margin-top:18px">등록했어요</h2>${printCard(p)}<p class="sub small">위 「시험지 PDF」는 오른쪽 위에 코드를 찍은 인쇄용이에요. 이미 뽑아 둔 종이라면 코드를 손으로 적거나 프린트함에서 제목으로 찾으면 돼요.</p>`;
+      out.innerHTML = `<h2 style="margin-top:18px">등록했어요</h2>${printCard(p)}<div class="assign"></div><p class="sub small">위 「시험지 PDF」는 오른쪽 위에 코드를 찍은 인쇄용이에요. 이미 뽑아 둔 종이라면 코드를 손으로 적거나 프린트함에서 제목으로 찾으면 돼요.</p>`;
       bindPrintCards(out);
+      assignRow($(".assign", out), p, students, forS);
       toast(`코드 ${p.code_fmt} — 등록 완료`);
     } catch (e) { toast(e.message); btn.disabled = false; }
   };
@@ -749,17 +850,32 @@ async function gradePick(p, manual) {
       const g = byStu[t.id];
       return `<a class="chip ${g ? "" : "pick"}" style="font-size:16px;padding:8px 14px;text-decoration:none" href="#/tt/grade/${p.code}/${t.id}">${esc(t.name)} ${g ? statusTag(g.status) : ""}</a>`;
     }).join("") : `<span class="empty">대상을 정하지 않은 프린트예요. 아래에서 학생을 골라 주세요.</span>`}</div></div>
-    <div class="card"><h2>다른 학생</h2><div class="row"><input class="tin" id="newName" placeholder="이름 입력 후 Enter"><button class="btn" id="newGo">이 학생으로 채점</button></div>
-      <div class="chips" style="margin-top:8px">${students.filter((s) => s.active && !p.targets.some((t) => t.id === s.id)).map((s) =>
-        `<a class="chip pick" style="text-decoration:none" href="#/tt/grade/${p.code}/${s.id}">${esc(s.name)}</a>`).join("")}</div></div>`;
+    <div class="card"><h2>다른 학생</h2><div class="row"><input class="tin" id="newName" placeholder="이름으로 찾기 — 한 명이면 Enter" autocomplete="off"><button class="btn" id="newGo">이 학생으로 채점</button></div>
+      <div class="chips" id="others" style="margin-top:8px"></div></div>`;
+  const others = students.filter((s) => s.active && !p.targets.some((t) => t.id === s.id));
+  const drawO = () => {
+    const q = $("#newName").value.trim(), list = q ? findStudents(others, q) : others;
+    $("#others").innerHTML = list.map((s) => `<a class="chip pick" style="text-decoration:none" href="#/tt/grade/${p.code}/${s.id}">${esc(s.name)}</a>`).join("")
+      || (q ? `<span class="sub small">「${esc(q)}」 학생이 없어요 — 「이 학생으로 채점」을 누르면 새 학생으로 넣어요</span>` : "");
+  };
+  // 이름이 같은(또는 이름에 들어간) 학생이 하나면 그 학생, 없으면 새 학생으로 넣을지 묻고 — 오타로 학생이 새로 생기지 않게
   const go = async () => {
     const n = $("#newName").value.trim();
     if (!n) return;
-    const r = await api("students", { names: [n] });
+    const hit = findStudents(students, n);
+    if (hit.length > 1) return toast(`${hit.length}명이에요 — 아래에서 골라 주세요`);
+    if (!hit.length) {
+      const v = await modal(`<h2>새 학생으로 넣을까요?</h2><p>「${esc(n)}」 학생이 없어요. 새 학생으로 넣고 이 프린트를 채점해요.</p>`,
+        [{ label: "그만두기", value: null, cls: "ghost" }, { label: "넣고 채점", value: 1 }]);
+      if (!v) return;
+    }
+    const r = !hit.length || !hit[0].active ? await api("students", { names: [hit.length ? hit[0].name : n] }) : { ids: [hit[0].id] };     // 쉬는 학생이면 다시 다니는 것으로
     location.hash = "#/tt/grade/" + p.code + "/" + r.ids[0];
   };
   $("#newGo").onclick = go;
+  $("#newName").oninput = drawO;
   $("#newName").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) go(); };
+  drawO();
 }
 
 async function gradeRun(p, sid, extra) {
@@ -1500,10 +1616,32 @@ async function viewStudents(id, arg) {
     ${list.length && list.every((s) => s.month === null) ? monthWarn : ""}
     <div class="card"><div class="row"><a class="btn big" href="#/tt/students/month">${monthLabel(curM)} 재원 · 원비</a>
       <span class="small">${need.length ? `<b class="warn-t">${monthLabel(curM)} 재원을 아직 안 적은 학생 ${need.length}명</b> <span class="sub">(노랑 · 빨강)</span>` : `${monthLabel(curM)} 재원을 다 적었어요`}</span></div></div>
-    <div class="card"><h2>학생 추가</h2><div class="row"><textarea class="tin" id="sNew" placeholder="이름을 쭉 적어 주세요 (줄바꿈·쉼표로 구분)" style="min-height:44px;flex:1"></textarea><button class="btn" id="sAdd">추가</button></div></div>
-    <div class="card">${list.length ? `<table class="t"><tr><th>이름</th><th>학년</th><th>${monthLabel(curM)}</th><th>받은 프린트</th><th>마지막 출제</th><th>메모</th><th></th></tr>
-      ${list.map((s) => `<tr class="click${s.month && s.month.flag ? " mflag-" + s.month.flag : ""}" data-href="#/tt/students/${s.id}" style="${s.active ? "" : "opacity:.5"}"><td><b>${esc(s.name)}</b></td><td>${esc(s.grade)}</td><td>${monthTag(s.month, curM)}</td><td>${s.n_prints}${s.n_books ? ` <span class="small muted">· 교재 ${s.n_books}</span>` : ""}</td>
-        <td class="sub small">${shortWhen(s.last_issued)}</td><td class="sub small">${esc(s.memo)}</td><td>${s.active ? "" : `<span class="tag">쉬는 중</span>`}</td></tr>`).join("")}</table>` : `<div class="empty">아직 학생이 없어요</div>`}</div>`;
+    <div class="card"><div class="row"><input class="tin" id="sQ" placeholder="이름으로 찾기 — 한 명만 남으면 Enter로 열기" value="${esc(stuQ)}" autocomplete="off" style="flex:1;font-size:17px">
+        <span class="sub small" id="sQn"></span><button class="btn ghost" id="sAddT">학생 추가</button></div>
+      <div class="row" id="sAddBox" hidden style="margin-top:10px"><textarea class="tin" id="sNew" placeholder="이름을 쭉 적어 주세요 (줄바꿈·쉼표로 구분)" style="min-height:44px;flex:1"></textarea><button class="btn" id="sAdd">추가</button></div></div>
+    <div class="card" id="sList"></div>`;
+  const shown = () => (stuQ.trim() ? findStudents(list, stuQ) : list);
+  const openAdd = (pre) => { $("#sAddBox").hidden = false; if (pre != null) $("#sNew").value = pre; $("#sNew").focus(); };
+  const drawList = () => {
+    const rows = shown(), q = stuQ.trim();
+    $("#sQn").textContent = q ? `${rows.length}명` : `${list.length}명`;
+    $("#sList").innerHTML = rows.length ? `<table class="t"><tr><th>이름</th><th>학년</th><th>${monthLabel(curM)}</th><th>받은 프린트</th><th>마지막 출제</th><th>메모</th><th></th></tr>
+      ${rows.map((s) => `<tr class="click${s.month && s.month.flag ? " mflag-" + s.month.flag : ""}" data-href="#/tt/students/${s.id}" style="${s.active ? "" : "opacity:.5"}"><td><b>${esc(s.name)}</b></td><td>${esc(s.grade)}</td><td>${monthTag(s.month, curM)}</td><td>${s.n_prints}${s.n_books ? ` <span class="small muted">· 교재 ${s.n_books}</span>` : ""}</td>
+        <td class="sub small">${shortWhen(s.last_issued)}</td><td class="sub small">${esc(s.memo)}</td><td>${s.active ? "" : `<span class="tag">쉬는 중</span>`}</td></tr>`).join("")}</table>`
+      : list.length ? `<div class="empty">「${esc(q)}」 학생이 없어요 <button class="btn ghost small" id="sAddQ">「${esc(q)}」 학생으로 추가</button></div>` : `<div class="empty">아직 학생이 없어요</div>`;
+    bindRows($("#sList"));
+    if ($("#sAddQ")) $("#sAddQ").onclick = () => openAdd(q);
+  };
+  $("#sAddT").onclick = () => ($("#sAddBox").hidden ? openAdd(null) : ($("#sAddBox").hidden = true));
+  $("#sQ").oninput = (e) => { stuQ = e.target.value; drawList(); };
+  $("#sQ").onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    const rows = shown();
+    if (rows.length === 1) { focusAdd = true; location.hash = "#/tt/students/" + rows[0].id; }
+    else if (stuQ.trim()) toast(rows.length ? `${rows.length}명이에요 — 더 적거나 눌러서 고르세요` : "찾는 학생이 없어요");
+  };
+  drawList();
+  if (list.length) { const q = $("#sQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } else openAdd(null);
   $("#sAdd").onclick = async () => {
     const names = splitNames($("#sNew").value);
     if (!names.length) return;
@@ -1511,7 +1649,104 @@ async function viewStudents(id, arg) {
     toast(`${names.length}명 넣었어요`);
     route();
   };
-  bindRows(view);
+}
+
+/* 학생 화면 맨 위 「프린트 내기 · 채점」 — 코드(보관함 · 지운 프린트도) · 고르기 · PDF 등록 · 매쓰플랫 변환으로 이 학생에게 내고,
+   아직 채점하지 않은 프린트를 바로 연다 (프린트함에 들렀다 학생을 고를 필요 없이) */
+const HOW_KO = { assigned: "출제했어요", registered: "보관함에서 등록하고 출제했어요", restored: "지운 프린트를 되살려 출제했어요", already: "이미 낸 프린트예요", book: "교재를 붙였어요" };
+const gradeHref = (code, sid, g) => `#/tt/grade/${code}/${sid}${g && g.status === "done" ? "/done" : ""}`;
+const gradeWord = (g) => (!g ? "채점" : g.status === "done" ? "채점 보기" : "이어서 채점");
+function addPrintCard(s, prints, just) {
+  const jp = just && !just.book ? prints.find((p) => p.code === just.code) : null;
+  const todo = prints.filter((p) => (!p.grading || p.grading.status !== "done") && (!just || p.code !== just.code));
+  const MAX = 6;
+  return `<div class="card addp"><div class="row" style="justify-content:space-between"><h2 style="margin:0">프린트 내기 · 채점</h2>
+      <span class="sub small">코드를 넣으면 프린트함에 넣고(보관함 · 지운 프린트도) ${esc(s.name)}에게 바로 출제해요</span></div>
+    <form class="row" id="apForm" autocomplete="off" style="margin-top:10px">
+      <input class="tin codein" id="apCode" placeholder="프린트 코드 (예: 7KQ-3MP)" maxlength="9" style="font-size:18px;font-weight:800;letter-spacing:2px;width:230px;text-transform:uppercase">
+      <button class="btn">출제</button><button type="button" class="btn ghost" id="apPick">프린트함 · 보관함에서 고르기</button>
+      <a class="btn ghost" href="#/tt/register/for/${s.id}" title="Claude와 만든 프린트 · 앱에서 출력한 문제 PDF를 올려 등록하고 ${esc(s.name)}에게 출제">PDF 올려 등록</a>
+      <a class="btn ghost" href="#/tt/convert/for/${s.id}" title="매쓰플랫 PDF를 시험지로 바꾸고 ${esc(s.name)}에게 출제">매쓰플랫 변환</a></form>
+    <div id="apOut">${!just ? "" : just.book
+      ? `<div class="apdone"><span class="tag done">${esc(HOW_KO[just.how] || HOW_KO.book)}</span> <b>${esc(just.title)}</b><a class="btn small ghost" style="margin-left:auto" href="#/tt/books/${just.code}">교재 화면</a></div>`
+      : `<div class="apdone"><span class="tag ${just.how === "already" ? "pause" : "done"}">${esc(HOW_KO[just.how] || HOW_KO.assigned)}</span> <span class="code">${esc(fmtCode(just.code))}</span> <b>${esc(just.title)}</b>
+        ${jp && jp.grading ? statusTag(jp.grading.status) : ""}<span class="row" style="gap:6px;margin-left:auto"><button class="btn small ghost" data-pout="${just.code}" title="${esc(s.name)} 이름을 넣은 시험지">이름 넣어 출력</button>
+        <a class="btn small" href="${gradeHref(just.code, s.id, jp && jp.grading)}">${gradeWord(jp && jp.grading)}</a></span></div>`}</div>
+    ${todo.length ? `<div class="sub small" style="margin:12px 0 4px">아직 채점을 끝내지 않은 프린트 ${todo.length}</div><table class="t aptodo">
+      ${todo.slice(0, MAX).map((p) => `<tr><td class="code">${esc(p.code_fmt)}</td><td><b>${esc(p.title)}</b> <span class="sub small">${shortWhen(p.issued_at)} 냄</span></td>
+        <td>${p.grading ? statusTag(p.grading.status) : `<span class="muted small">채점 전</span>`}</td>
+        <td><span class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap"><button class="btn small ghost" data-pout="${p.code}" title="${esc(s.name)} 이름을 넣은 시험지">출력</button>
+          <a class="btn small" href="${gradeHref(p.code, s.id, p.grading)}">${gradeWord(p.grading)}</a></span></td></tr>`).join("")}</table>
+      ${todo.length > MAX ? `<div class="sub small" style="margin-top:4px">${todo.length - MAX}개 더 — 아래 「받은 프린트」에 있어요</div>` : ""}` : ""}</div>`;
+}
+function bindAddPrint(s, here) {
+  const inp = $("#apCode"), out = $("#apOut");
+  if (!inp) return;
+  inp.addEventListener("input", (e) => { const c = normCode(e.target.value); e.target.value = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3, 6) : c; });
+  const stillHere = () => location.hash === here && inp.isConnected;
+  const lock = (on) => $$("#apForm button").forEach((b) => (b.disabled = on));
+  const add = async (code, restore = false) => {
+    const c = normCode(code);
+    if (c.length !== 6) { toast("코드 6글자를 넣어 주세요 (예: 7KQ-3MP)"); inp.focus(); return; }
+    lock(true);
+    out.innerHTML = `<div class="apbusy"><span class="busy"></span><span class="code">${esc(fmtCode(c))}</span> 넣는 중… <span class="sub small">보관함 프린트면 문항을 나누느라 몇 초 걸려요</span></div>`;
+    let r;
+    try { r = await api(`students/${s.id}/prints`, { code: c, restore }); }
+    catch (e) {
+      if (!stillHere()) return toast(e.message, 5000);
+      lock(false);
+      out.innerHTML = `<div class="aperr"><b>넣지 못했어요</b> · ${esc(e.message)}${/없는 코드/.test(e.message) ? `<a class="btn ghost small" style="margin-left:auto" href="#/tt/register/for/${s.id}">PDF 올려 등록</a>` : ""}</div>`;
+      inp.focus(); inp.select();
+      return;
+    }
+    if (!stillHere()) { if (r.ok) toast(`${s.name} · ${r.book ? r.title : r.print.title}: ${HOW_KO[r.how] || HOW_KO.assigned}`, 4000); return; }
+    lock(false);
+    if (r.deleted) {
+      out.innerHTML = `<div class="aperr"><b>프린트함에서 지운 프린트예요</b> · <span class="code">${esc(r.code_fmt)}</span> ${esc(r.title)}<button class="btn small" id="apRestore" style="margin-left:auto">되살려서 출제</button></div>`;
+      $("#apRestore").onclick = () => add(c, true);
+      return;
+    }
+    if (r.draft) {        // 문항 자리를 다 못 찾은 보관함 프린트 — 등록 확인 화면에서 (이 학생을 대상으로 넣어 둠)
+      pendingDraft = { code: r.code, sid: s.id, d: r.draft };
+      location.hash = `#/tt/register/lib/${r.code}/${s.id}`;
+      return;
+    }
+    lastAdded = { sid: s.id, code: r.book ? r.code : r.print.code, title: r.book ? r.title : r.print.title, how: r.how, book: !!r.book };
+    focusAdd = true;
+    route();
+  };
+  $("#apForm").onsubmit = (e) => { e.preventDefault(); add(inp.value); };
+  $("#apPick").onclick = async () => { const code = await pickPrint(s); if (code) add(code); };
+  if (focusAdd) { focusAdd = false; inp.focus(); }
+}
+// 프린트함 · 보관함에서 고르기 (제목 · 코드로 찾기) → 고른 코드
+function pickPrint(s) {
+  return modal(`<h2>${esc(s.name)}에게 낼 프린트 고르기</h2>
+    <div class="row"><input class="tin" id="ppQ" placeholder="제목 · 코드로 찾기" autocomplete="off" style="flex:1"><span class="sub small" id="ppN"></span></div>
+    <div id="ppList" style="min-height:120px"><div class="sub small" style="margin-top:10px"><span class="busy"></span>불러오는 중…</div></div>`,
+  [{ label: "닫기", value: null, cls: "ghost" }], { cls: "ppick", onOpen: (box, done) => {
+    let seq = 0, t = 0;
+    const row = (x) => `<tr><td class="code">${esc(x.code_fmt)}</td><td><b>${esc(x.title)}</b>${x.sub ? `<div class="small muted">${esc(x.sub)}</div>` : ""}${x.for.length ? `<div class="small muted">만들 때 대상: ${x.for.map(esc).join(", ")}</div>` : ""}</td>
+      <td class="small nowrap">${x.n_items ? x.n_items + "문항" : ""}</td><td class="sub small nowrap">${esc(x.made)}</td>
+      <td>${x.mine ? `<span class="tag done" title="${esc(s.name)}에게 이미 낸 프린트">냄</span>` : `<button class="btn small nowrap" data-pp="${x.code}">${x.shelf === "library" ? "등록 · 출제" : "출제"}</button>`}</td></tr>`;
+    const load = async () => {
+      const my = ++seq, q = $("#ppQ", box).value.trim();
+      let list;
+      try { list = await B.api(`students/${s.id}/prints` + (q ? "?q=" + encodeURIComponent(q) : "")); }
+      catch (e) { if (my === seq && box.isConnected) $("#ppList", box).innerHTML = `<div class="sub" style="margin-top:10px">${esc(e.message)}</div>`; return; }
+      if (my !== seq || !$("#ppList", box)) return;
+      const act = list.filter((x) => x.shelf === "active"), lib = list.filter((x) => x.shelf === "library");
+      $("#ppN", box).textContent = `프린트함 ${act.length} · 보관함 ${lib.length}${q ? "" : " · 최근 것"}`;
+      $("#ppList", box).innerHTML = ((act.length ? `<div class="pph">프린트함</div><table class="t">${act.map(row).join("")}</table>` : "")
+        + (lib.length ? `<div class="pph">보관함 <span class="sub small">아직 등록하지 않은 것 — 고르면 등록하고 출제해요</span></div><table class="t">${lib.map(row).join("")}</table>` : ""))
+        || `<div class="empty" style="margin-top:10px">찾는 프린트가 없어요</div>`;
+      $$("[data-pp]", box).forEach((b) => (b.onclick = () => done(b.dataset.pp)));
+    };
+    $("#ppQ", box).oninput = () => { clearTimeout(t); t = setTimeout(load, 250); };
+    $("#ppQ", box).onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); clearTimeout(t); load(); } };
+    $("#ppQ", box).focus();
+    load();
+  } });
 }
 
 async function studentDetail(id) {
@@ -1522,7 +1757,11 @@ async function studentDetail(id) {
   const nWrongNow = d.prints.reduce((a, p) => a + ((p.summary && p.summary.X) || 0), 0);
   const recByDate = {};
   d.records.forEach((r) => ((recByDate[r.date] ||= {})[r.kind] ||= []).push(r));
+  const here = location.hash;
+  const just = lastAdded && lastAdded.sid === s.id ? lastAdded : null;
+  lastAdded = null;
   view.innerHTML = `<h1>${esc(s.name)} ${s.active ? "" : `<span class="tag">쉬는 중</span>`}</h1>
+    ${addPrintCard(s, d.prints, just)}
     <div class="card"><div class="opt">
       <label class="k">이름</label><input class="tin" id="eName" value="${esc(s.name)}">
       <label class="k">학년</label><input class="tin" id="eGrade" value="${esc(s.grade)}" placeholder="예: 중2">
@@ -1555,6 +1794,7 @@ async function studentDetail(id) {
           ${p.grading ? `<button class="btn small ghost" data-scan="${p.grading.id}" data-r="${p.n_rounds || 1}" data-t="${esc(p.title)}" title="학생이 푼 종이 스캔본 올리기 · 1차·2차 표시">${scanLabel({ length: p.n_scans || 0 })}</button>` : ""}
           ${p.grading ? Array.from({ length: p.n_rounds || 1 }, (_, k) => k + 1).filter((r) => p.grading.status === "done" || r < (p.n_rounds || 1))
             .map((r) => `<a class="btn small ghost" href="#/tt/grade/${p.code}/${s.id}${r < (p.n_rounds || 1) ? "/fix" + r : ""}" title="${r}차에 매긴 결과를 바꿔요">${r}차 수정</a>`).join("") : ""}
+          ${p.grading ? "" : `<button class="btn small ghost warn-t" data-unassign="${p.code}" title="잘못 냈으면 빼요 — 채점하기 전에만 (프린트는 프린트함에 그대로)">빼기</button>`}
           <a class="btn small ${p.grading && p.grading.status === "done" ? "ghost" : ""}" href="#/tt/grade/${p.code}/${s.id}${p.grading && p.grading.status === "done" ? "/done" : ""}">${p.grading ? (p.grading.status === "done" ? "보기" : "이어서") : "채점"}</a></td></tr>`).join("")}</table>
       <p class="sub small" style="margin:6px 0 0">스캔본은 채점을 시작한 프린트에 올려요. 아직 채점하지 않았으면 「채점」을 먼저 눌러 주세요.</p>` : `<div class="empty">아직 없어요</div>`}</div>
     <div class="card"><h2>수업 기록</h2>${Object.keys(recByDate).length ? `<table class="t"><tr><th>날짜</th>${Object.keys(KIND).map((k) => `<th>${KIND[k][0].replace(" 프린트", "").replace("오늘 ", "")}</th>`).join("")}</tr>
@@ -1562,6 +1802,14 @@ async function studentDetail(id) {
       <p class="sub small">고치려면 수업 기록 탭에서 그 날짜와 이 학생을 불러와 다시 확인하세요.</p>` : `<div class="empty">아직 없어요</div>`}</div>`;
   bindMonthCard(d);
   bindAttCard(d);
+  bindAddPrint(s, here);
+  $$("[data-unassign]").forEach((b) => (b.onclick = async () => {
+    if (!confirmInline(b, "뺄까요?")) return;
+    const code = b.dataset.unassign, p = d.prints.find((x) => x.code === code);
+    try { await api("prints/" + code, { remove_target: s.id }); } catch (e) { return toast(e.message, 4000); }
+    toast(`「${p ? p.title : fmtCode(code)}」를 ${s.name}에게서 뺐어요`, 2600, { label: "되돌리기", fn: async () => { await api(`students/${s.id}/prints`, { code }); toast("다시 냈어요"); if (location.hash === here) route(); } });
+    if (location.hash === here) route();
+  }));
   $("#eSave").onclick = async () => {
     try { await api("students/" + id, { name: $("#eName").value, grade: $("#eGrade").value, memo: $("#eMemo").value }); toast("저장했어요"); route(); }
     catch (e) { toast(e.message.includes("UNIQUE") ? "같은 이름의 학생이 이미 있어요" : e.message); }
@@ -2575,7 +2823,8 @@ async function viewPrint(code) {
         ${(p.extras || []).map((x) => `<a class="btn ghost small" href="${fileUrl(x.file)}" target="_blank" title="${esc(x.role)} · 보관함에서 같이 받은 파일">📎 ${esc(x.name)}</a>`).join("")}
         <span class="sub small">시험지·정답해설 PDF는 위 단추로 · JSON은 유사 문항을 만들 때 Claude에게 같이 주세요</span></div></div>
     <div class="grid2">
-      <div class="card" style="margin:0"><h2>출제 대상</h2><div class="chips" id="tgs">${p.targets.map((t) => `<span class="chip">${esc(t.name)} <span class="small" style="opacity:.6">${day(t.issued_at).slice(5)}</span><button data-rm="${t.id}" title="빼기">×</button></span>`).join("") || `<span class="empty">없음</span>`}</div>
+      <div class="card" style="margin:0"><h2>출제 대상 <span class="sub small">이름을 누르면 그 학생 채점</span></h2><div class="chips" id="tgs">${p.targets.map((t) => { const g = p.gradings.find((x) => x.student_id === t.id);
+        return `<a class="chip tgo" href="${gradeHref(p.code, t.id, g)}" title="${esc(t.name)} ${gradeWord(g)}">${esc(t.name)} <span class="small" style="opacity:.6">${day(t.issued_at).slice(5)}</span><button data-rm="${t.id}" title="출제 대상에서 빼기">×</button></a>`; }).join("") || `<span class="empty">없음</span>`}</div>
         <div id="addT" style="margin-top:8px"></div><button class="btn small" id="addTGo" style="margin-top:6px">대상 추가</button></div>
       <div class="card" style="margin:0"><div class="row" style="justify-content:space-between"><h2 style="margin:0">채점 기록</h2>
           ${p.gradings.some((g) => g.summary && (g.summary.X || g.summary.U)) ? `<a class="btn ghost small" href="#/tt/wrong/p/${p.code}" title="이 프린트를 푼 학생들의 틀린 문항을 모아 새 프린트로">오답 출제</a>` : ""}</div>
@@ -2615,7 +2864,7 @@ async function viewPrint(code) {
   if ($("#ansView")) $("#ansView").onclick = () => modal(`<h2>정답해설</h2><div class="ansimgs">${p.answer_pages.map((s) => `<img src="${fileUrl(s)}" alt="">`).join("")}</div>`);
   const addT = nameChips($("#addT"), students.filter((s) => !p.targets.some((t) => t.id === s.id)), []);
   $("#addTGo").onclick = async () => { const n = addT.get(); if (!n.length) return; await api("prints/" + p.code, { targets: n }); toast("대상을 넣었어요"); route(); };
-  $$("[data-rm]").forEach((b) => (b.onclick = async () => { await api("prints/" + p.code, { remove_target: +b.dataset.rm }); route(); }));
+  $$("[data-rm]").forEach((b) => (b.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); await api("prints/" + p.code, { remove_target: +b.dataset.rm }); route(); }));
   $$(".wrong img").forEach((im) => (im.onclick = () => zoom(im.src)));
   $("#pDel").onclick = async () => {
     const ng = p.gradings.length;

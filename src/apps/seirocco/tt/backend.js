@@ -251,6 +251,53 @@ async function studentDetail(sid) {
     attendance: (await attOut(await attRows(addDays(todayStr(), -120), addDays(todayStr(), 60), sid))).reverse(), att_ok: attTable };
 }
 
+// 학생 화면 「프린트 추가」 — 코드 하나로 프린트함에 넣고(보관함 프린트면 등록 · 지운 프린트면 되살리기) 이 학생에게 출제까지.
+//   교재 코드면 이 학생에게 교재를 붙인다. 지운 프린트는 { deleted } (되살릴지 묻고 restore 로 다시), 문항 확인이 필요한 보관함 프린트는 { draft } (등록 확인 화면으로)
+async function studentAddPrint(sid, b = {}) {
+  const st = must(await T("tt_students").select("id,name").eq("id", sid).maybeSingle());
+  if (!st) throw new Error("그런 학생이 없어요");
+  const c = normCode(b.code);
+  if (c.length !== 6) throw new Error("코드 6글자를 넣어 주세요 (예: 7KQ-3MP)");
+  const pr = await printRow(c);
+  if (!pr) throw new Error(`${fmtCode(c)} — 프린트함에도 보관함에도 없는 코드예요`);
+  const bk = bookOf(pr);
+  if (bk) {
+    if (bk.role !== "master" || pr.shelf !== "active") throw new Error("다른 학생 몫으로 만든 교재 코드예요 — 교재 탭에서 교재 코드를 확인해 주세요");
+    const r = await bookAssign(pr, sid);
+    return { ok: true, book: true, how: r.existed ? "already" : "book", code: pr.code, title: pr.title };
+  }
+  let how = "assigned";
+  if (pr.shelf === "deleted") {
+    if (!b.restore) return { deleted: true, code: pr.code, code_fmt: fmtCode(pr.code), title: pr.title };
+    must(await T("tt_prints").update({ shelf: "active", updated_at: nowIso() }).eq("id", pr.id));
+    log("print_restore", null, pr.id, { code: pr.code });
+    how = "restored";
+  } else if (pr.shelf === "library") {
+    const r = await libraryRegister(pr.code);
+    if (!r.done) return { draft: r, code: pr.code };
+    how = "registered";
+  } else if (pr.shelf !== "active") throw new Error("그런 코드의 프린트가 없어요");
+  const had = must(await T("tt_targets").select("print_id").eq("print_id", pr.id).eq("student_id", sid).limit(1)).length > 0;
+  if (!had) {
+    must(await T("tt_targets").upsert([{ print_id: pr.id, student_id: sid }], { onConflict: "print_id,student_id", ignoreDuplicates: true }));
+    log("targets_add", sid, pr.id, { students: [sid], from: "student" });
+  }
+  return { ok: true, how: had && how === "assigned" ? "already" : how, print: await printBrief(pr.id) };
+}
+// 「프린트 추가」 고르기 — 프린트함 · 보관함(아직 등록 안 한 것)을 한 목록으로 (교재 빼고). mine = 이 학생에게 이미 낸 것
+async function printPick(sid, q) {
+  const s = String(q || "").replace(/[%,()*\\]/g, " ").trim();
+  let x = T("tt_prints").select("id,code,title,sub,level,shelf,options,created_at,n_items").in("shelf", ["active", "library"]).order("id", { ascending: false }).limit(s ? 300 : 80);
+  if (s) { const c = normCode(s); x = x.or(`title.ilike.%${s}%,sub.ilike.%${s}%` + (c.length >= 2 ? `,code.ilike.%${c}%` : "")); }
+  const rows = must(await x).filter((r) => !bookOf(r));
+  const mine = new Set(rows.length ? must(await T("tt_targets").select("print_id").eq("student_id", sid)).map((t) => t.print_id) : []);
+  return rows.map((r) => {
+    const lib = (r.options && r.options.library) || {};
+    return { code: r.code, code_fmt: fmtCode(r.code), title: r.title, sub: r.sub || "", shelf: r.shelf, n_items: r.n_items || 0, grade: lib.grade || r.level || "",
+      made: lib.made || (r.created_at || "").slice(0, 10), for: lib.for || [], mine: mine.has(r.id) };
+  });
+}
+
 // ── 교재 — 프린트 표(tt_prints)에 options.textbook 으로 둔다(DB는 그대로).
 //   role 'master' = 교재 자체(이름 · 출판사 · 학년), role 'student' = 학생마다 붙인 교재(채점 기록 · 스캔본이 여기 달림)
 const bookOf = (p) => (p && p.options && p.options.textbook) || null;
@@ -1363,6 +1410,7 @@ export async function api(path, body) {
         month: monthTable ? mflagOut(monthFlag(s, mrows, curM)) : null };          // 이번 달 재원 (표가 없으면 null)
     });
   }
+  if ((m = /^students\/(\d+)\/prints$/.exec(p))) return post ? studentAddPrint(Number(m[1]), body) : printPick(Number(m[1]), q.q);     // 학생 화면 「프린트 추가」
   if ((m = /^students\/(\d+)$/.exec(p))) {
     const sid = Number(m[1]);
     if (!post) return studentDetail(sid);

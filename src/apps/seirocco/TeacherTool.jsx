@@ -1,6 +1,6 @@
 // 시록고 「강사도구」 — PC 강사도구를 웹으로 옮긴 것 (2026-11-23)
 // 화면은 tt/ui.js(PC 화면 그대로), 자료는 Supabase(tt_* 표 · teacher-tool 저장 공간의 <uid>/tt/), PDF 일은 tt/engine (브라우저 안).
-// 해시: #/tt/today[/날짜] · #/tt/grade[/코드[/학생]] · #/tt/convert · #/tt/register · #/tt/class · #/tt/students · #/tt/prints · #/tt/print/코드 · #/tt/export · #/tt/log · #/tt/import
+// 해시: #/tt/today[/날짜] · #/tt/grade[/코드[/학생]] · #/tt/convert[/for/학생] · #/tt/register[/lib/코드[/학생] | /for/학생] · #/tt/class · #/tt/students[/학생] · #/tt/prints · #/tt/print/코드 · #/tt/export · #/tt/log · #/tt/import
 //       #/tt/inbox (vFlat 등에서 「공유 → 강사도구」로 받은 스캔본 — public/tt-sw.js 가 연다)
 import { useEffect, useRef } from "react";
 import "./tt/tt.css";
@@ -23,8 +23,8 @@ const SKELETON = `
     <a href="#/tt/inbox" data-tab="inbox" id="tt-inboxTab" class="tt-inbox" hidden>받은 스캔본</a>
   </nav>
   <form class="codebox" id="tt-codeForm" autocomplete="off">
-    <input id="tt-codeInput" placeholder="프린트 코드" maxlength="9" aria-label="프린트 코드">
-    <button type="submit">채점 열기</button>
+    <input id="tt-codeInput" placeholder="코드 · 학생 이름" maxlength="9" aria-label="프린트 코드나 학생 이름" title="프린트 코드면 채점, 학생 이름이면 그 학생 화면을 열어요">
+    <button type="submit">열기</button>
   </form>
 </header>
 <main id="tt-view"></main>
