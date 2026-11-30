@@ -618,7 +618,7 @@ function WeekList({ gk, wp, profile }) {
   );
 }
 
-// 「학교별 모의고사」 탭(2026-11-27) — 학교 → 판 → 회차 칸 → 해설 영상(문항마다 문제 → 풀이, pages/mock/MockAv.jsx · MockVideo.jsx)
+// 「학교별 모의고사」 탭(2026-11-27) — 학교 → 판 → 회차 칸 → 해설 영상(시청각 해설과 같은 해설 액자 — 문제 → 방침 → 풀이 줄 1 · 2 · 3단 → 답, pages/mock/MockAv.jsx · MockLesson.jsx)
 const MOCK_AV = { id: "mock", title: "학교별 모의고사", icon: "🏫", sub: "우리 학교 시험지 그대로 — 문항마다 문제 → 풀이를 교실 모니터처럼 넘겨 봐요" };
 
 function AvSub({ path }) {

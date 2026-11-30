@@ -6,7 +6,8 @@
 //   #/mock/<id>/key             정답과 채점 기준(MockDocs.jsx)
 //   #/mock/<id>/doc/<자료>       자료 보기 — 문제지 · 빠른 정답지 · 해설지 …(MockDocs.jsx)
 //   #/mock/<id>/av              이 시험의 시청각 해설 — 단원 · 유형별 해설로(돌아오면 이 시험으로)
-//   #/mock/<id>/video[?i=N]     해설 영상 — 문항마다 문제 → 풀이(보관함 해설그림)를 교실 모니터처럼 넘겨 본다(MockVideo.jsx)
+//   #/mock/<id>/video[?i=N]     해설 영상 — 시청각 해설과 같은 틀(해설 액자): 문항마다 문제 → 방침 → 풀이 줄(해설 1 · 2 · 3단) → 답
+//                               단일 | 듀얼 · 빠르기 · 번호 · 단계 목록 · 두 막대 · 📄 자료(MockLesson.jsx)
 //                               ?from=av 면 나가기가 공부하기 › 시청각 학습 › 학교별 모의고사로
 // 첫 화면은 컨셉 문제 세트 화면과 같은 짜임 — 바로 풀기 · 강사 모드 / 한 문제씩 · 해설지 보기 · 해설 영상 / 📂 자료(골라 인쇄 · 다운로드)
 //   / 시청각 해설 / 문항(거르기). 목록(학교 검색 → 판 → 회차)은 공부하기 탭(#/study/exam/school/…) — pages/mock/SchoolExams.jsx.
@@ -23,7 +24,7 @@ const MockPaper = lazy(() => import("./MockPaper"));
 const MockItem = lazy(() => import("./MockItem"));
 const MockDocs = lazy(() => import("./MockDocs").then((m) => ({ default: m.MockDoc })));
 const MockKey = lazy(() => import("./MockDocs").then((m) => ({ default: m.MockKey })));
-const MockVideo = lazy(() => import("./MockVideo"));
+const MockLesson = lazy(() => import("./MockLesson"));
 
 export function parseMockHash(hash) {
   const parts = String(hash || "").split("?")[0].replace(/^#\/mock\/?/, "").split("/").filter(Boolean);
@@ -62,7 +63,7 @@ function MockScreen({ r, theme }) {
   const back = r.view !== "home" ? home : exam ? `#/study/exam/school/${exam.school}/${encodeURIComponent(exam.ed)}` : "#/study/exam/school";
   const fall = <div className="cs-wrap sv-muted">불러오는 중…</div>;
   if (r.view === "video" && exam) {
-    return <Suspense fallback={fall}><MockVideo exam={exam} school={school} at={r.i} back={r.from === "av" ? "#/study/av/mock" : home} /></Suspense>;
+    return <Suspense fallback={fall}><MockLesson exam={exam} school={school} at={r.i} from={r.from} /></Suspense>;
   }
   let body;
   if (err) body = <div className="cs-wrap"><div className="sv-empty">시험을 불러오지 못했어요.<br />{err}</div></div>;
@@ -116,7 +117,7 @@ function MockHome({ exam, school, uid, say }) {
   const nextLbl = nextIt ? (nextIt.kind === "mc" ? `${nextIt.label}번` : nextIt.label) : "";
   const pages = exam.docs.find((d) => d.id === "problems")?.pages.length || 0;
   const solDoc = exam.docs.find((d) => d.id === "solutions") || exam.docs.find((d) => d.id === "key");
-  const nSol = exam.items.filter((it) => it.sol?.img).length;
+  const nVid = exam.items.filter((it) => it.sol?.img || it.steps?.lines?.length).length;
   return (
     <div className="cs-wrap mx-home">
       <div className="cs-hero">
@@ -149,7 +150,7 @@ function MockHome({ exam, school, uid, say }) {
       <div className="cs-go2">
         <button type="button" className="sv-btn" onClick={() => go(`/q/${nextI}`)}>☝ 한 문제씩{nAnsOne ? ` · ${nextLbl}` : ""}</button>
         <button type="button" className="sv-btn" onClick={() => go(solDoc ? `/doc/${solDoc.id}` : "/key")}>📘 해설지 보기</button>
-        <button type="button" className="sv-btn" onClick={() => go(nSol ? "/video" : "/av")}>🎬 해설 영상</button>
+        <button type="button" className="sv-btn" onClick={() => go(nVid ? "/video" : "/av")}>🎬 해설 영상</button>
       </div>
 
       <MockDocsPanel exam={exam} school={school} say={say} />

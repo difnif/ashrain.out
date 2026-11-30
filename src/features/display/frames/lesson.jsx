@@ -16,13 +16,17 @@
 //     ready(set) · load(set) → Promise — 세트 문항을 고를 때 들여오면(기본기 해설) 들여오는 동안 「불러오는 중」,
 //     세트가 아주 많거나 늦게 알게 되면(「전부」 spec) sets 대신 hasSet(key) · setOf(key) · defSet · single0() · Menu(목록 화면) ·
 //     titleOf(set) · colsOf(set) — 세트마다 액자 이름 · 목록 칸 수가 다를 때 }
-//   pick — 처음 열 때 이 세트로(학생앱에서 고른 단원 — 단일 모드로 연다). pickNo — pick 과 함께, 그 세트의 이 번호부터(단계는 전체로).
+//   pick — 처음 열 때 이 세트로(학생앱에서 고른 단원 — 단일 모드로 연다). pickNo — pick 과 함께, 그 세트의 이 번호부터(단계는 전체로 · 번호는 장면의 no — 수 또는 「서1」 같은 글자).
 //   ownDual — 듀얼 판도 이 액자의 세트에서만 고른다(「전부」 spec 을 쓰지 않는다 — 컨셉 문제 해설 영상).
 //   menuExtra({ close }) — 세트 목록 머리에 더 놓을 것(기본기 해설: 「유형별 문제 세트 | 유형 | 주차별 학년」 바꾸기) · 세트에 grp 가 있으면 목록을 그 이름으로 나눈다.
 //   onSeen(set, no) — 단일 모드에서 장면이 바뀔 때마다(학생앱이 본 기록을 남긴다).
 //   장면 = StoryPlayer 형식(key · no · st · dur · grp · marks · title · sub · render) + pane(t, C, uid) 반쪽 판 그리기 · card 목록 칸 글자 · head 판 머리 글자
 //     · cardTag { s, bg }(목록 칸 둘째 줄 앞 색 딱지) · cardMeta(둘째 줄 글자 — 초 앞).
 //   단계 { v, lab, chip?, short? } — chip 단일 목록 칩 글자 · short 듀얼 판 목록 칩 글자(없으면 「n단계」).
+//   opts [{ key, label, options: [[값, 이름]], def, hot?, tag?(값) }] — 액자 설정(학교별 모의고사 해설의 「해설 1단 · 2단 · 3단」):
+//     단일 모드는 둘째 줄(보기 · 세트 · 빠르기 다음), 듀얼 모드는 판마다(빠르기 옆). 고른 값은 기기에 기억하고(단일 · 판마다)
+//     scenes(set, sp, st, o)의 넷째 인자로 { key: 값 } 을 넘긴다. 바꾸면 보던 문항을 처음부터 다시 튼다. hot — 누르면 차례로 바꾸는 키,
+//     tag(값) — 듀얼 판 머리 오른쪽(빠르기 옆)에 붙일 짧은 글자.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { W, H, SANS, mathWidth } from "../draw.jsx";
 import { PANE_W, PANE_H } from "../board.js";
@@ -44,8 +48,19 @@ function fixers(spec) {
   const has = spec.hasSet || ((v) => keys.includes(v));
   const fixSet = (v) => (v != null && has(v) ? v : spec.defSet ?? keys[0]);
   const fixSt = (set, v) => { const st = spec.stages(set); return Number.isInteger(v) && (v === 0 || st.some((x) => x.v === v)) ? v : 0; };
-  return { keys, fixSet, fixSt };
+  return { keys, fixSet, fixSt, fixOpt: (o) => fixOpt(spec, o) };
 }
+/** 액자 설정(spec.opts) — 고를 수 있는 값만, 없으면 기본값 */
+export function fixOpt(spec, o) {
+  const out = {};
+  for (const op of spec.opts || []) {
+    const v = o && typeof o === "object" ? o[op.key] : undefined;
+    out[op.key] = op.options.some(([x]) => x === v) ? v : op.def ?? op.options[0][0];
+  }
+  return out;
+}
+const optSig = (o) => Object.keys(o || {}).sort().map((k) => `${k}=${o[k]}`).join(",");
+const nextOpt = (op, v) => { const i = op.options.findIndex(([x]) => x === v); return op.options[(i + 1) % op.options.length][0]; };
 /** 세트 하나의 이름표 { key, name, short, icon?, note?, sub? } */
 export const setOfSpec = (spec, k) => (spec.setOf ? spec.setOf(k) : spec.sets.find((x) => x.key === k)) || null;
 const posKeyOf = (spec, set, st) => (spec.posKey ? spec.posKey(spec.lsk, set, st) : `${spec.lsk}.${set}.${st}`);
@@ -70,7 +85,7 @@ export function centerIn(box, sel) {
 /** 해설 액자 — 단일 | 듀얼. pick(세트 key)을 주면 그 세트로 단일 모드부터(pickNo — 그 번호부터) */
 export function LessonFrame({ spec, pick = null, pickNo = null, menuExtra = null, onSeen = null, ...props }) {
   const pk = useRef(pick != null && spec.sets.some((s) => s.key === pick) ? pick : null);
-  const pn = useRef(pk.current != null && Number.isInteger(pickNo) ? pickNo : null);
+  const pn = useRef(pk.current != null && (Number.isInteger(pickNo) || (typeof pickNo === "string" && pickNo)) ? pickNo : null);   // 번호는 수 · 글자(서답형 「서1」)
   const [dual, setDual] = useState(() => !pk.current && (lsRead(spec.lsk + ".mode") || "") === "dual");
   useEffect(() => { lsWrite(spec.lsk + ".mode", dual ? "dual" : "single"); }, [dual, spec.lsk]);
   const pick0 = pk.current, pickNo0 = pn.current;
@@ -170,7 +185,7 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
     const o = lsRead(spec.lsk) || {};
     const saved = o.set ?? o.id;
     const set = F.fixSet(pick ?? saved);
-    return { set, sp: fixSp(o.sp), st: (pick != null && pick !== saved) || sa.current != null ? 0 : F.fixSt(set, o.st ?? o.lv) };
+    return { set, sp: fixSp(o.sp), st: (pick != null && pick !== saved) || sa.current != null ? 0 : F.fixSt(set, o.st ?? o.lv), o: F.fixOpt(o.o) };
   });
   useEffect(() => { lsWrite(spec.lsk, cfg); }, [cfg, spec.lsk]);
   const [list, setList] = useState(false);
@@ -179,7 +194,7 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
   const [cur, setCur] = useState(0);
   const api = useRef(null);
   const [ready, err] = useSetsReady(spec, [cfg.set]);
-  const scenes = useMemo(() => (ready ? spec.scenes(cfg.set, cfg.sp, cfg.st) : null), [spec, cfg, ready]);
+  const scenes = useMemo(() => (ready ? spec.scenes(cfg.set, cfg.sp, cfg.st, cfg.o) : null), [spec, cfg, ready]);
   const seenNo = scenes?.[cur]?.no;
   const j0 = scenes && sa.current != null ? scenes.findIndex((x) => x.no === sa.current) : -1;
   const startAt = j0 >= 0 ? j0 : null;
@@ -198,7 +213,18 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
     }
     return { ...c, sp };
   }), [spec]);
+  /** 액자 설정(해설 1 · 2 · 3단 …) — 장면 길이가 달라지므로 보던 문항을 처음부터 다시 튼다(멈춰 있었으면 멈춘 채) */
+  const pickOpt = useCallback((key, v) => setCfg((c) => {
+    const o = F.fixOpt({ ...c.o, [key]: v });
+    if (optSig(o) === optSig(c.o)) return c;
+    const k = posKeyOf(spec, c.set, c.st), p = lsRead(k), now = Date.now();
+    if (p && Number.isInteger(p.i)) lsWrite(k, { ...p, t0: now, held: Number.isFinite(p.held) && p.held >= 0 ? 0 : null });
+    return { ...c, o };
+  }), [spec, F]);
+  const optKeys = {};
+  for (const op of spec.opts || []) if (op.hot) optKeys[op.hot] = () => { pickOpt(op.key, nextOpt(op, cfg.o[op.key])); poke(); };
   useKeys({
+    ...optKeys,
     l: () => { setMenu(false); setList((v) => !v); poke(); },
     u: () => { if (spec.setMenu) { setList(false); setMenu((v) => !v); poke(); } },
     b: () => { if (F.keys.length > 1) { pickSet(F.keys[(F.keys.indexOf(cfg.set) + 1) % F.keys.length]); poke(); } },
@@ -222,16 +248,22 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
         <SetPick spec={spec} value={cfg.set} onChange={pickSet} menuOn={menu} onMenu={() => { setList(false); setMenu((v) => !v); }} poke={poke} />
       </Setting>}
       <Setting label="빠르기" sep><SpeedSeg value={cfg.sp} onChange={pickSp} poke={poke} /></Setting>
+      {(spec.opts || []).map((op) => (
+        <Setting key={op.key} label={op.label} sep>
+          <Seg label={op.title || op.label} value={cfg.o[op.key]} options={op.options} onChange={(v) => pickOpt(op.key, v)} poke={poke} />
+        </Setting>
+      ))}
     </>
   );
   const goTo = (i) => { api.current?.goTo(i); setList(false); poke(); };
   const stLab = cfg.st ? spec.stages(cfg.set).find((x) => x.v === cfg.st)?.lab : null;
-  const label = `${spec.title} · ${meta.name}${stLab ? ` · ${stLab}` : ""}`;
+  const opLab = (spec.opts || []).map((op) => op.options.find(([x]) => x === cfg.o[op.key])?.[1]).filter(Boolean).join(" · ");
+  const label = `${spec.title} · ${meta.name}${stLab ? ` · ${stLab}` : ""}${opLab ? ` · ${opLab}` : ""}`;
   const top = spec.topExtra ? spec.topExtra({ set: cfg.set, open: docs, onOpen: (v) => { setDocs(v); poke(); }, poke }) : null;
   return (
     <>
       <style>{SET_CSS}</style>
-      <StoryPlayer key={`${cfg.set}|${cfg.sp}|${cfg.st}`} list={scenes} lsKey={posKeyOf(spec, cfg.set, cfg.st)} label={label}
+      <StoryPlayer key={`${cfg.set}|${cfg.sp}|${cfg.st}|${optSig(cfg.o)}`} list={scenes} lsKey={posKeyOf(spec, cfg.set, cfg.st)} label={label}
         {...props} inert={inert || list || docs || menu} noMode extra={extra} extraRow={row} topExtra={top} apiRef={api} onIdx={setCur} scrub startAt={startAt} />
       {list && <NumList spec={spec} set={cfg.set} st={cfg.st} scenes={scenes} cur={cur} onPick={goTo}
         onStage={(v) => { pickSt(v); poke(); }} onClose={() => setList(false)} />}
@@ -244,20 +276,20 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
 /** 판 하나의 처음 상태 — 저장한 것이 있으면 그것(비운 동안 돈 만큼 앞으로), 없으면 기본(왼쪽 앞에서 빠르게 · 오른쪽 가운데부터 느리게) */
 export function paneLoad(spec, o, side, setDefault, now = Date.now()) {
   const F = fixers(spec);
-  const set = F.fixSet(o?.set || setDefault), st = F.fixSt(set, o?.st), sp = fixSp(o?.sp ?? (side === "L" ? 1.5 : 0.75));
-  const list = spec.scenes(set, sp, st);
+  const set = F.fixSet(o?.set || setDefault), st = F.fixSt(set, o?.st), sp = fixSp(o?.sp ?? (side === "L" ? 1.5 : 0.75)), opt = F.fixOpt(o?.opt);
+  const list = spec.scenes(set, sp, st, opt);
   const n = list.length;
   let i = Number.isInteger(o?.i) && o.i >= 0 && o.i < n ? o.i : side === "L" ? 0 : Math.floor(n / 2);
   const rep = o?.rep === true;
-  if (o && Number.isFinite(o.held) && o.held >= 0) return { set, st, sp, i, t0: now - o.held, held: Math.min(o.held, list[i].dur), rep };
-  if (!o || !Number.isFinite(o.t0) || o.t0 > now) return { set, st, sp, i, t0: now, held: null, rep };
+  if (o && Number.isFinite(o.held) && o.held >= 0) return { set, st, sp, opt, i, t0: now - o.held, held: Math.min(o.held, list[i].dur), rep };
+  if (!o || !Number.isFinite(o.t0) || o.t0 > now) return { set, st, sp, opt, i, t0: now, held: null, rep };
   let e = now - o.t0;
   if (rep) e %= list[i].dur;
   else {
     e %= list.reduce((a, x) => a + x.dur, 0);
     while (e >= list[i].dur) { e -= list[i].dur; i = (i + 1) % n; }
   }
-  return { set, st, sp, i, t0: now - e, held: null, rep };
+  return { set, st, sp, opt, i, t0: now - e, held: null, rep };
 }
 const elapsed = (p, now) => (p.held != null ? p.held : now - p.t0);
 
@@ -287,14 +319,14 @@ function DualInner(props) {
   const [list, setList] = useState(null);           // "L" | "R" | null
   const [menu, setMenu] = useState(null);           // 세트(단원) 목록을 연 판 "L" | "R" | null
   const [docs, setDocs] = useState(null);           // 문서를 펼친 세트 | null
-  const sc = (p) => spec.scenes(p.set, p.sp, p.st);
+  const sc = (p) => spec.scenes(p.set, p.sp, p.st, p.opt);
   const save = useCallback(() => lsWrite(DLSK, panes.current), [DLSK]);
   const redraw = useCallback(() => setFrame((f) => (f + 1) % 1e9), []);
   const upd = useCallback((side, fn) => { panes.current[side] = fn(panes.current[side]); save(); redraw(); }, [save, redraw]);
 
   /** 판 하나 조작 */
   const goTo = useCallback((side, i) => upd(side, (p) => {
-    const n = spec.scenes(p.set, p.sp, p.st).length;
+    const n = spec.scenes(p.set, p.sp, p.st, p.opt).length;
     return { ...p, i: ((i % n) + n) % n, t0: Date.now(), held: p.held != null ? 0 : null };
   }), [upd, spec]);
   const togglePause = useCallback((side) => upd(side, (p) => {
@@ -324,6 +356,13 @@ function DualInner(props) {
     const now = Date.now(), e = elapsed(p, now) * p.sp / sp;     // 그림 속 같은 순간에서 이어서
     return { ...p, sp, t0: now - e, held: p.held != null ? e : null };
   }), [upd]);
+  /** 판의 액자 설정 — 그 판의 문항을 처음부터 다시(멈춰 있었으면 멈춘 채) */
+  const setOpt = useCallback((side, key, v) => upd(side, (p) => {
+    const opt = F.fixOpt({ ...p.opt, [key]: v });
+    if (optSig(opt) === optSig(p.opt)) return p;
+    const n = spec.scenes(p.set, p.sp, p.st, opt).length;
+    return { ...p, opt, i: Math.min(p.i, n - 1), t0: Date.now(), held: p.held != null ? 0 : null };
+  }), [upd, F, spec]);
 
   /* 그리기 루프 — 두 판의 시계를 함께 */
   useEffect(() => {
@@ -336,7 +375,7 @@ function DualInner(props) {
       let moved = false;
       for (const side of SIDES) {
         const p = panes.current[side];
-        const L = spec.scenes(p.set, p.sp, p.st);
+        const L = spec.scenes(p.set, p.sp, p.st, p.opt);
         if (p.held == null && wall - p.t0 >= L[p.i].dur) {
           panes.current[side] = { ...p, i: p.rep ? p.i : (p.i + 1) % L.length, t0: p.t0 + L[p.i].dur };
           moved = true;
@@ -376,7 +415,7 @@ function DualInner(props) {
           <svg key={side} x={k * (W / 2)} y={0} width={W / 2} height={H} viewBox={`0 0 ${PANE_W} ${PANE_H}`}>
             <text x={46} y={116} fontFamily={SANS} fontSize={30} fontWeight={800} fill={C.soft}>{paneHead(spec, S, s)}</text>
             <text x={PANE_W - 40} y={116} fontFamily={SANS} fontSize={28} fontWeight={800} fill={p.held != null ? C.gold : C.soft} textAnchor="end">
-              {`${spLab(p.sp)}${p.rep ? " · 반복" : ""}${p.held != null ? " · 멈춤" : ""}`}
+              {`${spLab(p.sp)}${(spec.opts || []).map((op) => (op.tag ? op.tag(p.opt?.[op.key]) : "")).filter(Boolean).map((x) => ` · ${x}`).join("")}${p.rep ? " · 반복" : ""}${p.held != null ? " · 멈춤" : ""}`}
             </text>
             <g key={s.key}>{s.pane(e, C, `d${side}`)}</g>
           </svg>
@@ -418,6 +457,10 @@ function DualInner(props) {
             </Btn>
             <span className="dsp-sep" />
             <SpeedSeg label={`${k ? "오른쪽" : "왼쪽"} 빠르기`} value={p.sp} onChange={(v) => setSpeed(side, v)} poke={poke} />
+            {(spec.opts || []).map((op) => (<span key={op.key} className="lsn-opt">
+              <span className="dsp-sep" />
+              <Seg label={`${k ? "오른쪽" : "왼쪽"} ${op.title || op.label}`} value={p.opt?.[op.key]} options={op.options} onChange={(v) => setOpt(side, op.key, v)} poke={poke} />
+            </span>))}
           </div>
         </div>
       ))}
@@ -498,6 +541,7 @@ export const DUAL_CSS = `
   background: var(--chip); border: 1px solid var(--chipbd); max-width: 100%; flex-wrap: wrap; justify-content: center; }
 .lsn-pane-ctl .dsp-btn { width: 3cqw; height: 3cqw; font-size: 1.45cqw; }
 .lsn-pane-ctl .dsp-seg button { font-size: 1.05cqw; padding: .45cqw .85cqw; }
+.lsn-pane-ctl .lsn-opt { display: inline-flex; align-items: center; gap: .4cqw; }
 .lsn-swap { position: absolute; left: 50%; top: 50%; width: 4.4cqw; height: 4.4cqw; margin: -2.2cqw 0 0 -2.2cqw; z-index: 7;
   border-radius: 999px; border: 1px solid var(--chipbd); background: var(--chip); color: var(--ink); display: grid; place-items: center;
   cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s, color .25s, border-color .25s; -webkit-tap-highlight-color: transparent; }

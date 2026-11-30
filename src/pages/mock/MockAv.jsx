@@ -1,6 +1,6 @@
 // ashrain.out — 공부하기 › 시청각 학습 › 학교별 모의고사 (#/study/av/mock)
 //   학교마다 판(융합 · 기본 …) 탭 → 시기별 회차 칸(컨셉 문제 세트 칸과 같은 틀) → 그 시험의 해설 영상(#/mock/<id>/video?from=av)
-//   해설 영상: 문항마다 문제 → 풀이(보관함 해설그림)를 교실 모니터처럼 넘겨 본다 — 나가기는 이 목록으로.
+//   해설 영상: 시청각 해설과 같은 해설 액자(MockLesson.jsx) — 문항마다 문제 → 방침 → 풀이 줄(해설 1 · 2 · 3단) → 답. 나가기는 이 목록으로.
 import { useState } from "react";
 import { editionsOf, examGroups } from "../../lib/mockexams";
 import { useMockIndex, useMockUser } from "./parts";
