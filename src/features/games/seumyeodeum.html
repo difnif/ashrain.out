@@ -617,6 +617,24 @@ function loadPerson(id) {
   }
 }
 const personImg = (v) => { const o = S && PEIMG[personOf(S.who).id]; return o && o[v] && o[v].naturalWidth ? o[v] : null; };
+// ── 3D 풍경 그림 — 2차 미드저니 '자라는 단계'(밭의 꽃 · 사과나무, 섬의 나무 · 덤불 · 꽃)와 2차 소품. scenery/<이름>.webp ──
+//  밭: p(분홍 꽃 = 코스모스) · v(보라 꽃 = 라벤더) · d(흰 꽃 = 동백을 희게) 0~4, t(사과나무) 0~5. 3D를 처음 켤 때 받는다(모두 1.1MB)
+const SCN_BASE = ASSET_BASE + 'scenery/';
+const SCN_PLOT = ['p', 'v', 'd'].flatMap((k) => [0, 1, 2, 3, 4].map((s) => k + s)).concat([0, 1, 2, 3, 4, 5].map((s) => 't' + s));
+const SCN_DECO = ['tree-apple', 'tree-apple2', 'tree-blossom', 'tree-green', 'tree-persimmon', 'tree-persimmon2', 'bush-camellia', 'bush-camellia-w', 'bush-lavender',
+  'flower-cosmos', 'flower-tulip', 'flower-sunflower', 'flower-strawberry', 'prop-bench', 'prop-mailbox', 'prop-rowboat', 'prop-stonelantern', 'prop-stonewall', 'prop-paperboat', 'prop-bottle'];
+// 밭 식물의 3D 키(칸) — 단계마다. 그림은 위아래를 꼭 맞게 잘라 두었다(씨앗 단계는 흙무더기)
+const PLANT_H3 = { p: [0.13, 0.34, 0.52, 0.6, 0.68], v: [0.13, 0.24, 0.42, 0.55, 0.62], d: [0.13, 0.3, 0.46, 0.62, 0.7], t: [0.12, 0.3, 0.72, 1.5, 2.1, 2.3] };
+const SCN = {};
+let scnAsked = false;
+function loadScenery() {
+  if (scnAsked) return; scnAsked = true;
+  for (const n of [...SCN_PLOT, ...SCN_DECO]) {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { if (im.naturalWidth > 4) { im.__clean = true; SCN[n] = im; } };
+    im.src = SCN_BASE + n + '.webp';          // CORS 로 못 받으면 3D에는 못 쓰니 코드 그림 그대로
+  }
+}
 // 시간대 그림은 제 시간에 머물다가, 바뀔 때만 짧게(BG_FADE 시간) 섞인다 — 구도가 다른 두 장이 오래 겹쳐 보이지 않게
 const BG_SPANS = [['bgNight', 19.75, 4.75], ['bgDawn', 4.75, 7.25], ['bgDay', 7.25, 16.75], ['bgDusk', 16.75, 19.75]];
 const BG_FADE = 0.75;
@@ -2208,6 +2226,7 @@ const W3 = (() => {
     return h * (1 - sh) - 1.4 * sh;
   }
   const groundY = (X, Z) => Math.max(hgt(X, Z), SEA);
+  const WIND_EARLY = { value: 0 };     // 바람의 시각(풀 · 나무가 같이 쓴다)
   me.land = (x, y) => { const X = wX(x), Z = wZ(y); return hgt(X, Z) > SEA + 0.12 && Math.hypot(X, Z) < coastR(Math.atan2(Z, X)) - 1.2; };
 
   // ── 무대 ──
@@ -2298,37 +2317,107 @@ const W3 = (() => {
     }
     gGeo.attributes.color.needsUpdate = true;
   }
-  // 바닷가 바위
-  const rockGeo = new T3.DodecahedronGeometry(1, 0), rockMat = new T3.MeshLambertMaterial({ color: 0x8f8a8c, flatShading: true });
+  // 바닷가 바위 — 둥글게 깎인 돌(면을 매끄럽게, 위는 밝고 아래는 젖은 빛). 몇 가지 모양을 돌려 쓴다
+  const rockGeos = [0, 1, 2, 3].map((v) => {
+    const g = new T3.IcosahedronGeometry(1, 2), ps = g.attributes.position, col = [];
+    for (let k = 0; k < ps.count; k++) {
+      const x = ps.getX(k), y = ps.getY(k), z = ps.getZ(k), n = 0.78 + 0.32 * vnoise(x * 1.7 + v * 5.3, z * 1.7 + y * 1.3 - v * 2.1) + 0.1 * vnoise(x * 4 + v, y * 4 - v);
+      ps.setXYZ(k, x * n, Math.max(-0.55, y) * n * 0.82, z * n);
+      const t = clamp((y + 0.4) / 1.3, 0, 1); col.push(0.62 + 0.38 * t, 0.6 + 0.36 * t, 0.66 + 0.3 * t);     // 위는 밝게, 아래(물에 젖은 쪽)는 어둡게
+    }
+    g.setAttribute('color', new T3.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+  });
+  const rockMat = new T3.MeshLambertMaterial({ color: 0xa7a0a2, vertexColors: true });
   const rr0 = rng(41);
-  for (let k = 0; k < 46; k++) { const a = rr0() * Math.PI * 2, d = coastR(a) - 2.6 + rr0() * 3.2, X = Math.cos(a) * d, Z = Math.sin(a) * d; if (Z < -14 && Math.abs(X) < 9) continue; const m = new T3.Mesh(rockGeo, rockMat); const s = 0.25 + rr0() * 0.75; m.scale.set(s * (1 + rr0()), s * 0.7, s); m.position.set(X, groundY(X, Z) - 0.1, Z); m.rotation.set(rr0() * 3, rr0() * 3, rr0() * 3); scene.add(m); }
+  for (let k = 0; k < 46; k++) { const a = rr0() * Math.PI * 2, d = coastR(a) - 2.6 + rr0() * 3.2, X = Math.cos(a) * d, Z = Math.sin(a) * d; if (Z < -14 && Math.abs(X) < 9) continue; const m = new T3.Mesh(rockGeos[k % 4], rockMat); const s0 = 0.25 + rr0() * 0.75; m.scale.set(s0 * (1 + rr0() * 0.8), s0 * 0.75, s0); m.position.set(X, groundY(X, Z) - 0.12, Z); m.rotation.set(0, rr0() * 6.3, 0); scene.add(m); }
+
+  // ── 풀포기 — 섬 땅에 흩어 심은 붓질 풀(InstancedMesh 하나, 엇갈린 두 장). 바람에 끝이 흔들린다.
+  //    밭 칸에 무엇이 서면(흙 · 블록 · 식물 · 메모 · 물건) 그 칸의 풀은 눕힌다(build 에서) ──
+  const grassTex = cvTex(128, 96, (g, w, h) => {
+    const r = rng(19); g.lineCap = 'round';
+    for (let k = 0; k < 46; k++) {
+      const x0 = w * (0.18 + r() * 0.64), len = h * (0.45 + r() * 0.5), lean = (r() - 0.5) * w * 0.35, t = r();
+      const gr = g.createLinearGradient(0, h, 0, h - len); gr.addColorStop(0, `rgba(${150 + t * 30 | 0},${160 + t * 30 | 0},${140 + t * 25 | 0},1)`); gr.addColorStop(1, `rgba(${235 + t * 20 | 0},${240 + t * 15 | 0},${215 + t * 20 | 0},1)`);
+      g.strokeStyle = gr; g.lineWidth = 2.2 + r() * 2.4; g.beginPath(); g.moveTo(x0, h); g.quadraticCurveTo(x0 + lean * 0.3, h - len * 0.6, x0 + lean, h - len); g.stroke();
+    }
+  });
+  const crossGeo = (segY) => {
+    const pos = [], uv = [], nrm = [], idx = [];
+    for (let p = 0; p < 2; p++) {
+      const base = pos.length / 3;
+      for (let yi = 0; yi <= segY; yi++) for (let xi = 0; xi <= 1; xi++) { const v = yi / segY, x = xi - 0.5; if (p === 0) pos.push(x, v, 0); else pos.push(0, v, x); uv.push(xi, v); nrm.push(0, 1, 0); }
+      for (let yi = 0; yi < segY; yi++) { const a = base + yi * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+    }
+    const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T3.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new T3.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
+  };
+  const grassMat = new T3.MeshBasicMaterial({ map: grassTex, alphaTest: 0.5, side: T3.DoubleSide, fog: true });   // 빛은 색(paintGrass)에 이미 — 두 면이 같은 빛으로
+  grassMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = WIND_EARLY;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position);\n#ifdef USE_INSTANCING\n vec2 ip = instanceMatrix[3].xz;\n#else\n vec2 ip = vec2(0.0);\n#endif\n' +
+        ' float sw = sin(uWind * 1.7 + ip.x * 0.7 + ip.y * 1.1) * 0.6 + sin(uWind * 3.1 + ip.x * 2.3 - ip.y * 0.9) * 0.25; float y2 = position.y * position.y; transformed.x += sw * 0.14 * y2; transformed.z += sw * 0.07 * y2;');
+  };
+  grassMat.customProgramCacheKey = () => 'seum-grass-1';
+  const GRASS = [], grassTile = new Map();
+  { const r = rng(57);
+    for (let k = 0; k < 5200 && GRASS.length < 2600; k++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 24, X = Math.cos(a) * d, Z = Math.sin(a) * d, cr = coastR(a);
+      if (d > cr - 4.2 || hgt(X, Z) < SEA + 0.25) continue;                    // 모래밭 · 물가는 비운다
+      const inPlot = Math.abs(X) < HALF && Math.abs(Z) < HALF;
+      if (inPlot && r() < 0.7) continue;                                        // 밭은 성기게, 짧게
+      const sc = inPlot ? 0.45 + r() * 0.25 : 0.7 + r() * 0.55;
+      GRASS.push({ X, Z, w: 0.55 * sc * (0.8 + r() * 0.4), h: 0.3 * sc * (0.8 + r() * 0.5), ry: r() * Math.PI, n: vnoise(X * 0.33, Z * 0.33) * 0.7 + vnoise(X * 1.3, Z * 1.3) * 0.3, t: r() });
+      if (inPlot) { const kk = key(Math.floor(X + HALF), Math.floor(Z + HALF)); if (!grassTile.has(kk)) grassTile.set(kk, []); grassTile.get(kk).push(GRASS.length - 1); }
+    }
+  }
+  const grass = new T3.InstancedMesh(crossGeo(3), grassMat, GRASS.length); grass.frustumCulled = false; scene.add(grass);
+  const gDm = new T3.Object3D(), gCol3 = new T3.Color();
+  function placeGrass(k, hide) { const q = GRASS[k]; gDm.position.set(q.X, hgt(q.X, q.Z) - 0.02, q.Z); gDm.rotation.set(0, q.ry, 0); gDm.scale.set(hide ? 0.0001 : q.w, hide ? 0.0001 : q.h, hide ? 0.0001 : q.w); gDm.updateMatrix(); grass.setMatrixAt(k, gDm.matrix); }
+  for (let k = 0; k < GRASS.length; k++) placeGrass(k, false);
+  const grassHidden = new Set();
+  function hideGrassOn(tiles) {      // 무엇이 선 밭 칸의 풀은 눕힌다
+    let ch = false;
+    for (const [kk, list] of grassTile) { const h = tiles.has(kk); if (h !== grassHidden.has(kk)) { ch = true; if (h) grassHidden.add(kk); else grassHidden.delete(kk); for (const k of list) placeGrass(k, h); } }
+    if (ch) grass.instanceMatrix.needsUpdate = true;
+  }
+  function paintGrass(P) {
+    // 땅(램버트 빛을 받는다)과 어울리게 — 땅 빛에 맞춰 조금 어둡게, 끝은 텍스처의 밝은 끝이 살린다
+    const lawn = mix(P.grass, P.lit, 0.12 * P.litK), k0 = 0.66 + 0.16 * P.amb;
+    for (let k = 0; k < GRASS.length; k++) { const q = GRASS[k], c = nightize(mix(mix(lawn, P.grass2, q.n * 0.8), P.lit, 0.04 + 0.06 * q.t), P).map((v) => Math.min(255, v * k0)); gCol3.setRGB(c[0] / 255, c[1] / 255, c[2] / 255); grass.setColorAt(k, gCol3); }
+    if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+  }
 
   // ── 바다 건너 — 북쪽 항구 마을 · 등대, 둘레의 먼 섬들 ──
   const hillMat = new T3.MeshLambertMaterial({ color: 0x55608f, flatShading: false });
   const far = new T3.Group(); scene.add(far);
   const hill = (x, z, sx, sy, sz) => { const m = new T3.Mesh(new T3.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), hillMat); m.scale.set(sx, sy, sz); m.position.set(x, SEA - 0.5, z); far.add(m); return m; };
-  [[-250, -420, 220, 46, 90], [-40, -440, 260, 58, 90], [190, -420, 220, 40, 80], [420, -380, 190, 30, 70], [-470, -340, 170, 26, 70],
-    [-190, -300, 70, 12, 34], [150, -296, 80, 14, 36], [460, 110, 130, 20, 60], [-460, 190, 150, 24, 60], [130, 520, 240, 28, 80], [-280, 470, 170, 20, 60]].forEach((a) => hill(...a));
+  const HILLS = [[-250, -420, 220, 46, 90], [-40, -440, 260, 58, 90], [190, -420, 220, 40, 80], [420, -380, 190, 30, 70], [-470, -340, 170, 26, 70],
+    [-190, -300, 70, 12, 34], [150, -296, 80, 14, 36], [460, 110, 130, 20, 60], [-460, 190, 150, 24, 60], [130, 520, 240, 28, 80], [-280, 470, 170, 20, 60]];
+  HILLS.forEach((a) => hill(...a));
+  // 언덕 겉의 높이(집 · 먼 나무를 언덕 위에 앉히려고) — 반구 여럿 중 가장 높은 것
+  const hillY = (x, z) => { let y = -Infinity; for (const [cx, cz, sx, sy, sz] of HILLS) { const u = ((x - cx) / sx) ** 2 + ((z - cz) / sz) ** 2; if (u < 1) y = Math.max(y, SEA - 0.5 + sy * Math.sqrt(1 - u)); } return y; };
   // 집 — 한 덩어리(InstancedMesh)로: 벽 · 지붕, 밤엔 창이 켜진다
   const winMap = cvTex(64, 64, (g) => { g.fillStyle = '#f2eadf'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#6f6a7c'; for (const [x, y] of [[10, 14], [36, 14], [10, 38], [36, 38]]) g.fillRect(x, y, 16, 14); });
   const winGlow = cvTex(64, 64, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64); const r = rng(9); g.fillStyle = '#ffcf8a'; for (const [x, y] of [[10, 14], [36, 14], [10, 38], [36, 38]]) if (r() < 0.75) g.fillRect(x, y, 16, 14); });
   const houseMat = new T3.MeshLambertMaterial({ map: winMap, emissiveMap: winGlow, emissive: 0xffc27e, emissiveIntensity: 0 });
   const roofMat = new T3.MeshLambertMaterial({ color: 0xffffff });
   const houseSpots = [], rh = rng(17);
-  for (let k = 0; k < 96; k++) {
-    const u = rh(), x = -230 + u * 430 + (rh() - 0.5) * 20, z = -330 - rh() * 46 - Math.max(0, 60 - Math.abs(x + 40) * 0.4) * 0.3;
+  for (let k = 0; k < 120; k++) {
+    // 바닷가에서 언덕을 따라 올라가는 마을 — 집은 언덕 겉에 앉는다(예전엔 허공에 뜬 집이 있었다)
+    const u = rh(), x = -230 + u * 430 + (rh() - 0.5) * 20, z = -332 - Math.pow(rh(), 1.6) * 70 - Math.max(0, 60 - Math.abs(x + 40) * 0.4) * 0.3;
     if (Math.abs(x + 40) > 200 && rh() < 0.6) continue;
-    houseSpots.push([x, z, 4 + rh() * 5, 4 + rh() * 7, 4 + rh() * 4, rh()]);
+    const hy = hillY(x, z); if (hy === -Infinity && z < -340) continue;
+    houseSpots.push([x, z, 4 + rh() * 5, 4 + rh() * 6, 4 + rh() * 4, rh(), Math.max(SEA + 0.6, hy - 0.8)]);
   }
   const houses = new T3.InstancedMesh(new T3.BoxGeometry(1, 1, 1), houseMat, houseSpots.length);
-  const roofs = new T3.InstancedMesh((() => { const g = new T3.ConeGeometry(0.75, 0.6, 4, 1); g.rotateY(Math.PI / 4); return g; })(), roofMat, houseSpots.length);
+  // 박공지붕 — 세모 기둥(마룻대는 앞뒤로)
+  const roofs = new T3.InstancedMesh((() => { const g = new T3.CylinderGeometry(0.62, 0.62, 1, 3, 1); g.rotateX(-Math.PI / 2); g.translate(0, 0.31, 0); return g; })(), roofMat, houseSpots.length);
   const wallCols = ['#F3E6D6', '#EAD7C8', '#E8DDE6', '#F2DCC2', '#DCE3EC'].map(hexc), roofCols = ['#4C5DA0', '#B5654D', '#6B5A8E', '#3F6E7A', '#C98458'].map(hexc);
   const dm = new T3.Object3D();
-  houseSpots.forEach(([x, z, w, h, d, r], k) => {
-    const y0 = SEA + 0.6 + Math.max(0, (-z - 330)) * 0.55 + r * 9;
+  houseSpots.forEach(([x, z, w, h, d, r, y0], k) => {
     dm.position.set(x, y0 + h / 2, z); dm.scale.set(w, h, d); dm.rotation.set(0, (r - 0.5) * 0.5, 0); dm.updateMatrix(); houses.setMatrixAt(k, dm.matrix);
     houses.setColorAt(k, C3(wallCols[k % wallCols.length]));
-    dm.position.set(x, y0 + h + w * 0.3, z); dm.scale.set(w * 1.05, w * 1.0, d * 1.05); dm.updateMatrix(); roofs.setMatrixAt(k, dm.matrix);
+    dm.position.set(x, y0 + h - 0.05, z); dm.scale.set(w * 1.12, w * 0.55, d * 1.1); dm.updateMatrix(); roofs.setMatrixAt(k, dm.matrix);
     roofs.setColorAt(k, C3(roofCols[(k * 7) % roofCols.length]));
   });
   far.add(houses); far.add(roofs);
@@ -2351,8 +2440,26 @@ const W3 = (() => {
   // 코드 그림(그림 파일이 없을 때) — 3인칭 그림을 한낮 빛으로 캔버스에 그려 세운다. 1 화면 px ≈ 0.025 칸
   const PX = 0.025;
   function codeTex(key0, w, h, draw) { let t = texCache.get(key0); if (!t) { t = cvTex(w * 2, h * 2, (g) => { g.scale(2, 2); draw(g, w, h); }); texCache.set(key0, t); } return t; }
-  const plantTex = (pl) => codeTex('pl' + pl.k + pl.s, 96, 110, (g, w, h) => drawPlant(g, w / 2, h - 4, { ...pl, w: 0 }, 0, PN, 1, true));
-  const plantH3 = (pl, tex) => (tex.image.height / 2) * (pl.k === 't' ? 0.056 : 0.03);   // 나무는 사람 키보다 크게, 꽃은 무릎께
+  // 밭 식물 — 미드저니 '자라는 단계' 그림이 있으면 그것(PLANT_H3 키), 없으면 3인칭 코드 그림
+  const plantImg = (pl) => { const im = SCN[pl.k + pl.s]; return okImg(im) ? im : null; };
+  const plantTex = (pl) => { const im = plantImg(pl); return im ? imgTex(im) : codeTex('pl' + pl.k + pl.s, 96, 110, (g, w, h) => drawPlant(g, w / 2, h - 4, { ...pl, w: 0 }, 0, PN, 1, true)); };
+  const plantH3 = (pl, tex) => (plantImg(pl) ? (PLANT_H3[pl.k] || [])[pl.s] || 0.5 : (tex.image.height / 2) * (pl.k === 't' ? 0.056 : 0.03));   // 나무는 사람 키보다 크게, 꽃은 무릎께
+  // 바람 — 세운 그림(식물 · 나무)의 위쪽이 흔들린다. 시각(uniform)은 모두 같이 쓰고, 흔들림의 엇갈림은 자리(modelMatrix)로
+  const WIND = WIND_EARLY;
+  const SWQ = new T3.PlaneGeometry(1, 1, 1, 6); SWQ.translate(0, 0.5, 0);
+  function swayMat(tex, amp) {
+    const m = new T3.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.04, fog: true, side: T3.DoubleSide });   // 좌우로 뒤집어 세워도 보이게
+    m.userData.own = true; const A = { value: amp };
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uWind = WIND; sh.uniforms.uSwayA = A;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind; uniform float uSwayA;')
+        .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position); { vec2 wp = modelMatrix[3].xz; float y2 = position.y * position.y;' +
+          ' transformed.x += (sin(uWind * 1.3 + wp.x * 0.37 + wp.y * 0.53) * 0.7 + sin(uWind * 2.7 + wp.x * 1.1) * 0.3) * uSwayA * y2; }');
+    };
+    m.customProgramCacheKey = () => 'seum-sway-1';
+    return m;
+  }
+  function swayBoard(tex, h, amp) { const im = tex.image, m = new T3.Mesh(SWQ, swayMat(tex, amp)); m.scale.set(h * im.width / im.height, h, 1); bbs.push(m); return m; }
   const propTex = (p) => okImg(IMG[p.id]) ? imgTex(IMG[p.id]) : codeTex('pr' + p.id, 110, 120, (g, w, h) => { const [cx, cy] = tc(p.i, p.j); g.translate(w / 2 - cx, h - 12 - cy); drawProp(g, p, PN, 0); });
   const lanternTex = () => okImg(IMG.lantern) ? imgTex(IMG.lantern) : codeTex('memo', 50, 70, (g, w, h) => { const [cx, cy] = tc(0, 0); g.translate(w / 2 - cx, h - 8 - cy); drawMemo(g, { i: 0, j: 0, id: 1, st: 'k', S: 1e15, l: 0, at: 0, sp: 1 }, PN, 0, 0); });
   // 플레이어 — 고른 사람의 앞 · 옆 · 뒤(그림이 아직이면 player-back.png → 코드로 그린 뒷모습), 펫 — 고른 친구의 앞 · 옆 · 뒤(그림이 아직이면 알파카 옛 그림 → 코드 그림)
@@ -2458,49 +2565,152 @@ const W3 = (() => {
     }
     return 1;
   }
-  // 둘레 나무 · 풀꽃(꾸밈) — 언덕에 흩어 둔다
+  // 둘레 나무 · 덤불 · 꽃 · 소품(꾸밈) — 미드저니 그림이 오면 그것으로 다시 세운다(그 전에는 코드 그림 나무 · 꽃)
   const deco = new T3.Group(); scene.add(deco);
-  { const r = rng(63);
-    for (let k = 0; k < 80; k++) {
-      const a = r() * Math.PI * 2, d = HALF + 3 + r() * 12, X = Math.cos(a) * d, Z = Math.sin(a) * d;
+  //  소품 자리(칸 X, Z — 밭 밖): 바닷가 쪽배 · 물 위 종이배 · 모래밭 병 · 언덕 벤치 · 밭 어귀 우체통 · 모퉁이 석등 · 동쪽 돌담
+  const DECO_PROPS = (() => {
+    const at = (a, dr, n, h, extra) => { const d = coastR(a) + dr, X = Math.cos(a) * d, Z = Math.sin(a) * d; return { n, X, Z, h, ...extra }; };
+    return [at(-1.05, -2.6, 'prop-rowboat', 1.2), at(-1.25, 0.9, 'prop-paperboat', 0.34, { sea: true }), at(2.6, -2.0, 'prop-bottle', 0.3),
+      { n: 'prop-bench', X: -10.2, Z: 3.4, h: 0.78 }, { n: 'prop-mailbox', X: 1.6, Z: HALF + 1.7, h: 1.25 }, { n: 'prop-stonelantern', X: HALF + 1.4, Z: HALF + 1.3, h: 1.35 },
+      { n: 'prop-stonewall', X: 10.4, Z: -2.6, h: 0.8 }, { n: 'prop-stonewall', X: 11.2, Z: 0.6, h: 0.72 }];
+  })();
+  const DECO_PLANTS = [['tree-apple', 2.7, 0.022], ['tree-apple2', 3.1, 0.02], ['tree-blossom', 3.2, 0.022], ['tree-green', 2.9, 0.022], ['tree-persimmon', 3.0, 0.02], ['tree-persimmon2', 3.0, 0.02],
+    ['bush-camellia', 1.15, 0.035], ['bush-camellia-w', 1.1, 0.035], ['bush-lavender', 0.75, 0.05], ['flower-cosmos', 0.8, 0.07], ['flower-tulip', 0.55, 0.06], ['flower-sunflower', 1.55, 0.05], ['flower-strawberry', 0.38, 0.04]];
+  let decoArt = -1; const farTrees = [];
+  function buildDeco(tint = true) {
+    for (const c of [...deco.children]) { deco.remove(c); if (c.material && c.material.userData && c.material.userData.own) c.material.dispose(); }
+    const art = DECO_PLANTS.every(([n]) => okImg(SCN[n])), r = rng(63);
+    decoArt = art ? 1 : 0;
+    const near = (X, Z, d) => DECO_PROPS.some((p) => Math.hypot(p.X - X, p.Z - Z) < d);
+    for (let k = 0; k < (art ? 150 : 80); k++) {
+      const a = r() * Math.PI * 2, d = HALF + 2.6 + r() * 13, X = Math.cos(a) * d, Z = Math.sin(a) * d;
       if (hgt(X, Z) < 0.05 || Math.hypot(X, Z) > coastR(a) - 3) continue;
       if (Z < -HALF - 1 && Math.abs(X) < 7) continue;            // 마을 쪽 시야는 비워 둔다
-      const big = r() < 0.55, pl = big ? { k: 't', s: 3 + (r() < 0.6 ? 2 : 1) } : { k: ['p', 'v', 'd'][(r() * 3) | 0], s: 4 };
-      const tex = plantTex(pl), m = billboard(tex, plantH3(pl, tex) * (big ? 1.1 + r() * 0.5 : 1), true); m.material.userData.own = true;
+      if (near(X, Z, 1.6)) continue;
+      let m, big;
+      if (art) {
+        // 나무 4 : 덤불 · 꽃 6 — 나무는 언덕 바깥쪽에 더 많이
+        const tree = r() < (d > HALF + 7 ? 0.5 : 0.28), pool = DECO_PLANTS.filter(([n]) => (n.startsWith('tree') ? tree : !tree)), [n, h0, amp] = pool[(r() * pool.length) | 0];
+        big = tree; m = swayBoard(imgTex(SCN[n]), h0 * (0.82 + r() * 0.4), amp); if (r() < 0.5) m.scale.x *= -1;
+      } else {
+        big = r() < 0.55; const pl = big ? { k: 't', s: 3 + (r() < 0.6 ? 2 : 1) } : { k: ['p', 'v', 'd'][(r() * 3) | 0], s: 4 };
+        const tex = plantTex(pl); m = billboard(tex, plantH3(pl, tex) * (big ? 1.1 + r() * 0.5 : 1), true); m.material.userData.own = true;
+      }
       m.position.set(X, hgt(X, Z) - 0.05, Z); deco.add(m);
-      if (big) { const b = blob(0.9); b.position.set(X + 0.25, hgt(X, Z) + 0.03, Z + 0.1); deco.add(b); }
+      if (big) { const b = blob(art ? 1.0 : 0.9); b.position.set(X + 0.25, hgt(X, Z) + 0.03, Z + 0.1); deco.add(b); }
     }
+    if (art) for (const p of DECO_PROPS) {
+      const im = SCN[p.n]; if (!okImg(im)) continue;
+      const m = billboard(imgTex(im), p.h, true); m.material.userData.own = true; m.userData.bob = p.sea ? 1 : 0;
+      m.position.set(p.X, p.sea ? SEA - 0.05 : groundY(p.X, p.Z) - 0.04, p.Z); deco.add(m);
+      if (!p.sea) { const b = blob(p.h * 0.55); b.position.set(p.X + 0.12, groundY(p.X, p.Z) + 0.03, p.Z + 0.06); deco.add(b); }
+    }
+    // 바다 건너 언덕의 나무 — 같은 그림을 크게(9 ~ 15칸), 섬 쪽을 보고 선다(멀어서 돌지 않아도 된다)
+    for (const t of farTrees) { far.remove(t); t.material.dispose(); } farTrees.length = 0;
+    if (art) {
+      const rf = rng(91), spots = { 'tree-apple': [], 'tree-green': [], 'tree-persimmon': [], 'tree-blossom': [] }, names = Object.keys(spots);
+      for (let k = 0; k < 900 && names.reduce((n, q) => n + spots[q].length, 0) < 130; k++) {     // 마을 언덕(HILLS 앞의 다섯)에 많이
+        const [cx, cz, sx, , sz] = HILLS[rf() < 0.75 ? (rf() * 5) | 0 : (rf() * HILLS.length) | 0], a = rf() * Math.PI * 2, rr = Math.sqrt(rf()) * 0.85, x = cx + Math.cos(a) * sx * rr, z = cz + Math.sin(a) * sz * rr;
+        const y = hillY(x, z); if (y === -Infinity || houseSpots.some((q) => Math.hypot(q[0] - x, q[1] - z) < 7)) continue;
+        spots[names[(rf() * names.length) | 0]].push([x, y - 0.8, z, 7 + rf() * 5, rf() < 0.5]);
+      }
+      for (const n of names) {
+        const list = spots[n], im = SCN[n]; if (!list.length || !okImg(im)) continue;
+        const mat = new T3.MeshBasicMaterial({ map: imgTex(im), alphaTest: 0.35, fog: true, side: T3.DoubleSide }); mat.color.copy(tint ? tintDeep : new T3.Color(1, 1, 1));
+        const im2 = new T3.InstancedMesh(QUAD, mat, list.length), o = new T3.Object3D();
+        list.forEach(([x, y, z, h, flip], k) => { o.position.set(x, y, z); o.rotation.set(0, Math.atan2(-x, -z), 0); o.scale.set(h * im.width / im.height * (flip ? -1 : 1), h, 1); o.updateMatrix(); im2.setMatrixAt(k, o.matrix); });
+        far.add(im2); farTrees.push(im2);
+      }
+    }
+    if (tint) for (const c of deco.children) if (c.material && c.material.map && c.material.userData.own) c.material.color.copy(tintDeep);
+    bbs.length = 0; for (const c of deco.children) if (c.geometry === QUAD || c.geometry === SWQ) bbs.push(c);
+    me.sig = '';      // 밭 위(dyn)도 다시 세워 bbs 를 채운다
   }
+  buildDeco(false);
 
   // ── 밭 위 — 매번 S 를 보고 다시 세운다(바뀌었을 때만) ──
   const dyn = new T3.Group(); scene.add(dyn);
   const pickables = [];
   const BOX = new T3.BoxGeometry(1, BH3, 1);
   const ROOF = (() => { const g = new T3.ConeGeometry(0.74, BH3 * 0.95, 4, 1); g.rotateY(Math.PI / 4); return g; })();
+  // 블록 겉 — 붓으로 칠한 듯: 벽돌(줄눈 · 벽돌마다 빛), 나무(널빤지 · 결 · 옹이), 유리(테 · 창살 · 비침), 지붕(비늘 기와). 아래쪽은 조금 어둡게(땅에 앉아 보이게)
+  const faceShade = (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,240,225,.10)'); gr.addColorStop(0.7, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(40,30,60,.22)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,245,235,.35)'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3); };
   const blockTex = {
-    b: cvTex(128, 96, (g, w, h) => { g.fillStyle = '#E7A98C'; g.fillRect(0, 0, w, h); const r = rng(3); for (let row = 0; row < 4; row++) for (let col = -1; col < 4; col++) { const x = col * 36 + (row % 2) * 18 + 2, y = row * 24 + 2; g.fillStyle = `rgba(${200 + r() * 40 | 0},${130 + r() * 40 | 0},${110 + r() * 30 | 0},.6)`; g.fillRect(x, y, 32, 20); } g.strokeStyle = 'rgba(255,240,225,.75)'; g.lineWidth = 2.5; for (let y = 0; y <= h; y += 24) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }),
-    w: cvTex(128, 96, (g, w, h) => { g.fillStyle = '#BC8759'; g.fillRect(0, 0, w, h); const r = rng(8); for (let y = 0; y < h; y += 16) { g.fillStyle = `rgba(${150 + r() * 50 | 0},${100 + r() * 30 | 0},${60 + r() * 20 | 0},.5)`; g.fillRect(0, y, w, 15); g.strokeStyle = 'rgba(90,60,40,.55)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let k = 0; k < 5; k++) { g.strokeStyle = 'rgba(230,190,150,.35)'; g.beginPath(); const x = r() * w; g.moveTo(x, y + 4 + r() * 8); g.lineTo(x + 20 + r() * 30, y + 4 + r() * 8); g.stroke(); } } }),
-    g: cvTex(96, 96, (g, w, h) => { g.fillStyle = '#BFE0F2'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(10, 80); g.lineTo(40, 14); g.lineTo(52, 14); g.lineTo(22, 80); g.fill(); g.strokeStyle = '#E8F4FA'; g.lineWidth = 7; g.strokeRect(3, 3, w - 6, h - 6); g.lineWidth = 3; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); }),
-    r: cvTex(96, 96, (g, w, h) => { g.fillStyle = '#4C5DA0'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(30,36,80,.55)'; g.lineWidth = 2; for (let y = 8; y < h; y += 12) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 12 % 2) * 8; x < w; x += 16) { g.beginPath(); g.moveTo(x, y - 12); g.lineTo(x, y); g.stroke(); } } }),
+    b: cvTex(256, 192, (g, w, h) => {
+      g.fillStyle = '#EED7C6'; g.fillRect(0, 0, w, h); const r = rng(3), bh = h / 4, bw = w / 3;
+      for (let row = 0; row < 4; row++) for (let col = -1; col < 4; col++) {
+        const x = col * bw + (row % 2) * bw / 2 + 3, y = row * bh + 3, ww = bw - 6, hh = bh - 6, t = r();
+        const c = [204 + t * 34, 118 + t * 34, 92 + t * 26].map((v) => v | 0), gr = g.createLinearGradient(x, y, x, y + hh);
+        gr.addColorStop(0, `rgb(${c[0] + 18},${c[1] + 16},${c[2] + 12})`); gr.addColorStop(1, `rgb(${c[0] - 14},${c[1] - 16},${c[2] - 8})`);
+        g.fillStyle = gr; g.beginPath(); g.roundRect ? g.roundRect(x, y, ww, hh, 4) : g.rect(x, y, ww, hh); g.fill();
+        for (let k = 0; k < 14; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '255,235,215' : '120,60,45'},${0.08 + r() * 0.12})`; g.fillRect(x + r() * ww, y + r() * hh, 2 + r() * 6, 1.5 + r() * 2); }
+        g.strokeStyle = 'rgba(255,230,210,.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + 3, y + 2); g.lineTo(x + ww - 3, y + 2); g.stroke();
+      }
+      faceShade(g, w, h);
+    }),
+    w: cvTex(256, 192, (g, w, h) => {
+      const r = rng(8), ph = h / 5;
+      for (let row = 0; row < 5; row++) {
+        const y = row * ph, t = r(), c = [176 + t * 30, 122 + t * 22, 80 + t * 16].map((v) => v | 0);
+        g.fillStyle = `rgb(${c})`; g.fillRect(0, y, w, ph);
+        for (let k = 0; k < 9; k++) { g.strokeStyle = `rgba(${r() < 0.6 ? '110,70,40' : '235,200,160'},${0.18 + r() * 0.2})`; g.lineWidth = 0.8 + r() * 1.4; const yy = y + 4 + r() * (ph - 8), x0 = r() * w * 0.4;
+          g.beginPath(); g.moveTo(x0, yy); g.bezierCurveTo(x0 + w * 0.25, yy + (r() - 0.5) * 6, x0 + w * 0.5, yy + (r() - 0.5) * 6, x0 + w * (0.5 + r() * 0.5), yy + (r() - 0.5) * 4); g.stroke(); }
+        if (r() < 0.5) { const kx = 30 + r() * (w - 60), ky = y + ph / 2; g.fillStyle = 'rgba(95,60,35,.55)'; g.beginPath(); g.ellipse(kx, ky, 6, 3.5, 0, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(95,60,35,.3)'; g.beginPath(); g.ellipse(kx, ky, 11, 6, 0, 0, Math.PI * 2); g.stroke(); }
+        g.fillStyle = 'rgba(70,42,26,.6)'; g.fillRect(0, y + ph - 2, w, 2.5); g.fillStyle = 'rgba(245,215,180,.35)'; g.fillRect(0, y + 1, w, 1.5);
+      }
+      faceShade(g, w, h);
+    }),
+    g: cvTex(192, 192, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#D6EEF8'); gr.addColorStop(0.55, '#B7DCEF'); gr.addColorStop(1, '#9CC8E2'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.moveTo(w * 0.12, h * 0.86); g.lineTo(w * 0.42, h * 0.12); g.lineTo(w * 0.56, h * 0.12); g.lineTo(w * 0.26, h * 0.86); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.moveTo(w * 0.34, h * 0.86); g.lineTo(w * 0.6, h * 0.2); g.lineTo(w * 0.66, h * 0.2); g.lineTo(w * 0.4, h * 0.86); g.fill();
+      g.strokeStyle = '#F4F1EA'; g.lineWidth = 12; g.strokeRect(6, 6, w - 12, h - 12); g.lineWidth = 6; g.beginPath(); g.moveTo(w / 2, 6); g.lineTo(w / 2, h - 6); g.moveTo(6, h / 2); g.lineTo(w - 6, h / 2); g.stroke();
+      g.strokeStyle = 'rgba(90,110,140,.35)'; g.lineWidth = 2; g.strokeRect(12, 12, w - 24, h - 24);
+    }),
+    r: cvTex(192, 192, (g, w, h) => {
+      g.fillStyle = '#3F4E8E'; g.fillRect(0, 0, w, h); const r = rng(12);
+      for (let y = 0, row = 0; y < h + 16; y += 16, row++) for (let x = (row % 2) * 12 - 12; x < w + 24; x += 24) {
+        const t = r(), c = [70 + t * 26, 86 + t * 26, 150 + t * 30].map((v) => v | 0);
+        g.fillStyle = `rgb(${c})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 24, y); g.lineTo(x + 24, y + 10); g.quadraticCurveTo(x + 12, y + 20, x, y + 10); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(25,30,70,.45)'; g.lineWidth = 1.5; g.stroke(); g.strokeStyle = 'rgba(200,210,255,.25)'; g.beginPath(); g.moveTo(x + 3, y + 2); g.lineTo(x + 21, y + 2); g.stroke();
+      }
+    }),
   };
   const blockMat = {
     b: new T3.MeshLambertMaterial({ map: blockTex.b }), w: new T3.MeshLambertMaterial({ map: blockTex.w }),
     g: new T3.MeshLambertMaterial({ map: blockTex.g, transparent: true, opacity: 0.8, emissive: 0xffc98a, emissiveIntensity: 0 }),
     r: new T3.MeshLambertMaterial({ map: blockTex.r }),
   };
-  const soilTex = cvTex(64, 64, (g, w, h) => { g.fillStyle = '#9E7558'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(70,45,30,.55)'; g.lineWidth = 3; for (let y = 8; y < h; y += 14) { g.beginPath(); g.moveTo(2, y); g.lineTo(w - 2, y + 3); g.stroke(); } g.strokeStyle = 'rgba(210,170,130,.4)'; g.lineWidth = 2; for (let y = 13; y < h; y += 14) { g.beginPath(); g.moveTo(6, y); g.lineTo(w - 8, y + 2); g.stroke(); } });
-  const soilMat = new T3.MeshLambertMaterial({ map: soilTex }), soilWetMat = new T3.MeshLambertMaterial({ map: soilTex, color: 0x9a8c86 });
+  const soilTex = cvTex(256, 256, (g, w, h) => {
+    // 갈아 놓은 흙 — 가장자리는 풀밭으로 흐리게 스미고, 고랑 넷(빛은 왼쪽 위)과 흙 알갱이
+    const r = rng(21), pad = 10;
+    g.fillStyle = '#8A654A'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 160; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '170,125,90' : '90,60,42'},${0.08 + r() * 0.12})`; g.beginPath(); g.ellipse(r() * w, r() * h, 6 + r() * 18, 3 + r() * 8, r() * 3, 0, Math.PI * 2); g.fill(); }
+    for (let row = 0; row < 4; row++) {
+      const y = h * (0.2 + row * 0.2);
+      g.strokeStyle = 'rgba(62,40,28,.55)'; g.lineWidth = 9; g.beginPath(); g.moveTo(14, y + 9); g.bezierCurveTo(w * 0.35, y + 12, w * 0.65, y + 6, w - 14, y + 10); g.stroke();
+      g.strokeStyle = 'rgba(196,150,112,.55)'; g.lineWidth = 6; g.beginPath(); g.moveTo(16, y - 2); g.bezierCurveTo(w * 0.35, y + 1, w * 0.65, y - 4, w - 16, y); g.stroke();
+    }
+    for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '210,175,140' : '60,38,26'},${0.25 + r() * 0.35})`; g.fillRect(r() * w, r() * h, 1.5 + r() * 2.5, 1.5 + r() * 2); }
+    // 가장자리를 흐리게(풀밭으로 스미게)
+    const id = g.getImageData(0, 0, w, h), d = id.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const qx = Math.abs(x - w / 2) / (w / 2), qy = Math.abs(y - h / 2) / (h / 2), e = (1 - Math.pow(Math.pow(qx, 5) + Math.pow(qy, 5), 0.2)) * w / 2 + Math.sin(x * 0.11) * 3 + Math.cos(y * 0.13) * 3, f = Math.min(1, Math.max(0, (e - pad) / 20 + (r() - 0.5) * 0.2)); d[(y * w + x) * 4 + 3] *= f; }
+    g.putImageData(id, 0, 0);
+  });
+  const soilMat = new T3.MeshLambertMaterial({ map: soilTex, transparent: true, depthWrite: false }), soilWetMat = new T3.MeshLambertMaterial({ map: soilTex, color: 0x8f8088, transparent: true, depthWrite: false });
   let hero = null, heroBlob = null; const memoObjs = [], propObjs = {};
   const glowMat = () => new T3.SpriteMaterial({ map: TX.glow, color: 0xffc98a, blending: T3.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 });
   function clearDyn() {
     for (const c of [...dyn.children]) { dyn.remove(c); if (c.material && c.material.userData && c.material.userData.own) c.material.dispose(); }
-    pickables.length = 0; memoObjs.length = 0; for (const k of Object.keys(propObjs)) delete propObjs[k]; bbs.length = 0; for (const c of deco.children) if (c.geometry === QUAD) bbs.push(c);
+    pickables.length = 0; memoObjs.length = 0; for (const k of Object.keys(propObjs)) delete propObjs[k]; bbs.length = 0; for (const c of deco.children) if (c.geometry === QUAD || c.geometry === SWQ) bbs.push(c);
     for (let k = live.length - 1; k >= 0; k--) if (!live[k].ghost) live.splice(k, 1);    // 남은 등장은 다시 세울 때 키로 이어 붙인다
   }
   function build() {
     clearDyn();
     const T0 = now();
-    for (const [k] of Object.entries(S.soil)) { const [i, j] = unkey(k); const m = new T3.Mesh(FLAT, S.plants[k] && S.plants[k].w > T0 ? soilWetMat : soilMat); m.scale.set(0.94, 1, 0.94); m.position.set(wX(i + 0.5), 0.012, wZ(j + 0.5)); dyn.add(m); }
+    { const occ = new Set([...Object.keys(S.soil), ...Object.keys(S.blocks), ...Object.keys(S.plants), ...S.memos.map((m) => key(m.i, m.j)), ...PROPS.filter((p) => S.props[p.id]).map((p) => key(p.i, p.j))]); hideGrassOn(occ); }
+    for (const [k] of Object.entries(S.soil)) { const [i, j] = unkey(k); const m = new T3.Mesh(FLAT, S.plants[k] && S.plants[k].w > T0 ? soilWetMat : soilMat); m.scale.set(1.08, 1, 1.08); m.position.set(wX(i + 0.5), 0.014, wZ(j + 0.5)); m.renderOrder = 1; dyn.add(m); }
     for (const p of PROPS) if (S.props[p.id]) {
       const m = billboard(propTex(p), PROP_H[p.id] || 1, true); m.material.userData.own = true; m.position.set(wX(p.i + 0.5), 0, wZ(p.j + 0.5)); m.userData.hit = { kind: 'prop', id: p.id, i: p.i, j: p.j }; dyn.add(m); pickables.push(m);
       const b = blob(0.55); b.position.set(m.position.x + 0.12, 0.02, m.position.z + 0.06); dyn.add(b); propObjs[p.id] = m;
@@ -2520,7 +2730,8 @@ const W3 = (() => {
       if (sp && sp.kind === 'pop' && T < sp.t0 && was !== undefined && was < s) s = was;
       else if (was !== undefined && s > was && !sp) spawnQ.set('p' + k, { kind: 'pop', t0: T });
       shownStage.set(k, s);
-      const [i, j] = unkey(k), tex = plantTex({ ...pl, s }), m = billboard(tex, plantH3({ ...pl, s }, tex), true); m.material.userData.own = true;
+      const [i, j] = unkey(k), tex = plantTex({ ...pl, s }), m = swayBoard(tex, plantH3({ ...pl, s }, tex), pl.k === 't' && s >= 3 ? 0.025 : 0.06);
+      if ((hash2(i, j, 5) & 1) && plantImg({ ...pl, s })) m.scale.x *= -1;       // 이웃한 같은 꽃이 똑같아 보이지 않게
       m.position.set(wX(i + 0.5), 0, wZ(j + 0.5)); m.userData.hit = { kind: 'plant', i, j }; dyn.add(m); pickables.push(m);
       attachSpawn(m, 'p' + k);
     }
@@ -2808,7 +3019,15 @@ const W3 = (() => {
 
   // ── 시간대 빛 ──
   let tintCol = new T3.Color(1, 1, 1), lastPal = '';
-  function tintAll() { for (const m of [...matCache.values()]) m.color.copy(tintCol); for (const c of dyn.children) if (c.material && c.material.map && (c.geometry === QUAD || c.geometry === RIG)) c.material.color.copy(tintCol); heldM.material.color.copy(tintCol); }
+  // 풍경(나무 · 꽃 · 꾸밈 소품)은 밤에 조금 더 어둡게 — 주인공 · 펫 · 물건은 tintCol 그대로(밤에도 잘 보이게)
+  let tintDeep = new T3.Color(1, 1, 1);
+  function tintAll() {
+    for (const m of [...matCache.values()]) m.color.copy(tintCol);
+    for (const c of dyn.children) if (c.material && c.material.map && (c.geometry === QUAD || c.geometry === RIG || c.geometry === SWQ)) c.material.color.copy(c.geometry === SWQ ? tintDeep : tintCol);
+    for (const c of deco.children) if (c.material && c.material.map) c.material.color.copy(tintDeep);
+    heldM.material.color.copy(tintCol);
+    for (const t of farTrees) t.material.color.copy(tintDeep);
+  }
   function applyPalette(P) {
     setC(skyU.top.value, P.skyT); setC(skyU.mid.value, P.skyM); setC(skyU.bot.value, P.skyB); setC(skyU.sunC.value, P.sun);
     const alt = clamp(P.sunH, -0.2, 1) * 1.15 + 0.06; skyU.sunD.value.set(-Math.cos(alt), Math.sin(alt), 0.34).normalize(); skyU.sunA.value = P.sunA;
@@ -2826,7 +3045,8 @@ const W3 = (() => {
     moon.material.opacity = P.moonA; moon.position.set(900, 520, -1500);
     lamp.material.opacity = 0.2 + 0.8 * P.night; beam.visible = P.night > 0.35;
     const k = (1 - P.amb) * 0.55; tintCol = C3(mix(mix([255, 255, 255], P.shade, k), P.lit, 0.1 * P.litK));
-    paintGround(P); tintAll();
+    tintDeep = tintCol.clone().multiplyScalar(1 - 0.34 * P.night);
+    paintGround(P); paintGrass(P); tintAll();
   }
 
   // ── 시점 · 사진기 ──
@@ -2945,10 +3165,12 @@ const W3 = (() => {
   me.enable = (on) => {
     me.on = !!on && me.ok;
     document.body.classList.toggle('w3', me.on); cv3.hidden = !me.on;
-    if (me.on) { me.resize(); lastPal = ''; me.sig = ''; }
+    if (me.on) { me.resize(); lastPal = ''; me.sig = ''; me.sigT = 0; loadScenery(); }     // 켜자마자 첫 장면에서 바로 세운다
   };
-  const signature = () => [S.step, JSON.stringify(S.blocks), Object.entries(S.plants).map(([k, p]) => k + p.k + p.s + (p.w > now() ? 'w' : '')).join(), S.memos.map((m) => m.id + m.st).join(), Object.keys(S.props).join(), Object.keys(S.soil).length, Object.keys(IMG).length].join('|');
+  const signature = () => [S.step, JSON.stringify(S.blocks), Object.entries(S.plants).map(([k, p]) => k + p.k + p.s + (p.w > now() ? 'w' : '')).join(), S.memos.map((m) => m.id + m.st).join(), Object.keys(S.props).join(), Object.keys(S.soil).length, Object.keys(IMG).length, SCN_PLOT.filter((n) => SCN[n]).length].join('|');
   me.frame = (dt) => {
+    WIND.value = T;
+    if (decoArt !== 1 && DECO_PLANTS.every(([n]) => okImg(SCN[n]))) buildDeco();
     stepJoy(dt);
     // 누른 곳으로 걸어갈 때는 사진기가 슬며시 걷는 쪽을 따라간다(손으로 돌린 지 얼마 안 됐으면 가만히)
     if (AV.path.length && T - me.userT > 1.2) { const [ti, tj] = AV.path[0], dx = ti + 0.5 - AV.x, dy = tj + 0.5 - AV.y; if (Math.hypot(dx, dy) > 0.05) me.turnTo = Math.atan2(-dx, -dy); }
@@ -2964,7 +3186,10 @@ const W3 = (() => {
         // 사진기 ↔ 플레이어 선분까지의 거리로 — 그 사이에 서 있으면 옅게
         const ux = hx - cx, uz = hz - cz, L2 = ux * ux + uz * uz || 1, t0 = clamp(((m.position.x - cx) * ux + (m.position.z - cz) * uz) / L2, 0, 1);
         const qx = cx + ux * t0 - m.position.x, qz = cz + uz * t0 - m.position.z, dd = Math.hypot(qx, qz), near = Math.hypot(m.position.x - cx, m.position.z - cz);
-        m.userData.fade = me.dist > 0.6 && t0 < 0.98 ? clamp((dd - 0.35) / 0.6, 0.18, 1) : near < 1.6 ? clamp((near - 0.7) / 0.9, 0, 1) : 1;
+        // 넓은 나무일수록 넉넉하게 — 사진기 바로 앞의 큰 그림이 화면을 덮지 않게
+        const hw = Math.abs(m.scale.x) * 0.5, R0 = Math.max(1.6, hw * 1.6 + 0.9);
+        m.userData.fade = me.dist > 0.6 && t0 < 0.98 ? clamp((dd - 0.3 - hw * 0.55) / 0.6, m.scale.y > 1.8 ? 0.1 : 0.18, 1) * clamp((near - R0 * 0.45) / (R0 * 0.55), 0, 1)
+          : near < R0 ? clamp((near - R0 * 0.45) / (R0 * 0.55), 0, 1) : 1;
         if (!m.userData.hit || (m.userData.hit.kind !== 'memo' && m.userData.hit.kind !== 'prop')) m.material.opacity = m.userData.fade;
       }
     }
@@ -2972,6 +3197,7 @@ const W3 = (() => {
     for (const c of clouds) { const u = c.userData; u.a += u.v * dt * 0.02; c.position.set(cx + Math.cos(u.a) * u.d, u.y, cz + Math.sin(u.a) * u.d); }
     waveTex.offset.set(T * 0.006, T * 0.0042);
     beam.rotation.y = T * 0.5;
+    for (const c of deco.children) if (c.userData.bob) { c.position.y = SEA - 0.06 + Math.sin(T * 1.4) * 0.03; c.rotation.z = Math.sin(T * 1.1) * 0.05; }
     // 주인공 — 뒷모습에선 보이고, 1인칭에선 숨는다. 걷기 · 숨쉬기 · 몸짓은 정점 셰이더(rigStep), 돌아서기는 종이 뒤집기(flipStep)
     if (hero) {
       const X = wX(AV.x), Z = wZ(AV.y), y0 = groundY(X, Z);
@@ -3038,7 +3264,8 @@ const W3 = (() => {
   me.state = () => ({ on: me.on, ok: me.ok, view: me.view(), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), dist: +me.dist.toFixed(2), front: me.front, act: me.frontAct && me.frontAct.label, hero: !!(hero && hero.visible), objs: pickables.length,
     heroV: hero ? { id: personOf(S.who).id, view: heroF.view, mir: heroF.mir, img: okImg(personImg(heroF.view)), w: +((hero.userData.nom || hero.scale).w ?? hero.scale.x).toFixed(3), h: +((hero.userData.nom || hero.scale).h ?? hero.scale.y).toFixed(3) } : null,
     pet: petM ? { id: petOf(S.pet).id, view: pet.view, mir: pet.mir, vis: petM.visible, img: okImg(petImg(pet.view)), w: +((petM.userData.nom || {}).w ?? petM.scale.x).toFixed(3), h: +((petM.userData.nom || {}).h ?? petM.scale.y).toFixed(3), x: +pet.x.toFixed(2), y: +pet.y.toFixed(2) } : null,
-    anim: { walk: +HA.walk.toFixed(2), ph: +HA.ph.toFixed(2), act: HA.act ? HA.act.kind : '', crouch: +HA.crouch.toFixed(2), lean: +HA.lean.toFixed(2), parts: PS.length, held: heldM.visible, flip: !!HA.flip, eye: +camera.position.y.toFixed(2), lift: hero ? +(hero.position.y - groundY(hero.position.x, hero.position.z)).toFixed(4) : 0 } });
+    anim: { walk: +HA.walk.toFixed(2), ph: +HA.ph.toFixed(2), act: HA.act ? HA.act.kind : '', crouch: +HA.crouch.toFixed(2), lean: +HA.lean.toFixed(2), parts: PS.length, held: heldM.visible, flip: !!HA.flip, eye: +camera.position.y.toFixed(2), lift: hero ? +(hero.position.y - groundY(hero.position.x, hero.position.z)).toFixed(4) : 0 },
+    scene: { scn: Object.keys(SCN).length, deco: decoArt, grass: GRASS.length, farTrees: farTrees.reduce((n, t) => n + t.count, 0), plantArt: dyn.children.filter((c) => c.userData.hit && c.userData.hit.kind === 'plant' && c.material.map && c.material.map.image && c.material.map.image.tagName === 'IMG').length } });
   return me;
 })();
 
