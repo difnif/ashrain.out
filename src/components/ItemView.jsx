@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ItemQuestion from "./ItemQuestion";
 import MathText, { mathHtml, ensureMathCss } from "./MathText";
 import { figureHtml } from "./ItemFigure";
+import { itemHasAv, useAvReady } from "../lib/avFigure";
 import { CIRCLED, isChoiceCorrect, isCorrect, kindOf } from "../lib/answers";
 import { solutionLevels, hasRubric, logAttempt } from "../lib/items";
 import { distractorTag, mcLabel } from "../lib/misconceptions";
@@ -162,7 +163,8 @@ function ItemViewInner({
   const answered = !!res;
   const pending = !!res?.pending;                  // 서술형 자기 채점 대기
   const showSol = showSolution && (answered || reveal);
-  const solHtml = useMemo(() => solutionHtml(item), [item]);
+  const avV = useAvReady(itemHasAv(item));
+  const solHtml = useMemo(() => solutionHtml(item), [item, avV]);
   const levelsN = useMemo(() => solutionLevels(item).length, [item]);
 
   useEffect(() => { ensureIvCss(); ensureMathCss(); }, []);

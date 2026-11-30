@@ -3,20 +3,22 @@
 //   #/solve/set/<conceptId>     설정 카드 → 세트 풀기 → 결과 화면
 //   #/solve/item/<itemId>       문항 1개 다시 풀기 (오답노트 등에서) — hash 에 from=wrong 이 있으면 오답노트로 돌아간다
 // props: { conceptId, itemId, hash }  (App.jsx 가 라우팅)
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../supabaseClient";
 import SolveShell, { useToast } from "./SolveShell";
-import ItemPicker from "./ItemPicker";
+import PracticePicker from "./PracticePicker";
 import ItemView from "../../components/ItemView";
 import MathText from "../../components/MathText";
 import { listConcepts } from "../../lib/concepts";
-import { UNIT_NAMES, countLive, fetchLiveItems, fetchItem, diversify } from "../../lib/items";
+import { CONCEPT_UNIT_NAMES as UNIT_NAMES, countLive, fetchItem } from "../../lib/items";
 import { saveItemWrongNotes } from "../../lib/wrongnotes";
 import {
-  N_OPTIONS, QTYPE_OPTIONS, BAND_OPTIONS, bandLevels, qtypesOf, readSetConfig, saveSetConfig,
+  QTYPE_OPTIONS, qtypesOf,
   assembleSet, newSetId, summarizeResults, groupMisconceptions, wrongEntries, resultMessage,
   correctAnswerText, myAnswerText, questionPreview, fmtClock, saveLastResult, readLastResult,
 } from "../../lib/setplay";
+import { LEVELS, N_MIN, N_MAX, N_CHIPS, PCT_PRESETS, normalizeMix, quotas, pctSum, pickReview, mixNotes } from "../../lib/practiceMix";
+import { loadHistory, forgetHistory, seenInScope, buildSet, openDiffCounts, mineDig } from "../../lib/practiceData";
 import "./solve.css";
 
 const CSS = `
@@ -71,9 +73,7 @@ export default function ItemPlay({ conceptId, itemId, hash }) {
   if (!cid) {
     return (
       <SolveShell title="문제 풀기" back="#/study/practice" toast={toast}>
-        <ItemPicker mode="concept" filter={{ qtypes: ["choice", "short"] }}
-          hint="개념을 고르면 문항 수·유형·난이도를 정하고 바로 풀 수 있어요."
-          onPickConcept={(c) => { location.hash = `#/solve/set/${c.id}`; }} />
+        <PracticePicker hint="개념을 고르면 문항 수·유형·난이도를 정하고 바로 풀 수 있어요." />
       </SolveShell>
     );
   }
@@ -81,10 +81,20 @@ export default function ItemPlay({ conceptId, itemId, hash }) {
 }
 
 // ── 개념 세트: 설정 → 풀기 → 결과 ─────────────────────────────────────────────
+// conceptId 는 하나(m1-1-03) 또는 여러 개를 「+」로 이은 것(m1-1-03+m1-1-04) — 연습문제에서 꾹 눌러 고른 묶음.
+// 설정(2026-11-30): 문항 수 5 ~ 40 · 유형 · 난이도 5단계(하 · 중하 · 중 · 중상 · 상) 비율(%) · 복습 섞기(망각 곡선) — 규칙은 lib/practiceMix.js
+const LS_MIX = "ash.solve.mix";
+const readMix = () => { try { return normalizeMix(JSON.parse(localStorage.getItem(LS_MIX) || "null")); } catch { return normalizeMix(null); } };
+const saveMix = (m) => { try { localStorage.setItem(LS_MIX, JSON.stringify(m)); } catch { /* 무시 */ } };
+
 function ConceptSet({ conceptId, uid, toast, setToast }) {
-  const [concept, setConcept] = useState(undefined);   // undefined 로딩 · null 없음
-  const [cfg, setCfg] = useState(() => readSetConfig());
+  const ids = String(conceptId || "").split("+").map((x) => x.trim()).filter(Boolean);
+  const multi = ids.length > 1;
+  const [concepts, setConcepts] = useState(undefined);  // undefined 로딩 · [] 없음
+  const [cfg, setCfg] = useState(() => readMix());
   const [count, setCount] = useState(null);
+  const [byLv, setByLv] = useState(null);                // 단계별 열린 문항 수(묶음 합)
+  const [digest, setDigest] = useState(null);
   const [phase, setPhase] = useState("config");         // config | loading | play | result
   const [items, setItems] = useState([]);
   const [setId, setSetId] = useState(null);
@@ -94,55 +104,82 @@ function ConceptSet({ conceptId, uid, toast, setToast }) {
   const [err, setErr] = useState(null);
   const [noteState, setNoteState] = useState("idle");   // idle | saving | done
   const [openIdx, setOpenIdx] = useState(null);
+  const [dig, setDig] = useState(null);                  // 채굴 결과 { dug:[…] } | "none"
 
   useEffect(() => {
     let alive = true;
-    conceptsOnce().then((list) => { if (alive) setConcept((list || []).find((c) => c.id === conceptId) || null); });
+    conceptsOnce().then((list) => { if (alive) setConcepts(ids.map((id) => (list || []).find((c) => c.id === id)).filter(Boolean)); });
     return () => { alive = false; };
-  }, [conceptId]);
+  }, [conceptId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const qtypes = qtypesOf(cfg.qtype);
+  useEffect(() => {
+    let alive = true;
+    setCount(null); setByLv(null);
+    Promise.all(ids.map((c) => countLive({ conceptId: c, qtypes }))).then((ns) => { if (alive) setCount(ns.reduce((a, b) => a + b, 0)); });
+    openDiffCounts(ids, qtypes).then((m) => {
+      if (!alive || !m) return;
+      const lv = [0, 0, 0, 0, 0];
+      for (const c of ids) for (const [d, n] of Object.entries(m[c] || {})) if (lv[d - 1] != null) lv[d - 1] += Number(n) || 0;
+      setByLv(lv);
+    });
+    return () => { alive = false; };
+  }, [conceptId, cfg.qtype]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;
-    setCount(null);
-    countLive({ conceptId, qtypes: qtypesOf(cfg.qtype) }).then((n) => { if (alive) setCount(n); });
+    loadHistory(uid).then((d) => { if (alive) setDigest(d); });
     return () => { alive = false; };
-  }, [conceptId, cfg.qtype]);
+  }, [uid]);
 
   useEffect(() => { toTop(); }, [phase, idx]);
 
-  // 결과 화면에 들어오면 최근 결과를 남긴다 (홈에서 보여 줄 용도)
+  const title = !concepts ? "…" : !concepts.length ? conceptId
+    : multi ? `개념 ${concepts.length}개 묶음` : concepts[0].title;
+  const unitName = !multi && concepts?.[0] ? UNIT_NAMES[concepts[0].unit_id] || "" : "";
+
+  // 결과 화면에 들어오면 최근 결과를 남기고, 채굴을 부른다(서버가 첫 답 기록으로 다시 센다)
   useEffect(() => {
     if (phase !== "result" || !items.length) return;
     const s = summarizeResults(results, items.length);
-    saveLastResult({ conceptId, title: concept?.title || null, n: s.n, ok: s.ok });
+    saveLastResult({ conceptId, title, n: s.n, ok: s.ok });
+    forgetHistory();
+    if (!uid || !setId) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      mineDig(setId).then((r) => { if (alive) setDig(r && Array.isArray(r.dug) ? r : "none"); });
+    }, 1200);                                            // 마지막 답 기록이 들어갈 틈
+    return () => { alive = false; clearTimeout(t); };
   }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const seenN = digest ? seenInScope(digest, ids).size : 0;
+  const preview = useMemo(() => {
+    if (!digest) return { reviewN: 0 };
+    const q = quotas(cfg.n, cfg.pct);
+    return { reviewN: cfg.review ? pickReview(seenInScope(digest, ids), digest.tpl, cfg.n, q).length : 0 };
+  }, [digest, cfg.n, cfg.pct, cfg.review, conceptId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 세트 시작. fixed 가 있으면 그 문항들로(틀린 문제 다시 풀기), 없으면 설정대로 새로 뽑는다 */
   const start = async (fixed = null) => {
-    setErr(null); setNotice(null); setPhase("loading");
+    setErr(null); setNotice(null); setDig(null); setPhase("loading");
     try {
-      let picked, relaxed = false, short = 0;
+      let picked;
+      const msgs = [];
       if (fixed) {
         ({ items: picked } = assembleSet({ primary: fixed, n: fixed.length }));
       } else {
-        const n = cfg.n, qtypes = qtypesOf(cfg.qtype), levels = bandLevels(cfg.band);
-        let primary, fallback = [];
-        if (levels) {
-          const pools = await Promise.all(levels.map((d) => fetchLiveItems({ conceptId, qtypes, difficulty: d, n, pool: Math.max(60, n * 4) })));
-          primary = pools.flat();
-          if (primary.length < n) fallback = await fetchLiveItems({ conceptId, qtypes, n: n * 2, pool: Math.max(80, n * 8) });
-        } else {
-          primary = await fetchLiveItems({ conceptId, qtypes, n, pool: Math.max(80, n * 4) });
-        }
-        ({ items: picked, relaxed, short } = assembleSet({ primary, fallback, n, diversify }));
-        saveSetConfig(cfg);
+        const d = digest || await loadHistory(uid);
+        const r = await buildSet({ conceptIds: ids, qtypes, n: cfg.n, pct: cfg.pct, review: cfg.review, digest: d });
+        picked = r.items;
+        if (r.reviewN) msgs.push(`복습 ${r.reviewN}문항을 섞었어요(🔁 표시).`);
+        if (r.borrowed) msgs.push(`고른 난이도 문항이 모자라 가까운 난이도에서 ${r.borrowed}문항을 채웠어요.`);
+        if (r.oldFill) msgs.push(`새 문제가 모자라 예전에 푼 문제 ${r.oldFill}문항을 넣었어요.`);
+        if (r.short) msgs.push(`지금 열린 문항으로는 ${picked.length}문항까지예요 — 90 % 이상 맞히면 더 캐낼 수 있어요.`);
+        saveMix(cfg);
       }
       if (!picked.length) { setPhase("config"); setErr("조건에 맞는 문항이 없어요. 유형이나 난이도를 바꿔 보세요."); return; }
-      const msgs = [];
-      if (relaxed) msgs.push("고른 난이도의 문항이 부족해서 다른 난이도도 섞었어요.");
-      if (short) msgs.push(`문항이 ${picked.length}개만 준비됐어요.`);
       setNotice(msgs.length ? msgs.join(" ") : null);
-      setItems(picked); setSetId(newSetId(conceptId)); setIdx(0); setResults([]); setOpenIdx(null); setNoteState("idle");
+      setItems(picked); setSetId(newSetId(multi ? "mix" : ids[0])); setIdx(0); setResults([]); setOpenIdx(null); setNoteState("idle");
       setPhase("play");
     } catch {
       setPhase("config"); setErr("문항을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
@@ -179,52 +216,87 @@ function ConceptSet({ conceptId, uid, toast, setToast }) {
     setToast(r.added ? `오답노트에 ${r.added}문항을 추가했어요${r.skipped ? ` · 이미 있는 ${r.skipped}문항은 건너뜀` : ""}` : "이미 오답노트에 있는 문항이에요");
   };
 
-  const title = concept?.title || (concept === null ? conceptId : "…");
-  const unitName = UNIT_NAMES[concept?.unit_id] || "";
-
   // ── 설정 ──
   if (phase === "config" || phase === "loading") {
     const empty = count === 0;
     const last = readLastResult();
+    const q = quotas(cfg.n, cfg.pct);
+    const psum = pctSum(cfg.pct);
+    const setPct = (i, v) => { const pct = cfg.pct.slice(); pct[i] = Math.max(0, Math.min(100, Math.round(Number(v) || 0))); setCfg({ ...cfg, pct }); };
+    const fixRest = () => {                               // 합을 100 으로 — 가장 큰 칸에서 맞춘다
+      const pct = cfg.pct.slice(); const k = pct.indexOf(Math.max(...pct));
+      pct[k] = Math.max(0, pct[k] + (100 - psum)); setCfg({ ...cfg, pct });
+    };
+    const notes = mixNotes({ n: cfg.n, pct: cfg.pct, review: cfg.review, reviewN: preview.reviewN, hasHistory: seenN > 0, conceptsN: ids.length });
     return (
       <SolveShell title="문제 풀기" back="#/study/practice" toast={toast}>
         <div className="sv-card">
           <div className="ip-title">{title}</div>
           <div className="sv-small">
-            {unitName}{concept?.subtitle ? ` · ${concept.subtitle}` : ""} · 공개 문항 {count == null ? "…" : `${count}개`}
+            {unitName}{!multi && concepts?.[0]?.subtitle ? ` · ${concepts[0].subtitle}` : ""}{unitName ? " · " : ""}열린 문항 {count == null ? "…" : `${count}개`}
           </div>
+          {multi && concepts && (
+            <div className="sv-row wrap" style={{ gap: 4, marginTop: 6 }}>
+              {concepts.map((c) => <span key={c.id} className="sv-chip" style={{ cursor: "default" }}>{UNIT_NAMES[c.unit_id] || ""} {c.title}</span>)}
+            </div>
+          )}
           {last && last.conceptId === conceptId && last.n > 0 && (
             <div className="ip-last">최근 결과 {last.ok}/{last.n} · {new Date(last.at).toLocaleDateString("ko-KR", { month: "short", day: "numeric" })}</div>
           )}
           <div className="sv-sec">문항 수</div>
-          <div className="sv-row wrap" style={{ gap: 6 }}>
-            {N_OPTIONS.map((n) => (
-              <button key={n} className={"sv-chip" + (cfg.n === n ? " on" : "")} onClick={() => setCfg({ ...cfg, n })}>{n}문항</button>
+          <div className="mx-n">
+            <input type="range" min={N_MIN} max={N_MAX} step={1} value={cfg.n} aria-label="문항 수" onChange={(e) => setCfg({ ...cfg, n: Number(e.target.value) })} />
+            <span className="v">{cfg.n}문항</span>
+          </div>
+          <div className="sv-row wrap" style={{ gap: 6, marginTop: 6 }}>
+            {N_CHIPS.map((n) => (
+              <button key={n} className={"sv-chip" + (cfg.n === n ? " on" : "")} onClick={() => setCfg({ ...cfg, n })}>{n}</button>
             ))}
           </div>
           <div className="sv-sec">유형</div>
           <div className="sv-row wrap" style={{ gap: 6 }}>
-            {QTYPE_OPTIONS.map((q) => (
-              <button key={q.key} className={"sv-chip" + (cfg.qtype === q.key ? " on" : "")} onClick={() => setCfg({ ...cfg, qtype: q.key })}>{q.label}</button>
+            {QTYPE_OPTIONS.map((o) => (
+              <button key={o.key} className={"sv-chip" + (cfg.qtype === o.key ? " on" : "")} onClick={() => setCfg({ ...cfg, qtype: o.key })}>{o.label}</button>
             ))}
           </div>
-          <div className="sv-sec">난이도</div>
-          <div className="sv-row wrap" style={{ gap: 6 }}>
-            {BAND_OPTIONS.map((b) => (
-              <button key={b.key} className={"sv-chip" + (cfg.band === b.key ? " on" : "")} onClick={() => setCfg({ ...cfg, band: b.key })}>
-                {b.label}{b.sub ? <span className="sv-small"> {b.sub}</span> : null}
-              </button>
+          <div className="sv-sec">난이도 비율 (%)</div>
+          <div className="mx-grid">
+            {LEVELS.map((l, i) => (
+              <label key={l.d} className="mx-cell">
+                <div className="lb">{l.label}</div>
+                <input type="number" inputMode="numeric" min={0} max={100} value={cfg.pct[i]} aria-label={`${l.label} 비율`}
+                  onFocus={(e) => e.target.select()} onChange={(e) => setPct(i, e.target.value)} />
+                <div className="ct">{q[i]}문항{byLv ? ` / ${byLv[i]}` : ""}</div>
+              </label>
             ))}
+          </div>
+          <div className={"mx-sum" + (psum !== 100 ? " bad" : "")}>
+            합 {psum}%{psum !== 100 ? " — 100 %가 아니어도 비율대로 나눠요 " : ""}
+            {psum !== 100 && <button className="sv-btn sm ghost" onClick={fixRest}>100 %로 맞추기</button>}
+          </div>
+          <div className="sv-row wrap" style={{ gap: 6, marginTop: 6 }}>
+            {PCT_PRESETS.map((p) => (
+              <button key={p.key} className={"sv-chip" + (p.pct.join() === cfg.pct.join() ? " on" : "")} onClick={() => setCfg({ ...cfg, pct: p.pct.slice() })}>{p.label}</button>
+            ))}
+          </div>
+          <div className="sv-sec">복습 섞기</div>
+          <div className="sv-row wrap" style={{ gap: 6 }}>
+            <button className={"sv-chip" + (cfg.review ? " on" : "")} onClick={() => setCfg({ ...cfg, review: true })}>🔁 알아서 섞기</button>
+            <button className={"sv-chip" + (!cfg.review ? " on" : "")} onClick={() => setCfg({ ...cfg, review: false })}>새 문제만</button>
           </div>
           {err && <div className="ip-err">{err}</div>}
           <button className="sv-btn pri full" style={{ marginTop: 16 }} disabled={empty || count == null || phase === "loading"} onClick={() => start()}>
-            {phase === "loading" ? "문항을 고르는 중…" : "시작"}
+            {phase === "loading" ? "문항을 고르는 중…" : `${cfg.n}문항 출제하기`}
           </button>
+          <div className="mx-notes" aria-label="출제 안내">
+            <b>이렇게 출제해요</b>
+            <ul>{notes.map((t, i) => <li key={i}>{t}</li>)}</ul>
+          </div>
         </div>
         {empty && (
           <div className="sv-empty">
-            이 개념에는 아직 공개된 문항이 없어요.<br />
-            <a href="#/solve/set">다른 개념 고르기</a>
+            이 개념에는 아직 열린 문항이 없어요.<br />
+            <a href="#/study/practice">다른 개념 고르기</a>
           </div>
         )}
       </SolveShell>
@@ -243,6 +315,9 @@ function ConceptSet({ conceptId, uid, toast, setToast }) {
           {!done && <button className="sv-btn sm ghost" onClick={skip}>건너뛰기</button>}
         </div>
         {notice && <p className="sv-sub">{notice}</p>}
+        {cur._review && (
+          <p className="sv-sub" style={{ margin: "0 0 6px" }}>🔁 복습 문제 — {Math.max(1, Math.round(cur._review.days))}일 전에 {cur._review.lastCorrect ? "맞힌" : "틀린"} 문제예요(기억 약 {Math.round(cur._review.R * 100)}%).</p>
+        )}
         <ItemView key={cur.id} item={cur} index={idx} uid={uid} setId={setId} seq={idx + 1}
           onAnswered={record} onNext={goNext} nextLabel={idx + 1 < items.length ? "다음 문제" : "결과 보기"} onToast={setToast} />
       </SolveShell>
@@ -259,6 +334,9 @@ function ConceptSet({ conceptId, uid, toast, setToast }) {
         <div className="sv-bar"><i style={{ width: `${sum.pct}%` }} /></div>
         <p className="ip-msg">{resultMessage(sum.pct, sum.n)}</p>
       </div>
+
+      {dig && dig !== "none" && <MineResult dig={dig} concepts={concepts} />}
+      {dig === "none" && null}
 
       {groups.length > 0 && (
         <div className="sv-card">
@@ -303,12 +381,37 @@ function ConceptSet({ conceptId, uid, toast, setToast }) {
         )}
         {wrong.length > 0 && <button className="sv-btn full" onClick={() => start(wrong.map((e) => e.item))}>틀린 문제만 다시 풀기</button>}
         <div className="sv-grid2">
-          <button className="sv-btn" onClick={() => start()}>같은 개념 새 세트</button>
-          <button className="sv-btn" onClick={() => { location.hash = "#/solve/set"; }}>다른 개념 고르기</button>
+          <button className="sv-btn" onClick={() => start()}>{multi ? "같은 묶음 새 세트" : "같은 개념 새 세트"}</button>
+          <button className="sv-btn" onClick={() => { location.hash = "#/study/practice"; }}>다른 개념 고르기</button>
         </div>
         <button className="sv-btn ghost full" onClick={() => { location.hash = "#/study/practice"; }}>공부하기 홈</button>
       </div>
     </SolveShell>
+  );
+}
+
+/** ⛏ 채굴 결과 카드 — 서버(mine_dig)가 센 개념별 결과 */
+function MineResult({ dig, concepts }) {
+  const name = (id) => (concepts || []).find((c) => c.id === id)?.title || id;
+  const got = (dig.dug || []).filter((d) => d.opened > 0);
+  const done = (dig.dug || []).filter((d) => d.done);
+  return (
+    <div className="sv-card mine-card">
+      <div className="sv-sec" style={{ marginTop: 0 }}>⛏ 채굴</div>
+      {got.length ? (
+        <>
+          <div style={{ fontWeight: 800, lineHeight: 1.5 }}>
+            {got.map((d) => `「${name(d.concept_id)}」 ${d.opened}문항`).join(" · ")}을 캐냈어요 — 이제 모두에게 열렸어요.
+          </div>
+          {done.length > 0 && <div className="sv-small" style={{ marginTop: 4 }}>{done.map((d) => `「${name(d.concept_id)}」`).join(" · ")} 광맥을 끝까지 캤어요!</div>}
+        </>
+      ) : (
+        <div className="sv-small" style={{ lineHeight: 1.6 }}>
+          {(dig.dug || []).length ? "이 광맥은 이미 다 캤어요." : "한 개념에서 5문제 이상 풀고 90 % 이상(처음 낸 답 기준) 맞히면, 그 개념의 묻힌 문항이 모두에게 열려요. 같은 개념은 하루 세 번까지 캘 수 있어요."}
+        </div>
+      )}
+      {dig.total != null && <div className="mine-row"><span>함께 캐낸 문항 <b>{Number(dig.total).toLocaleString("ko-KR")}</b></span></div>}
+    </div>
   );
 }
 

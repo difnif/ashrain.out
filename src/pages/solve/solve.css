@@ -57,3 +57,34 @@
   color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; outline: none; }
 .sv-search:focus { border-color: var(--accent); }
 .sv-search::placeholder { color: var(--muted); }
+
+/* 연습문제 — 여러 개념 고르기 · 추천 조합 (2026-11-30) */
+.sv-item.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.sv-ck { flex: none; width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--border); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; color: var(--accent); }
+.sv-item.on .sv-ck { border-color: var(--accent); }
+.sv-why { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 800; color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+.sv-selbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(78px + env(safe-area-inset-bottom, 0px)); width: min(660px, calc(100vw - 20px)); z-index: 40;
+  background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; padding: 10px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.22); }
+.sv-selhead { font-size: 13px; margin-bottom: 6px; }
+.sv-selchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px; }
+.sv-selchips .sv-chip { white-space: nowrap; flex: none; }
+.sv-pop { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.42); display: flex; align-items: flex-end; justify-content: center; padding: 14px; }
+.sv-popcard { width: min(520px, 100%); background: var(--surface); border-radius: 16px; padding: 14px; margin-bottom: env(safe-area-inset-bottom, 0px); }
+/* 출제 설정 — 난이도 비율 */
+.mx-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.mx-cell { border: 1px solid var(--border); border-radius: 10px; padding: 6px 4px; text-align: center; background: var(--surface2); }
+.mx-cell .lb { font-size: 12px; font-weight: 800; }
+.mx-cell input { width: 100%; box-sizing: border-box; text-align: center; font: inherit; font-size: 16px; font-weight: 800; border: none; background: transparent; color: var(--text); padding: 2px 0; }
+.mx-cell .ct { font-size: 11px; color: var(--muted); }
+.mx-sum { font-size: 12px; margin-top: 6px; color: var(--muted); }
+.mx-sum.bad { color: var(--bad); font-weight: 700; }
+.mx-notes { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--surface2); border: 1px dashed var(--border); font-size: 12.5px; line-height: 1.65; color: var(--muted); }
+.mx-notes b { color: var(--text); }
+.mx-notes ul { margin: 4px 0 0; padding-left: 18px; }
+.mx-n { display: flex; align-items: center; gap: 8px; }
+.mx-n input[type=range] { flex: 1; accent-color: var(--accent); }
+.mx-n .v { min-width: 54px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.mine-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--surface)), var(--surface)); }
+.mine-big { font-size: 26px; font-weight: 900; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.mine-row { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.mine-news { margin: 8px 0 0; padding-left: 16px; font-size: 12.5px; line-height: 1.6; }
