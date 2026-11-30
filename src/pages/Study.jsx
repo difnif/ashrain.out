@@ -10,7 +10,8 @@ import { getRecentConcepts } from "../lib/review";
 import { TEST_TYPES, describeTimer, presetOf, isExamOpen } from "../lib/exam";
 import { swrConcepts } from "../lib/studyCache";
 import { koFilter } from "../lib/koSearch";
-import ItemPicker from "./solve/ItemPicker";
+import PracticePicker from "./solve/PracticePicker";
+import MineCounter from "../components/MineCounter";
 import { CATEGORIES, loadIndex, readProgress, setProgressUser, pad2 } from "../lib/conceptsets";
 import { supabase } from "../supabaseClient";
 import { AV_CATS, AV_LEVELS, avOfCat, avOfLevel, weekCard, unitCard } from "../lib/av";
@@ -266,7 +267,7 @@ function ConceptSub() {
   );
 }
 
-/* ── 연습문제: 최근 세트 + 개념 골라 세트 시작 ── */
+/* ── 연습문제: 채굴 카운터 + 최근 세트 + 개념 골라 세트 시작(꾹 누르면 여러 개 · 추천 조합) ── */
 function PracticeSub() {
   const last = readLastResult();
   return (
@@ -282,8 +283,8 @@ function PracticeSub() {
           </div>
         </div>
       )}
-      <ItemPicker hint="개념을 고르면 문항 세트(5·10·20)가 시작돼요. 풀고 나면 해설과 도형 애니메이션이 열려요."
-        onPickConcept={(c) => (location.hash = `#/solve/set/${encodeURIComponent(c.id)}`)} />
+      <MineCounter />
+      <PracticePicker hint="개념을 고르면 문항 수(5 ~ 40) · 난이도 비율(하 ~ 상)을 정해 출제해요. 풀고 나면 해설과 도형 애니메이션이 열려요." />
     </>
   );
 }

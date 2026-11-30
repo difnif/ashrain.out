@@ -22,6 +22,7 @@ import { figureHtml } from "./ItemFigure";
 import { solutionLevels } from "../lib/items";
 import { bustStudyCache } from "../lib/studyCache";
 import AdminSangwaDist from "./AdminSangwaDist";
+import AdminElemLoad from "./AdminElemLoad";
 
 const PAGE = 50;
 const UNIT_ORDER = ["m1-1", "m1-2", "m2-1", "m2-2", "m3-1", "m3-2", "h1-1", "h1-2", "h2-1", "h2-2", "h3-1", "h3-2", "h3-3"];
@@ -397,6 +398,7 @@ export default function AdminItemReview() {
           <button className="irv-btn" disabled={busy} onClick={() => bulkStatus("live", "draft")}>live → draft</button>
         </div>
       </div>
+      <AdminElemLoad />
 
       <div className="irv-filters">
         <select value={unit} onChange={(e) => { setUnit(e.target.value); setCid("all"); setTpl("all"); }}>

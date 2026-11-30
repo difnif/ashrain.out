@@ -60,8 +60,24 @@ function applyFilters(q, { conceptId, conceptIds, unitId, qtypes, withRubric, di
  * 공개(live) 문항 n개 — 무작위 표본 + 템플릿 다양성.
  * opts: { conceptId | conceptIds[], unitId, qtypes:["choice","short"], withRubric, withFigure, difficulty, n=10, pool=80 }
  */
+// 열린 문항 빠른 길(2026-11-30, 채굴): 학생 RLS 아래에서는 개념 색인을 못 써 표 전체를 훑는다(1 ~ 3초).
+// 서버 함수 open_items / open_count 가 색인으로 열린 문항(+ 내가 푼 문항)만 찾는다(수십 ms). 함수가 없으면 옛 길로.
+const rpcArgs = ({ conceptId, conceptIds, unitId, qtypes, withRubric, difficulty, withFigure } = {}) => ({
+  p_concept: conceptId || null,
+  p_concepts: !conceptId && Array.isArray(conceptIds) && conceptIds.length ? conceptIds : null,
+  p_unit: unitId || null,
+  p_qtypes: Array.isArray(qtypes) && qtypes.length ? qtypes : null,
+  p_rubric: !!withRubric, p_figure: !!withFigure, p_difficulty: difficulty || null,
+});
+let rpcOk = true;
+
 export async function fetchLiveItems(opts = {}) {
   const n = opts.n ?? 10, pool = Math.max(opts.pool ?? 80, n * 4);
+  if (rpcOk) {
+    const { data, error } = await supabase.rpc("open_items", { ...rpcArgs(opts), p_limit: pool, p_seed: Math.random().toString(36).slice(2) });
+    if (!error) return diversify(shuffle(data || []), n);
+    if (error.code === "PGRST202" || /open_items/.test(error.message || "")) rpcOk = false; else throw error;
+  }
   let q = applyFilters(supabase.from("test_items").select(ITEM_COLS), opts);
   // 표본 편향을 줄이려고 정렬 축을 바꿔 가며 뽑는다 (RLS 아래 offset 랜덤은 비싸서 생략)
   const axis = ["created_at", "id", "difficulty", "param_index"][Math.floor(Math.random() * 4)];
@@ -93,6 +109,11 @@ export async function fetchItem(id) {
 
 /** 공개 문항 수 (head count) */
 export async function countLive(opts = {}) {
+  if (rpcOk) {
+    const { data, error } = await supabase.rpc("open_count", rpcArgs(opts));
+    if (!error) return Number(data) || 0;
+    if (error.code === "PGRST202" || /open_count/.test(error.message || "")) rpcOk = false; else return 0;
+  }
   const { count, error } = await applyFilters(supabase.from("test_items").select("id", { count: "exact", head: true }), opts);
   if (error) return 0;
   return count || 0;
