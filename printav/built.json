@@ -1509,6 +1509,10 @@
 "sub": "대분수 → 가분수 (분모 2 ~ 5)"
 }
 },
+"73FR78": {
+"frame": "mprint",
+"n": 99
+},
 "74M9RR": {
 "frame": "eprint",
 "n": 28
@@ -3773,6 +3777,10 @@
 "sub": "모양을 숫자로 바꾸기"
 }
 },
+"7HMWVB": {
+"frame": "mprint",
+"n": 50
+},
 "7M574Y": {
 "frame": "mprint",
 "n": 200
@@ -3780,6 +3788,18 @@
 "86KS5E": {
 "frame": "eprint",
 "n": 192
+},
+"8W4VXC": {
+"frame": "mprint",
+"n": 125
+},
+"96SJUU": {
+"frame": "mprint",
+"n": 50
+},
+"9N8HBH": {
+"frame": "mprint",
+"n": 60
 },
 "9RRQW8": {
 "frame": "mprint",
@@ -5434,6 +5454,10 @@
 "frame": "eprint",
 "n": 18
 },
+"C24A2X": {
+"frame": "mprint",
+"n": 100
+},
 "CNMNVJ": {
 "frame": "eprint",
 "n": 50,
@@ -5673,9 +5697,21 @@
 "sub": "진분수"
 }
 },
+"D62SQK": {
+"frame": "mprint",
+"n": 50
+},
+"DKK7ES": {
+"frame": "mprint",
+"n": 120
+},
 "DSNVFW": {
 "frame": "eprint",
 "n": 60
+},
+"DTM57G": {
+"frame": "mprint",
+"n": 140
 },
 "ED7M9E": {
 "frame": "eprint",
@@ -5697,9 +5733,21 @@
 "frame": "eprint",
 "n": 40
 },
+"GWPCNX": {
+"frame": "mprint",
+"n": 26
+},
+"H994UC": {
+"frame": "mprint",
+"n": 96
+},
 "HKUYA6": {
 "frame": "eprint",
 "n": 90
+},
+"J2DU5A": {
+"frame": "mprint",
+"n": 100
 },
 "JTS4QX": {
 "frame": "eprint",
@@ -6500,11 +6548,23 @@
 "frame": "eprint",
 "n": 30
 },
+"RCB854": {
+"frame": "mprint",
+"n": 32
+},
+"RCEPAV": {
+"frame": "mprint",
+"n": 50
+},
 "RXRHP7": {
 "frame": "eprint",
 "n": 30
 },
 "S5WU73": {
+"frame": "mprint",
+"n": 120
+},
+"SNKUPU": {
 "frame": "mprint",
 "n": 120
 },
@@ -6515,6 +6575,10 @@
 "TWAMVC": {
 "frame": "eprint",
 "n": 240
+},
+"V2PFHV": {
+"frame": "mprint",
+"n": 110
 },
 "VX94NT": {
 "frame": "eprint",

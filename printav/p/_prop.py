@@ -50,7 +50,7 @@ def graph(a, inv, pts, at=1):
                 if abs(y) <= R:
                     seg.append([X(x), Y(y)])
             if len(seg) > 1:
-                els.append({"k": "P", "pts": seg, "z": 0, "c": "blue", "sw": 4, "at": "p"})
+                els.append({"k": "P", "pts": thin(seg, 5), "z": 0, "c": "blue", "sw": 4, "at": "p"})
     else:
         x1 = min(R, R / abs(a)) if a else R
         els.append({"k": "L", "x": X(-x1), "y": Y(-a * x1), "x2": X(x1), "y2": Y(a * x1), "c": "blue", "sw": 4, "at": "p"})

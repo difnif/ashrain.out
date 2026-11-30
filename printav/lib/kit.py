@@ -339,3 +339,50 @@ def raster_fig(code, page, rect, key="q.pdf", dpi=200, box=(660, 680), pad=16, m
           "src": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()}
     conv = lambda px, py: (round(el["x"] + (px - rect[0]) * s, 1), round(el["y"] + (py - rect[1]) * s, 1))
     return {"kind": "dsl", "els": [el]}, conv, s
+
+def cell_fig(c, x0, x1, smax=4.2, zmin=24, pad=2, box=None, off=(0, 0), y0=None, y1=None):
+    """표의 한 칸(x0 ~ x1, 문항 자리 높이) 안의 길과 글자를 모두 그림으로 — 칸 안의 글(「옆면 둘레」 · 「a cm」)도 이름표.
+    칸 테두리(가는 세로 · 가로 막대)는 뺀다. → (그림 DSL, Conv, 길 목록) · 그릴 것이 없으면 (None, None, [])"""
+    from .figconv import Conv
+    R, bb = c.x.R, list(c.it["bbox"])
+    H = bb[3] - bb[1]                      # 칸 테두리 가늠은 문항 자리 전체 높이로
+    if y0 is not None:
+        bb[1] = y0
+    if y1 is not None:
+        bb[3] = y1
+    def ok(p):
+        r = p.rect
+        if p.tag in ("bg", "sep", "badge", "pill"):
+            return False
+        cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+        if not (x0 <= cx <= x1 and bb[1] - pad <= cy <= bb[3] + pad):
+            return False
+        w, h = r[2] - r[0], r[3] - r[1]
+        return not ((w <= 2 and h >= H * 0.6) or (h <= 2 and w >= (x1 - x0) * 0.8))
+    ps = [p for p in R.paths if ok(p)]
+    sp = [s for s in R.spans if s.x0 >= x0 - pad and s.x1 <= x1 + pad and bb[1] - pad <= s.cy <= bb[3] + pad and s.t.strip()]
+    if not ps:
+        return None, None, []
+    rs = [p.rect for p in ps] + [(s.x0, s.y0, s.x1, s.y1) for s in sp]
+    kw = dict(wmax=box[0], hmax=box[1]) if box else {}
+    C = Conv((min(r[0] for r in rs), min(r[1] for r in rs), max(r[2] for r in rs), max(r[3] for r in rs)), smax=smax, zmin=zmin, **kw)
+    C.ox += off[0]; C.oy += off[1]
+    els = [e for e in (C.path(p) for p in ps) if e]
+    from .core import unit_fix, hide_names
+    uf = (lambda t: t) if getattr(c.P.mod, "NO_UNIT_FIX", False) else unit_fix
+    for s in sp:
+        el = C.text(s.t.strip(), s.x0, s.y0, s.x1, s.y1, s.size, cy=s.cy)
+        el["s"] = uf(hide_names(el["s"], c.P.who))
+        els.append(el)
+    return {"kind": "dsl", "els": els}, C, ps
+
+def thin(pts, d=4.0):
+    """꺾은선 점 줄이기 — 바로 앞에 남긴 점에서 d 보다 가까운 점은 뺀다(첫 점 · 끝 점은 남김)"""
+    if len(pts) < 3:
+        return pts
+    out = [pts[0]]
+    for p in pts[1:-1]:
+        if math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]) >= d:
+            out.append(p)
+    out.append(pts[-1])
+    return out

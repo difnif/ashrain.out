@@ -131,7 +131,7 @@ class X:
                 t = "pill"
             elif k in ("rrect", "rect") and stroke_only and o["box_hmin"] <= h <= o["box_hmax"] and 8 <= w <= o["box_wmax"] and not [s for s in inside if not s.faint]:
                 t = "box"
-            elif k in ("rect", "rrect") and stroke_only is not None and len([x for x in inside if not x.faint]) >= 1 and sum(len(x.t) for x in inside) >= 14 and h <= 60 and not [q for q in R.paths if q is not p and q.tag not in ("bg", "bar", "sep", "frame") and _inside_r(q.rect, p.rect)]:
+            elif not o.get("no_note") and k in ("rect", "rrect") and stroke_only is not None and len([x for x in inside if not x.faint]) >= 1 and sum(len(x.t) for x in inside) >= 14 and h <= 60 and not [q for q in R.paths if q is not p and q.tag not in ("bg", "bar", "sep", "frame") and _inside_r(q.rect, p.rect)]:
                 t = "note"
             elif k in ("circle", "rrect") and w <= 30 and h <= 26 and inside and all(re.fullmatch(r"\(?%s[.)]?" % re.escape(self.no), x.t.strip()) for x in inside):
                 t = "badge"
