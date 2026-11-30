@@ -59,3 +59,39 @@
 - 3D에선 바람에 위쪽이 흔들리고(정점 셰이더), 밤에는 주인공보다 조금 더 어둡게 물든다.
 
 프롬프트와 설계는 BG-보드게임 프로젝트의 `claude/건축재배게임.md`.
+
+## prologue/ — 서장(꿈 → 해운대 → 잠수교 → 하얀 세상)의 그림 · 영상 자리(2026-11-30 정함)
+
+이 이름 그대로 두면 서장 연출이 쓴다. 없는 것은 코드 그림 · 사람 그림(`people/`)으로 대신한다 — 그래서 하나씩 채워도 된다.
+
+| 파일 | 장면(대본의 줄) | 권장 | 1차 고른 그림 중 후보 |
+|---|---|---|---|
+| `crack.webp` | 꿈 — 금이 간 어두운 벽("진정한 휴식은 사라지는 거래.") | 16:9 · 1920 | 서장 프롬프트 G2 |
+| `hd-sky.webp` | "그 순간 하늘이 보였다." — 누워서 올려다본 노을 하늘 | 16:9 · 1920 | `hd-lie-risk-16x9` |
+| `hd-sea.webp` | 해운대 앞 — 노을 · 보랏빛 바다 · 모래사장 | 21:9 · 2560 | `hd-sit-risk-21x9` |
+| `hd-left.webp` · `hd-right.webp` | 해운대 왼쪽 · 오른쪽(없어도 된다) | 21:9 · 2560 | 서장 프롬프트 G3 · G4 |
+| `hd-city.webp` | "등을 돌려 보니" — 사람들 · 간판 · 호텔 | 21:9 · 2560 | `hd-city-risk-21x9` |
+| `js-road.webp` | "그 순간 밤이 되었다." — 눈앞의 차도 | 21:9 · 2560 | `js-road-risk-21x9` |
+| `js-up.webp` | "내 머리 위로도 다리가 보이고" | 16:9 · 1920 | `js-fountain-…` · 서장 프롬프트 G5 |
+| `js-left.webp` | "왼편에는 빛나는 섬이 세 개" | 21:9 · 2560 | `js-left-…` |
+| `js-right.webp` | "오른편에는 강물, 그리고 건너에는 도시" | 21:9 · 2560 | `js-right-…` |
+| `col-sky.webp` | 컬러링 ① 밑그림 — 노을 지는 하늘(흰 바탕 · 닫힌 검은 선) | 16:9 · 1920 | `col-*` 중 하늘 · 서장 프롬프트 G1 |
+| `fall-<나>.mp4` (+ `fall-<나>.webp`) | "하염없이 떨어지는 꿈" — 되풀이 영상(+ 첫 장면 그림) | 영상 ≤ 720p · ≤ 2.5MB | 서장 프롬프트 A · B |
+| `lie-<나>.webp` | "들썩이는 어깨" — 위에서 내려다본 누운 나(어깨로 다가간다) | 16:9 · 2560(Upscale) | 서장 프롬프트 C |
+| `front-<앞사람>.webp` | 잠수교 — 몇 걸음 앞에 등지고 선 앞사람(장면째) | 16:9 · 1920 | 서장 프롬프트 D |
+| `turn-<앞사람>.mp4` | "앞사람이 뒤를 돌아보는 순간" — 위 그림에서 돌아보는 영상 | 영상 ≤ 720p · ≤ 2.5MB | 서장 프롬프트 E |
+| `params.json` | 그림마다 다른 자리(없어도 된다) | — | 아래 |
+
+- `<나>` · `<앞사람>`은 사람 id(`w-p1-0` …). 처음 고를 수 있는 여섯 — `w-p1-0` · `w-p1-2` · `w-p1-4` · `m-p3-0` · `m-p3-2` · `m-p3-4`. 앞사람은 반대 성별의 짝 번호(`w-p1-N` ↔ `m-p3-N`)라 `front-` · `turn-`도 이 여섯 id로 끝난다(내가 `w-p1-0`이면 `front-m-p3-0`).
+- 그림은 webp(품질 82 안팎, 한 장 500KB 아래), 영상은 mp4(H.264 · yuv420p · 소리 없음 · faststart). 폴더 전체 30MB 아래.
+- `params.json` — `{ "lie": { "w-p1-0": { "shoulder": [0.42, 0.38] } }, "turn": { "m-p3-0": { "face": 2.6 } }, "pano": { "hd-sea": { "horizon": 0.46 } } }`. shoulder는 그림 안의 어깨 자리(0 ~ 1, 왼쪽 위가 0 0), face는 얼굴이 다 보이는 때(초 — 이때 하얘진다), horizon은 수평선 높이. 없으면 가운데 · 영상 길이의 0.8 · 0.5로 본다.
+
+## models/ — 3D 모델(GLB) 자리(2026-11-30 정함 · 아직 비어 있다)
+
+- `three-gltf.min.js` — three.js r149에 맞춘 GLTFLoader · SkeletonUtils · MeshoptDecoder 묶음(전역 `THREE`에 붙는다, 70KB). r148부터 전역용 로더가 없어져 `scripts/haeuso-three/build-gltf.mjs`로 묶었다. `three.min.js` 뒤에 읽는다.
+- `models/manifest.json` — 무엇을 3D로 바꿀지 적는다. 없는 것은 지금처럼 그림(빌보드)으로 나온다.
+  `{ "v": 1, "people": { "w-p1-0": { "file": "people/w-p1-0.glb", "anims": { "idle": "Idle", "walk": "Walking", "run": "Running" } } }, "pets": { "jindo": { "file": "pets/jindo.glb", "anims": { "idle": "Idle", "walk": "Walk" } } }, "props": { "well": { "file": "props/well.glb" } }, "scenery": { "tree-apple": { "file": "scenery/tree-apple.glb" } } }`
+  - 열쇠는 게임의 id 그대로(사람 `PEOPLE` · 친구 `PETS` · 소품 `well` `basket` `bricks` `stump` `lantern` · 풍경 `scenery/`의 파일 이름).
+  - `anims`의 값은 그 GLB 안의 클립 이름. 클립이 다른 파일에 있으면 `{ "file": "people/w-p1-0.walk.glb", "clip": 0 }`(같은 뼈대여야 한다).
+- GLB: +Y가 위 · 앞은 +Z · 발이 원점. 키와 자리는 게임이 맞춘다(사람 1.62칸 · 친구는 `PETS`의 몸집 · 소품은 지금 그림 크기).
+- 무게: 사람 3만 삼각형 · 텍스처 2048 아래(한 개 6MB 아래), 친구 1.5만 · 1024(3MB), 소품 · 나무 1만 · 1024(2MB). 색 텍스처 하나면 된다(툰 셰이딩이라 금속 · 거칠기 · 노멀은 쓰지 않는다).

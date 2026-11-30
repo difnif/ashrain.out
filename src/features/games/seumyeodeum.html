@@ -111,6 +111,31 @@ button{font:inherit;color:inherit}
 #who{pointer-events:auto;position:absolute;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));width:46px;height:46px;border-radius:50%;padding:3px;cursor:pointer;
   border:1px solid rgba(255,236,214,.5);background:rgba(20,22,44,.3);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 #who .me{display:block;width:38px;height:38px;border-radius:50%;background-color:rgba(255,236,214,.16);background-repeat:no-repeat}
+/* 처음에 고르는 나 — 여섯 사람(어두운 무대 위에 서 있다). 그 밖의 사람은 다듬기(강사용)에서만 */
+#starter{position:fixed;inset:0;z-index:21;background:radial-gradient(120% 90% at 50% 100%,#232744 0%,#10121f 55%,#07080f 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:min(3vh,22px);padding:max(18px,env(safe-area-inset-top)) 14px max(18px,env(safe-area-inset-bottom));opacity:0;transition:opacity .7s}
+#starter.on{opacity:1}
+#starter h2{margin:0;font-family:var(--f-voice);font-weight:800;font-size:clamp(18px,3.2vw,26px);letter-spacing:.3em;text-indent:.3em;color:#F3E9DC;opacity:.92}
+#starter .line{display:grid;grid-template-columns:repeat(6,1fr);gap:min(1.6vw,14px);width:min(1080px,96vw);align-items:end}
+@media (orientation:portrait){#starter .line{grid-template-columns:repeat(3,1fr);row-gap:min(2vh,16px)}}
+#starter .st{position:relative;border:0;background:transparent;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  height:min(52vh,430px);transition:transform .35s,filter .35s,opacity .35s;filter:brightness(.62) saturate(.8);opacity:.9;-webkit-tap-highlight-color:transparent}
+@media (orientation:portrait){#starter .st{height:min(31vh,300px)}}
+#starter .st img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 18px 14px rgba(0,0,0,.55))}
+#starter .st::after{content:"";position:absolute;left:8%;right:8%;bottom:-4px;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,224,190,.0),rgba(255,224,190,0));transition:background .35s}
+#starter .st.on{filter:none;opacity:1;transform:translateY(-10px) scale(1.06)}
+#starter .st.on::after{background:radial-gradient(closest-side,rgba(255,224,190,.5),rgba(255,224,190,0))}
+#starter .ok{border:1px solid rgba(255,236,214,.55);background:rgba(255,236,214,.12);color:#FFF1E2;border-radius:999px;padding:11px 26px;font-family:var(--f-voice);font-weight:800;font-size:15px;
+  letter-spacing:.08em;cursor:pointer;transition:opacity .3s;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#starter .ok:disabled{opacity:.25;cursor:default}
+/* 찾아온 친구 — 조용한 알림(누르면 셋 가운데 한 친구를 고른다) */
+#visit{position:fixed;left:50%;top:max(64px,calc(env(safe-area-inset-top) + 56px));transform:translateX(-50%);z-index:7;border:1px solid rgba(255,240,224,.5);background:rgba(247,239,228,.94);color:#2E2A36;
+  border-radius:999px;padding:8px 16px 8px 12px;font-size:13.5px;font-weight:800;cursor:pointer;box-shadow:0 6px 22px rgba(10,12,30,.3);display:flex;align-items:center;gap:8px;animation:visitIn .6s ease-out}
+#visit i{width:10px;height:10px;border-radius:50%;background:#E9875F;box-shadow:0 0 0 0 rgba(233,135,95,.6);animation:visitDot 1.8s infinite}
+@keyframes visitIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes visitDot{0%{box-shadow:0 0 0 0 rgba(233,135,95,.6)}100%{box-shadow:0 0 0 12px rgba(233,135,95,0)}}
+.pgrid.three{grid-template-columns:repeat(3,1fr);max-height:none}
+.pgrid.three .pc i{width:96px;height:96px}
 .sheet textarea{width:100%;min-height:120px;resize:none;border:1px solid var(--line);border-radius:12px;background:var(--paper2);color:var(--ink);
   font-family:var(--f-hand);font-size:26px;line-height:1.25;padding:10px 12px;outline:none;-webkit-user-select:text;user-select:text;touch-action:auto}
 .sheet .cnt{font-size:11.5px;color:var(--mut);text-align:right;margin-top:4px}
@@ -192,8 +217,9 @@ body.w3 #sub{bottom:max(176px,calc(env(safe-area-inset-bottom) + 168px))}
     <svg viewBox="0 0 24 24" fill="none" stroke="#FFF1E2" stroke-width="1.7" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>
   </button>
   <div class="cap">들어 보세요</div>
-  <button id="who" type="button" aria-label="나 — 모습 고르기"></button>
 </div>
+<div id="starter" hidden><h2>나</h2><div class="line"></div><button class="ok" type="button" disabled>이 모습으로</button></div>
+<button id="visit" type="button" hidden><i></i><span>친구가 찾아왔어요</span></button>
 
 <div id="veil"></div>
 <div id="sub" role="status" aria-live="polite"><span class="wave"><i></i><i></i><i></i></span><span class="txt"></span></div>
@@ -287,7 +313,7 @@ const DAY = 86400000;
 function fresh() {
   const t = Date.now();
   return { v: 1, made: t, last: t, step: 0, flags: {}, av: { x: 6.5, y: 6.5 }, soil: {}, blocks: {}, plants: {}, memos: [], arch: [],
-    held: null, props: {}, tune: { ...DEF_TUNE }, off: 0, nid: 1, built: 0, pet: 'alpaca', who: 'w-p1-0' };
+    held: null, props: {}, tune: { ...DEF_TUNE }, off: 0, nid: 1, built: 0, pet: 'alpaca', pets: [], who: 'w-p1-0' };
 }
 function sanitize(d) {
   if (!d || typeof d !== 'object' || d.v !== 1) return null;
@@ -300,6 +326,9 @@ function sanitize(d) {
   if (!s.av || !isFinite(s.av.x) || !isFinite(s.av.y)) s.av = { x: 6.5, y: 6.5 };
   if (typeof s.pet !== 'string') s.pet = 'alpaca';
   if (typeof s.who !== 'string') s.who = 'w-p1-0';
+  // 친구(펫)는 놀면서 얻는다 — 예전 저장(친구가 처음부터 곁에 있던 판)은 그 친구를 그대로 가진 것으로
+  if (!Array.isArray(d.pets)) s.pets = d.step >= 2 ? [s.pet] : [];
+  if (d.step >= 1 && s.flags.picked === undefined) s.flags.picked = 1;
   return s;
 }
 let saveT = 0;
@@ -1360,6 +1389,8 @@ function story(ev) {
 function storyTick() {
   if (mode !== 'play' || subOn || subWait || Q.length) return;
   const f = S.flags;
+  if (f.bloomSaid && !f.pet_bloom) offerPet('bloom');
+  if (f.seepSaid && !f.pet_seep) offerPet('seep');
   if (f.bloomSeen && !f.bloomSaid && S.step >= 3) { f.bloomSaid = true; say(LINES.bloom); persist(); return; }
   if (f.seepSeen && !f.seepSaid && S.step >= 6) { f.seepSaid = true; say(LINES.seeped); persist(); return; }
   if (S.step === 6 && f.bloomSaid && f.seepSaid) {
@@ -1471,7 +1502,7 @@ const AV = { x: 6.5, y: 6.5, face: 1, path: [], act: null, target: null, walking
 const avTile = () => ({ i: Math.floor(AV.x), j: Math.floor(AV.y) });
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 function walkable(i, j) {
-  if (i < 0 || j < 0 || i >= N || j >= N) return !!(W3.on && W3.land(i + 0.5, j + 0.5));
+  if (i < 0 || j < 0 || i >= N || j >= N) return !!(W3.on && W3.land(i + 0.5, j + 0.5) && !W3.blocked(i + 0.5, j + 0.5));
   const k = key(i, j);
   if (S.blocks[k] || S.plants[k] || memoAt(i, j)) return false;
   const p = propAt(i, j); if (p && S.props[p.id]) return false;
@@ -1531,8 +1562,10 @@ function stepAvatar(dt) {
 const ptrs = new Map();
 let gest = null, lpT = 0, marker = null;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const veiled = () => veil.classList.contains('on') && !veil.classList.contains('lift');
 cv.addEventListener('pointerdown', (e) => {
   if (mode !== 'play') return;
+  if (veiled()) { subEl.click(); return; }
   try { cv.setPointerCapture(e.pointerId); } catch (er) { /* */ }
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) {
@@ -1713,8 +1746,65 @@ function petFace(size = 36) {
 }
 function setPet(id) {
   const p = PETS.find((q) => q.id === id); if (!p || !S) return false;
+  if (!S.pets.includes(p.id)) S.pets.push(p.id);
   S.pet = p.id; loadPet(p.id); petDirty = true; bgDirty = true; persist(); return true;
 }
+const hasPet = () => !!(S && S.pets && S.pets.includes(S.pet));
+// 처음에 고를 수 있는 여섯 사람 — 일상복의 여 셋 · 남 셋. 같은 번호끼리 서로의 '앞사람'(잠수교)이 된다
+const STARTERS = ['w-p1-0', 'w-p1-2', 'w-p1-4', 'm-p3-0', 'm-p3-2', 'm-p3-4'];
+const starterEl = $('#starter');
+function openStarter(done) {
+  const line = starterEl.querySelector('.line'), ok = starterEl.querySelector('.ok'); line.innerHTML = ''; ok.disabled = true;
+  let sel = null, left = false;      // left — 고르고 나면(사라지는 동안에도) 다시 눌리지 않는다
+  for (const id of STARTERS) {
+    const pp = personOf(id), b = document.createElement('button'); b.type = 'button'; b.className = 'st'; b.dataset.who = id; b.setAttribute('aria-label', pp.ko);
+    const im = document.createElement('img'); im.alt = ''; im.draggable = false; im.src = PERSON_BASE + id + '-f.webp';
+    im.onerror = () => { const c = document.createElement('canvas'); c.width = 128; c.height = 300; drawPersonBack(c.getContext('2d'), 128, 300); im.onerror = null; im.src = c.toDataURL(); };   // 그림이 없으면 코드로 그린 뒷모습
+    b.appendChild(im);
+    b.addEventListener('click', () => {
+      if (left) return;
+      if (sel === id) { go(); return; }        // 고른 사람을 한 번 더 누르면 바로
+      sel = id; line.querySelectorAll('.st').forEach((x) => x.classList.toggle('on', x === b)); ok.disabled = false; SFX.pop();
+    });
+    line.appendChild(b);
+  }
+  const go = () => { if (!sel || left) return; left = true; starterEl.style.pointerEvents = 'none'; setWho(sel); S.flags.picked = 1; persist(); SFX.chime(0.6); starterEl.classList.remove('on'); setTimeout(() => { starterEl.hidden = true; }, 700); done(); };
+  ok.onclick = go;
+  starterEl.style.pointerEvents = ''; starterEl.hidden = false; requestAnimationFrame(() => starterEl.classList.add('on'));
+}
+// 찾아온 친구 — 놀다 보면 친구가 찾아온다(셋 가운데 하나를 고른다). 알림은 조용히 떠 있고, 누를 때만 판이 열린다
+const visitEl = $('#visit');
+function offerPet(why) {
+  if (!S || S.flags['pet_' + why]) return; S.flags['pet_' + why] = 1; S.flags.visit = (S.flags.visit || 0) + 1; persist(); showVisit();
+}
+function showVisit() { visitEl.hidden = !(S && S.flags.visit > 0 && mode === 'play'); }
+function visitChoices() {
+  // 아직 곁에 없는 친구 가운데 셋 — 무리를 섞어서(같은 판에서는 같은 셋이 나오게 씨앗을 고정)
+  const r = rng((S.made % 100000) + S.pets.length * 977 + 13), pool = PETS.filter((q) => !S.pets.includes(q.id)), out = [];
+  while (out.length < 3 && pool.length) { const k = (r() * pool.length) | 0, c = pool.splice(k, 1)[0]; if (out.every((o) => o.g !== c.g) || pool.length < 6) out.push(c); }
+  return out;
+}
+function openVisit() {
+  const list = visitChoices(); if (!list.length) { S.flags.visit = 0; showVisit(); return; }
+  sheetEl.innerHTML = ''; sheetEl.classList.add('pets');
+  const h3 = document.createElement('h3'); h3.textContent = '찾아온 친구';
+  const now0 = document.createElement('div'); now0.className = 'pnow'; now0.textContent = '함께 다닐 친구를 한 명 골라요.';
+  const grid = document.createElement('div'); grid.className = 'pgrid three';
+  const rows = Math.ceil(PETS.length / PET_COLS);
+  for (const pt of list) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pc'; b.dataset.pet = pt.id;
+    const i = document.createElement('i'); i.style.backgroundImage = `url("${PET_BASE}atlas.webp")`;
+    i.style.backgroundPosition = `${(pt.a % PET_COLS) / (PET_COLS - 1) * 100}% ${Math.floor(pt.a / PET_COLS) / Math.max(1, rows - 1) * 100}%`;
+    const sp = document.createElement('span'); sp.textContent = pt.ko; b.append(i, sp);
+    b.addEventListener('click', () => {
+      S.flags.visit = Math.max(0, (S.flags.visit || 1) - 1); setPet(pt.id); sheetOv.hidden = true; showVisit(); SFX.seep();
+      if (W3.on && W3.petArrive) W3.petArrive();
+    });
+    grid.appendChild(b);
+  }
+  sheetEl.append(h3, now0, grid); sheetOv.hidden = false;
+}
+visitEl.addEventListener('click', (e) => { e.stopPropagation(); SFX.pop(); openVisit(); });
 // 나(플레이어) — 고른 사람의 얼굴(앞모습 위쪽)을 동그랗게. 첫 화면 단추 · 고르기 판 머리에
 function personFace(size = 36, id) {
   const p = personOf(id || (S && S.who)), [w, h] = p.d[0], side = h * 0.17, k = size / side;
@@ -1765,18 +1855,18 @@ function openPeople() {
   sheetOv.hidden = false;
 }
 // 함께 다닐 친구 고르기 — 무리별로 골라 보고, 누르면 바로 바뀐다
-function openPets() {
+function openPets(all) {
   sheetEl.innerHTML = ''; sheetEl.classList.add('pets');
-  const h3 = document.createElement('h3'); h3.textContent = '함께 다닐 친구';
+  const h3 = document.createElement('h3'); h3.textContent = all ? '함께 다닐 친구 · 모두(강사용)' : '함께 다닐 친구';
   const now0 = document.createElement('div'); now0.className = 'pnow';
   const chips = document.createElement('div'); chips.className = 'pchips';
   const grid = document.createElement('div'); grid.className = 'pgrid';
   const rows = Math.ceil(PETS.length / PET_COLS);
   let g = 'all';
-  const say = () => { now0.textContent = '지금 곁에 있는 친구 · ' + petOf(S.pet).ko; };
+  const say = () => { now0.textContent = hasPet() ? '지금 곁에 있는 친구 · ' + petOf(S.pet).ko : '아직 곁에 온 친구가 없어요.'; };
   const draw = () => {
     grid.innerHTML = '';
-    let list = PETS.filter((p) => g === 'all' || p.g === g || (g === 'ji' && p.ji));
+    let list = PETS.filter((p) => (all || S.pets.includes(p.id)) && (g === 'all' || p.g === g || (g === 'ji' && p.ji)));
     if (g === 'ji') list = list.sort((a, b) => PET_JI.indexOf(a.ji) - PET_JI.indexOf(b.ji));   // 쥐 · 소 · 호랑이 … 차례로
     for (const p of list) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'pc' + (p.id === S.pet ? ' on' : ''); b.dataset.pet = p.id;
@@ -1789,7 +1879,7 @@ function openPets() {
       grid.appendChild(b);
     }
   };
-  for (const [k, l] of PET_G) {
+  if (all || S.pets.length > 8) for (const [k, l] of PET_G) {
     const c = document.createElement('button'); c.type = 'button'; c.textContent = l; c.dataset.g = k; if (k === g) c.className = 'on';
     c.addEventListener('click', () => { g = k; chips.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === c)); draw(); grid.scrollTop = 0; });
     chips.appendChild(c);
@@ -1799,13 +1889,14 @@ function openPets() {
   close.addEventListener('click', () => { sheetOv.hidden = true; });
   row.appendChild(close);
   say(); draw();
-  sheetEl.append(h3, now0, chips, grid, row);
+  if (!all) { const nt = document.createElement('p'); nt.className = 'note'; nt.style.cssText = 'font-size:12px;color:var(--mut);margin:8px 0 0'; nt.textContent = '친구는 섬을 가꾸다 보면 찾아와요.'; sheetEl.append(h3, now0, chips, grid, nt, row); }
+  else sheetEl.append(h3, now0, chips, grid, row);
   sheetOv.hidden = false;
 }
 function openBook() {
   sheetEl.innerHTML = ''; sheetEl.classList.remove('pets');
   const h3 = document.createElement('h3'); h3.textContent = '공책';
-  h3.prepend(petFace());
+  h3.prepend(hasPet() ? petFace() : personFace());
   const ta = document.createElement('textarea'); ta.maxLength = 140; ta.placeholder = '마음에 걸리는 것을 적어요';
   const cnt = document.createElement('div'); cnt.className = 'cnt'; cnt.textContent = '0 / 140';
   const row = document.createElement('div'); row.className = 'row';
@@ -1863,8 +1954,8 @@ function openTune() {
   <section><b>그림 파일 — public/haeuso/</b><div class="files">${files}</div><p class="note">미드저니 그림을 이 이름으로 두면 코드 그림 대신 쓴다. 빛은 왼쪽, 그림자는 오른쪽.</p></section>
   <section><div class="row"><button class="btn" data-reset>처음부터</button><span style="flex:1"></span><button class="btn pri" data-close>닫기</button></div></section>`;
   tuneEl.querySelectorAll('.mrow .t').forEach((el, k) => { el.textContent = S.memos[k].x; });
-  tuneEl.querySelector('[data-petname]').textContent = petOf(S.pet).ko;
-  tuneEl.querySelector('[data-pets]').addEventListener('click', () => { tuneOv.hidden = true; openPets(); });
+  tuneEl.querySelector('[data-petname]').textContent = hasPet() ? petOf(S.pet).ko + ` (가진 친구 ${S.pets.length})` : '아직 없음 — 놀면서 얻어요';
+  tuneEl.querySelector('[data-pets]').addEventListener('click', () => { tuneOv.hidden = true; openPets(true); });
   tuneEl.querySelector('[data-whoname]').textContent = personOf(S.who).ko;
   tuneEl.querySelector('[data-front]').textContent = frontOf(S.who).ko;
   tuneEl.querySelector('[data-people]').addEventListener('click', () => { tuneOv.hidden = true; openPeople(); });
@@ -2110,7 +2201,9 @@ const veil = $('#veil');
 function showOpening() { if (mode === 'title' && S && S.step === 0 && IMG.opening) { cutEl.style.backgroundImage = `url("${IMG.opening.src}")`; cutEl.classList.add('on'); } }
 function showTitle() {
   startEl.hidden = false; subEl.classList.remove('on'); Q.length = 0; subOn = false; subWait = 0;
-  for (const b of ['#btnSnd', '#btnFull', '#btnTune', '#btnView']) $(b).hidden = true;
+  for (const b of ['#btnTune', '#btnView']) $(b).hidden = true;
+  for (const b of ['#btnSnd', '#btnFull']) $(b).hidden = false;
+  sndIcon(); visitEl.hidden = true;
   pad.show(false); veil.classList.remove('on', 'lift');
   handEl.hidden = true; camUser = false; cam.tz = home.z * 0.88; cam.tx = home.x; cam.ty = home.y;
   cutEl.classList.remove('on'); showOpening();
@@ -2118,7 +2211,9 @@ function showTitle() {
 function begin() {
   audioInit();
   if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
-  mode = 'play'; startEl.hidden = true; cutEl.classList.remove('on');
+  // 처음이면 먼저 '나'를 고른다(여섯 사람 가운데) — 고르고 나면 이야기가 시작된다
+  if (S.step === 0 && !S.flags.picked) { startEl.hidden = true; openStarter(begin); return; }
+  mode = 'play'; startEl.hidden = true; cutEl.classList.remove('on'); showVisit();
   for (const b of ['#btnSnd', '#btnFull', '#btnTune']) $(b).hidden = false;
   sndIcon(); cam.tz = home.z; updateHand(); applyView();
   if (S.step === 0) {
@@ -2133,7 +2228,6 @@ function begin() {
   persist();
 }
 $('#go').addEventListener('click', begin);
-$('#who').addEventListener('click', (e) => { e.stopPropagation(); SFX.pop(); openPeople(); });
 function afterLoad() {
   loadPet(S.pet); loadPerson(S.who); updateWhoBtn();
   AV.x = clamp(+S.av.x || 6.5, 0.5, N - 0.5); AV.y = clamp(+S.av.y || 6.5, 0.5, N - 0.5); AV.path = []; AV.act = null; AV.appear = -99;
@@ -2197,7 +2291,7 @@ const W3 = (() => {
   // three.js · WebGL 이 없을 때 — 3인칭으로만 돈다(아래 이름들은 모두 빈 손)
   const no = () => null;
   Object.assign(me, { enable: no, setView: no, view: () => 'iso', state: () => ({ on: false, ok: false }), resize: no, frame: no, pick: no, look: no, zoom: no, mark: no,
-    screenOf: no, faceTile: no, onReveal: no, actA: no, actB: no, act: no, land: () => false });
+    screenOf: no, faceTile: no, onReveal: no, actA: no, actB: no, act: no, petArrive: no, land: () => false, blocked: () => false });
   if (!T3) return me;
   const cv3 = $('#cv3');
   let R = null;
@@ -2317,6 +2411,8 @@ const W3 = (() => {
     }
     gGeo.attributes.color.needsUpdate = true;
   }
+  const OBST_FIX = [];       // 늘 있는 장애물(바위) { X, Z, r(막는 반지름), h(높이) }
+  let OBST_DECO = [];        // 둘레 꾸밈(나무 · 덤불 · 소품) — buildDeco 가 다시 채운다
   // 바닷가 바위 — 둥글게 깎인 돌(면을 매끄럽게, 위는 밝고 아래는 젖은 빛). 몇 가지 모양을 돌려 쓴다
   const rockGeos = [0, 1, 2, 3].map((v) => {
     const g = new T3.IcosahedronGeometry(1, 2), ps = g.attributes.position, col = [];
@@ -2329,7 +2425,7 @@ const W3 = (() => {
   });
   const rockMat = new T3.MeshLambertMaterial({ color: 0xa7a0a2, vertexColors: true });
   const rr0 = rng(41);
-  for (let k = 0; k < 46; k++) { const a = rr0() * Math.PI * 2, d = coastR(a) - 2.6 + rr0() * 3.2, X = Math.cos(a) * d, Z = Math.sin(a) * d; if (Z < -14 && Math.abs(X) < 9) continue; const m = new T3.Mesh(rockGeos[k % 4], rockMat); const s0 = 0.25 + rr0() * 0.75; m.scale.set(s0 * (1 + rr0() * 0.8), s0 * 0.75, s0); m.position.set(X, groundY(X, Z) - 0.12, Z); m.rotation.set(0, rr0() * 6.3, 0); scene.add(m); }
+  for (let k = 0; k < 46; k++) { const a = rr0() * Math.PI * 2, d = coastR(a) - 2.6 + rr0() * 3.2, X = Math.cos(a) * d, Z = Math.sin(a) * d; if (Z < -14 && Math.abs(X) < 9) continue; const m = new T3.Mesh(rockGeos[k % 4], rockMat); const s0 = 0.25 + rr0() * 0.75; m.scale.set(s0 * (1 + rr0() * 0.8), s0 * 0.75, s0); m.position.set(X, groundY(X, Z) - 0.12, Z); m.rotation.set(0, rr0() * 6.3, 0); scene.add(m); OBST_FIX.push({ X, Z, r: s0 * 0.75, h: s0 * 0.6 }); }
 
   // ── 풀포기 — 섬 땅에 흩어 심은 붓질 풀(InstancedMesh 하나, 엇갈린 두 장). 바람에 끝이 흔들린다.
   //    밭 칸에 무엇이 서면(흙 · 블록 · 식물 · 메모 · 물건) 그 칸의 풀은 눕힌다(build 에서) ──
@@ -2580,7 +2676,7 @@ const W3 = (() => {
   function buildDeco(tint = true) {
     for (const c of [...deco.children]) { deco.remove(c); if (c.material && c.material.userData && c.material.userData.own) c.material.dispose(); }
     const art = DECO_PLANTS.every(([n]) => okImg(SCN[n])), r = rng(63);
-    decoArt = art ? 1 : 0;
+    decoArt = art ? 1 : 0; OBST_DECO = [];
     const near = (X, Z, d) => DECO_PROPS.some((p) => Math.hypot(p.X - X, p.Z - Z) < d);
     for (let k = 0; k < (art ? 150 : 80); k++) {
       const a = r() * Math.PI * 2, d = HALF + 2.6 + r() * 13, X = Math.cos(a) * d, Z = Math.sin(a) * d;
@@ -2597,12 +2693,16 @@ const W3 = (() => {
         const tex = plantTex(pl); m = billboard(tex, plantH3(pl, tex) * (big ? 1.1 + r() * 0.5 : 1), true); m.material.userData.own = true;
       }
       m.position.set(X, hgt(X, Z) - 0.05, Z); deco.add(m);
+      // 나무는 줄기만큼, 덤불은 몸집만큼 막는다. 작은 꽃(키 0.9칸 아래)은 지나갈 수 있다
+      if (big) OBST_DECO.push({ X, Z, r: 0.34, h: m.scale.y, w: Math.abs(m.scale.x) });
+      else if (m.scale.y > 0.9) OBST_DECO.push({ X, Z, r: Math.min(0.45, Math.abs(m.scale.x) * 0.32), h: m.scale.y, w: Math.abs(m.scale.x) });
       if (big) { const b = blob(art ? 1.0 : 0.9); b.position.set(X + 0.25, hgt(X, Z) + 0.03, Z + 0.1); deco.add(b); }
     }
     if (art) for (const p of DECO_PROPS) {
       const im = SCN[p.n]; if (!okImg(im)) continue;
       const m = billboard(imgTex(im), p.h, true); m.material.userData.own = true; m.userData.bob = p.sea ? 1 : 0;
       m.position.set(p.X, p.sea ? SEA - 0.05 : groundY(p.X, p.Z) - 0.04, p.Z); deco.add(m);
+      if (!p.sea && p.h > 0.5) OBST_DECO.push({ X: p.X, Z: p.Z, r: Math.min(0.7, Math.abs(m.scale.x) * 0.36), h: p.h, w: Math.abs(m.scale.x) });
       if (!p.sea) { const b = blob(p.h * 0.55); b.position.set(p.X + 0.12, groundY(p.X, p.Z) + 0.03, p.Z + 0.06); deco.add(b); }
     }
     // 바다 건너 언덕의 나무 — 같은 그림을 크게(9 ~ 15칸), 섬 쪽을 보고 선다(멀어서 돌지 않아도 된다)
@@ -2797,6 +2897,12 @@ const W3 = (() => {
   me.heroFace = (fx, fy, sec = 5) => { const l = Math.hypot(fx, fy) || 1; heroF.fx = fx / l; heroF.fy = fy / l; heroF.hold = sec; heroF.init = true; };
   me.petFace = (fx, fy, sec = 5) => { const l = Math.hypot(fx, fy) || 1; pet.fx = fx / l; pet.fy = fy / l; pet.hold = sec; pet.idle = 0; };
   me.petPut = (x, y) => { pet.x = x; pet.y = y; pet.vx = pet.vy = 0; pet.init = true; };
+  me.obstList = () => OBST_DECO.map((o) => ({ x: +tX(o.X).toFixed(2), y: +tY(o.Z).toFixed(2), r: +o.r.toFixed(2), h: +o.h.toFixed(2) }));
+  // 새 친구가 찾아왔을 때 — 조금 떨어진 곳에서 나타나 곁으로 걸어온다(반짝임과 함께)
+  me.petArrive = () => {
+    const [fx, fy] = fwd(), rx = Math.cos(me.yaw), ry = -Math.sin(me.yaw); pet.x = AV.x + fx * 2.6 + rx * 1.4; pet.y = AV.y + fy * 2.6 + ry * 1.4; pet.vx = pet.vy = 0; pet.init = true; PA.shown = null;
+    const X = wX(pet.x), Z = wZ(pet.y); after(0.05, () => emit(18, { x: X, y: groundY(X, Z) + 0.4, z: Z, jit: 0.35, jy: 0.5, vh: 0.2, vy: [0.3, 0.8], g: -0.3, drag: 1.2, size: [0.05, 0.09], col: ['spark', 'mote'], life: [0.9, 1.4] }));
+  };
   // ── 앞 칸 표시 · 손에 든 블록의 그림자 · 밭 눈금 · 이야기가 가리키는 물건 · 누른 자리 ──
   const frontLine = new T3.LineLoop(new T3.BufferGeometry().setFromPoints([new V3(-0.5, 0, -0.5), new V3(0.5, 0, -0.5), new V3(0.5, 0, 0.5), new V3(-0.5, 0, 0.5)]), new T3.LineBasicMaterial({ color: 0xfff1dc, transparent: true, opacity: 0.8 }));   // 주인공 뒤에 가리면 가려지게
   frontLine.renderOrder = 5; scene.add(frontLine);
@@ -3070,7 +3176,25 @@ const W3 = (() => {
     }
     else {
       const head = new V3(X, y0 + HEAD, Z);
-      camPos.copy(head).addScaledVector(f, -me.dist); camPos.y += 0.22 + me.dist * 0.1;
+      // 사진기와 나 사이를 가리는 것(나무 · 덤불 · 소품 · 바위 · 밭의 블록 · 큰 나무 · 물건)이 있으면 그 앞까지 다가간다 — 사물을 지우지 않는다
+      let dMax = me.dist;
+      { const hl = Math.hypot(f.x, f.z) || 1, ux = -f.x / hl, uz = -f.z / hl, horiz = me.dist * hl;
+        const test = (oX, oZ, r, h) => {
+          const px = oX - X, pz = oZ - Z, t = px * ux + pz * uz; if (t < 0.3 || t > horiz + r) return;
+          if (Math.abs(px * uz - pz * ux) > r) return;
+          const yAt = y0 + HEAD - f.y * (t / hl) + (0.22 + me.dist * 0.1) * Math.min(1, t / Math.max(0.01, horiz));       // 그 자리에서 시선의 높이
+          if (yAt > groundY(oX, oZ) + h + 0.05) return;                                                                // 사물 위로 넘겨다보면 가리지 않는다
+          dMax = Math.min(dMax, Math.max(0.9, (t - r * 0.7) / hl - 0.12));
+        };
+        for (const o of OBST_FIX) test(o.X, o.Z, o.r, o.h);
+        for (const o of OBST_DECO) test(o.X, o.Z, Math.max(o.r, (o.w || 0) * 0.3), o.h);
+        for (const [k, st] of Object.entries(S.blocks)) { const [i, j] = unkey(k); test(wX(i + 0.5), wZ(j + 0.5), 0.6, st.length * BH3); }
+        for (const [k, pl] of Object.entries(S.plants)) if (pl.k === 't' && pl.s >= 3) { const [i, j] = unkey(k); test(wX(i + 0.5), wZ(j + 0.5), 0.5, (PLANT_H3.t[pl.s] || 1.5)); }
+        for (const pr of PROPS) if (S.props[pr.id]) test(wX(pr.i + 0.5), wZ(pr.j + 0.5), 0.5, PROP_H[pr.id] || 1);
+      }
+      me.distC = me.distC === undefined ? dMax : me.distC + (dMax - me.distC) * (1 - Math.pow(dMax < me.distC ? 1e-6 : 0.02, dt));   // 다가갈 땐 빠르게, 물러날 땐 천천히
+      const dEff = Math.min(me.dist, me.distC);
+      camPos.copy(head).addScaledVector(f, -dEff); camPos.y += 0.22 + dEff * 0.1;
       const gy = groundY(camPos.x, camPos.z) + 0.3; if (camPos.y < gy) camPos.y = gy;
       camAt.copy(head).addScaledVector(f, 2.4); camAt.y -= 0.25;
     }
@@ -3110,12 +3234,15 @@ const W3 = (() => {
 
   // ── 걷기(조이스틱) — 칸을 막는 것(블록 · 식물 · 메모 · 소품)과 물가에서 멈춘다 ──
   const RAD = 0.22;
+  const blockedAt = (X, Z, pad) => { for (const o of OBST_FIX) if (Math.hypot(o.X - X, o.Z - Z) < o.r + pad) return true; for (const o of OBST_DECO) if (Math.hypot(o.X - X, o.Z - Z) < o.r + pad) return true; return false; };
+  me.blocked = (x, y) => blockedAt(wX(x), wZ(y), 0.3);          // 길찾기(칸)용 — 그 칸 한가운데가 막혔는지
   function standable(x, y) {
     for (const [ox, oy] of [[-RAD, -RAD], [RAD, -RAD], [-RAD, RAD], [RAD, RAD]]) {
       const px = x + ox, py = y + oy, i = Math.floor(px), j = Math.floor(py);
       if (i >= 0 && j >= 0 && i < N && j < N) { if (!walkable(i, j)) return false; }
       else if (!me.land(px, py)) return false;
     }
+    if (blockedAt(wX(x), wZ(y), RAD)) return blockedAt(wX(AV.x), wZ(AV.y), RAD * 0.6);   // 이미 겹쳐 서 있으면(옛 저장) 빠져나올 수 있게
     return true;
   }
   let joyWas = false;
@@ -3137,8 +3264,7 @@ const W3 = (() => {
   me.pick = (sx, sy) => {
     ndc.set(sx / VW * 2 - 1, -(sy / VH) * 2 + 1); ray.setFromCamera(ndc, camera);
     const list = hero && hero.visible ? [...pickables, hero] : pickables;
-    // 사진기와 플레이어 사이라 옅어진 것은 누를 수 없다(그 너머를 누른 것)
-    const hits = ray.intersectObjects(list, false).filter((h) => h.object.userData.hit && !(h.object.userData.fade < 0.5));
+    const hits = ray.intersectObjects(list, false).filter((h) => h.object.userData.hit);
     const thing = hits.find((h) => h.object.userData.hit.kind !== 'avatar' && h.object.userData.hit.kind !== 'pet') || hits[0];
     if (thing) return thing.object.userData.hit;
     const g = ray.intersectObject(ground, false)[0]; if (!g) return null;
@@ -3182,16 +3308,6 @@ const W3 = (() => {
     const hx = wX(AV.x), hz = wZ(AV.y);
     for (const m of bbs) {
       m.rotation.y = Math.atan2(cx - m.position.x, cz - m.position.z);
-      if (m.material.userData.own && m !== hero && m !== petM && !m.userData.fadeSelf) {
-        // 사진기 ↔ 플레이어 선분까지의 거리로 — 그 사이에 서 있으면 옅게
-        const ux = hx - cx, uz = hz - cz, L2 = ux * ux + uz * uz || 1, t0 = clamp(((m.position.x - cx) * ux + (m.position.z - cz) * uz) / L2, 0, 1);
-        const qx = cx + ux * t0 - m.position.x, qz = cz + uz * t0 - m.position.z, dd = Math.hypot(qx, qz), near = Math.hypot(m.position.x - cx, m.position.z - cz);
-        // 넓은 나무일수록 넉넉하게 — 사진기 바로 앞의 큰 그림이 화면을 덮지 않게
-        const hw = Math.abs(m.scale.x) * 0.5, R0 = Math.max(1.6, hw * 1.6 + 0.9);
-        m.userData.fade = me.dist > 0.6 && t0 < 0.98 ? clamp((dd - 0.3 - hw * 0.55) / 0.6, m.scale.y > 1.8 ? 0.1 : 0.18, 1) * clamp((near - R0 * 0.45) / (R0 * 0.55), 0, 1)
-          : near < R0 ? clamp((near - R0 * 0.45) / (R0 * 0.55), 0, 1) : 1;
-        if (!m.userData.hit || (m.userData.hit.kind !== 'memo' && m.userData.hit.kind !== 'prop')) m.material.opacity = m.userData.fade;
-      }
     }
     sky.position.copy(camera.position); stars.position.copy(camera.position);
     for (const c of clouds) { const u = c.userData; u.a += u.v * dt * 0.02; c.position.set(cx + Math.cos(u.a) * u.d, u.y, cz + Math.sin(u.a) * u.d); }
@@ -3219,7 +3335,7 @@ const W3 = (() => {
     }
     if (petM) {
       stepPet(dt);
-      const X = wX(pet.x), Z = wZ(pet.y), y0 = groundY(X, Z), show = S.step >= 2;
+      const X = wX(pet.x), Z = wZ(pet.y), y0 = groundY(X, Z), show = S.step >= 2 && hasPet();
       const moved = Number.isFinite(PA.px) ? Math.hypot(pet.x - PA.px, pet.y - PA.py) : 0; PA.px = pet.x; PA.py = pet.y;
       const pp = petOf(S.pet), mine = okImg(petImg(pet.view));
       const want = { v: pet.view, m: pet.mir, img: mine, k: pp.id + pet.view + (pet.mir ? 'm' : '') + (mine ? 1 : 0) };
@@ -3239,9 +3355,9 @@ const W3 = (() => {
     for (let k = later.length - 1; k >= 0; k--) if (T >= later[k].t) { const f = later[k].fn; later.splice(k, 1); f(); }
     stepStreams(dt);
     stepLive(); stepP3(dt);
-    for (const p of PROPS) { const o = propObjs[p.id]; if (o) { const a = propSeen[p.id] !== undefined ? clamp((T - propSeen[p.id]) / 1.4, 0, 1) : 1; o.material.opacity = ease(a) * (o.userData.fade ?? 1); } }
+    for (const p of PROPS) { const o = propObjs[p.id]; if (o) { const a = propSeen[p.id] !== undefined ? clamp((T - propSeen[p.id]) / 1.4, 0, 1) : 1; o.material.opacity = ease(a); } }
     for (const o of memoObjs) {
-      const lk = memoLook(o.m, T0); o.bb.material.opacity = lk.alpha * (o.bb.userData.fade ?? 1);
+      const lk = memoLook(o.m, T0); o.bb.material.opacity = lk.alpha;
       const w = o.bb.scale.x, h = o.bb.scale.y, ry = o.bb.rotation.y, lx = (LANTERN.at[0] - 0.5) * w;
       o.gl.position.set(o.bb.position.x + Math.cos(ry) * lx, (1 - LANTERN.at[1]) * h, o.bb.position.z - Math.sin(ry) * lx);
       o.gl.material.opacity = lk.glow * (0.25 + 0.75 * P.night); const s = 0.7 + 0.9 * lk.glow; o.gl.scale.set(s, s, 1);
@@ -3265,7 +3381,8 @@ const W3 = (() => {
     heroV: hero ? { id: personOf(S.who).id, view: heroF.view, mir: heroF.mir, img: okImg(personImg(heroF.view)), w: +((hero.userData.nom || hero.scale).w ?? hero.scale.x).toFixed(3), h: +((hero.userData.nom || hero.scale).h ?? hero.scale.y).toFixed(3) } : null,
     pet: petM ? { id: petOf(S.pet).id, view: pet.view, mir: pet.mir, vis: petM.visible, img: okImg(petImg(pet.view)), w: +((petM.userData.nom || {}).w ?? petM.scale.x).toFixed(3), h: +((petM.userData.nom || {}).h ?? petM.scale.y).toFixed(3), x: +pet.x.toFixed(2), y: +pet.y.toFixed(2) } : null,
     anim: { walk: +HA.walk.toFixed(2), ph: +HA.ph.toFixed(2), act: HA.act ? HA.act.kind : '', crouch: +HA.crouch.toFixed(2), lean: +HA.lean.toFixed(2), parts: PS.length, held: heldM.visible, flip: !!HA.flip, eye: +camera.position.y.toFixed(2), lift: hero ? +(hero.position.y - groundY(hero.position.x, hero.position.z)).toFixed(4) : 0 },
-    scene: { scn: Object.keys(SCN).length, deco: decoArt, grass: GRASS.length, farTrees: farTrees.reduce((n, t) => n + t.count, 0), plantArt: dyn.children.filter((c) => c.userData.hit && c.userData.hit.kind === 'plant' && c.material.map && c.material.map.image && c.material.map.image.tagName === 'IMG').length } });
+    scene: { obst: OBST_FIX.length + OBST_DECO.length, faded: [...deco.children, ...dyn.children].filter((c) => c.material && c.material.map && c !== hero && c !== petM && c.userData.hit === undefined && c.geometry !== FLAT && c.material.opacity < 0.99).length, distC: +(me.distC ?? me.dist).toFixed(2),
+      scn: Object.keys(SCN).length, deco: decoArt, grass: GRASS.length, farTrees: farTrees.reduce((n, t) => n + t.count, 0), plantArt: dyn.children.filter((c) => c.userData.hit && c.userData.hit.kind === 'plant' && c.material.map && c.material.map.image && c.material.map.image.tagName === 'IMG').length } });
   return me;
 })();
 
@@ -3317,7 +3434,7 @@ window.__seum = () => S && ({
   memos: S.memos.map((m) => { const lk = memoLook(m, now()); return { id: m.id, st: m.st, p: lk.p, R: lk.R, S: m.S / DAY, r: m.r || 0, x: m.x }; }),
   arch: S.arch.map((a) => ({ how: a.how, x: a.x })), av: { x: AV.x, y: AV.y, walking: AV.walking }, sub: subOn ? subFull : '', queue: Q.length,
   pal: P.name, hour: +P.h.toFixed(2), off: S.off, assets: Object.keys(IMG), z: +cam.z.toFixed(3), view: W3.on ? W3.view() : 'iso', w3: W3.state(),
-  pet: S.pet, pets: PETS.length, petImgs: PIMG[petOf(S.pet).id] ? PIMG[petOf(S.pet).id].n : 0,
+  pet: S.pet, pets: PETS.length, own: [...S.pets], visit: S.flags.visit || 0, picked: !!S.flags.picked, petImgs: PIMG[petOf(S.pet).id] ? PIMG[petOf(S.pet).id].n : 0,
   who: S.who, people: PEOPLE.length, whoImgs: PEIMG[personOf(S.who).id] ? PEIMG[personOf(S.who).id].n : 0, front: frontOf(S.who).id,
 });
 window.__smDebug = {
@@ -3352,6 +3469,8 @@ window.__smDebug = {
   heroFace: (fx, fy, sec) => { if (W3.heroFace) W3.heroFace(fx, fy, sec); },
   freeze: (on) => { frozen = !!on; },
   held: (h) => setHeld(h),
+  obst: () => (W3.obstList ? W3.obstList() : []),
+  starter: () => ({ open: !starterEl.hidden, n: starterEl.querySelectorAll('.st').length }),
   tick: (sec, fps = 30) => { const d = 1 / fps; for (let t = 0; t < sec - 1e-6; t += d) { T += d; lastDt = d; update(d); draw(); } },
 };
 
