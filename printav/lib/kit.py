@@ -314,3 +314,28 @@ def numline(lo, hi, at="q", y=330, x0=60, x1=600, z=30, sw=3, lab=True):
         if lab:
             els.append({"k": "T", "x": X(v), "y": y + 48, "s": str(v), "z": z, **({} if at == "q" else {"at": at})})
     return els, X
+
+# ── PDF 한 부분을 그대로 그림으로(래스터) — 자르기(clip)로 그린 그림처럼 길로 옮기기 어려운 것 ─────────────────────
+def raster_fig(code, page, rect, key="q.pdf", dpi=200, box=(660, 680), pad=16, maxw=1100):
+    """PDF 쪽(page, 1부터)의 rect 를 그림 요소 I 하나로 — 흰 바탕은 투명, 진하기만 테마 글자색으로(흑백 그림이 어두운 화면에서도 보이게)"""
+    import base64, io
+    from PIL import Image
+    from .pdfx import doc as _doc
+    import pymupdf
+    pg = _doc(code, key)[page - 1]
+    r = pymupdf.Rect(*rect)
+    pix = pg.get_pixmap(dpi=dpi, clip=r, colorspace=pymupdf.csGRAY, alpha=False)
+    im = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+    if im.width > maxw:
+        im = im.resize((maxw, round(im.height * maxw / im.width)), Image.LANCZOS)
+    out = Image.new("LA", im.size)
+    out.putdata([(255, 255 - v) for v in im.getdata()])
+    buf = io.BytesIO()
+    out.save(buf, "PNG", optimize=True)
+    w, h = rect[2] - rect[0], rect[3] - rect[1]
+    s = min((box[0] - 2 * pad) / w, (box[1] - 2 * pad) / h)
+    W, H = round(w * s, 1), round(h * s, 1)
+    el = {"k": "I", "x": round((box[0] - W) / 2, 1), "y": round((box[1] - H) / 2, 1), "w": W, "h": H,
+          "src": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()}
+    conv = lambda px, py: (round(el["x"] + (px - rect[0]) * s, 1), round(el["y"] + (py - rect[1]) * s, 1))
+    return {"kind": "dsl", "els": [el]}, conv, s

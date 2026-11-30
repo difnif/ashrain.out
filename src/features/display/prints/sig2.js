@@ -647,6 +647,181 @@ export const SIG2 = {
      "3": "모든 각의 크기의 합",
      "4": "정다각형의 한 각"
     }
+   },
+   {
+    "key": "VX94NT",
+    "code": "VX9-4NT",
+    "icon": "🦋",
+    "n": 100,
+    "title": "모눈종이 대칭 도형 100문제",
+    "short": "대칭 도형 100",
+    "desc": "칸 수는 그대로, 대칭축을 넘는 방향만 바꿔 대응점을 먼저 찍고 잇기 — 선대칭 · 점대칭 도형 완성과 둘 다인 도형 찾기(100문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-2:합동과 대칭",
+    "after": "e-shape",
+    "stage": {
+     "1": "선대칭도형 완성하기",
+     "2": "점대칭도형 완성하기",
+     "3": "선대칭이면서 점대칭인 도형 찾기"
+    }
+   },
+   {
+    "key": "3JP2ZU",
+    "code": "3JP-2ZU",
+    "icon": "🎁",
+    "n": 100,
+    "title": "둘레와 넓이 100 — 입체도형의 색칠한 면",
+    "short": "둘레와 넓이 · 입체 면",
+    "desc": "입체도형에서 색칠한 면(직사각형 · 삼각형 · 대각선으로 나눈 반쪽)의 둘레와 넓이 — 그 면의 길이만 골라 쓰기, 낱말도(100문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-1:다각형의 둘레와 넓이",
+    "after": "e-poly5",
+    "stage": {
+     "1": "직육면체 · 정육면체 면",
+     "2": "삼각형 면",
+     "3": "옆 직사각형 · 대각선 삼각형",
+     "4": "낱말 — 모서리 · 면 · 꼭짓점"
+    }
+   },
+   {
+    "key": "WPCNZZ",
+    "code": "WPC-NZZ",
+    "icon": "📐",
+    "n": 100,
+    "title": "둘레와 넓이 100 — 삼각형 · 직사각형",
+    "short": "둘레와 넓이 · 평면",
+    "desc": "직사각형 · 삼각형의 둘레와 넓이 — 어떤 길이를 쓰고 어떤 길이를 빼는지(높이 · 옆변), 그리고 낱말의 뜻(100문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-1:다각형의 둘레와 넓이",
+    "after": "e-poly5",
+    "stage": {
+     "1": "직사각형의 둘레 · 넓이",
+     "2": "삼각형의 둘레",
+     "3": "삼각형의 넓이",
+     "4": "낱말 — 둘레 · 넓이 · 변 · 높이"
+    }
+   },
+   {
+    "key": "86KS5E",
+    "code": "86K-S5E",
+    "icon": "🧊",
+    "n": 192,
+    "title": "겨냥도와 전개도 — 길이 채우기 192",
+    "short": "겨냥도 · 전개도 길이 192",
+    "desc": "겨냥도의 모서리 길이를 전개도 선분에 옮겨 쓰고(거꾸로도), 모든 모서리의 길이의 합은 (가로 + 세로 + 높이) × 4(192문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-2:직육면체",
+    "after": "e-box",
+    "stage": {
+     "1": "겨냥도 → 전개도 길이",
+     "2": "전개도 → 겨냥도 길이",
+     "3": "겨냥도 — 모든 모서리의 합",
+     "4": "전개도 — 모든 모서리의 합"
+    }
+   },
+   {
+    "key": "HKUYA6",
+    "code": "HKU-YA6",
+    "icon": "📦",
+    "n": 90,
+    "title": "직육면체 면 찾기 합본 90",
+    "short": "직육면체 면 찾기 90",
+    "desc": "꼭짓점과 만나는 면 3개 · 한 면과 수직인 면 4개(모서리를 하나씩 짚어) · 평행한 면 1개 — 면을 하나씩 칠하며(90문항).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-2:직육면체",
+    "after": "e-box",
+    "stage": {
+     "1": "꼭짓점과 만나는 면",
+     "2": "수직인 면",
+     "3": "평행한(마주 보는) 면"
+    }
+   },
+   {
+    "key": "43U3SW",
+    "code": "43U-3SW",
+    "icon": "🎯",
+    "n": 40,
+    "title": "6-2 까다로운 유형 연습 ③ 심화 도전",
+    "short": "6-2 까다로운 유형 ③",
+    "desc": "6-2 전 단원에서 까다로운 유형만 — 실전에서 심화 도전까지 40문항.",
+    "grade": "초6",
+    "level": "초등",
+    "unit": "e6-2:분수의 나눗셈",
+    "after": "e-fdiv",
+    "stage": {
+     "1": "분수의 나눗셈",
+     "2": "소수의 나눗셈",
+     "3": "공간과 입체",
+     "4": "비례식과 비례배분",
+     "5": "원의 넓이",
+     "6": "원기둥, 원뿔, 구"
+    }
+   },
+   {
+    "key": "GECNZU",
+    "code": "GEC-NZU",
+    "icon": "🎯",
+    "n": 40,
+    "title": "6-2 까다로운 유형 연습 ① 징검다리부터",
+    "short": "6-2 까다로운 유형 ①",
+    "desc": "6-2 전 단원에서 까다로운 유형만 — 징검다리부터 실전까지 40문항.",
+    "grade": "초6",
+    "level": "초등",
+    "unit": "e6-2:분수의 나눗셈",
+    "after": "e-fdiv",
+    "stage": {
+     "1": "분수의 나눗셈",
+     "2": "소수의 나눗셈",
+     "3": "공간과 입체",
+     "4": "비례식과 비례배분",
+     "5": "원의 넓이",
+     "6": "원기둥, 원뿔, 구"
+    }
+   },
+   {
+    "key": "Q8NWJP",
+    "code": "Q8N-WJP",
+    "icon": "🎯",
+    "n": 40,
+    "title": "6-2 까다로운 유형 연습 ② 실전 위주",
+    "short": "6-2 까다로운 유형 ②",
+    "desc": "6-2 전 단원에서 까다로운 유형만 — 실전 위주에 심화까지 40문항.",
+    "grade": "초6",
+    "level": "초등",
+    "unit": "e6-2:분수의 나눗셈",
+    "after": "e-fdiv",
+    "stage": {
+     "1": "분수의 나눗셈",
+     "2": "소수의 나눗셈",
+     "3": "공간과 입체",
+     "4": "비례식과 비례배분",
+     "5": "원의 넓이",
+     "6": "원기둥, 원뿔, 구"
+    }
+   },
+   {
+    "key": "R7DDPS",
+    "code": "R7D-DPS",
+    "icon": "⭕",
+    "n": 30,
+    "title": "원의 넓이 — 그림으로 식 세우기 30문제",
+    "short": "원의 넓이 그림 식 30",
+    "desc": "색칠한 부분을 옮겨 붙이거나 나누어 더하고 빼서 그림으로 식을 세우고, 조각마다 넓이를 구해 계산해요(30문항).",
+    "grade": "초6",
+    "level": "초등",
+    "unit": "e6-2:원의 넓이",
+    "after": "e-circle",
+    "stage": {
+     "1": "옮겨 붙이기",
+     "2": "은행잎 · 꽃잎",
+     "3": "원 겹치기",
+     "4": "정삼각형과 원"
+    }
    }
   ]
  },
@@ -659,12 +834,15 @@ export const SIG2 = {
 
 export const SIG2_LOADERS = {
   "eprint:2XRCWY": () => import("./eprint-2XRCWY.js"),
+  "eprint:3JP2ZU": () => import("./eprint-3JP2ZU.js"),
+  "eprint:43U3SW": () => import("./eprint-43U3SW.js"),
   "eprint:4DYFMQ": () => import("./eprint-4DYFMQ.js"),
   "eprint:4K7TE2": () => import("./eprint-4K7TE2.js"),
   "eprint:589Z9T": () => import("./eprint-589Z9T.js"),
   "eprint:5QB95Z": () => import("./eprint-5QB95Z.js"),
   "eprint:74M9RR": () => import("./eprint-74M9RR.js"),
   "eprint:74TYZZ": () => import("./eprint-74TYZZ.js"),
+  "eprint:86KS5E": () => import("./eprint-86KS5E.js"),
   "eprint:A2RTHS": () => import("./eprint-A2RTHS.js"),
   "eprint:B64AB3": () => import("./eprint-B64AB3.js"),
   "eprint:BT7T6U": () => import("./eprint-BT7T6U.js"),
@@ -675,13 +853,19 @@ export const SIG2_LOADERS = {
   "eprint:EXBPH4": () => import("./eprint-EXBPH4.js"),
   "eprint:FMRWXA": () => import("./eprint-FMRWXA.js"),
   "eprint:GDR7A7": () => import("./eprint-GDR7A7.js"),
+  "eprint:GECNZU": () => import("./eprint-GECNZU.js"),
+  "eprint:HKUYA6": () => import("./eprint-HKUYA6.js"),
   "eprint:JTS4QX": () => import("./eprint-JTS4QX.js"),
   "eprint:M3AWT3": () => import("./eprint-M3AWT3.js"),
+  "eprint:Q8NWJP": () => import("./eprint-Q8NWJP.js"),
   "eprint:QZUHZG": () => import("./eprint-QZUHZG.js"),
   "eprint:R3SX45": () => import("./eprint-R3SX45.js"),
+  "eprint:R7DDPS": () => import("./eprint-R7DDPS.js"),
   "eprint:RXRHP7": () => import("./eprint-RXRHP7.js"),
   "eprint:TQXF7Z": () => import("./eprint-TQXF7Z.js"),
   "eprint:TWAMVC": () => import("./eprint-TWAMVC.js"),
+  "eprint:VX94NT": () => import("./eprint-VX94NT.js"),
+  "eprint:WPCNZZ": () => import("./eprint-WPCNZZ.js"),
   "eprint:X3K56Q": () => import("./eprint-X3K56Q.js"),
   "eprint:X972HU": () => import("./eprint-X972HU.js"),
   "eprint:XMU3G4": () => import("./eprint-XMU3G4.js"),
