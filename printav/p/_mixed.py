@@ -38,7 +38,7 @@ def to_improper(c, st):
     lines = [L(f"{w} = {{{w * b}/{b}}}", f"자연수 1은 {{{b}/{b}}} — 막대 {w}개 = 1/{b}이 {w * b}칸"),
              L(f"{w} × {b} + {a} = {n}", f"{w * b}칸에 {a}칸을 더해요"),
              L(f"{w}{{{a}/{b}}} = {{{n}/{b}}}", "분모는 그대로")]
-    q = f"{w}{{{a}/{b}}}을(를) 가분수로 나타내시오."
+    q = jo(f"{w}{{{a}/{b}}}", "을를") + " 가분수로 나타내시오."
     return dict(st=st, q=q, plan="자연수 × 분모 + 분자 = 새 분자, 분모는 그대로", lines=lines, ans=f"{{{n}/{b}}}",
                 **({"fig": {"kind": "dsl", "els": els}} if els else {"fig": None}))
 
@@ -50,7 +50,7 @@ def to_mixed(c, st):
     els = bars(n, b, 0, 1)
     lines = [L(f"{n} ÷ {b} = {w} … {r}", f"{b}칸씩 묶으면 1 — 묶음 {w}개, 남은 칸 {r}"),
              L(f"{{{n}/{b}}} = {w}{{{r}/{b}}}", "몫은 자연수, 나머지는 분자")]
-    q = f"{{{n}/{b}}}을(를) 대분수로 나타내시오."
+    q = jo(f"{{{n}/{b}}}", "을를") + " 대분수로 나타내시오."
     need(r > 0, "나머지")
     return dict(st=st, q=q, plan="분자 ÷ 분모 — 몫은 자연수 부분, 나머지는 분자", lines=lines, ans=f"{w}{{{r}/{b}}}",
                 **({"fig": {"kind": "dsl", "els": els}} if els else {"fig": None}))

@@ -11,7 +11,8 @@ from lib.core import Print, write_js, ROOT
 SCRATCH = os.environ.get("PRINTAV_SCRATCH") or os.path.join("/tmp", "printav")
 
 def main(argv):
-    codes = [a for a in argv if not a.startswith("--") and not a.isdigit()]
+    skip = {i + 1 for i, a in enumerate(argv) if a in ("--preview", "--pick")}
+    codes = [a for i, a in enumerate(argv) if not a.startswith("--") and i not in skip]
     prev = int(argv[argv.index("--preview") + 1]) if "--preview" in argv else 0
     write = "--no-write" not in argv
     bad = 0

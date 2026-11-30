@@ -264,3 +264,51 @@ def dial_ticks(x, c, inner=0.7, outer=1.05):
                 ang = math.degrees(math.atan2(a[0] - cx, -(a[1] - cy))) % 360
                 out.append((round(ang, 2), abs(da - db)))
     return sorted(out)
+
+# ── 조사: 수 · 분수 · 한글 끝 소리에 맞추기 ─────────────────────────────────────
+#   8{4/9}(팔과 구분의 사) → 는 · 10(십) → 은 · 30(삼십) → 으로 · 7(칠, ㄹ 받침) → 로
+_DIGIT_BAT = {"0": 21, "1": 8, "2": 0, "3": 16, "4": 0, "5": 0, "6": 1, "7": 8, "8": 8, "9": 0}   # 영 일 이 삼 사 오 육 칠 팔 구 (받침 번호, 0 = 없음, 8 = ㄹ)
+_ZEROS_BAT = {1: 17, 2: 1, 3: 4}                                                                 # 십(ㅂ) 백(ㄱ) 천(ㄴ) · 만 이상(ㄴ)
+_UNIT_BAT = {"mm": 0, "cm": 0, "m": 0, "km": 0, "mg": 16, "g": 16, "kg": 16, "t": 4, "mL": 0, "ml": 0, "L": 0, "l": 0, "kL": 0}
+def _tail(s):
+    s = re.sub(r"[\s)）」’'\"`]+$", "", str(s))
+    m = re.search(r"(?<![A-Za-z])([A-Za-z]{1,2})$", s)            # 단위 글자는 읽는 소리로(그램 · 톤 · 미터 · 리터)
+    if m and m.group(1) in _UNIT_BAT:
+        return _UNIT_BAT[m.group(1)]
+    m = re.search(r"\{(\d+(?:\.\d+)?)/\d+\}$", s)            # 분수는 분자를 나중에 읽는다
+    if m:
+        s = m.group(1)
+    m = re.search(r"(\d+(?:\.\d+)?)$", s)
+    if m:
+        n = m.group(1)
+        if "." in n:
+            return _DIGIT_BAT[n[-1]]
+        z = len(n) - len(n.rstrip("0"))
+        if z == 0 or n == "0":
+            return _DIGIT_BAT[n[-1]]
+        return _ZEROS_BAT.get(z, 4)
+    ch = s[-1] if s else "가"
+    o = ord(ch) - 0xAC00
+    if 0 <= o < 11172:
+        return o % 28
+    return 0
+def jo(s, pair):
+    """s 뒤에 받침에 맞는 조사 — pair: "은는" · "이가" · "을를" · "과와" · "으로" · "이에요" … (받침 있을 때, 없을 때)"""
+    pairs = {"은는": ("은", "는"), "이가": ("이", "가"), "을를": ("을", "를"), "과와": ("과", "와"), "아야": ("아", "야"),
+             "으로": ("으로", "로"), "이에요": ("이에요", "예요"), "이다": ("이다", "다")}
+    a, b = pairs[pair]
+    t = _tail(s)
+    if pair == "으로" and t == 8:
+        return str(s) + "로"
+    return str(s) + (a if t else b)
+
+def numline(lo, hi, at="q", y=330, x0=60, x1=600, z=30, sw=3, lab=True):
+    """수직선 lo ~ hi (자연수 눈금) → (els, X) — X(v): 값 v 의 x"""
+    n = hi - lo
+    X = lambda v: round(x0 + (x1 - x0) * (float(v) - lo) / n, 1)
+    els = [{"k": "L", "x": x0 - 24, "y": y, "x2": x1 + 24, "y2": y, "sw": sw, **({} if at == "q" else {"at": at})}]
+    for v in range(lo, hi + 1):
+        els.append({"k": "L", "x": X(v), "y": y - 12, "x2": X(v), "y2": y + 12, "sw": sw, **({} if at == "q" else {"at": at})})
+        if lab:
+            els.append({"k": "T", "x": X(v), "y": y + 48, "s": str(v), "z": z, **({} if at == "q" else {"at": at})})
+    return els, X

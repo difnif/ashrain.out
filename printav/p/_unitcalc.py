@@ -38,5 +38,5 @@ def solve_units(c, vertical, st_of):
     fig = {"kind": "dsl", "els": vert(va, vb, op, at=2, unit=u), "must": 1}
     carry = op == "+" and (va % 1000 + vb % 1000) >= 1000
     borrow = op == "−" and (va % 1000) < (vb % 1000)
-    return dict(st=st_of(c, op, carry, borrow), q=c.q if not vertical else f"{sa} {op} {sb}을(를) 계산하시오.",
+    return dict(st=st_of(c, op, carry, borrow), q=c.q if not vertical else f"{sa} {op} " + jo(sb, "을를") + " 계산하시오.",
                 plan="큰 단위를 작은 단위로 바꾸고(1 " + U + " = 1000 " + u + "), 자리를 맞춰 계산한 뒤 다시 읽는다", lines=lines, ans=ans, fig=fig)
