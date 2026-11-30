@@ -206,8 +206,8 @@ async function sbChecks(fr, shot, app) {
   ok(await fr.evaluate(() => getComputedStyle(document.getElementById("hexInfo")).display !== "none"), "H0 스터디룸 대전을 다시 고르면 6각형 맵 안내");
   await fr.locator("#go").click();
   await fr.waitForFunction(() => __sbstars.B.on && __sbstars.B.cd <= 0, null, { timeout: 8000 });
-  const hh1 = await fr.evaluate(() => { const H = __sbstars; return { rule: H.B.rule, free: H.B.free, n: H.U.length, w: H.AR.x1 - H.AR.x0, h: +(H.AR.y1 - H.AR.y0).toFixed(1), d: Math.hypot(H.P.x - H.HEX.rooms[0].x, H.P.y - H.HEX.rooms[0].y), left: H.B.left, btn: getComputedStyle(document.getElementById("roomBtn")).display !== "none" }; });
-  ok(hh1.rule === "hex" && hh1.free && hh1.n === 6 && hh1.w === 52 && hh1.d < 6.2 && hh1.left === 480 && hh1.btn, `H1 스터디룸 대전 3대3 — 6각형 맵 ${hh1.w} × ${hh1.h}, 우리 스터디룸 앞에서 시작, 8분, 귀환 · 스터디룸 단추`);
+  const hh1 = await fr.evaluate(() => { const H = __sbstars; H.HX.cap = 99; return { rule: H.B.rule, free: H.B.free, n: H.U.length, w: +(H.AR.x1 - H.AR.x0).toFixed(1), w2: +(2 * H.HEX.R2).toFixed(1), R: H.HEX.R, h: +(H.AR.y1 - H.AR.y0).toFixed(1), d: Math.hypot(H.P.x - H.HEX.rooms[0].x, H.P.y - H.HEX.rooms[0].y), left: H.B.left, btn: getComputedStyle(document.getElementById("roomBtn")).display !== "none" }; });
+  ok(hh1.rule === "hex" && hh1.free && hh1.n === 6 && hh1.R === 130 && hh1.w === hh1.w2 && hh1.d < 6.2 && hh1.left > 895 && hh1.left <= 900 && hh1.btn, `H1 스터디룸 대전 3대3 — 아주 큰 6각형 맵(한 변 ${hh1.R}, 변 도로까지 ${hh1.w} × ${hh1.h}), 우리 스터디룸 앞에서 시작, 15분, 귀환 · 스터디룸 단추`);
   if (app) ok((await app.page.locator(".ag-root.ag-imm").count()) === 1, "H1 전투 중에는 앱 상단 바를 숨긴다");
   await fr.evaluate(() => { for (const u of __sbstars.U) if (u !== __sbstars.P) u.st.stunT = 1e9; });
   const hq0 = await fr.evaluate(() => ({ x: __sbstars.P.x, y: __sbstars.P.y }));
@@ -255,8 +255,8 @@ async function sbChecks(fr, shot, app) {
   const hg8 = await fr.evaluate(() => { const H = __sbstars, P = H.P, er = H.HEX.rooms[1]; P.x = er.x - 7; P.y = er.y; H.sim(.1); const weak = P.weakT > H.B.t, k = H.HX.zoneSlow; const m = H.spawnWorker(0, "hv"); m.x = P.x + 1; m.y = P.y; m.state = "escort"; m.wx = m.x; m.wy = m.y; m.wt = 99; H.sim(.1); return { weak, k, esc: !(P.weakT > H.B.t) }; });
   ok(hg8.weak && hg8.esc, `H8 상대 스터디룸 둘레 출입 통제 구역 — 혼자면 느리고(×${hg8.k}) 약하고, 우리 중장비 곁이면 괜찮다`);
   const hg9 = await fr.evaluate(() => { const H = __sbstars, P = H.P, er = H.HEX.rooms[1]; for (const u of H.U) if (u.team === 1) { u.inRoom = false; u.x = -18; u.y = 14; } P.x = er.x; P.y = er.y; H.sim(.1); return { pushed: Math.hypot(P.x - er.x, P.y - er.y) > H.HEX.ROOM_R, duel: !!H.myDuel() }; });
-  ok(hg9.pushed && !hg9.duel, "H9 2:30 전에는 상대 스터디룸 문이 닫혀 있다");
-  await fr.evaluate(() => { const H = __sbstars, er = H.HEX.rooms[1]; H.B.t = 200; H.B.left = 280; H.P.x = er.x - 3.3; H.P.y = er.y; });
+  ok(hg9.pushed && !hg9.duel, "H9 4:00 전에는 상대 스터디룸 문이 닫혀 있다");
+  await fr.evaluate(() => { const H = __sbstars, er = H.HEX.rooms[1]; H.B.t = 250; H.B.left = 650; H.P.x = er.x - 3.3; H.P.y = er.y; });
   await touch(fr, "pointerdown", 43, mx, my); await touch(fr, "pointermove", 43, mx + 70, my); await sleep(700); await touch(fr, "pointerup", 43, mx + 70, my); await sleep(100);
   const hg9b = await fr.evaluate(() => { const H = __sbstars, D = H.myDuel(); if (!D) return null; const P = H.P, h0 = P.hp; H.hurt(P, 800, H.U.find((u) => u.team === 1)); return { inv: D.inv === P, def: D.def ? D.def.ch.name : "감독관", panel: document.getElementById("hexP").classList.contains("on"), dmg: h0 - P.hp }; });
   ok(!!hg9b && hg9b.inv && hg9b.panel && hg9b.dmg === 0, `H9 문이 열린 뒤 상대 스터디룸에 들어가면 무적 · 연산 대결(상대: ${hg9b && hg9b.def})`);
@@ -268,7 +268,7 @@ async function sbChecks(fr, shot, app) {
   await shot("sbstars-hex-result");
   await fr.locator("#again").click();
   await fr.waitForFunction(() => __sbstars.B.on && __sbstars.B.cd <= 0 && __sbstars.B.rule === "hex", null, { timeout: 8000 });
-  await fr.evaluate(() => { const H = __sbstars; for (const u of H.U) if (u !== H.P) u.st.stunT = 1e9; H.B.t = 200; H.B.left = 280; const r = H.HEX.rooms[0]; H.P.x = r.x + 4; H.P.y = r.y; });
+  await fr.evaluate(() => { const H = __sbstars; for (const u of H.U) if (u !== H.P) u.st.stunT = 1e9; H.B.t = 250; H.B.left = 650; const r = H.HEX.rooms[0]; H.P.x = r.x + 4; H.P.y = r.y; });
   await sleep(150); await fr.locator("#roomBtn").click(); await sleep(150);
   await fr.evaluate(() => { const H = __sbstars, r = H.HEX.rooms[0], e = H.U.find((u) => u.team === 1); e.st.stunT = 0; e.x = r.x + 1; e.y = r.y; });
   await sleep(250);
@@ -278,17 +278,200 @@ async function sbChecks(fr, shot, app) {
   const hg10b = await fr.evaluate(() => { const H = __sbstars, e = H.U.find((u) => u.team === 1), r = H.HEX.rooms[0]; return { duel: !!H.myDuel(), out: Math.hypot(e.x - r.x, e.y - r.y) > H.HEX.ROOM_R, stun: e.st.stunT > H.B.t, end: H.B.end }; });
   ok(!hg10b.duel && hg10b.out && hg10b.stun && !hg10b.end, "H10 먼저 맞혀 막아 내면 상대는 튕겨 나가 기절");
   await fr.locator("#hpX").click();
-  const hg11 = await fr.evaluate(() => { const H = __sbstars, X = H.hex; X.misT = H.B.t; H.sim(.1); const pk = X.pk; return { sage: !!H.SAGE, open: X.open[pk.k], walk: !H.solidAt(pk.sage.x, pk.sage.y + (pk.sage.y > 0 ? 2.5 : -2.5), .45, null), shut: H.HEX.pockets.filter((p) => p !== pk).every((p) => !X.open[p.k]) }; });
-  ok(hg11.sage && hg11.open && hg11.walk && hg11.shut, "H11 수학자 광장 — 대각선이 아닌 빈터에 수학자가 나타나고, 그동안 넓은 광장이 열린다");
+  const hg11 = await fr.evaluate(() => { const H = __sbstars, X = H.hex; for (const u of H.U) if (u !== H.P && u.inRoom) H.exitRoom(u); for (const m of H.mobs) if (m.wk && m.team === 1) m.dead = true; H.P.invT = H.B.t + 40;
+    X.misT = H.B.t; H.sim(.1); const pk = X.pk, p = pk.path, sg = Math.sign(p.y1 - p.y0);
+    const closed = (+X.open[pk.k] || 0) === 0 && X.digOn[pk.k] && H.solidAt(pk.sage.x, pk.sage.y + sg * 2.5, .45, null);
+    const ms = []; for (let i = 0; i < 6; i++) { const m = H.spawnWorker(0, i === 5 ? "hv" : "wk"); m.x = p.x0 + (i - 2.5) * .5; m.y = p.y0 - sg * .8; m.state = "dig"; m.pk = pk; ms.push(m); }
+    H.sim(2); const mid = +X.open[pk.k] || 0, midWalk = !H.solidAt(0, p.y0 + sg * Math.max(.5, pk.dig * mid - 1), .45, null), midShut = H.solidAt(0, p.y0 + sg * (pk.dig * mid + 1.5), .45, null);
+    H.sim(12); return { sage: !!H.SAGE, closed, mid, midWalk, midShut, open: X.open[pk.k], walk: !H.solidAt(pk.sage.x, pk.sage.y + sg * 2.5, .45, null), back: ms.filter((m) => !m.dead).every((m) => m.state !== "dig"), shut: H.HEX.pockets.filter((q) => q !== pk).every((q) => !(+X.open[q.k] || 0)) }; });
+  ok(hg11.sage && hg11.closed && hg11.shut, "H11 수학자가 나타나도 광장은 바로 열리지 않는다 — 갈림길의 통로가 막혀 있다");
+  ok(hg11.mid > 0 && hg11.mid < 1 && hg11.midWalk && hg11.midShut && hg11.open === 1 && hg11.walk && hg11.back, `H11 인부들이 통로를 뚫는다(2초에 ${Math.round(hg11.mid * 100)}% — 뚫린 데까지만 걷는다) → 다 뚫리면 광장이 열리고 인부는 도로로 돌아간다`);
+  const hg11v = await fr.evaluate(() => { const H = __sbstars, X = H.hex, pk = X.pk, P = H.P, sg = Math.sign(pk.path.y1 - pk.path.y0); for (const m of H.mobs) if (!m.dead && SB.inPocket(pk, m.x, m.y, 1)) { m.x = pk.path.x0 + (m.team ? 6 : -6); m.y = pk.path.y0; }
+    P.x = pk.path.x0 + 2.5; P.y = pk.path.y0 - sg * 3.5; H.visUpd(true); const out = H.sageSeen(0);
+    P.x = H.SAGE.x; P.y = H.SAGE.y + sg * 2.5; H.visUpd(true); return { out, inn: H.sageSeen(0), dead: P.dead }; });
+  ok(!hg11v.out && hg11v.inn, "H11 수학자는 통로 · 광장 안에 들어가야 보인다(밖에서는 안개 — 작은 지도에만 ★)" + (hg11v.out || !hg11v.inn ? " — " + JSON.stringify(hg11v) : ""));
+  await sleep(250); await shot("sbstars-hex-tunnel");
   const hg11b = await fr.evaluate(async () => { const H = __sbstars, P = H.P, S0 = H.SAGE; P.x = S0.x; P.y = S0.y + (S0.y > 0 ? 2.5 : -2.5); P.cd = 0; H.doAttack(P, S0.x - P.x, S0.y - P.y, Math.hypot(S0.x - P.x, S0.y - P.y)); await new Promise((r) => setTimeout(r, 800)); return { on: !!(H.QZ && H.QZ.on), opts: document.querySelectorAll("#quiz .qo > span").length }; });
   ok(hg11b.on && hg11b.opts === 3, "H11 수학자를 때리면 ①②③ 존과 3지 선다 문제");
   await shot("sbstars-hex-sage");
+  const hq11 = await fr.evaluate(async () => { const H = __sbstars, P = H.P, r = H.HEX.rooms[0], x0 = P.x, y0 = P.y; P.x = r.x + 4; P.y = r.y; await new Promise((res) => setTimeout(res, 450)); const far = document.getElementById("quiz").classList.contains("on"), hudFar = document.getElementById("hinv").textContent;
+    P.x = x0; P.y = y0; await new Promise((res) => setTimeout(res, 450)); return { far, hudFar, near: document.getElementById("quiz").classList.contains("on") }; });
+  ok(!hq11.far && hq11.near && /수학자 문제 중/.test(hq11.hudFar), "H11 문제 판은 통로 근처에 있는 사람에게만 — 멀리 있으면 위쪽 줄에 「수학자 문제 중」만");
+  const hq11r = await fr.evaluate(() => { const H = __sbstars, Q = H.QZ, P = H.P, c = H.zoneCenter(Q.list[Q.q].ai); P.x = c.x; P.y = c.y; Q.t0 = H.B.t - Q.T - .01; H.sim(.05); const rev = Q.phase === "reveal"; H.sim(5.0); const still = Q.on && Q.phase === "reveal"; H.sim(.6); return { rev, still, next: !Q.on || Q.phase === "ask", T: H.QZ_REV }; });
+  ok(hq11r.rev && hq11r.still && hq11r.next && hq11r.T >= 5.4, `H11 정답 공개는 ${hq11r.T}초 동안(예전 1.8초의 3배)`);
   await fr.evaluate(() => { __sbstars.B.left = 0.05; });
   await fr.waitForFunction(() => document.getElementById("result").classList.contains("open"), null, { timeout: 6000 }).catch(() => {});
   const hg12 = await fr.evaluate(() => ({ why: (__sbstars.hex && __sbstars.hex.endWhy) || "", res: document.getElementById("resB").innerText }));
-  ok(/시간이 끝났어요/.test(hg12.why) && /점수/.test(hg12.res), "H12 8분이 끝나면 점수(포탑 3 · 처치 1 · 수학자 2)로 결과");
+  ok(/시간이 끝났어요/.test(hg12.why) && /점수/.test(hg12.res), "H12 15분이 끝나면 점수(포탑 3 · 처치 1 · 수학자 2)로 결과");
   await fr.locator("#toLobbyBtn").click(); await sleep(200);
   ok(await fr.locator("#lobby").isVisible(), "H12 로비로 돌아온다");
+
+  // H13 ~ H16. 큰 맵 — 철거 · 6인실 · 부활 시간 · 출발 가속 (5대5)
+  await fr.locator('#mode [data-m="5"]').click(); await fr.locator("#go").click();
+  await fr.waitForFunction(() => __sbstars.B.on && __sbstars.B.cd <= 0 && __sbstars.B.rule === "hex", null, { timeout: 8000 });
+  await fr.evaluate(() => { for (const u of __sbstars.U) if (u !== __sbstars.P) u.st.stunT = 1e9; });
+  const hg13 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, si = 1, st = H.HEX.sites[si]; H.buildTower(si, 0); const tw = X.towers[si];
+    const far = H.spawnWorker(1, "wk"); far.x = tw.x + 7; far.y = tw.y - 7; const pick = H.wkTarget(far, H.HX.wk.aggro);
+    const ms = []; for (let i = 0; i < 7; i++) { const m = H.spawnWorker(1, i === 6 ? "hv" : "wk"); m.x = tw.x + (i - 3) * .7; m.y = tw.y - 2.2; ms.push(m); }
+    const hp0 = tw.hp; H.P.x = st.x + 4; H.P.y = st.y - 4; H.sim(1.5); const dmg1 = hp0 - tw.hp, label = tw.demoT > H.B.t - 1.2;
+    H.sim(40); return { pick: pick === tw, d: +Math.hypot(far.x - tw.x, far.y - tw.y).toFixed(1), dmg1, label, demo: X.demoDmg[1], gone: !X.towers[si] || X.towers[si] !== tw, log: X.twLog.map((e) => e.by) }; });
+  ok(hg13.pick && hg13.dmg1 > 0 && hg13.label && hg13.demo > 0, `H13 상대 인부가 우리 포탑을 철거한다 — ${hg13.d}칸 떨어진 인부도 포탑으로 · 첫 1.5초에 ${hg13.dmg1} 피해 · 「철거 중!」`);
+  ok(hg13.gone && hg13.log.some((b) => b === "wk" || b === "hv"), `H13 인부 · 중장비가 몰려오면 포탑이 무너진다(${hg13.log.join(", ")})`);
+  await shot("sbstars-hex-demolish");
+  const hg14 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, P = H.P, r = H.HEX.rooms[0]; H.B.t = 250; H.B.left = 650;
+    const mates = H.U.filter((u) => u.team === 0 && u !== P), foes = H.U.filter((u) => u.team === 1); for (const u of H.U) { u.st.stunT = 0; u.ai = false; }
+    H.enterRoom(P); for (const u of mates) H.enterRoom(u); const occ5 = H.roomOcc(0);
+    const go = (e) => { e.x = r.x + 1; e.y = r.y + .3; H.sim(.05); }; go(foes[0]); const d1 = X.room[0].duels.slice(); const occ6 = H.roomOcc(0);
+    go(foes[1]); const pushed = Math.hypot(foes[1].x - r.x, foes[1].y - r.y) > H.HEX.ROOM_R && !foes[1].duelInv;
+    H.exitRoom(mates[0]); const occ5b = H.roomOcc(0); const extra = H.U.find((u) => u.team === 0 && !u.inRoom && u !== P); H.enterRoom(mates[0]); const full7 = !mates[0].inRoom ? 0 : 1;
+    H.exitRoom(mates[0]); go(foes[1]); const d2 = X.room[0].duels.slice();
+    return { occ5, occ6, def1: d1.length === 1 && d1[0].def === P, pushed, occ5b, full7, two: d2.length === 2 && d2[1].def && d2[1].def !== P && d2[1].def.inRoom, title: document.getElementById("hpT").textContent, seats: H.HX.seats }; });
+  ok(hg14.seats === 6 && hg14.occ5 === 5 && hg14.occ6 === 6 && hg14.def1, `H14 스터디룸은 6인실 — 우리 다섯이 들어가 있고 상대 하나가 들어오면 6/6(나와 대결)`);
+  ok(hg14.pushed && hg14.occ5b === 5 && hg14.full7 === 1, "H14 꽉 차면(6/6) 상대도 못 들어오고 튕겨 나간다 · 한 명이 나가면 다시 들어갈 수 있다");
+  ok(hg14.two && /대결/.test(hg14.title), "H14 상대가 여럿 들어오면 저마다 비어 있는 우리 편과 따로 대결(대결 2건)");
+  await shot("sbstars-hex-6seats");
+  const hg15 = await fr.evaluate(() => { const H = __sbstars, P = H.P, e = H.U.find((u) => u.team === 1), o = [];
+    for (const t of [0, 300, 600, 1200]) { H.B.t = t; o.push(H.respT()); }
+    if (P.inRoom) H.exitRoom(P); for (const rm of H.hex.room) { for (const D of rm.duels) { D.inv.duelInv = false; D.inv.x = -100; D.inv.y = 12; D.inv.st.stunT = 1e9; } rm.duels.length = 0; }
+    H.B.t = 600; H.B.left = 300; P.x = 0; P.y = 0; H.hurt(P, 1e7, e); const r0 = P.resp; return { o, r0, hud: document.getElementById("hinv").textContent }; });
+  ok(hg15.o.join(",") === "5,18,30,45" && Math.round(hg15.r0) === 30, `H15 부활 시간이 점점 길어진다(0분 ${hg15.o[0]}초 · 5분 ${hg15.o[1]}초 · 10분 ${hg15.o[2]}초 · 20분 ${hg15.o[3]}초, 최대 45초)`);
+  await sleep(300);
+  ok(/부활\s*30초/.test(await fr.evaluate(() => document.getElementById("hinv").textContent)), "H15 위쪽 줄에 지금 부활 시간");
+  const hg16 = await fr.evaluate(() => { const H = __sbstars, P = H.P; P.resp = .01; H.sim(.2); const after = !P.dead && P.dashT > H.B.t, k = H.spdOf(P);
+    H.doAttack(P, 1, 0, 3); const k2 = H.spdOf(P); return { after, k: +k.toFixed(2), k2: +k2.toFixed(2) }; });
+  ok(hg16.after && hg16.k > hg16.k2 * 1.5, `H16 다시 살아나면(스터디룸에서 나와도) 잠깐 빨라지고(×${hg16.k}) 공격하면 끝(×${hg16.k2})`);
+
+  // H17 ~ H22. 전장의 안개 · 지형지물
+  await fr.evaluate(() => { const H = __sbstars; for (const rm of H.hex.room) { for (const D of rm.duels) D.inv.duelInv = false; rm.duels.length = 0; } for (const u of H.U) if (u !== H.P) { u.st.stunT = 1e9; u.ai = false; u.inRoom = false; u.x = -100; u.y = u.team ? 14 : -14; } H.P.hp = H.P.max; H.B.left = 280; });
+  const hg17 = await fr.evaluate(() => { const H = __sbstars, P = H.P, T = SB.TER, e = H.U.filter((u) => u.team === 1), W0 = H.hex.W;
+    const f = T.FO.find((f0) => f0.q === 2), c = f.P.reduce((a, p) => [a[0] + p[0] / f.P.length, a[1] + p[1] / f.P.length], [0, 0]);
+    let out = null; for (let a = 0; a < 6.28 && !out; a += .2) { const x = c[0] + Math.cos(a) * 6, y = c[1] + Math.sin(a) * 6; if (SB.hexWalk(x, y, .45, W0, null) && !SB.forestAt(x, y) && SB.terLos(x, y, c[0], c[1])) out = [x, y]; }
+    e[0].x = c[0]; e[0].y = c[1]; P.x = out[0]; P.y = out[1]; H.visUpd(true); const hid = !H.seenBy(0, e[0]);
+    P.x = c[0] + .8; P.y = c[1]; H.visUpd(true); const inF = H.seenBy(0, e[0]);
+    const q = T.QU[2], a = q.P[3], b = q.P[0], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
+    e[1].x = a[0] + ux * 10; e[1].y = a[1] + uy * 10; P.x = a[0] + ux * 10 - uy * 8; P.y = a[1] + uy * 10 + ux * 8; H.visUpd(true); const hedge = !H.seenBy(0, e[1]);
+    P.x = e[1].x - uy * 1.5 + ux * 3; P.y = e[1].y + ux * 1.5 + uy * 3; H.visUpd(true); const open = H.seenBy(0, e[1]);
+    e[0].revealT = H.B.t + 1.6; P.x = out[0]; P.y = out[1]; H.visUpd(true); const rev = H.seenBy(0, e[0]); e[0].revealT = 0;
+    return { hid, inF, hedge, open, rev }; });
+  ok(hg17.hid && hg17.inF && hg17.rev, "H17 벨만의 숲 속 상대는 밖에서 안 보이고, 같은 숲에 들어가거나 상대가 공격해 드러나면 보인다");
+  ok(hg17.hedge && hg17.open, "H17 산울타리 너머 도로의 상대는 정글 안에서 안 보이고, 도로에 나가면 보인다");
+  await sleep(250); await shot("sbstars-hex-fog");
+  const hg18 = await fr.evaluate(() => { const H = __sbstars, P = H.P, cs = H.hex.camp[0]; for (const u of H.U) if (u.team === 1) { u.x = -120; u.y = 3; } cs.rdy = 0; P.x = cs.c.x + 2.6; P.y = cs.c.y; P.lx = P.x; P.ly = P.y; P.lastMove = -9; P.cbuff = null; return { kind: cs.c.kind }; });
+  await fr.waitForFunction(() => { const P = __sbstars.P; return P.camp && P.camp.cs.q; }, null, { timeout: 7000 }).catch(() => {});
+  const hq18 = await fr.evaluate(() => { const P = __sbstars.P; return P.camp && P.camp.cs.q ? { a: P.camp.cs.q.a, panel: document.getElementById("hexP").classList.contains("on"), t: document.getElementById("hpT").textContent } : null; });
+  if (hq18) { for (const ch of String(hq18.a).replace("-", "−")) await fr.locator(`#hexP [data-k="${ch}"]`).click(); await fr.locator('#hexP [data-k="확인"]').click(); await sleep(150); }
+  const hg18b = await fr.evaluate(() => { const H = __sbstars, P = H.P, cs = H.hex.camp[0]; return { buff: P.cbuff && P.cbuff.k, cd: cs.rdy - H.B.t, panel: document.getElementById("hexP").classList.contains("on") }; });
+  ok(!!hq18 && hq18.panel && /사과나무/.test(hq18.t) && hg18b.buff === "grav" && hg18b.cd > 80 && !hg18b.panel, `H18 뉴턴의 사과나무 아래에 가만히 있으면 문제 → 맞히면 만유인력 버프 · 90초 뒤 다시 열매`);
+  const hg18c = await fr.evaluate(() => { const H = __sbstars, P = H.P, cs = H.hex.camp.find((c) => c.c.kind === "sun" && c.c.team === 0); cs.rdy = 0; P.x = cs.c.x + 2.6; P.y = cs.c.y; P.lx = P.x; P.ly = P.y; P.lastMove = -9; P.hp = P.max; return cs.c.id; });
+  await fr.waitForFunction(() => { const P = __sbstars.P; return P.camp && P.camp.cs.q; }, null, { timeout: 7000 }).catch(() => {});
+  const hq18c = await fr.evaluate(() => { const P = __sbstars.P; return P.camp && P.camp.cs.q ? P.camp.cs.q.a : null; });
+  if (hq18c != null) { const wrong = String(hq18c + 1).replace("-", "−"); for (const ch of wrong) await fr.locator(`#hexP [data-k="${ch}"]`).click(); await fr.locator('#hexP [data-k="확인"]').click(); }
+  await sleep(900);
+  const hg18d = await fr.evaluate(() => { const H = __sbstars, P = H.P, cs = H.hex.camp.find((c) => c.c.kind === "sun" && c.c.team === 0); return { hp: P.hp / P.max, cd: cs.rdy - H.B.t, buff: P.cbuff && P.cbuff.k }; });
+  ok(hq18c != null && hg18d.hp < .85 && hg18d.cd > 20 && hg18d.cd < 31 && hg18d.buff === "grav", `H18 피보나치의 해바라기에서 틀리면 씨앗이 쏟아져 체력 −22%(지금 ${(hg18d.hp * 100).toFixed(0)}%) · 30초 뒤 다시`);
+  const hg19 = await fr.evaluate(() => { const H = __sbstars, P = H.P, c = SB.TER.CR[0], cs = H.hex.crane[0]; cs.cd = 0; P.x = c.a.x; P.y = c.a.y; P.lx = P.x; P.ly = P.y; P.padS = 0; return { bx: c.b.x, by: c.b.y }; });
+  await sleep(2700);
+  const hq19 = await fr.evaluate(() => ({ x: __sbstars.P.x, y: __sbstars.P.y, air: !!__sbstars.P.air }));
+  ok(Math.hypot(hq19.x - hg19.bx, hq19.y - hg19.by) < 1.5 && !hq19.air, `H19 다빈치의 기중기 발판에 가만히 서 있으면 강 건너편으로(${hq19.x.toFixed(1)}, ${hq19.y.toFixed(1)})`);
+  const hg20 = await fr.evaluate(() => { const H = __sbstars, P = H.P, h = SB.TER.HO.find((o) => o.team === 0); P.x = h.a.x + .3; P.y = h.a.y; H.sim(.05); const d1 = Math.hypot(P.x - h.b.x, P.y - h.b.y); P.x = h.b.x; P.y = h.b.y; H.sim(.3); const d2 = Math.hypot(P.x - h.a.x, P.y - h.a.y); return { d1, d2, q: SB.quadAt(P.x, P.y).kind }; });
+  ok(hg20.d1 < 1 && hg20.d2 > 5 && hg20.q === "river", "H20 가브리엘의 뿔 — 우리 정글의 넓은 입으로 들어가면 강으로 나오고, 거꾸로는 안 돌아간다");
+  const hg21 = await fr.evaluate(() => { const H = __sbstars, P = H.P, gs = H.hex.gas[0]; P.hp = P.max; P.x = gs.x; P.y = gs.y; const h0 = P.hp; H.sim(1.2); return { lost: (h0 - P.hp) / P.max, poison: P.poisonT > H.B.t - .5 }; });
+  ok(hg21.lost > .05 && hg21.poison, `H21 가우스 독안개 가운데에 서 있으면 체력이 깎인다(1.2초에 ${(hg21.lost * 100).toFixed(0)}%)`);
+  const hg22 = await fr.evaluate(() => { const H = __sbstars, P = H.P, l = H.hex.lotus[0]; l.rdy = 0; P.hp = P.max * .5; P.x = l.l.x; P.y = l.l.y; H.sim(.1); const healed = P.hp / P.max; return { healed, rdy: l.rdy - H.B.t }; });
+  ok(hg22.healed > .65 && hg22.rdy > 40, `H22 릴라바티의 연꽃을 먹으면 체력 +22%(50% → ${(hg22.healed * 100).toFixed(0)}%) · 다시 피기까지 50초`);
+  const hg22b = await fr.evaluate(() => { const H = __sbstars, P = H.P, s = SB.TER.SC[0], ss = H.hex.scope[0]; ss.cd = 0; const e = H.U.find((u) => u.team === 1), cp = SB.TER.CAMP.find((c) => c.x > 0 && c.y > 0); e.x = cp.x + 2.5; e.y = cp.y; P.x = s.x + 1.2; P.y = s.y; P.lx = P.x; P.ly = P.y; H.visUpd(true); return { before: H.seenBy(0, e) }; });
+  await sleep(1500);
+  const hq22 = await fr.evaluate(() => { const H = __sbstars, e = H.U.find((u) => u.team === 1); H.visUpd(true); return { rev: H.hex.reveal[0].length, seen: H.seenBy(0, e) }; });
+  ok(!hg22b.before && hq22.rev >= 1 && hq22.seen, "H22 갈릴레오의 망원경 곁에 1초 서 있으면 건너편 정글(상대 사과나무 둘레)이 보인다");
+
+  // H23 ~ H32. 변 도로 · 도로 폭 속도 · 학년 경제 · 상점 · 강화 스킬 · 5분 성장 · 파업
+  const hg23 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, P = H.P, E = H.HEX.segs.filter((s) => s.edge), top = E.find((s) => s.diag === "e1-2");
+    P.x = (top.x0 + top.x1) / 2; P.y = top.y0; const walk = !H.solidAt(P.x, P.y, P.r, P); X.W[top.id] = H.HEX.W0E; P.rkT = 0; const k0 = H.roadK(P); X.W[top.id] = H.HEX.WMAX; P.rkT = 0; const k1 = H.roadK(P); X.W[top.id] = H.HEX.W0E;
+    const s = E.find((q) => q.diag === "e2-3"), f = s.a === 3 ? [s.x0, s.y0, s.ux, s.uy] : [s.x1, s.y1, -s.ux, -s.uy]; P.x = f[0] + f[2] * 9; P.y = f[1] + f[3] * 9; P.rkT = 0;
+    const away = H.U.filter((u) => u.team === 0 && u !== P && !u.inRoom); for (const u of away) u.inRoom = true;
+    let on = 0, n = 0; for (let i = 0; i < 16; i++) { const m = H.spawnWorker(0, "wk"); if (m) { n++; if (m.seg === s.id) on++; } } for (const u of away) u.inRoom = false;
+    const m0 = H.spawnWorker(1, "wk"), seg = H.HEX.segs[m0.seg]; return { walk, k0: +k0.toFixed(2), k1: +k1.toFixed(2), on, n, deg: H.HEX.nodes[3].adj.length, wk: +H.RDK(X.W[m0.seg]).toFixed(2) }; });
+  ok(hg23.walk && hg23.deg === 5 && hg23.on > hg23.n / 2, `H23 육각형의 변도 도로 — 위 변 가운데를 걷고, 꼭짓점에서 길이 다섯 갈래 · 인부도 변 도로로(${hg23.on}/${hg23.n})`);
+  ok(hg23.k0 === 1 && hg23.k1 > 1.5, `H23 도로가 넓을수록 빨라진다(챔피언 · 인부) — 폭 2.6칸 ×${hg23.k0} → 4.8칸 ×${hg23.k1}`);
+  const hg24 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, P = H.P, cnt = () => H.mobs.filter((m) => !m.dead && m.wk && m.team === 0).length; H.HX.cap = 18; let g = 0; while (cnt() < 18 && g++ < 40) H.spawnWorker(0, "wk");
+    const n0 = cnt(), G0 = X.G[0], xp = H.xpNeed(0), outs = []; for (let i = 0; i < xp; i++) outs.push(H.studyCorrect(0, P));
+    return { n0, n1: cnt(), G0, G1: X.G[0], xp, full: outs.every((o) => o.full), buf: X.wbuf[0] > H.B.t, k: X.wbufK[0].dmg, nm: H.HEX && SB.GRADE_NM }; });
+  ok(hg24.n0 >= 18 && hg24.n1 === hg24.n0 && hg24.full && hg24.G1 === hg24.G0 + 1 && hg24.buf && hg24.k > 1, `H24 인부가 꽉 차면(${hg24.n0}명) 맞혀도 인부는 그대로 — 인부들이 잠깐 강해지고(공격 ×${hg24.k}) ${hg24.xp}문제마다 학년이 오른다(${hg24.nm[hg24.G0]} → ${hg24.nm[hg24.G1]})`);
+  const hg25 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, P = H.P, cnt = () => H.mobs.filter((m) => !m.dead && m.wk && m.team === 0).length; while (X.G[0] < 7) H.gradeUp(0); for (const m of H.mobs) if (m.wk && m.team === 0) m.dead = true; H.sim(.05);
+    const tier = H.tierOf(0), n0 = cnt(), b0 = P.bud || 0; const o = H.studyCorrect(0, P); H.enterRoom(P); H.hexPanel(true); const st = document.getElementById("hpSt").textContent; H.exitRoom(P);
+    return { tier, G: X.G[0], bud: (P.bud || 0) - b0, same: cnt() === n0, st }; });
+  ok(hg25.tier === 1 && hg25.G === 7 && hg25.bud === 100 && hg25.same && /예산/.test(hg25.st), `H25 중1이 되면 맞힐 때마다 인부 대신 예산 +${hg25.bud}(스터디룸 안내에도)`);
+  await fr.evaluate(() => { const H = __sbstars, P = H.P; P.bud = 3000; P.x = -60; P.y = 0; P.dashT = 0; P.veh = 0; });
+  await sleep(450); await fr.locator("#hxShopBtn").click(); await sleep(250);
+  const hs26 = await fr.evaluate(() => ({ on: document.getElementById("hxShop").classList.contains("on"), items: document.querySelectorAll("#hxShop [data-hbuy]").length, dis: [...document.querySelectorAll("#hxShop [data-hbuy]")].filter((b) => b.disabled).map((b) => b.dataset.hbuy) }));
+  ok(hs26.on && hs26.items === 7 && hs26.dis.includes("branch") && hs26.dis.includes("cat") && !hs26.dis.includes("veh") && !hs26.dis.includes("launch"), `H26 「상점」 — 일곱 가지 · 중등은 교통수단 · 발사대(고등 스킬은 잠김: ${hs26.dis.join(", ")})`);
+  await shot("sbstars-hex-shop");
+  const k26 = await fr.evaluate(() => { const P = __sbstars.P; P.rkT = 0; P.dashT = 0; return __sbstars.spdOf(P); });
+  await fr.locator('#hxShop [data-hbuy="veh"]').click(); await sleep(150);
+  const hs26b = await fr.evaluate(() => { const H = __sbstars, P = H.P; P.rkT = 0; P.dashT = 0; return { veh: P.veh > H.B.t, k: H.spdOf(P), bud: P.bud }; });
+  ok(hs26b.veh && Math.abs(hs26b.k / k26 - 1.35) < .02 && hs26b.bud === 2750, `H26 사이클로이드 자전거 — 이동 속도 ×${(hs26b.k / k26).toFixed(2)} · 예산 −250`);
+  await fr.locator('#hxShop [data-hbuy="launch"]').click(); await sleep(150);
+  const hp27 = await fr.evaluate(() => ({ pick: __sbstars.pick && __sbstars.pick.k, ban: !document.getElementById("pickBan").hidden, shop: document.getElementById("hxShop").classList.contains("on") }));
+  const tp = await fr.evaluate(() => { const H = __sbstars, V = H.V, P = H.P, x = P.x + 4, y = P.y; return { x: V.ox + x * V.s, y: V.oy - y * V.s, wx: x, wy: y }; });
+  await touch(fr, "pointerdown", 51, tp.x, tp.y); await touch(fr, "pointerup", 51, tp.x, tp.y); await sleep(150);
+  const hp27b = await fr.evaluate(() => { const H = __sbstars, X = H.hex, o = X.orders.find((q) => q.kind === "launch" && q.team === 0); return { o: !!o, hv: !!(o && o.hv && o.hv.state === "order"), x: o && o.x, pick: !!H.pick, bud: H.P.bud }; });
+  ok(hp27.pick === "place" && hp27.ban && !hp27.shop && hp27b.o && hp27b.hv && !hp27b.pick && Math.abs(hp27b.x - tp.wx) < .3 && hp27b.bud === 2250, "H27 미사일 발사대 — 세울 곳을 누르면 설치 표시가 생기고 중장비가 스터디룸에서 출발한다");
+  await sleep(200); await shot("sbstars-hex-order");
+  const hp27c = await fr.evaluate(() => { const H = __sbstars, X = H.hex, o = X.orders.find((q) => q.kind === "launch" && q.team === 0), m = o.hv; m.x = o.x + 1; m.y = o.y; H.sim(8); return { built: X.st.some((b) => b.bk === "launch" && b.team === 0), orders: X.orders.length, hvBack: m.state !== "order" }; });
+  ok(hp27c.built && hp27c.orders === 0 && hp27c.hvBack, "H27 중장비가 표시에 닿아 몇 초 지으면 발사대가 선다");
+  await fr.evaluate(() => { const P = __sbstars.P; P.bud = Math.max(P.bud, 500); }); await sleep(150);
+  if (!(await fr.evaluate(() => document.getElementById("hxShop").classList.contains("on")))) await fr.locator("#hxShopBtn").click();
+  await sleep(150); await fr.locator('#hxShop [data-hbuy="msl"]').click(); await sleep(350);
+  const hm28 = await fr.evaluate(() => ({ msl: __sbstars.P.msl, btn: !document.getElementById("mslBtn").hidden }));
+  const tg28 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, L = X.st.find((b) => b.bk === "launch" && b.team === 0), tx = L.x + 40, ty = 0, ids = [];
+    for (let i = 0; i < 3; i++) { const m = H.spawnWorker(1, "wk"); m.x = tx + (i - 1) * .8; m.y = ty; m.state = "escort"; m.wx = m.x; m.wy = m.y; m.wt = 99; m.st.stunT = 1e9; ids.push(m.id); }
+    H.P.x = tx - 6; H.P.y = 0; return { tx, ty, ids }; });
+  await sleep(800); await fr.locator("#hxShopBtn").click(); await fr.locator("#mslBtn").click(); await sleep(120);
+  const sp28 = await fr.evaluate(([tx, ty]) => { const V = __sbstars.V; return { x: V.ox + tx * V.s, y: V.oy - ty * V.s, aim: __sbstars.pick && __sbstars.pick.k }; }, [tg28.tx, tg28.ty]);
+  await touch(fr, "pointerdown", 52, sp28.x, sp28.y); await touch(fr, "pointerup", 52, sp28.x, sp28.y); await sleep(250);
+  await shot("sbstars-hex-missile");
+  const hm28b = await fr.evaluate(([ids]) => { const H = __sbstars, X = H.hex, fly = X.msl.length, T = fly ? X.msl[0].T : 0; H.sim(T + .3); return { fly, T: +T.toFixed(2), dead: ids.filter((id) => !H.mobs.some((m) => m.id === id && !m.dead)).length, left: H.P.msl }; }, [tg28.ids]);
+  ok(hm28.msl === 1 && hm28.btn && sp28.aim === "aim" && hm28b.fly === 1 && hm28b.dead === 3 && hm28b.left === 0, `H28 포물선 미사일 — 「미사일」을 누르고 떨어뜨릴 곳을 찍으면 발사대에서 ${hm28b.T}초 날아가 상대 인부 셋을 잡는다`);
+  const hg29 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, P = H.P, e = H.U.find((u) => u.team === 1); while (X.G[0] < 10) H.gradeUp(0); P.bud = 6000; const t = H.tierOf(0);
+    const w1 = H.buyItem(P, "mob"), has = P.mobius; P.hp = P.max; P.invT = 0; H.hurt(P, 1e8, e); const alive = !P.dead, hp = P.hp / P.max, inv = P.invT > H.B.t, left = P.mobius;
+    const mates = H.U.filter((u) => u.team === 0 && u !== P).slice(0, 2); for (const u of mates) { u.inRoom = false; u.x = -60; u.y = 0; H.hurt(u, 1e8, e); } const dead2 = mates.every((u) => u.dead);
+    const w2 = H.buyItem(P, "poin"); return { t, w1, has, alive, hp: +hp.toFixed(2), inv, left, dead2, w2, back: mates.every((u) => !u.dead) }; });
+  ok(hg29.t === 2 && !hg29.w1 && hg29.has === 1 && hg29.alive && Math.abs(hg29.hp - .5) < .02 && hg29.inv && hg29.left === 0, "H29 고1 — 뫼비우스의 띠: 쓰러지는 순간 그 자리에서 체력 50%로 다시 일어난다(2초 무적, 한 번)");
+  ok(hg29.dead2 && !hg29.w2 && hg29.back, "H29 푸앵카레 회귀 — 쓰러진 우리 편을 모두 곧바로 되살린다");
+  const hg30 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, P = H.P; P.x = -60; P.y = 0; const sb = H.aiSpot(0, "branch"), sc = H.aiSpot(0, "cat"), w1 = H.orderBuild(P, "branch", sb.x, sb.y), w2 = H.orderBuild(P, "cat", sc.x, sc.y);
+    for (const o of X.orders) { o.hv.x = o.x + 1; o.hv.y = o.y; } H.sim(10); return { w1, w2, br: X.st.some((b) => b.bk === "branch" && b.team === 0), ca: X.st.some((b) => b.bk === "cat" && b.team === 0) }; });
+  ok(!hg30.w1 && !hg30.w2 && hg30.br && hg30.ca, "H30 분관 스터디룸 · 아르키메데스 투석기 — 중장비가 가서 세운다");
+  await fr.evaluate(() => { const H = __sbstars, b = H.hex.st.find((q) => q.bk === "branch" && q.team === 0); H.P.x = b.x + 2.6; H.P.y = b.y; H.P.dead = false; }); await sleep(350);
+  const hb30 = /분관/.test(await fr.locator("#roomBtn").innerText()); await fr.locator("#roomBtn").click(); await sleep(150);
+  const hb30b = await fr.evaluate(() => { const P = __sbstars.P; return { inRoom: P.inRoom, br: !!P.rmB, title: document.getElementById("hpT").textContent, a: P.room && P.room.q.a, b0: P.bud }; });
+  if (hb30b.inRoom) { for (const ch of String(hb30b.a).replace("-", "−")) await fr.locator(`#hexP [data-k="${ch}"]`).click(); await fr.locator('#hexP [data-k="확인"]').click(); await sleep(100); }
+  const hb30c = await fr.evaluate(() => ({ bud: __sbstars.P.bud }));
+  ok(hb30 && hb30b.inRoom && hb30b.br && /분관/.test(hb30b.title) && hb30c.bud - hb30b.b0 === 150, "H30 분관 스터디룸 앞에서 「분관」 → 들어가 풀면 예산 +150(고등)");
+  await shot("sbstars-hex-branch");
+  await fr.locator("#hpX").click(); await sleep(100);
+  await fr.evaluate(() => { const H = __sbstars, c = H.hex.st.find((q) => q.bk === "cat" && q.team === 0), P = H.P; c.cd = 0; P.x = c.x + .4; P.y = c.y; P.lx = P.x; P.ly = P.y; P.catS = 0; });
+  await sleep(1700); const hc30 = await fr.evaluate(() => ({ air: !!__sbstars.P.air }));
+  await sleep(2700); const hc30b = await fr.evaluate(() => { const H = __sbstars, er = H.HEX.rooms[1], P = H.P; return { d: Math.hypot(P.x - er.x, P.y - er.y), z: H.HEX.ZONE_R, air: !!P.air }; });
+  ok(hc30.air && !hc30b.air && hc30b.d < hc30b.z + 6, `H30 아르키메데스 투석기 위에 가만히 → 상대 진영(상대 스터디룸에서 ${hc30b.d.toFixed(1)}칸)으로 날아가 내려앉는다`);
+  const hg31 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, P = H.P; X.sc5 = 0; X.wbuf = [0, 0]; X.econT = 0; H.B.t = 299.8; H.B.left = 600; P.hp = P.max; const base = P.ch.hp; H.sim(.5); const m = H.mobs.find((q) => !q.dead && q.wk && q.team === 0) || H.spawnWorker(0, "wk");
+    return { sc: X.sc5, k: +(P.max / base).toFixed(2), full: P.hp >= P.max - 1, wk: +H.wkDmgK(m).toFixed(2) }; });
+  ok(hg31.sc === 1 && hg31.k === 1.3 && hg31.full && hg31.wk === 1.2, `H31 5분마다 강해진다 — 캐릭터 체력 ×${hg31.k}(늘어난 만큼 바로 채움) · 인부 공격력 ×${hg31.wk}`);
+  const hg32 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, pk = H.HEX.pockets[1], p = pk.path, sg = Math.sign(p.y1 - p.y0); X.strike = null; for (const u of H.U) if (u.team === 0 && u.dead) u.resp = .01; H.sim(.1);
+    const mates = H.U.filter((u) => u.team === 0); mates.forEach((u, i) => { if (u.inRoom) H.exitRoom(u); u.air = false; const st = H.strikeSeat(pk, 0, i); u.x = st.x; u.y = st.y; u.st.stunT = 1e9; });
+    return { k1: H.B.kills[1], wk: H.mobs.filter((m) => !m.dead && m.wk && m.state !== "order").length, n: mates.length }; });
+  await sleep(350);
+  const hs32 = await fr.evaluate(() => ({ btn: !document.getElementById("strikeBtn").hidden, txt: document.getElementById("strikeBtn").textContent }));
+  await fr.evaluate(() => { const H = __sbstars; for (const u of H.U) if (u.team === 0 && u !== H.P) H.orderStrike(u); });
+  await fr.locator("#strikeBtn").click(); await sleep(60);
+  const hs32b = await fr.evaluate(() => { const H = __sbstars, X = H.hex; H.sim(.3); return { on: !!X.strike, dead: H.U.filter((u) => u.team === 0).every((u) => u.dead), st: H.mobs.filter((m) => !m.dead && m.wk && m.state === "strike").length, k1: H.B.kills[1] }; });
+  await sleep(200); await shot("sbstars-hex-strike");
+  const hs32m = await fr.evaluate(() => { const H = __sbstars, pk = H.hex.strike.pk, p = pk.path; H.sim(20); const ws = H.mobs.filter((m) => !m.dead && m.wk && m.state === "strike"); return { near: ws.filter((m) => Math.hypot(m.x - p.x0, m.y - p.y0) < 16).length, n: ws.length, arr: ws.filter((m) => m.arrT).length }; });
+  const hs32c = await fr.evaluate(() => { const H = __sbstars; H.sim(30); return { left: H.mobs.filter((m) => !m.dead && m.wk && m.state === "strike").length, on: !!H.hex.strike }; });
+  ok(hs32.btn && /파업/.test(hs32.txt), `H32 통로 근처에서는 「파업 지시」 단추(${hs32.txt.trim()})`);
+  ok(hs32b.on && hs32b.dead && hs32b.st >= hg32.wk - 1 && hs32b.k1 === hg32.k1, `H32 우리 편 ${hg32.n}명 모두가 지시하면 모두 쓰러지는 대신(처치 점수 없음) 두 편 인부 ${hs32b.st}명이 모두 파업`);
+  ok(hs32c.left === 0 && !hs32c.on, `H32 파업한 인부는 통로 갈림길에 모였다가(20초 뒤 ${hs32m.near}/${hs32m.n}명 모임) 모두 사라진다`);
+  await fr.evaluate(() => __sbstars.toLobby()); await sleep(200);
+  await fr.locator('#mode [data-m="3"]').click();
 
   // T. 훈련장 — 서른 명의 기본 공격 · 필살기
   await fr.locator('#rulesel [data-r="ko"]').click();

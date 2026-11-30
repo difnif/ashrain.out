@@ -10,7 +10,7 @@
 //      직선 고르기(조이스틱 방향 · 내 자리 → 탈 직선, 반대 방향, 허용각 · 붙는 거리 밖, 연료 0).
 //   7) 수학자 문제(초대형 맵 3지 선다): 다섯 꼴 × 난이도 3 + 수학자 14명 — 보기 셋이 서로 다르고, 정답 번호의 보기가 다시 계산한 값과 같다.
 //   8) 맵: 처치전 28 × 20(예전의 2배) · 초대형 44 × 32, 벽이 원점 대칭, 출발점 · 둥지 · 대장 · 수학자 자리 · ①②③ 존이 벽에 걸리지 않는다.
-//   9) 6각형 맵(스터디룸 대전): 대각선 9개 → 갈림길 19 · 도로 조각 36, 갈림길 차수, 가장 짧은 길이 대칭, 스터디룸 · 포탑 자리 · 수학자 광장 · 존이
+//   9) 6각형 맵(스터디룸 대전): 대각선 9개 + 변 6개 → 갈림길 19 · 도로 조각 42, 갈림길 차수, 가장 짧은 길이 대칭, 스터디룸 · 포탑 자리 · 수학자 광장 · 존이
 //      걸을 수 있는 곳이고 두 팀에 공평(원점 대칭), 도로 밖 빈터는 못 걷는다.
 //  10) 스터디룸 연산 문제: 초1 ~ 중3 아홉 학년 × 난이도 — 정답이 정수이고, 따로 적은 식(e)을 계산하면 정답과 같다. 학년 범위 표시.
 import fs from "node:fs";
@@ -165,8 +165,13 @@ for (const key of ["std", "mega"]) {
 {
   const H = SB.HEX, R = H.R, W = SB.hexWidths(), open = { top: true, bot: true };
   const kinds = {}; for (const n0 of H.nodes) kinds[n0.kind + n0.adj.length] = (kinds[n0.kind + n0.adj.length] || 0) + 1;
-  ok(H.nodes.length === 19 && H.segs.length === 36, `9 대각선 9개 → 갈림길 ${H.nodes.length} · 도로 조각 ${H.segs.length}`);
-  ok(kinds.v3 === 6 && kinds.c6 === 1 && kinds.i4 === 6 && kinds.m4 === 6, "9 꼭짓점 차수 3 · 가운데 6 · 별 안쪽 꼭짓점 4 · 별 안쪽 변 가운데 4");
+  ok(H.nodes.length === 19 && H.segs.length === 42, `9 대각선 9개 + 변 6개 → 갈림길 ${H.nodes.length} · 도로 조각 ${H.segs.length}`);
+  ok(kinds.v5 === 6 && kinds.c6 === 1 && kinds.i4 === 6 && kinds.m4 === 6, "9 꼭짓점 차수 5(대각선 3 + 변 2) · 가운데 6 · 별 안쪽 꼭짓점 4 · 별 안쪽 변 가운데 4");
+  const E = H.segs.filter((s0) => s0.edge);
+  ok(E.length === 6 && E.every((s0) => Math.abs(s0.len - R) < 1e-9 && H.nodes[s0.a].kind === "v" && H.nodes[s0.b].kind === "v" && Math.abs(((s0.b - s0.a + 6) % 6) - 1) < 1e-9) && E.every((s0) => W[s0.id] === H.W0E), `9 육각형의 변 여섯도 도로 — 이웃 꼭짓점끼리, 길이 ${R}, 처음 폭 ${H.W0E}`);
+  let eOk = true; for (const s0 of E) for (let t = 0.1; t <= 0.9; t += 0.02) { const x = s0.x0 + (s0.x1 - s0.x0) * t, y = s0.y0 + (s0.y1 - s0.y0) * t, nx = -s0.uy, ny = s0.ux; if (!SB.hexWalk(x, y, 0.45, W, null) || SB.hexWalk(x + nx * 1.7, y + ny * 1.7, 0.45, W, null) || SB.hexWalk(x - nx * 1.7, y - ny * 1.7, 0.45, W, null)) eOk = false; }
+  ok(eOk, "9 변 도로 — 가운데 줄은 끝까지 걷고, 폭(2.6칸) 밖은 안쪽 · 바깥쪽 모두 막힌다");
+  ok(H.OUT > H.WMAX / 2 && Math.abs(H.ap2 - (H.ap + H.OUT)) < 1e-9 && SB.MAPS.hex.y1 === H.ap2 && SB.MAPS.hex.x1 === H.R2 && SB.hexWalk(0, H.ap + 1, 0.45, W.map(() => H.WMAX), null) && !SB.hexWalk(0, H.ap2 + 0.2, 0.45, W.map(() => H.WMAX), null), `9 변 도로는 반쯤 육각형 밖 — 바깥 테두리 ${H.OUT.toFixed(2)}칸까지 걷고(넓힌 도로 위) 그 밖은 막힌다`);
   ok(H.segs.every((s0) => s0.len > 1e-6 && Math.abs(Math.hypot(s0.ux, s0.uy) - 1) < 1e-9), "9 도로 조각 길이 > 0, 방향 단위벡터");
   const mirror = (id) => { const n0 = H.nodes[id]; return H.nodeAt(-n0.x, -n0.y); };
   let sym = true; for (let i = 0; i < 19; i++) for (let j = 0; j < 19; j++) if (Math.abs(H.DD[i][j] - H.DD[mirror(i)][mirror(j)]) > 1e-9) sym = false;
@@ -182,24 +187,97 @@ for (const key of ["std", "mega"]) {
     ok(inside && Math.abs((z.x0 + z.x1) / 2) < 1e-9, `9 ①②③ 존(${pk.k})이 열린 광장 안 · 두 스터디룸에서 같은 거리`);
   }
   ok(Math.abs(H.pockets[0].sage.y + H.pockets[1].sage.y) < 1e-9 && Math.abs(H.pockets[0].zones.y0 + H.pockets[1].zones.y1) < 1e-9, "9 위 · 아래 광장이 x축 대칭");
+  ok(R === 130 && Math.abs(H.DD[3][0] - 260) < 1e-9, `9 맵이 예전(한 변 26칸)의 5배 — 한 변 ${R}칸, 두 스터디룸 사이 ${H.DD[3][0]}칸`);
+  for (const pk of H.pockets) {
+    const q = pk.plaza, p = pk.path, n0 = H.nodes[pk.node];
+    ok(Math.abs(n0.x - p.x0) < 1e-9 && Math.abs(n0.y - p.y0) < 1e-9 && Math.abs(p.y1 - q.y) < 1e-9, `9 광장 길(${pk.k})이 도로 갈림길에서 광장 가운데까지`);
+    let corr = true, shut = true; for (let y = Math.min(p.y0, p.y1); y <= Math.max(p.y0, p.y1); y += 0.25) for (let x = -p.w / 2 + 0.6; x <= p.w / 2 - 0.6; x += 0.25) { if (!SB.hexWalk(x, y, 0.45, W, open)) corr = false; if (Math.abs(y - p.y0) > 3 && SB.hexWalk(x, y, 0.45, W, null)) shut = false; }
+    ok(corr && shut, `9 광장 길(${pk.k}, 폭 ${p.w}) — 열리면 끝까지 걷고 닫히면 막힌다`);
+    let clear = true; for (let a = 0; a < 6.283; a += 0.05) { const x = q.x + Math.cos(a) * q.r, y = q.y + Math.sin(a) * q.r; for (const s0 of H.segs) if (SB.segDist(x, y, s0) < H.WMAX / 2 + 0.5) clear = false; if (!SB.inHex(x, y, 1)) clear = false; }
+    ok(clear, `9 광장(${pk.k}, 반지름 ${q.r})이 대각선이 아닌 빈터에 — 도로를 끝까지 넓혀도 겹치지 않는다`);
+  }
   let lot = 0, road = 0; for (let x = -R; x <= R; x += 0.5) for (let y = -H.ap; y <= H.ap; y += 0.5) { if (!SB.inHex(x, y, 0)) continue; if (SB.hexWalk(x, y, 0.45, W, null)) road++; else lot++; }
   ok(lot > road * 0.3 && road > 0, `9 처음에는 도로 밖 빈터가 남아 있다(도로 ${road} · 빈터 ${lot} 칸)`);
-  ok(!SB.hexWalk(0, H.ap - 0.1, 0.45, W, null) && !SB.hexWalk(R + 1, 0, 0.45, W, open), "9 6각형 밖 · 닫힌 빈터는 못 걷는다");
+  ok(!SB.hexWalk(0, H.ap - 2, 0.45, W, null) && !SB.hexWalk(0, H.ap + 2, 0.45, W, null) && !SB.hexWalk(R + 4, 0, 0.45, W, open), "9 변 도로 밖 · 6각형 바깥 테두리 밖 · 닫힌 빈터는 못 걷는다");
+  // 수학자 통로 — 인부가 뚫은 만큼만 걷고, 다 뚫려야(1) 광장이 열린다
+  for (const pk of H.pockets) {
+    const p = pk.path, q = pk.plaza, sg = Math.sign(p.y1 - p.y0), o = {}; o[pk.k] = 0.5;
+    const yA = p.y0 + sg * pk.dig * 0.5;
+    ok(pk.dig === Math.abs(p.y1 - p.y0) - q.r && pk.dig >= 12, `9 통로(${pk.k}) — 갈림길에서 광장 가장자리까지 ${pk.dig}칸을 뚫어야 한다`);
+    ok(SB.hexWalk(0, yA - sg * 0.8, 0.45, W, o) && !SB.hexWalk(0, yA + sg * 0.8, 0.45, W, o) && !SB.hexWalk(q.x, q.y, 0.45, W, o), `9 통로(${pk.k}) 반쯤 뚫림 — 뚫린 데까지만 걷고 광장은 아직 닫힘`);
+    o[pk.k] = 0.99; const o1 = {}; o1[pk.k] = 1;
+    ok(!SB.hexWalk(q.x, q.y, 0.45, W, o) && SB.hexWalk(q.x, q.y, 0.45, W, o1) && SB.hexWalk(0, p.y0 + sg * (pk.dig - 0.5), 0.45, W, o1), `9 통로(${pk.k}) 다 뚫리면(1) 광장까지 열린다`);
+    ok(SB.inPocket(pk, q.x, q.y) && SB.inPocket(pk, 0, p.y0 + sg * 4) && !SB.inPocket(pk, 0, p.y0) && SB.pocketAt(0, p.y0 + sg * 6) === pk && !SB.pocketAt(0, 0), `9 통로 · 광장(${pk.k}) 자리 — 갈림길 도로는 빼고 통로 · 광장만(안개로 가린다)`);
+  }
   const Wm = W.map(() => 4.8); let lot2 = 0; for (let x = -R; x <= R; x += 0.5) for (let y = -H.ap; y <= H.ap; y += 0.5) if (SB.inHex(x, y, 0) && !SB.hexWalk(x, y, 0.45, Wm, null)) lot2++;
   ok(lot2 > 0 && lot2 < lot, `9 도로를 끝까지 넓혀도 빈터가 조금 남는다(${lot} → ${lot2})`);
+}
+// 11) 지형지물 — 정글 · 강 · 벽 · 숲 · 장치
+{
+  const H = SB.HEX, T = SB.TER, W0 = SB.hexWidths(), Wm = W0.map(() => H.WMAX);
+  const area = (P) => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+  const cen = (P) => { let x = 0, y = 0; for (const p of P) { x += p[0]; y += p[1]; } return [x / P.length, y / P.length]; };
+  ok(T.QU.length === 6 && T.QU.every((q) => q.P.length === 4 && area(q.P) > 0 && Math.abs(area(q.P) - area(T.QU[0].P)) < 1e-6), `11 별 속 연 모양 칸 여섯(넓이 ${area(T.QU[0].P).toFixed(0)} — 모두 같음, 반시계)`);
+  ok(T.QU.filter((q) => q.kind === "river").map((q) => q.k).join() === "1,4" && T.QU.filter((q) => q.team === 0).map((q) => q.k).join() === "2,3", "11 위 · 아래는 강, 왼쪽 둘은 우리 정글 · 오른쪽 둘은 상대 정글");
+  // 좌우 대칭(양 팀 공평) — 모든 벽 · 숲 · 물 · 다리 · 장치에 x = 0 거울짝이 있다
+  const sig = (P) => { const c = cen(P); return [+c[0].toFixed(2), +c[1].toFixed(2), +Math.abs(area(P)).toFixed(2)]; };
+  const mirOk = (list, get) => list.every((o) => { const s = sig(get(o)); return list.some((p) => { const t = sig(get(p)); return Math.abs(t[0] + s[0]) < .02 && Math.abs(t[1] - s[1]) < .02 && Math.abs(t[2] - s[2]) < .02; }); });
+  ok(mirOk(T.W, (w) => w.P) && mirOk(T.FO, (f) => f.P) && mirOk(T.WA, (a) => a.P) && mirOk(T.OV, (o) => o.P), `11 벽 ${T.W.length} · 숲 ${T.FO.length} · 물 ${T.WA.length} · 섬과 다리 ${T.OV.length} 모두 좌우 대칭`);
+  const ptMir = (L, f) => L.every((a) => L.some((b) => Math.abs(f(a)[0] + f(b)[0]) < .01 && Math.abs(f(a)[1] - f(b)[1]) < .01));
+  ok(ptMir(T.CAMP, (c) => [c.x, c.y]) && ptMir(T.LOT, (l) => [l.x, l.y]) && ptMir(T.GAS, (g) => [g.x, g.y]) && ptMir(T.SC, (s) => [s.x, s.y]) && ptMir(T.HO, (h) => [h.a.x, h.a.y]) && T.CR.every((c) => Math.abs(c.a.x + c.b.x) < .01 && Math.abs(c.a.y - c.b.y) < .01), "11 캠프 · 연꽃 · 독안개 · 망원경 · 뿔 · 기중기도 좌우 대칭");
+  // 벽은 도로를 넘보지 않는다(도로를 끝까지 넓혀도)
+  let clear = true; for (const w of T.W) for (const p of w.P) for (const s0 of H.segs) if (SB.segDist(p[0], p[1], s0) < H.WMAX / 2 + .15) clear = false;
+  ok(clear, "11 산울타리 · 벽은 도로 중심에서 2.6칸 넘게 — 도로를 4.8까지 넓혀도 겹치지 않는다");
+  // 걸을 수 있는 곳은 모두 우리 스터디룸에서 닿는다(갇힌 빈터 없음)
+  for (const [nm, Wx] of [["처음 폭", W0], ["최대 폭", Wm]]) {
+    const st = .5, nx = Math.ceil(2 * H.R2 / st) + 1, ny = Math.ceil(2 * H.ap2 / st) + 1, okc = new Uint8Array(nx * ny), seen = new Uint8Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) okc[j * nx + i] = SB.hexWalk(-H.R2 + i * st, -H.ap2 + j * st, .45, Wx, { top: true, bot: true }) ? 1 : 0;
+    const r0 = H.rooms[0], s0 = Math.round((r0.y + H.ap2) / st) * nx + Math.round((r0.x + H.R2) / st), Q = [s0]; seen[s0] = 1;
+    while (Q.length) { const id = Q.pop(), i = id % nx, j = (id - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= ny) continue; const k = b * nx + a; if (okc[k] && !seen[k]) { seen[k] = 1; Q.push(k); } } }
+    let tot = 0, reach = 0, jg = 0; for (let k = 0; k < nx * ny; k++) if (okc[k]) { tot++; if (seen[k]) reach++; const i = k % nx, j = (k - i) / nx; if (SB.quadAt(-H.R2 + i * st, -H.ap2 + j * st)) jg++; }
+    ok(tot === reach && jg > tot * .2, `11 ${nm}: 걸을 수 있는 칸 ${tot}개가 모두 이어져 있다(정글 · 강 바닥 ${jg})`);
+  }
+  // 입구 · 캠프 · 장치 자리
+  let entOk = true; for (const q of T.QU) for (const e of q.ent) for (let t = 0; t <= 1; t += .02) if (!SB.hexWalk(e.ox + (e.ix - e.ox) * t, e.oy + (e.iy - e.oy) * t, .45, W0, null)) entOk = false;
+  ok(entOk && T.QU.every((q) => q.ent.length === (q.kind === "river" ? 4 : 4)), "11 칸마다 산울타리 틈(입구) 넷 — 도로에서 안쪽까지 걸어 들어간다");
+  let campOk = true; for (const c of T.CAMP) for (const e of T.QU[c.q].ent) { const d = Math.hypot(e.ix - c.x, e.iy - c.y), tx = c.x + (e.ix - c.x) / d * 2.6, ty = c.y + (e.iy - c.y) / d * 2.6; for (let t = 0; t <= 1; t += .02) if (!SB.hexWalk(e.ix + (tx - e.ix) * t, e.iy + (ty - e.iy) * t, .5, W0, null)) campOk = false; }
+  ok(campOk && T.CAMP.length === 4 && T.CAMP.filter((c) => c.kind === "apple").length === 2, "11 사과나무 · 해바라기 넷 — 입구 어디서든 곧장 걸어갈 수 있다");
+  const wk = (x, y) => SB.hexWalk(x, y, .45, W0, null);
+  ok(T.CR.every((c) => wk(c.a.x, c.a.y) && wk(c.b.x, c.b.y)) && T.HO.every((h) => wk(h.a.x, h.a.y) && wk(h.b.x, h.b.y) && SB.quadAt(h.a.x, h.a.y).kind === "jungle" && SB.quadAt(h.b.x, h.b.y).kind === "river") && T.LOT.every((l) => wk(l.x, l.y) && SB.waterAt(l.x, l.y) && !SB.waterAt(l.x, l.y).deep) && T.GAS.every((g) => wk(g.x, g.y)),
+    "11 기중기 발판 · 뿔 입(정글)과 끝(강) · 연꽃(얕은 물) · 독안개 늪이 걸을 수 있는 곳");
+  // 쾨니히스베르크 — 다리 일곱, 땅마다 이어진 다리 수 5 · 3 · 3 · 3(모두 홀수 → 한 번씩만 건너는 길 없음)
+  const land = (x, y) => { for (const o of T.OV) if (o.kind === "island" && SB.polyIn(x, y, o.P)) return o.name; return SB.waterAt(x, y) && SB.waterAt(x, y).deep ? "물" : x < 0 ? "왼쪽 강둑" : "오른쪽 강둑"; };
+  const deg = {}; const brs = T.OV.filter((o) => o.kind === "bridge");
+  for (const b of brs) { const [x0, y0, x1, y1] = b.bx, horiz = x1 - x0 > y1 - y0, ends = horiz ? [[x0 - .4, (y0 + y1) / 2], [x1 + .4, (y0 + y1) / 2]] : [[(x0 + x1) / 2, y0 - .4], [(x0 + x1) / 2, y1 + .4]]; for (const [x, y] of ends) { const l = land(x, y); deg[l] = (deg[l] || 0) + 1; } }
+  ok(brs.length === 7 && deg["크나이프호프 섬"] === 5 && deg["로메 섬"] === 3 && deg["왼쪽 강둑"] === 3 && deg["오른쪽 강둑"] === 3 && !deg["물"], `11 쾨니히스베르크 다리 7 — 섬 ${deg["크나이프호프 섬"]} · ${deg["로메 섬"]}, 강둑 ${deg["왼쪽 강둑"]} · ${deg["오른쪽 강둑"]}(모두 홀수)`);
+  // 다리 없이는 강을 못 건넌다(강 칸 안에서)
+  { const q1 = T.QU[1], st = .4; const walkNB = (x, y) => { if (!SB.polyIn(x, y, q1.in26)) return false; if (SB.terWalk(x, y, .2) !== 1) return false; const w = SB.waterAt(x, y); return !(w && w.over && w.over.kind === "bridge"); };
+    const start = [-14, 40], Q = [start], seen = new Set([start.join()]); let crossed = false;
+    while (Q.length && !crossed) { const [x, y] = Q.pop(); for (const [dx, dy] of [[st, 0], [-st, 0], [0, st], [0, -st]]) { const nx = +(x + dx).toFixed(2), ny = +(y + dy).toFixed(2), k = nx + "," + ny; if (seen.has(k) || !walkNB(nx, ny)) continue; seen.add(k); if (nx > 9) crossed = true; Q.push([nx, ny]); } }
+    ok(!crossed && seen.size > 500, `11 다리를 빼면 왼쪽 강둑(${seen.size}칸)에서 오른쪽으로 못 건넌다`); }
+  // 시야 — 산울타리 · 벽은 가리고, 입구로는 보인다. 숲 찾기
+  { const q = T.QU[2], P = q.P, a = P[3], b = P[0], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = -uy, ny = ux;
+    const at = (t, d) => [a[0] + ux * t + nx * d, a[1] + uy * t + ny * d], e = q.ent.find((e0) => Math.abs((e0.ox - a[0]) * uy - (e0.oy - a[1]) * ux) < .5);
+    const r1 = at(10, 0), i1 = at(10, 8), r2 = [e.ox, e.oy], i2 = [e.ix, e.iy];
+    ok(!SB.terLos(r1[0], r1[1], i1[0], i1[1]) && SB.terLos(r2[0], r2[1], i2[0], i2[1]), "11 산울타리 너머는 안 보이고 입구로는 보인다");
+    const wl = T.W.find((w) => w.kind === "cube"), c0 = cen(wl.P); ok(!SB.terLos(c0[0] - 6, c0[1], c0[0] + 6, c0[1]) && !SB.terLos(c0[0] - 6, c0[1], c0[0] + 6, c0[1], true) && SB.shotSolid(c0[0], c0[1]), "11 정육면체 벽은 시야와 탄을 막는다");
+    const tr = T.W.find((w) => w.kind === "trunk"), c1 = cen(tr.P); ok(SB.terLos(c1[0] - 3, c1[1], c1[0] + 3, c1[1]) && !SB.shotSolid(c1[0], c1[1]), "11 나무줄기는 시야 · 탄을 막지 않는다");
+    const f = T.FO[0], fc = cen(f.P); ok(SB.forestAt(fc[0], fc[1]) === f && !SB.forestAt(fc[0] + 30, fc[1] + 30 > 100 ? 0 : fc[1] + 30), "11 벨만의 숲 찾기"); }
+  ok(SB.curAt(0, -20) && SB.curAt(0, -20).vy > 0 && SB.waterAt(0, -42 + 7) && SB.waterAt(0, -42 + 7).slow < 1 && SB.terWalk(0, -42, .2) === 0, "11 릴라바티 연못 — 얕은 물은 느리고 가운데 깊은 곳은 못 들어가며, 베르누이 물살은 가운데(위) 쪽으로 민다");
 }
 // 10) 스터디룸 연산 문제
 {
   const seen10 = new Set();
-  for (let g = 1; g <= 9; g++) for (const h of [0, 0.5, 0.95]) for (let i = 0; i < 1500; i++) {
+  for (let g = 1; g <= 12; g++) for (const h of [0, 0.5, 0.95]) for (let i = 0; i < 1500; i++) {
     const p = SB.genArith(g, h); seen10.add(p.gn);
     const v = Function("return (" + p.e + ")")();
-    if (!(Number.isInteger(p.a) && Math.abs(v - p.a) < 1e-9 && typeof p.q === "string" && p.q.length > 2 && p.g >= 1 && p.g <= 9)) { ok(false, `10 ${p.gn} 「${strip(p.q)}」 = ${p.a} (식 ${p.e} = ${v})`); break; }
+    if (!(Number.isInteger(p.a) && Math.abs(v - p.a) < 1e-9 && typeof p.q === "string" && p.q.length > 2 && p.g >= 1 && p.g <= 12 && !/ [+−] 0[x ]| 1x|\+ −|  /.test(strip(p.q)))) { ok(false, `10 ${p.gn} 「${strip(p.q)}」 = ${p.a} (식 ${p.e} = ${v})`); break; }
     ok(true, "10");
   }
-  ok(seen10.size === 9, "10 아홉 학년(초1 ~ 중3)이 모두 나온다 — " + [...seen10].join(" "));
+  ok(seen10.size === 12, "10 열두 학년(초1 ~ 고3)이 모두 나온다 — " + [...seen10].join(" "));
   const g35 = new Set(); for (let i = 0; i < 400; i++) g35.add(SB.genArith(3.5).g); ok(g35.size === 2 && g35.has(3) && g35.has(4), "10 학년 범위 3.5 → 초3 · 초4에서만");
-  ok(SB.gradeRange(3.2) === "초3–초4" && SB.gradeRange(6.9) === "초6–중1" && SB.gradeRange(9.5) === "중3" && SB.gradeRange(1) === "초1–초2", "10 학년 범위 표시");
+  ok(SB.gradeRange(3.2) === "초3–초4" && SB.gradeRange(6.9) === "초6–중1" && SB.gradeRange(9.5) === "중3–고1" && SB.gradeRange(12.5) === "고3" && SB.gradeRange(1) === "초1–초2" && SB.G_TOP === 12, "10 학년 범위 표시(고3까지)");
+  const g11 = new Set(); for (let i = 0; i < 600; i++) g11.add(SB.genArith(11, 0.5).q.replace(/<[^>]+>/g, "").split(/[ 0-9]/)[0]); ok(["log", "첫째항", "1"].some((k) => [...g11].some((q) => q.startsWith(k))), "10 고2 — 로그 · 수열 꼴이 나온다 — " + [...g11].slice(0, 6).join(" / "));
   let neg = false; for (let i = 0; i < 300; i++) if (SB.genArith(7, 0.5).a < 0) neg = true; ok(neg, "10 중1부터 음수 정답도 나온다");
   let small = true; for (let i = 0; i < 500; i++) { const p = SB.genArith(1, 0.5); if (p.a < 0 || p.a > 99) small = false; } ok(small, "10 초1 정답은 0 ~ 99(받아올림 있는 한 자리 덧셈 · 몇십몇 + 몇)");
 }

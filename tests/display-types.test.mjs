@@ -86,8 +86,8 @@ export const sheet = (key) => renderToStaticMarkup(<AvPrintSheet itemKey={key} o
 
   /* ══════════ ① 유형 ══════════ */
   await test("유형 500가지 — 단원 100가지 × 1 ~ 5단계 · 교과서 단원 · 학년 · 코드 6글자(단원 · 회차 · 유형끼리 겹치지 않음 · 코드 기록과 같음)", () => {
-    assert.equal(m.BASICS.length, 100);
-    assert.equal(TYPES.length, 500);
+    assert.equal(m.BASICS.length, 126);
+    assert.equal(TYPES.length, 630);
     const tcodes = JSON.parse(fs.readFileSync(path.join(ROOT, "avgen/tcodes.json"), "utf8"));
     const wcodes = JSON.parse(fs.readFileSync(path.join(ROOT, "avgen/wcodes.json"), "utf8"));
     const ucodes = JSON.parse(fs.readFileSync(path.join(ROOT, "avgen/codes.json"), "utf8"));
@@ -151,7 +151,7 @@ export const sheet = (key) => renderToStaticMarkup(<AvPrintSheet itemKey={key} o
       assert.equal(c.kind, "유형");
       assert.ok(c.gidx != null && c.week === 60 + t.st, `${t.id} 카드 학년 · 차례`);
     }
-    assert.equal(["초등", "중등", "고등"].reduce((s, lv) => s + m.typesOfLevel(lv).length, 0), 500);
+    assert.equal(["초등", "중등", "고등"].reduce((s, lv) => s + m.typesOfLevel(lv).length, 0), 630);
     for (const lv of ["초등", "중등", "고등"]) {
       const units = m.avOfLevel(lv).filter((x) => m.basicOf(x.key));
       assert.equal(m.typesOfLevel(lv).length, units.length * 5, lv);
@@ -377,9 +377,9 @@ export const sheet = (key) => renderToStaticMarkup(<AvPrintSheet itemKey={key} o
     for (const w of ["문제 풀이 해설 전부", "📚 유형별 문제 세트", "🗓 주차별", "전체", "초등", "중등", "고등", "왼쪽 판"]) assert.ok(u.includes(w), `목록 — ${w}`);
     for (const w of ["🧩 유형", "🎬 해설 액자"]) assert.ok(!u.includes(w), `탭 없음 — ${w}`);
     // 시그니처 프린트 85장 = 중2 해설 액자 22 + 초등 프린트 해설 41 + 중등(중1) 프린트 해설 22
-    assert.equal((u.match(ROW) || []).length, m.BASICS.length + 85, "전체 = 기본기 단원 100 + 시그니처 프린트 85");
+    assert.equal((u.match(ROW) || []).length, m.BASICS.length + 85, "전체 = 기본기 단원 126 + 시그니처 프린트 85");
     assert.ok(u.includes('class="lsn-set on"') && u.includes("일차함수"), "지금 단원 표시");
-    for (const w of ["학년별 선발 100", "그래프 그리기 심화 64", "10단계 계산 세트 2", "그래프와 넓이 240", "초등 · 유형별 문제 세트 77", "중등 · 유형별 문제 세트 74"]) assert.ok(u.includes(w), `전체 목록 — ${w}`);
+    for (const w of ["학년별 선발 100", "그래프 그리기 심화 64", "10단계 계산 세트 2", "그래프와 넓이 240", "초등 · 유형별 문제 세트 77", "중등 · 유형별 문제 세트 100"]) assert.ok(u.includes(w), `전체 목록 — ${w}`);
     const f = m.menu(A, "cnt100:ball");
     assert.ok(f.includes('class="lsn-set on sig"') && f.includes("주머니 공 100"), "지금 시그니처 프린트 표시");
     assert.equal((f.match(ROW) || []).length, m.BASICS.length + 85, "시그니처 프린트에서 열어도 전체");
