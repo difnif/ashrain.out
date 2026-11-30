@@ -13,6 +13,7 @@
 //   9) 6각형 맵(스터디룸 대전): 대각선 9개 + 변 6개 → 갈림길 19 · 도로 조각 42, 갈림길 차수, 가장 짧은 길이 대칭, 스터디룸 · 포탑 자리 · 수학자 광장 · 존이
 //      걸을 수 있는 곳이고 두 팀에 공평(원점 대칭), 도로 밖 빈터는 못 걷는다.
 //  10) 스터디룸 연산 문제: 초1 ~ 중3 아홉 학년 × 난이도 — 정답이 정수이고, 따로 적은 식(e)을 계산하면 정답과 같다. 학년 범위 표시.
+//  10b) 도서관 활용 문제(문장제): 열두 학년 × 난이도 — 정답이 정수이고 식(e)과 같다, 물음표로 끝나는 문장, 숫자 뒤 조사(3으로 · 2로).
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -280,6 +281,20 @@ for (const key of ["std", "mega"]) {
   const g11 = new Set(); for (let i = 0; i < 600; i++) g11.add(SB.genArith(11, 0.5).q.replace(/<[^>]+>/g, "").split(/[ 0-9]/)[0]); ok(["log", "첫째항", "1"].some((k) => [...g11].some((q) => q.startsWith(k))), "10 고2 — 로그 · 수열 꼴이 나온다 — " + [...g11].slice(0, 6).join(" / "));
   let neg = false; for (let i = 0; i < 300; i++) if (SB.genArith(7, 0.5).a < 0) neg = true; ok(neg, "10 중1부터 음수 정답도 나온다");
   let small = true; for (let i = 0; i < 500; i++) { const p = SB.genArith(1, 0.5); if (p.a < 0 || p.a > 99) small = false; } ok(small, "10 초1 정답은 0 ~ 99(받아올림 있는 한 자리 덧셈 · 몇십몇 + 몇)");
+}
+// 10b) 도서관 활용 문제(문장제)
+{
+  const seenW = new Set(), kinds = new Map();
+  for (let g = 1; g <= 12; g++) for (const h of [0, 0.5, 0.95]) for (let i = 0; i < 1500; i++) {
+    const p = SB.genWord(g, h); seenW.add(p.gn); const t = strip(p.q); kinds.set(p.gn + t.slice(0, 6), 1);
+    const v = Function("return (" + p.e + ")")();
+    if (!(p.word && Number.isInteger(p.a) && Math.abs(v - p.a) < 1e-9 && t.length > 20 && /[?]$/.test(t) && !/undefined|NaN|\s\s| 0배| 1배/.test(t) && p.g >= 1 && p.g <= 12)) { ok(false, `10b ${p.gn} 「${t}」 = ${p.a} (식 ${p.e} = ${v})`); break; }
+    ok(true, "10b");
+  }
+  ok(seenW.size === 12, "10b 열두 학년(초1 ~ 고3) 활용 문제가 모두 나온다 — " + [...seenW].join(" "));
+  ok(kinds.size >= 40, "10b 학년마다 꼴이 여럿(" + kinds.size + "가지 시작)");
+  let ro = true; for (let i = 0; i < 4000; i++) { const t = strip(SB.genWord(6, 0.5).q); const m = t.match(/ : (\d+)(으로|로) /); if (m && ((/[36]$/.test(m[1])) !== (m[2] === "으로"))) { ro = false; break; } } ok(ro, "10b 비 문제 — 숫자 뒤 조사(3 · 6은 「으로」, 1 · 2 · 4 · 5 · 7은 「로」)");
+  let neg = false; for (let i = 0; i < 400; i++) if (SB.genWord(7, 0.5).a < 0) neg = true; ok(neg, "10b 중1 기온 문제 — 음수 정답도 나온다");
 }
 SB.setMap("std");
 const want = ["lin.two", "lin.slope", "lin.par", "lin.icpt", "lin.gen", "lin.shift", "lin.shift2", "lin.graph", "eq2.sq", "eq2.re", "eq2.fac", "eq2.std.중근"];
