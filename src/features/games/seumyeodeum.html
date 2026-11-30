@@ -177,6 +177,58 @@ html[data-theme="dark"] .sheet .btn.pri{background:#EDE5D9;color:#22253A;border-
 
 /* 3D(뒷모습 · 1인칭) — 조이스틱 · 행동 단추. 위에서 보는 3인칭(실내 · 미션)에선 숨는다 */
 #cv3{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+/* ── 서장 연출(CINE) — 꿈 · 해운대 · 잠수교 · 하얀 세상 · 컬러링 ── */
+#cine{position:fixed;inset:0;z-index:9;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;transition:opacity 2.6s ease-in-out}
+#cine.out{opacity:0;pointer-events:none}
+#cine canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+body.cine #btnSnd,body.cine #btnFull{z-index:10}
+body.cine #btnTune,body.cine #btnView,body.cine #hand,body.cine #visit,body.cine #pad{display:none!important}
+#cine .ctext,#cine .ccap{position:absolute;left:50%;text-align:center;font-family:var(--f-voice);pointer-events:none;word-break:keep-all;transition:opacity .32s}
+#cine .ctext{top:50%;transform:translate(-50%,-50%);width:min(92vw,1180px);font-weight:800;line-height:1.5;color:#F4F1EC}
+#cine .ccap{bottom:max(9vh,calc(env(safe-area-inset-bottom) + 46px));transform:translateX(-50%);width:min(90vw,880px);font-weight:700;font-size:clamp(17px,2.5vw,27px);line-height:1.6;letter-spacing:.02em;color:#FFF6EA;
+  text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 16px rgba(0,0,0,.8),0 0 34px rgba(0,0,0,.55)}
+#cine .wd{display:inline-block;white-space:nowrap}
+#cine .ch{display:inline-block;opacity:0;transition:opacity .3s ease-out,transform .3s ease-out,filter .3s ease-out}
+#cine .ch.in{opacity:1}
+#cine .narr{font-size:clamp(19px,3vw,33px);letter-spacing:.07em;color:#BDB9B2;font-weight:700}
+#cine .scary{font-size:clamp(34px,7.6vw,98px);letter-spacing:.02em;color:#fff;text-shadow:3px 0 rgba(255,40,70,.6),-3px 0 rgba(60,200,255,.42),0 0 28px rgba(255,255,255,.28);animation:ctremble .11s steps(2) infinite}
+#cine .scary .ch{transform:scale(1.7);filter:blur(7px);transition:opacity .22s ease-out,transform .22s cubic-bezier(.2,1.6,.4,1),filter .22s}
+#cine .scary .ch.in{transform:none;filter:none}
+#cine .ch.gone{opacity:0!important;transform:scale(1.25)!important;filter:blur(9px)!important;transition-property:opacity,transform,filter!important;transition-duration:.7s!important;transition-timing-function:ease-in!important}
+#cine .ch.fall{opacity:0!important;transform:translateY(72vh) rotate(var(--r,12deg))!important;transition-property:transform,opacity!important;transition-duration:1.15s,1.05s!important;transition-timing-function:cubic-bezier(.55,0,1,.5),ease-in!important}
+#cine .shout{font-size:clamp(30px,6.4vw,82px);color:#fff;text-shadow:0 2px 3px rgba(0,0,0,.9),0 0 26px rgba(0,0,0,.7);letter-spacing:.02em}
+#cine .shout .ch{transform:scale(1.35)}
+#cine .shout .ch.in{transform:none}
+#cine .shout .ch.out{opacity:0;transform:translateX(-.25em) scale(.9);filter:blur(5px);transition:opacity .22s,transform .22s,filter .22s}
+#cine .ctext.white{font-size:clamp(20px,3.3vw,36px);color:#3A3640;letter-spacing:.05em;font-weight:700}
+#cine .ccap.white{color:#3A3640;text-shadow:0 0 12px #fff,0 0 4px #fff}
+@keyframes ctremble{0%{transform:translate(-50%,-50%)}50%{transform:translate(calc(-50% + 1.5px),calc(-50% - 1px))}100%{transform:translate(calc(-50% - 1px),calc(-50% + 1.5px))}}
+#cine .chint{position:absolute;left:50%;bottom:max(13vh,84px);display:flex;flex-direction:column;align-items:center;gap:10px;color:#FFF6EA;font-family:var(--f-voice);font-weight:700;font-size:15px;letter-spacing:.06em;
+  text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;animation:chint 1.5s ease-in-out infinite}
+#cine .chint[hidden]{display:none}
+#cine .chint i{width:54px;height:54px;border-radius:50%;border:2px solid rgba(255,246,234,.85);box-shadow:0 0 0 8px rgba(255,246,234,.12);position:relative}
+#cine .chint i::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;border-left:3px solid #FFF6EA;border-top:3px solid #FFF6EA;transform:translate(-50%,-25%) rotate(45deg)}
+@keyframes chint{0%,100%{opacity:.55;transform:translate(-50%,0)}50%{opacity:1;transform:translate(-50%,-8px)}}
+#cine .cskip{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;border:0;background:transparent;color:rgba(255,246,234,.5);
+  font:700 12px var(--f-voice);letter-spacing:.08em;padding:8px;cursor:pointer;touch-action:none}
+#cine .cskip[hidden]{display:none}
+#cine .cskip i{width:22px;height:22px;border-radius:50%;background:conic-gradient(rgba(255,246,234,.95) calc(var(--p,0) * 360deg),rgba(255,246,234,.22) 0)}
+#cine.wh .cskip{color:rgba(58,54,64,.5)}
+#cine.wh .cskip i{background:conic-gradient(rgba(58,54,64,.9) calc(var(--p,0) * 360deg),rgba(58,54,64,.2) 0)}
+#cine .cpal{position:absolute;left:50%;bottom:max(14px,calc(env(safe-area-inset-bottom) + 8px));transform:translate(-50%,150%);display:flex;flex-wrap:wrap;justify-content:center;gap:min(1.2vw,10px);padding:10px 14px;
+  width:max-content;max-width:min(96vw,780px);background:rgba(255,255,255,.88);border:1px solid rgba(58,54,64,.1);border-radius:26px;box-shadow:0 10px 30px rgba(60,50,40,.16);transition:transform .7s cubic-bezier(.2,.9,.3,1)}
+#cine .cpal[hidden]{display:none}
+#cine .cpal.on{transform:translate(-50%,0)}
+#cine .dab{width:clamp(34px,5.2vw,46px);height:clamp(34px,5.2vw,46px);border-radius:50%;border:2px solid #fff;background:var(--c);box-shadow:0 2px 6px rgba(60,50,40,.28),inset 0 -6px 10px rgba(0,0,0,.08);cursor:pointer;padding:0;transition:transform .18s}
+#cine .dab.on{transform:translateY(-7px) scale(1.16);box-shadow:0 0 0 3px rgba(58,54,64,.75),0 8px 14px rgba(60,50,40,.3)}
+#cine .dab.er{background:repeating-linear-gradient(45deg,#fff 0 5px,#e9e0d4 5px 10px)}
+#cine .cdone,#cine .cundo{position:absolute;top:max(14px,env(safe-area-inset-top));border:1px solid rgba(58,54,64,.22);background:rgba(255,255,255,.92);color:#3A3640;border-radius:999px;padding:9px 18px;font:800 14px var(--f-voice);
+  letter-spacing:.04em;cursor:pointer;box-shadow:0 4px 14px rgba(60,50,40,.14)}
+#cine .cdone[hidden],#cine .cundo[hidden]{display:none}
+#cine .cdone{right:116px}
+#cine .cundo{left:max(14px,env(safe-area-inset-left))}
+#cine .cdone.full{background:#3A3640;color:#FFF6EA;animation:cpulse 1.6s ease-in-out infinite}
+@keyframes cpulse{0%,100%{box-shadow:0 0 0 0 rgba(58,54,64,.35)}50%{box-shadow:0 0 0 12px rgba(58,54,64,0)}}
 #veil{position:fixed;inset:0;z-index:5;background:#05060c;opacity:0;pointer-events:none;transition:opacity .6s}
 #veil.on{opacity:1}
 #veil.on.lift{opacity:0;transition:opacity 3s ease-in}
@@ -222,6 +274,9 @@ body.w3 #sub{bottom:max(176px,calc(env(safe-area-inset-bottom) + 168px))}
 <button id="visit" type="button" hidden><i></i><span>친구가 찾아왔어요</span></button>
 
 <div id="veil"></div>
+<div id="cine" hidden><canvas></canvas><div class="ccap"></div><div class="ctext"></div><div class="chint" hidden><i></i><span></span></div>
+  <button class="cundo" type="button" hidden>되돌리기</button><button class="cdone" type="button" hidden>다 칠했어요</button><div class="cpal" hidden></div>
+  <button class="cskip" type="button" hidden><i></i>길게 눌러 건너뛰기</button></div>
 <div id="sub" role="status" aria-live="polite"><span class="wave"><i></i><i></i><i></i></span><span class="txt"></span></div>
 
 <button class="ib" id="btnSnd" aria-label="소리" hidden></button>
@@ -313,7 +368,7 @@ const DAY = 86400000;
 function fresh() {
   const t = Date.now();
   return { v: 1, made: t, last: t, step: 0, flags: {}, av: { x: 6.5, y: 6.5 }, soil: {}, blocks: {}, plants: {}, memos: [], arch: [],
-    held: null, props: {}, tune: { ...DEF_TUNE }, off: 0, nid: 1, built: 0, pet: 'alpaca', pets: [], who: 'w-p1-0' };
+    held: null, props: {}, tune: { ...DEF_TUNE }, off: 0, nid: 1, built: 0, pet: 'alpaca', pets: [], who: 'w-p1-0', art: {} };
 }
 function sanitize(d) {
   if (!d || typeof d !== 'object' || d.v !== 1) return null;
@@ -322,7 +377,7 @@ function sanitize(d) {
   s.tune = { ...DEF_TUNE, ...(d.tune || {}) };
   if (!Array.isArray(s.memos)) s.memos = [];
   if (!Array.isArray(s.arch)) s.arch = [];
-  for (const f of ['soil', 'blocks', 'plants', 'props', 'flags']) if (typeof s[f] !== 'object' || Array.isArray(s[f])) s[f] = {};
+  for (const f of ['soil', 'blocks', 'plants', 'props', 'flags', 'art']) if (typeof s[f] !== 'object' || Array.isArray(s[f])) s[f] = {};
   if (!s.av || !isFinite(s.av.x) || !isFinite(s.av.y)) s.av = { x: 6.5, y: 6.5 };
   if (typeof s.pet !== 'string') s.pet = 'alpaca';
   if (typeof s.who !== 'string') s.who = 'w-p1-0';
@@ -1768,7 +1823,7 @@ function openStarter(done) {
     });
     line.appendChild(b);
   }
-  const go = () => { if (!sel || left) return; left = true; starterEl.style.pointerEvents = 'none'; setWho(sel); S.flags.picked = 1; persist(); SFX.chime(0.6); starterEl.classList.remove('on'); setTimeout(() => { starterEl.hidden = true; }, 700); done(); };
+  const go = () => { if (!sel || left) return; left = true; starterEl.style.pointerEvents = 'none'; setWho(sel); CINE.preload(sel); S.flags.picked = 1; persist(); SFX.chime(0.6); starterEl.classList.remove('on'); setTimeout(() => { starterEl.hidden = true; }, 700); done(); };
   ok.onclick = go;
   starterEl.style.pointerEvents = ''; starterEl.hidden = false; requestAnimationFrame(() => starterEl.classList.add('on'));
 }
@@ -2069,7 +2124,7 @@ function update(dt) {
   if (!gest) { const k = 1 - Math.pow(0.002, dt); cam.x += (cam.tx - cam.x) * k; cam.y += (cam.ty - cam.y) * k; cam.z += (cam.tz - cam.z) * k; }
   const want = clamp(Math.round(cam.z * DPR * 4) / 4, 0.5, 3);
   if (!gest && Math.abs(want - gScale) / gScale > 0.3) groundDirty = true;
-  stepAvatar(dt); stepParts(dt); stepSub(dt);
+  stepAvatar(dt); stepParts(dt); stepSub(dt); CINE.step(dt);
   // 꽃잎 — 핀 꽃이 있으면 가끔 바람에 날린다(밤엔 쉰다)
   if (mode === 'play' && P.night < 0.6 && Math.random() < dt * 0.9) {
     const blooms = Object.entries(S.plants).filter(([, pl]) => pl.k !== 't' && pl.s >= 4);
@@ -2171,6 +2226,7 @@ function drawApron() {
   ctx.restore();
 }
 function draw() {
+  if (CINE.on) { CINE.draw(); if (CINE.opaque && !(CINE.warm > 0 && CINE.warm--)) return; }     // 서장이 화면을 다 덮는 동안은 섬을 그리지 않는다(끝나기 직전에 미리 데운다)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (W3.on) { W3.frame(lastDt); ctx.clearRect(0, 0, cv.width, cv.height); setScreen(); drawFinish(); return; }
   if (bgDirty) buildBg(P);
@@ -2195,6 +2251,974 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 
+// ───────────────────────── 17-2. 서장 연출 — 꿈 → 해운대 → 잠수교 → 하얀 세상 → 컬러링 ─────────────────────────
+// 대본은 사용자 원문 그대로(띄어쓰기 · 맞춤법만 다듬음). 그림 · 영상은 public/haeuso/prologue/ 에 이름대로 있으면 쓰고(README), 없으면 코드 그림 · people/ 그림으로 대신한다.
+// 대본은 제너레이터로 쓴다 — yield 초 | 조건 함수 | 갈래(fork). 시계는 게임 시계(dt)라 시험에서 한 칸씩 돌릴 수 있다.
+const CINE = (() => {
+  const root = $('#cine'), cvs = root.querySelector('canvas'), g = cvs.getContext('2d');
+  const elTxt = root.querySelector('.ctext'), elCap = root.querySelector('.ccap'), elHint = root.querySelector('.chint'), elSkip = root.querySelector('.cskip');
+  const elPal = root.querySelector('.cpal'), elDone = root.querySelector('.cdone'), elUndo = root.querySelector('.cundo');
+  const me = { on: false, chapter: '', beat: '', text: '', where: '', typed: false, opaque: false };
+  const ORDER = ['dream', 'hd', 'js', 'white', 'color'];
+  const E = { lin: (t) => t, io: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2), out: (t) => 1 - Math.pow(1 - t, 3), in: (t) => t * t * t, o2: (t) => 1 - (1 - t) * (1 - t), i2: (t) => t * t };
+  const NF = 1e-6;                    // yield NF — 다음 장면(프레임)까지
+  let W = 1, H = 1, dpr = 1, clock = 0;
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
+    cvs.width = Math.round(W * dpr); cvs.height = Math.round(H * dpr);
+    if (CL.on) colLayout();
+  }
+
+  // ── 갈래(코루틴) · 움직임(트윈) ──
+  let cos = [], tweens = [];
+  const norm = (v) => (v == null ? { until: clock } : typeof v === 'number' ? { until: clock + v } : typeof v === 'function' ? { pred: v } : v.it ? { co: v } : Array.isArray(v) ? { all: v.map(norm) } : v);
+  const fin = (w) => (w.all ? w.all.every(fin) : w.co ? w.co.done : w.pred ? !!w.pred() : clock >= w.until);
+  function run(c) {
+    let n = 0;
+    while (!c.done && n++ < 400) {
+      if (c.cur && !fin(c.cur)) return;
+      let r; try { r = c.it.next(); } catch (e) { console.error(e); c.done = true; return; }
+      if (r.done) { c.done = true; return; }
+      c.cur = norm(r.value);
+    }
+  }
+  function fork(it) { const c = { it, cur: null, done: false }; cos.push(c); run(c); return c; }
+  function pump() { for (const c of cos.slice()) run(c); cos = cos.filter((c) => !c.done); }
+  function tw(obj, to, sec, ease) {
+    for (const q of tweens) if (q.obj === obj) for (const k in to) delete q.to[k];
+    const from = {}; for (const k in to) from[k] = obj[k];
+    tweens.push({ obj, from, to: { ...to }, t: 0, d: Math.max(1e-4, sec), ease: ease || E.io });
+    return sec;
+  }
+  function stepTweens(dt) {
+    for (const q of tweens) { q.t += dt; const k = q.ease(Math.min(1, q.t / q.d)); for (const p in q.to) q.obj[p] = q.from[p] + (q.to[p] - q.from[p]) * k; }
+    tweens = tweens.filter((q) => q.t < q.d && Object.keys(q.to).length);
+  }
+
+  // ── 그림 · 영상 받기 ──
+  const A = {};                       // 자리 이름 → Image | HTMLVideoElement (없으면 비어 있다)
+  let PARAMS = {}, loadedFor = null, commonAsked = false;
+  const PBASE = () => ASSET_BASE + 'prologue/';
+  function loadImg(name, file) {
+    return new Promise((res) => {
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => { if (im.naturalWidth > 16) A[name] = im; res(); }; im.onerror = () => res();
+      im.src = PBASE() + file;
+    });
+  }
+  function loadVid(name, file) {
+    return new Promise((res) => {
+      const v = document.createElement('video'); v.crossOrigin = 'anonymous'; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+      let ended = false; const end = (ok) => { if (ended) return; ended = true; if (ok) A[name] = v; res(); };
+      v.addEventListener('loadeddata', () => end(v.videoWidth > 16)); v.addEventListener('error', () => end(false)); setTimeout(() => end(false), 8000);
+      v.src = PBASE() + file;
+    });
+  }
+  const COMMON = ['crack', 'hd-sky', 'hd-sea', 'hd-left', 'hd-right', 'hd-city', 'js-road', 'js-up', 'js-left', 'js-right', 'col-sky'];
+  function preload(who) {
+    if (!commonAsked) {
+      commonAsked = true;
+      for (const n of COMMON) loadImg(n, n + '.webp');
+      fetch(PBASE() + 'params.json').then((r) => (r.ok ? r.json() : {})).then((j) => { if (j && typeof j === 'object') PARAMS = j; }).catch(() => {});
+    }
+    if (who && loadedFor !== who) {
+      loadedFor = who; const fp = frontOf(who).id;
+      for (const k of ['fall', 'fallStill', 'lie', 'front', 'turn']) delete A[k];
+      loadVid('fall', `fall-${who}.mp4`); loadImg('fallStill', `fall-${who}.webp`); loadImg('lie', `lie-${who}.webp`);
+      loadImg('front', `front-${fp}.webp`); loadVid('turn', `turn-${fp}.mp4`);
+      loadPerson(who); loadPerson(fp);
+    }
+  }
+  const sprite = (id, v) => { const o = PEIMG[personOf(id).id]; return o && o[v] ? o[v] : null; };
+
+  // ── 소리 — 낮게 깔리는 것(바람 · 파도 · 밤)과 한 번 울리는 것 ──
+  const SND = (() => {
+    const loops = {}; let nb = null;
+    const ok = () => !!(AC && master);
+    function loop(name, o) {
+      if (!ok() || loops[name]) return;
+      try {
+        if (!nb) { const len = AC.sampleRate * 3, b = AC.createBuffer(1, len, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; nb = b; }
+        const L = { nodes: [] }, gn = AC.createGain(); gn.gain.value = 0; gn.connect(master); L.gn = gn;
+        if (o.osc) for (const [f, type, k] of o.osc) { const os = AC.createOscillator(), og = AC.createGain(); os.type = type || 'sine'; os.frequency.value = f; og.gain.value = k == null ? 1 : k; os.connect(og); og.connect(gn); os.start(); L.nodes.push(os); }
+        else { const src = AC.createBufferSource(); src.buffer = nb; src.loop = true; const f = AC.createBiquadFilter(); f.type = o.type || 'bandpass'; f.frequency.value = o.f; f.Q.value = o.q || 0.7; src.connect(f); f.connect(gn); src.start(); L.nodes.push(src); L.f = f; }
+        if (o.lfo) { const lf = AC.createOscillator(), lg = AC.createGain(); lf.frequency.value = o.lfo; lg.gain.value = o.depth || 0.02; lf.connect(lg); lg.connect(gn.gain); lf.start(); L.nodes.push(lf); }
+        loops[name] = L;
+      } catch (e) {}
+    }
+    function vol(name, v, sec) { const L = loops[name]; if (!L || !ok()) return; const t = AC.currentTime; try { L.gn.gain.cancelScheduledValues(t); L.gn.gain.setTargetAtTime(v, t, Math.max(0.01, (sec || 1) / 3)); } catch (e) {} }
+    function freq(name, f, sec) { const L = loops[name]; if (!L || !L.f || !ok()) return; try { L.f.frequency.setTargetAtTime(f, AC.currentTime, Math.max(0.01, (sec || 1) / 3)); } catch (e) {} }
+    function stop(name, sec) { const L = loops[name]; if (!L) return; sec = sec == null ? 0.6 : sec; vol(name, 0, sec); delete loops[name]; setTimeout(() => { for (const n of L.nodes) { try { n.stop(); } catch (e) {} } try { L.gn.disconnect(); } catch (e) {} }, sec * 1000 + 500); }
+    function stopAll(sec) { for (const k of Object.keys(loops)) stop(k, sec == null ? 0.3 : sec); }
+    return {
+      loop, vol, freq, stop, stopAll,
+      drone: () => { loop('drone', { osc: [[49, 'sine', 1], [73.6, 'sine', 0.5], [98.4, 'triangle', 0.16]], lfo: 0.21, depth: 0.012 }); },
+      crack: (k) => { noiseBurst(0.05 + 0.05 * (k || 0), 3400 + Math.random() * 2600, 2.2, 0.09 + 0.08 * (k || 0)); tone(96 + Math.random() * 30, 0.2, 'sine', 0.2, 0, 44); },
+      boom: (big) => { tone(big ? 54 : 72, big ? 1.5 : 0.34, 'sine', big ? 0.42 : 0.3, 0, big ? 24 : 38); noiseBurst(big ? 0.55 : 0.14, 130, 0.5, big ? 0.3 : 0.18); if (big) { tone(31, 2.0, 'sine', 0.26, 0.03, 21); noiseBurst(1.1, 1900, 0.35, 0.045); } },
+      step: (k) => { tone(84 + 12 * (k || 0), 0.11, 'sine', 0.085, 0, 52); noiseBurst(0.06, 1100, 0.9, 0.022); },
+      rustle: () => { noiseBurst(0.22, 2600, 0.5, 0.05); },
+      whoosh: () => { noiseBurst(0.32, 900, 0.6, 0.07); },
+      whiteout: () => { [880, 1320, 1760, 2640, 3520].forEach((f, k) => tone(f, 1.6, 'sine', 0.03, k * 0.02)); noiseBurst(0.5, 6200, 0.4, 0.04); tone(6400, 3.2, 'sine', 0.006, 0.25); },
+      night: () => { tone(523, 2.4, 'sine', 0.03); tone(784, 2.2, 'sine', 0.022, 0.18); tone(1175, 2.0, 'sine', 0.014, 0.36); },
+    };
+  })();
+
+  // ── 누르기 · 건너뛰기 ──
+  let tapped = false, holding = false, keyFwd = false, skipT = 0, skipDown = false;
+  root.addEventListener('pointerdown', (e) => {
+    if (!me.on || e.target.closest('.cskip,.cpal,.cdone,.cundo')) return;
+    if (CL.on) { colPointer(e); return; }
+    tapped = true; holding = true;
+  });
+  window.addEventListener('pointerup', () => { holding = false; skipDown = false; });
+  window.addEventListener('pointercancel', () => { holding = false; skipDown = false; });
+  window.addEventListener('keydown', (e) => {
+    if (!me.on || CL.on) return;
+    if (e.code === 'Space' || e.code === 'Enter') { tapped = true; e.preventDefault(); }
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') keyFwd = true;
+  });
+  window.addEventListener('keyup', (e) => { if (e.code === 'ArrowUp' || e.code === 'KeyW') keyFwd = false; });
+  elSkip.addEventListener('pointerdown', (e) => { e.stopPropagation(); skipDown = true; });
+  const fwd = () => holding || keyFwd || me.dbgWalk;
+
+  // ── 글 — 가운데 큰 글(ctext) · 아래 글(ccap). 한 글자씩 나타나고, 누르면 넘어간다(가만두면 저절로) ──
+  function setText(el, s, cls) {
+    el.className = (el === elTxt ? 'ctext ' : 'ccap ') + (cls || ''); el.innerHTML = ''; el.style.opacity = 1;
+    const out = [];
+    s.split('\n').forEach((row, k) => {
+      if (k) el.appendChild(document.createElement('br'));
+      for (const word of row.split(' ')) {
+        const w = document.createElement('span'); w.className = 'wd';
+        for (const ch of word) { const sp = document.createElement('span'); sp.className = 'ch'; sp.textContent = ch; w.appendChild(sp); out.push(sp); }
+        el.appendChild(w); el.appendChild(document.createTextNode(' '));
+      }
+    });
+    return out;
+  }
+  function clearText(el) { el.style.opacity = 0; el.innerHTML = ''; if (el === (me.where === 'center' ? elTxt : elCap)) { me.text = ''; me.typed = false; } }
+  function* line(s, o) {
+    o = o || {};
+    const el = o.center ? elTxt : elCap, chars = setText(el, s, o.cls);
+    me.text = s.replace(/\n/g, ' '); me.where = o.center ? 'center' : 'cap'; me.typed = false; me.chars = chars;
+    const rate = o.rate || 16; let n = 0, t0 = clock; tapped = false;
+    while (n < chars.length) {
+      if (tapped && !o.noSkip) { tapped = false; for (; n < chars.length; n++) { chars[n].classList.add('in'); if (o.onChar) o.onChar(n, chars[n], chars.length, true); } break; }
+      const want = Math.min(chars.length, Math.floor((clock - t0) * rate) + 1);
+      for (; n < want; n++) { chars[n].classList.add('in'); if (o.onChar) o.onChar(n, chars[n], chars.length, false); }
+      yield NF;
+    }
+    me.typed = true;
+    const hold = o.hold != null ? o.hold : Math.max(1.5, s.length * 0.09); t0 = clock; tapped = false;
+    yield () => (tapped && !o.noSkip) || clock - t0 >= hold;
+    tapped = false;
+    if (!o.keep) { el.style.opacity = 0; yield 0.34; if (me.chars === chars) { el.innerHTML = ''; me.text = ''; } }
+  }
+
+  // ── 화면 — 보는 자리 V · 덧씌우는 것 FX · 지금 장면 scene ──
+  const V = { x: 0.5, y: 0.5, z: 1, roll: 0, rise: 0 };
+  const FX = { black: 0, white: 0, vig: 0.4, lid: 0, shake: 0, sway: 0, grade: 0, flash: 0, soft: 0 };
+  let scene = null;
+  const dim = (im) => [im.videoWidth || im.naturalWidth || im.width || 0, im.videoHeight || im.naturalHeight || im.height || 0];
+  // 그림을 화면 가득(cover) — v.x v.y 는 그림 안에서 화면 가운데에 올 자리, v.z 는 당김(1 = 딱 맞게). 돌려준 값은 그림이 놓인 자리
+  function cover(im, v, o) {
+    o = o || {}; const [iw, ih] = dim(im); if (!iw) return null;
+    const s = Math.max(W / iw, H / ih) * (v.z || 1), dw = iw * s, dh = ih * s, sw = FX.sway;
+    const dx = clamp(W / 2 - (v.x + (sw ? (Math.sin(clock * 0.9) * 0.004 + Math.sin(clock * 2.3 + 1) * 0.0015) * sw : 0)) * dw, W - dw, 0);
+    const dy = clamp(H / 2 - (v.y + (sw ? Math.sin(clock * 1.3 + 2) * 0.004 * sw : 0)) * dh, H - dh, 0);
+    g.save(); g.globalAlpha = o.a == null ? 1 : o.a;
+    if (o.ox || o.oy) g.translate(o.ox || 0, o.oy || 0);
+    const roll = (v.roll || 0) + (sw ? Math.sin(clock * 0.7 + 0.5) * 0.004 * sw : 0);
+    if (roll) { const k = 1 + Math.abs(roll) * 1.6; g.translate(W / 2, H / 2); g.rotate(roll); g.scale(k, k); g.translate(-W / 2, -H / 2); }
+    if (v.rise && o.hz != null) {          // 일어섬 — 눈이 높아지면 수평선 아래(땅)가 수평선을 축으로 늘어난다
+      const hz = o.hz, hy = dy + hz * dh;
+      g.drawImage(im, 0, 0, iw, hz * ih, dx, dy, dw, hz * dh + 1);
+      g.drawImage(im, 0, hz * ih, iw, (1 - hz) * ih, dx, hy, dw, (1 - hz) * dh * (1 + v.rise));
+    } else g.drawImage(im, dx, dy, dw, dh);
+    g.restore();
+    return { dx, dy, dw, dh };
+  }
+  function draw() {
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.save();
+    if (FX.shake > 0.05) g.translate((Math.random() * 2 - 1) * FX.shake, (Math.random() * 2 - 1) * FX.shake);
+    if (scene) scene();
+    g.restore();
+    if (FX.grade > 0.004) { g.globalCompositeOperation = 'multiply'; g.globalAlpha = FX.grade; g.fillStyle = '#1b2166'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
+    if (FX.vig > 0.004) { const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.38, W / 2, H / 2, Math.hypot(W, H) * 0.62); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, `rgba(0,0,0,${FX.vig})`); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    if (FX.lid > 0.004) {                 // 눈꺼풀 — 위아래에서 닫힌다
+      const k = FX.lid, hh = H * 0.5 * k + (k > 0.99 ? 2 : 0), soft = H * 0.16 * (1 - k * 0.6);
+      for (const top of [true, false]) {
+        const gr = top ? g.createLinearGradient(0, hh - soft * 0.2, 0, hh + soft) : g.createLinearGradient(0, H - hh + soft * 0.2, 0, H - hh - soft);
+        gr.addColorStop(0, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = '#000';
+        if (top) { g.fillRect(0, 0, W, Math.max(0, hh - soft * 0.2)); g.fillStyle = gr; g.fillRect(0, hh - soft * 0.2, W, soft * 1.2); }
+        else { g.fillRect(0, H - hh + soft * 0.2, W, hh); g.fillStyle = gr; g.fillRect(0, H - hh - soft, W, soft * 1.2); }
+      }
+    }
+    if (FX.flash > 0.004) { g.globalAlpha = Math.min(1, FX.flash); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+    if (FX.black > 0.004) { g.globalAlpha = Math.min(1, FX.black); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+    if (FX.white > 0.004) { g.globalAlpha = Math.min(1, FX.white); g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+  }
+
+  // ── 코드 그림(그림 파일이 없을 때) ──
+  const PAINT = (() => {
+    const cache = {};
+    const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+    const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+    const vgrad = (x, w, y0, y1, stops) => { const gr = x.createLinearGradient(0, y0, 0, y1); for (const [p, c] of stops) gr.addColorStop(p, c); x.fillStyle = gr; x.fillRect(0, y0, w, y1 - y0); };
+    const blob = (x, cx, cy, rx, ry, col, a) => { x.save(); x.translate(cx, cy); x.scale(rx / ry, 1); const gr = x.createRadialGradient(0, 0, 0, 0, 0, ry); gr.addColorStop(0, rgba(col, a)); gr.addColorStop(1, rgba(col, 0)); x.fillStyle = gr; x.fillRect(-ry, -ry, ry * 2, ry * 2); x.restore(); };
+    const WARM = ['#ff8a6a', '#ffb07a', '#e86a7a', '#ffc9a0', '#f2788f'], COOL = ['#4f74d6', '#7c6fd0', '#3f58b8', '#8e7fe0'];
+    function clouds(x, R, w, y0, y1, n, sz, tilt) {
+      for (let i = 0; i < n; i++) {
+        const cy = y0 + (y1 - y0) * R(), cx = w * (R() * 1.2 - 0.1) + (cy - y0) * (tilt || 0), ry = sz * (0.4 + R()), rx = ry * (2.6 + 4.5 * R());
+        const warm = Math.sin(cx / w * 7 + cy / (y1 - y0 + 1) * 5 + i * 0.13) + (R() - 0.5) * 1.2 > 0;
+        blob(x, cx, cy, rx, ry, warm ? WARM[(R() * WARM.length) | 0] : COOL[(R() * COOL.length) | 0], 0.12 + 0.2 * R());
+      }
+    }
+    const lights = (x, R, w, y, n, cols, spread, refl) => {
+      for (let i = 0; i < n; i++) {
+        const px = w * R(), py = y + (R() - 0.5) * spread, c = cols[(R() * cols.length) | 0], r = 1 + R() * 2.4;
+        blob(x, px, py, r * 4, r * 4, c, 0.5); x.fillStyle = rgba(c, 0.95); x.fillRect(px - r / 2, py - r / 2, r, r);
+        if (refl) { const len = refl * (0.4 + R()); const gr = x.createLinearGradient(0, py, 0, py + len); gr.addColorStop(0, rgba(c, 0.34)); gr.addColorStop(1, rgba(c, 0)); x.fillStyle = gr; x.fillRect(px - r * 0.8, py + 2, r * 1.6, len); }
+      }
+    };
+    const NIGHTC = ['#ffd9a0', '#ffb38a', '#9fd0ff', '#ffe9c8', '#ff9fc0', '#b7a0ff'];
+    const make = {
+      // 누워서 올려다본 노을 하늘 — 푸르름과 붉음이 뒤엉킨다
+      'hd-sky': () => {
+        const [c, x] = mk(1456, 816), R = rng(71), gr = x.createLinearGradient(0, 0, 1456, 816);
+        gr.addColorStop(0, '#263680'); gr.addColorStop(0.36, '#6a5cc0'); gr.addColorStop(0.62, '#d0709a'); gr.addColorStop(0.84, '#f58a62'); gr.addColorStop(1, '#ffc28a');
+        x.fillStyle = gr; x.fillRect(0, 0, 1456, 816);
+        clouds(x, R, 1456, -40, 860, 150, 34, 0.35);
+        for (let i = 0; i < 26; i++) blob(x, 1456 * R(), 816 * R(), 160 + 240 * R(), 14 + 22 * R(), '#ffe6c4', 0.1 + 0.1 * R());
+        return c;
+      },
+      // 해운대 앞 — 노을 · 보랏빛 바다 · 모래사장(수평선 0.5)
+      'hd-sea': () => {
+        const w = 1680, h = 720, [c, x] = mk(w, h), R = rng(72), hz = h * 0.5;
+        vgrad(x, w, 0, hz, [[0, '#2b3c8c'], [0.42, '#7767c4'], [0.74, '#d87aa2'], [0.93, '#ff9a6c'], [1, '#ffd29a']]);
+        blob(x, w * 0.42, hz, 520, 150, '#ffe9b8', 0.75); clouds(x, R, w, 10, hz - 26, 110, 22, 0.2);
+        blob(x, w * 0.42, hz - 6, 46, 46, '#fff6da', 1);
+        vgrad(x, w, hz, h * 0.8, [[0, '#8d63c2'], [0.3, '#6a4bb0'], [1, '#3a2a78']]);
+        for (let i = 0; i < 760; i++) {
+          const t = R(), py = hz + 2 + (h * 0.3 - 4) * t * t, len = 6 + 70 * t * (0.4 + R()), px = w * R(), near = Math.max(0, 1 - Math.abs(px - w * 0.42) / (70 + 330 * t));
+          x.fillStyle = near > R() * 0.9 ? rgba(R() < 0.5 ? '#ffd0a0' : '#ffb39a', 0.2 + 0.5 * near) : rgba(R() < 0.5 ? '#b39aec' : '#d2c2ff', 0.08 + 0.2 * R());
+          x.fillRect(px - len / 2, py, len, 1 + 1.6 * t);
+        }
+        x.beginPath(); x.moveTo(0, h * 0.82); for (let px = 0; px <= w; px += 28) x.lineTo(px, h * 0.8 + Math.sin(px / 190) * 9 + Math.sin(px / 67) * 3); x.lineTo(w, h); x.lineTo(0, h); x.closePath();
+        const sg = x.createLinearGradient(0, h * 0.78, 0, h); sg.addColorStop(0, '#e9c6a2'); sg.addColorStop(0.2, '#dab089'); sg.addColorStop(1, '#b98a70'); x.fillStyle = sg; x.fill();
+        x.strokeStyle = 'rgba(255,246,235,.75)'; x.lineWidth = 3; x.beginPath(); for (let px = 0; px <= w; px += 28) x.lineTo(px, h * 0.8 + Math.sin(px / 190) * 9 + Math.sin(px / 67) * 3); x.stroke();
+        for (let i = 0; i < 1500; i++) { x.fillStyle = R() < 0.5 ? 'rgba(120,84,70,.16)' : 'rgba(255,240,220,.2)'; x.fillRect(w * R(), h * (0.83 + 0.17 * R()), 1 + 2 * R(), 1); }
+        return c;
+      },
+      // 해운대 뒤 — 사람들 · 간판 · 호텔(수평선 0.62)
+      'hd-city': () => {
+        const w = 1680, h = 720, [c, x] = mk(w, h), R = rng(73), base = h * 0.66;
+        vgrad(x, w, 0, base, [[0, '#262b72'], [0.4, '#6a57ae'], [0.76, '#c56c98'], [1, '#f39474']]); clouds(x, R, w, 0, h * 0.4, 60, 22, 0.15);
+        for (let i = 0, px = -20; px < w; i++) {          // 호텔 — 뒤쪽 큰 건물
+          const bw = 70 + 110 * R(), bh = h * (0.2 + 0.36 * R()), top = base - bh; x.fillStyle = ['#2c2a58', '#35316a', '#3d3776', '#28264e'][i % 4]; x.fillRect(px, top, bw, bh + 4);
+          for (let wy = top + 12; wy < base - 46; wy += 13) for (let wx = px + 7; wx < px + bw - 9; wx += 11) if (R() < 0.46) { x.fillStyle = rgba(['#ffd9a0', '#ffc0a8', '#ffe9c0', '#a8dcff'][(R() * 4) | 0], 0.5 + 0.5 * R()); x.fillRect(wx, wy, 6, 7); }
+          if (R() < 0.5) { const sc = ['#ff5fa2', '#5fe0ff', '#ffe45f', '#ff9a4f'][(R() * 4) | 0]; x.shadowColor = sc; x.shadowBlur = 16; x.fillStyle = sc; x.fillRect(px + bw * 0.2, top + 8, bw * 0.6, 8); x.shadowBlur = 0; }
+          px += bw + 4 + 22 * R();
+        }
+        for (let px = -10; px < w;) {                    // 가게 — 화려한 간판
+          const bw = 56 + 70 * R(), bh = 46 + 44 * R(); x.fillStyle = '#231f44'; x.fillRect(px, base - bh, bw, bh + 2);
+          const n = 1 + ((R() * 3) | 0);
+          for (let k = 0; k < n; k++) {
+            const sc = ['#ff5fa2', '#5fe0ff', '#ffe45f', '#ff9a4f', '#b38bff', '#7dffb0'][(R() * 6) | 0], sw = bw * (0.5 + 0.4 * R()), sh = 9 + 9 * R(), sx = px + (bw - sw) / 2, sy = base - bh + 5 + k * (sh + 5);
+            x.shadowColor = sc; x.shadowBlur = 14; x.fillStyle = sc; x.beginPath(); x.roundRect(sx, sy, sw, sh, 3); x.fill(); x.shadowBlur = 0;
+            x.fillStyle = 'rgba(30,20,50,.55)'; for (let b = sx + 4; b < sx + sw - 6; b += 5 + 5 * R()) x.fillRect(b, sy + 3, 2 + 3 * R(), sh - 6);
+          }
+          x.fillStyle = rgba('#ffd9a0', 0.75); x.fillRect(px + 5, base - 20, bw - 10, 16);
+          px += bw + 3;
+        }
+        vgrad(x, w, base, h * 0.76, [[0, '#5a5088'], [1, '#463e70']]); vgrad(x, w, h * 0.76, h, [[0, '#b0907e'], [1, '#86696a']]);
+        for (let i = 0; i < 130; i++) {                   // 사람들
+          const t = R(), py = base + 6 + (h * 0.2) * t, s = 9 + 26 * t, px = w * R(); x.fillStyle = rgba(['#221d3e', '#2c2550', '#3a2c5a', '#1c1934'][(R() * 4) | 0], 0.94);
+          x.beginPath(); x.arc(px, py - s * 2.25, s * 0.36, 0, 7); x.fill(); x.beginPath(); x.roundRect(px - s * 0.42, py - s * 1.9, s * 0.84, s * 1.9, s * 0.3); x.fill();
+          if (R() < 0.3) { x.fillStyle = rgba(['#ff9fc0', '#ffd9a0', '#9fd0ff'][(R() * 3) | 0], 0.5); x.fillRect(px - s * 0.42, py - s * 1.9, 2, s * 1.2); }
+        }
+        return c;
+      },
+      // 잠수교 — 눈앞의 차도, 양옆의 강, 머리 위의 다리(수평선 0.56)
+      'js-road': () => {
+        const w = 1680, h = 720, [c, x] = mk(w, h), R = rng(74), hz = h * 0.56, vx = w * 0.5;
+        vgrad(x, w, 0, hz, [[0, '#060920'], [0.7, '#141a48'], [1, '#262d6c']]); vgrad(x, w, hz, h, [[0, '#12173f'], [1, '#080a20']]);
+        lights(x, R, w, hz - 6, 260, NIGHTC, 12, 90);
+        for (let i = 0; i < 520; i++) { const t = R(), py = hz + 4 + (h - hz) * t; x.fillStyle = rgba(NIGHTC[(R() * 6) | 0], 0.05 + 0.1 * R()); x.fillRect(w * R(), py, 8 + 60 * t, 1 + t * 1.5); }
+        const road = (t) => [vx - (w * 0.03 + w * 0.42 * t), vx + (w * 0.03 + w * 0.42 * t), hz + 4 + (h - hz - 4) * t];
+        x.beginPath(); x.moveTo(road(0)[0], road(0)[2]); x.lineTo(road(0)[1], road(0)[2]); x.lineTo(road(1)[1], h); x.lineTo(road(1)[0], h); x.closePath();
+        const rg = x.createLinearGradient(0, hz, 0, h); rg.addColorStop(0, '#2b3050'); rg.addColorStop(1, '#151829'); x.fillStyle = rg; x.fill();
+        for (let k = 0; k < 16; k++) { const t0 = Math.pow(k / 16, 2.1), t1 = Math.pow((k + 0.5) / 16, 2.1), a = road(t0), b = road(t1), lw = 2 + 12 * t0; x.fillStyle = 'rgba(255,224,150,.8)'; x.beginPath(); x.moveTo(vx - lw / 2, a[2]); x.lineTo(vx + lw / 2, a[2]); x.lineTo(vx + (2 + 12 * t1) / 2, b[2]); x.lineTo(vx - (2 + 12 * t1) / 2, b[2]); x.fill(); }
+        for (const sd of [0, 1]) {                        // 난간 · 가로등
+          x.strokeStyle = 'rgba(120,130,190,.85)'; x.lineWidth = 3; x.beginPath(); x.moveTo(road(0)[sd], road(0)[2] - 2); x.lineTo(road(1)[sd], h - 60); x.stroke();
+          for (let k = 1; k <= 7; k++) { const t = Math.pow(k / 7.4, 2), r = road(t), px = r[sd] + (sd ? 8 : -8) * (0.3 + t), ph = 16 + 250 * t; x.strokeStyle = '#0c0e1e'; x.lineWidth = 1.5 + 5 * t; x.beginPath(); x.moveTo(px, r[2]); x.lineTo(px, r[2] - ph); x.stroke(); blob(x, px, r[2] - ph, 26 + 150 * t, 26 + 150 * t, '#ffcf8a', 0.5); blob(x, px, r[2] - ph, 5 + 16 * t, 5 + 16 * t, '#fff3d6', 1); blob(x, vx + (px - vx) * 0.7, r[2] + 6, 40 + 190 * t, 8 + 26 * t, '#ffcf8a', 0.16); }
+        }
+        x.beginPath(); x.moveTo(0, 0); x.lineTo(w, 0); x.lineTo(w, h * 0.2); x.lineTo(vx + w * 0.07, hz - 30); x.lineTo(vx - w * 0.07, hz - 30); x.lineTo(0, h * 0.2); x.closePath();   // 머리 위의 다리(밑면)
+        const bg2 = x.createLinearGradient(0, 0, 0, hz); bg2.addColorStop(0, '#07091a'); bg2.addColorStop(1, '#141836'); x.fillStyle = bg2; x.fill();
+        for (let k = 1; k <= 9; k++) { const t = Math.pow(k / 9, 1.9), y = (hz - 30) + (h * 0.2 - (hz - 30)) * t, hw = w * 0.07 + (w * 0.5 - w * 0.07) * t; x.strokeStyle = `rgba(60,70,130,${0.25 + 0.4 * t})`; x.lineWidth = 1 + 5 * t; x.beginPath(); x.moveTo(vx - hw, y); x.lineTo(vx + hw, y); x.stroke(); }
+        for (const sd of [-1, 1]) { const gr = x.createLinearGradient(vx + sd * w * 0.07, hz - 30, vx + sd * w * 0.5, h * 0.2); gr.addColorStop(0, 'rgba(150,120,255,.2)'); gr.addColorStop(1, 'rgba(120,190,255,.95)'); x.strokeStyle = gr; x.lineWidth = 4; x.shadowColor = '#8fb0ff'; x.shadowBlur = 16; x.beginPath(); x.moveTo(vx + sd * w * 0.07, hz - 30); x.lineTo(vx + sd * w * 0.5, h * 0.2); x.stroke(); x.shadowBlur = 0;
+          for (let k = 1; k <= 6; k++) { const t = Math.pow(k / 6.3, 2), r = road(t), topY = (hz - 30) + (h * 0.2 - (hz - 30)) * t, topX = vx + sd * (w * 0.07 + (w * 0.5 - w * 0.07) * t), pw = 3 + 30 * t; x.fillStyle = '#0b0d1c'; x.fillRect(topX - pw / 2, topY - 1, pw, r[2] + 10 + 60 * t - topY); x.fillStyle = 'rgba(120,150,255,.16)'; x.fillRect(topX - pw / 2, topY, Math.max(1, pw * 0.14), r[2] + 10 + 60 * t - topY); } }
+        return c;
+      },
+      // 머리 위 — 다리의 밑면과 무지개 물줄기
+      'js-up': () => {
+        const w = 1456, h = 816, [c, x] = mk(w, h), R = rng(75);
+        vgrad(x, w, 0, h, [[0, '#0a0c1e'], [1, '#141838']]);
+        x.fillStyle = '#10143a'; x.beginPath(); x.moveTo(w * 0.74, 0); x.lineTo(w, 0); x.lineTo(w, h); x.lineTo(w * 0.9, h); x.closePath(); x.fill();
+        for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(255,255,255,${0.3 + 0.7 * R()})`; const px = w * (0.78 + 0.22 * R()), py = h * R(); if (px > w * (0.74 + 0.16 * py / h)) x.fillRect(px, py, 1.5, 1.5); }
+        for (let k = 0; k < 9; k++) { const t0 = Math.pow(k / 9, 1.7), t1 = Math.pow((k + 0.42) / 9, 1.7), y0 = h * t0, y1 = h * t1; x.fillStyle = k % 2 ? '#0c0f24' : '#070916'; x.beginPath(); x.moveTo(0, y0); x.lineTo(w * (0.74 + 0.16 * t0), y0); x.lineTo(w * (0.74 + 0.16 * t1), y1); x.lineTo(0, y1); x.fill(); x.fillStyle = 'rgba(90,110,200,.2)'; x.fillRect(0, y1 - 2, w * (0.74 + 0.16 * t1), 2); }
+        const RB = ['#ff6f91', '#ff9a4f', '#ffe45f', '#7dffb0', '#5fe0ff', '#8f9bff', '#c58bff'];
+        for (let k = 0; k < 30; k++) { const t = k / 29, px = w * (0.745 + 0.16 * t), py = h * t, col = RB[k % 7]; blob(x, px, py, 30, 30, col, 0.75); blob(x, px, py, 6, 6, '#ffffff', 1);
+          x.strokeStyle = rgba(col, 0.5); x.lineWidth = 2.5; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + 130, py - 10, px + 190 + 40 * R(), py + 200 + 80 * R()); x.stroke(); }
+        return c;
+      },
+      // 왼편 — 빛나는 섬 셋
+      'js-left': () => {
+        const w = 1680, h = 720, [c, x] = mk(w, h), R = rng(76), hz = h * 0.55;
+        vgrad(x, w, 0, hz, [[0, '#060920'], [0.7, '#151b4c'], [1, '#2a3074']]); vgrad(x, w, hz, h, [[0, '#131842'], [1, '#080a20']]);
+        lights(x, R, w, hz - 5, 150, NIGHTC, 10, 60);
+        [[0.26, 1, ['#ff7fb0', '#8f6bff']], [0.52, 0.8, ['#6fe0ff', '#4f6bff']], [0.76, 0.64, ['#ffd27f', '#ff7f9a']]].forEach(([px, s, cs], k) => {
+          const cx = w * px, bw = 250 * s, bh = 96 * s, by = hz + 6;
+          blob(x, cx, by - bh * 0.4, bw * 1.3, bh * 1.9, cs[0], 0.5);
+          const gr = x.createLinearGradient(cx - bw / 2, 0, cx + bw / 2, 0); gr.addColorStop(0, cs[0]); gr.addColorStop(1, cs[1]);
+          x.fillStyle = gr; x.beginPath(); x.moveTo(cx - bw / 2, by); x.bezierCurveTo(cx - bw * 0.52, by - bh * 1.3, cx - bw * 0.1, by - bh * (1.25 + 0.2 * k), cx + bw * 0.12, by - bh * 0.95); x.bezierCurveTo(cx + bw * 0.4, by - bh * 0.9, cx + bw * 0.52, by - bh * 0.4, cx + bw / 2, by); x.closePath(); x.fill();
+          x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1.5; for (let i = 1; i < 7; i++) { x.beginPath(); x.moveTo(cx - bw * 0.46, by - bh * 0.16 * i); x.lineTo(cx + bw * 0.46, by - bh * 0.13 * i); x.stroke(); }
+          x.fillStyle = '#0a0c20'; x.fillRect(cx - bw * 0.56, by - 3, bw * 1.12, 6);
+          for (let i = 0; i < 46; i++) { const t = R(), py = by + 6 + 150 * s * t; x.fillStyle = rgba(cs[i % 2], (1 - t) * 0.5); x.fillRect(cx - bw / 2 + bw * R() * 0.9 + Math.sin(i) * 6, py, 14 + 40 * R(), 2 + 2 * t); }
+        });
+        for (let i = 0; i < 380; i++) { const t = R(); x.fillStyle = rgba(NIGHTC[(R() * 6) | 0], 0.04 + 0.08 * R()); x.fillRect(w * R(), hz + 4 + (h - hz) * t, 8 + 60 * t, 1 + t * 1.5); }
+        return c;
+      },
+      // 오른편 — 강물, 건너의 도시
+      'js-right': () => {
+        const w = 1680, h = 720, [c, x] = mk(w, h), R = rng(77), hz = h * 0.55;
+        vgrad(x, w, 0, hz, [[0, '#060920'], [0.7, '#151b4c'], [1, '#2a3074']]); vgrad(x, w, hz, h, [[0, '#131842'], [1, '#080a20']]);
+        for (let px = 0; px < w;) { const bw = 22 + 60 * R(), bh = 20 + 120 * R() * R(); x.fillStyle = ['#0d1030', '#11153a', '#0a0c26'][(R() * 3) | 0]; x.fillRect(px, hz - bh, bw, bh + 1); for (let wy = hz - bh + 5; wy < hz - 4; wy += 7) for (let wx = px + 3; wx < px + bw - 3; wx += 6) if (R() < 0.34) { x.fillStyle = rgba(NIGHTC[(R() * 6) | 0], 0.5 + 0.5 * R()); x.fillRect(wx, wy, 2.5, 3); } px += bw + 1; }
+        x.fillStyle = '#0d1030'; x.fillRect(w * 0.7, hz - 250, 9, 250); blob(x, w * 0.7 + 4, hz - 250, 26, 26, '#ff9fc0', 0.85);
+        lights(x, R, w, hz + 1, 210, NIGHTC, 5, 130);
+        for (let i = 0; i < 620; i++) { const t = R(); x.fillStyle = rgba(NIGHTC[(R() * 6) | 0], 0.04 + 0.1 * R()); x.fillRect(w * R(), hz + 4 + (h - hz) * t, 8 + 70 * t, 1 + t * 1.6); }
+        return c;
+      },
+      // 위에서 내려다본 모래사장(누운 나는 따로 올린다)
+      sand: () => {
+        const w = 1456, h = 816, [c, x] = mk(w, h), R = rng(78), gr = x.createLinearGradient(0, 0, w, h);
+        gr.addColorStop(0, '#f2cfa4'); gr.addColorStop(0.55, '#e3b88e'); gr.addColorStop(1, '#c99a7c'); x.fillStyle = gr; x.fillRect(0, 0, w, h);
+        for (let i = 0; i < 46; i++) blob(x, w * R(), h * R(), 120 + 240 * R(), 50 + 90 * R(), R() < 0.5 ? '#c79872' : '#fbe2bd', 0.1 + 0.12 * R());        // 얕은 굴곡
+        x.lineCap = 'round'; for (let i = 0; i < 260; i++) { const px = w * R(), py = h * R(), l = 14 + 46 * R(), a = -0.5 + R() * 0.5; x.strokeStyle = R() < 0.5 ? `rgba(140,96,72,${0.07 + 0.09 * R()})` : `rgba(255,246,228,${0.1 + 0.14 * R()})`; x.lineWidth = 1 + 2 * R(); x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + l * 0.5, py + l * (a + 0.25), px + l, py + l * a); x.stroke(); }
+        for (let i = 0; i < 9000; i++) { x.fillStyle = R() < 0.5 ? 'rgba(120,80,60,.18)' : 'rgba(255,246,230,.3)'; x.fillRect(w * R(), h * R(), 1 + 1.6 * R(), 1 + 1.6 * R()); }
+        blob(x, w * 0.1, h * 0.1, 900, 620, '#ffb98a', 0.22);
+        return c;
+      },
+      // 금이 간 어두운 벽(금은 따로 그린다) — 아주 어두운 회색
+      crack: () => { const [c, x] = mk(960, 540), R = rng(79); x.fillStyle = '#15161b'; x.fillRect(0, 0, 960, 540); for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '255,255,255' : '0,0,0'},${0.02 + 0.03 * R()})`; x.fillRect(960 * R(), 540 * R(), 1 + 3 * R(), 1 + 3 * R()); } blob(x, 480, 270, 620, 380, '#2a2c36', 0.6); return c; },
+      // 컬러링 밑그림 — 노을 지는 하늘(흰 바탕 · 닫힌 선)
+      'col-sky': () => {
+        const w = 1600, h = 900, [c, x] = mk(w, h), R = rng(80), hz = h * 0.66;
+        x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.strokeStyle = '#1d1b22'; x.lineJoin = 'round'; x.lineCap = 'round'; x.lineWidth = 5;
+        const wave = (y, a, f, ph) => { x.beginPath(); for (let px = -10; px <= w + 10; px += 16) { const yy = y + Math.sin(px / f + ph) * a + Math.sin(px / (f * 0.37) + ph * 2) * a * 0.35; if (px < 0) x.moveTo(px, yy); else x.lineTo(px, yy); } x.stroke(); };
+        [0.13, 0.27, 0.4, 0.52].forEach((p, k) => wave(h * p, 20 - k * 2, 250 + k * 40, k * 1.7));     // 하늘의 띠
+        x.beginPath(); x.moveTo(-10, hz); x.lineTo(w + 10, hz); x.stroke();                          // 수평선
+        x.beginPath(); x.arc(w * 0.6, hz, 120, Math.PI, 0); x.stroke();                              // 지는 해
+        x.beginPath(); x.arc(w * 0.6, hz, 190, Math.PI * 1.02, -0.02 * Math.PI); x.stroke();
+        const cloud = (cx, cy, s) => { x.fillStyle = '#fff'; x.beginPath(); x.moveTo(cx - 150 * s, cy); x.bezierCurveTo(cx - 190 * s, cy - 62 * s, cx - 96 * s, cy - 96 * s, cx - 58 * s, cy - 62 * s); x.bezierCurveTo(cx - 34 * s, cy - 128 * s, cx + 62 * s, cy - 122 * s, cx + 70 * s, cy - 58 * s); x.bezierCurveTo(cx + 132 * s, cy - 84 * s, cx + 186 * s, cy - 26 * s, cx + 150 * s, cy); x.closePath(); x.fill(); x.stroke(); };
+        cloud(w * 0.2, h * 0.3, 1.25); cloud(w * 0.83, h * 0.22, 1.0); cloud(w * 0.46, h * 0.14, 0.72); cloud(w * 0.3, h * 0.56, 0.74); cloud(w * 0.9, h * 0.5, 0.62);
+        [0.74, 0.82, 0.9].forEach((p, k) => wave(h * p, 9 + k * 3, 120 + k * 50, k * 2.3 + 1));         // 바다의 물결
+        x.fillStyle = '#fff'; x.beginPath(); x.moveTo(-10, h + 10); x.lineTo(-10, h * 0.9); x.bezierCurveTo(w * 0.14, h * 0.84, w * 0.3, h * 0.9, w * 0.44, h + 10); x.closePath(); x.fill(); x.stroke();   // 모래톱
+        for (const [bx, by, s] of [[0.68, 0.36, 1], [0.73, 0.33, 0.7], [0.12, 0.47, 0.8]]) { x.beginPath(); x.moveTo(w * bx - 22 * s, h * by); x.quadraticCurveTo(w * bx - 10 * s, h * by - 14 * s, w * bx, h * by); x.quadraticCurveTo(w * bx + 10 * s, h * by - 14 * s, w * bx + 22 * s, h * by); x.stroke(); }
+        x.lineWidth = 8; x.strokeRect(4, 4, w - 8, h - 8);
+        return c;
+      },
+    };
+    return { get: (n) => cache[n] || (make[n] ? (cache[n] = make[n]()) : null), mk, rgba, blob };
+  })();
+  const img = (n) => A[n] || PAINT.get(n);
+  const HZ = { 'hd-sea': 0.5, 'hd-city': 0.64, 'js-road': 0.56, 'js-left': 0.55, 'js-right': 0.55 };
+  const hzOf = (n) => (A[n] && PARAMS.pano && PARAMS.pano[n] && +PARAMS.pano[n].horizon) || (A[n] ? 0.5 : HZ[n]) || 0.5;
+
+  // ── 장면 ① 꿈 — 어둠, 그리고 금 ──
+  const VD = { gray: 0, crack: 0, glow: 0, zoom: 1 };
+  let cracks = null;
+  function buildCracks() {              // 가운데에서 뻗는 금 — 마디마다 태어나는 때(0 ~ 1). 좌표는 화면 긴 쪽의 0.62 를 1 로 본다
+    const R = rng(91), segs = [];
+    const grow = (x, y, ang, len, born, depth) => {
+      const n = 5 + ((R() * 5) | 0); let t = born;
+      for (let i = 0; i < n; i++) {
+        const a = ang + (R() - 0.5) * 0.95, l = (len / n) * (0.6 + 0.8 * R()), nx = x + Math.cos(a) * l, ny = y + Math.sin(a) * l;
+        segs.push([x, y, nx, ny, t, depth]); x = nx; y = ny; t += ((1 - born) / n) * (0.45 + 0.5 * R()) * (depth ? 0.6 : 1);
+        if (depth < 2 && R() < 0.44) grow(x, y, a + (R() < 0.5 ? 1 : -1) * (0.5 + 0.7 * R()), len * (0.32 + 0.3 * R()), Math.min(0.97, t + 0.03), depth + 1);
+      }
+    };
+    for (let i = 0; i < 7; i++) grow((R() - 0.5) * 0.04, (R() - 0.5) * 0.04, (i / 7) * Math.PI * 2 + (R() - 0.5) * 0.7, 0.7 + 0.35 * R(), i * 0.04, 0);
+    cracks = segs;
+  }
+  function sceneVoid() {
+    if (VD.gray > 0.004) cover(img('crack'), { x: 0.5, y: 0.5, z: VD.zoom }, { a: VD.gray });
+    const p = VD.crack; if (p <= 0) return;
+    if (!cracks) buildCracks();
+    const u = Math.max(W, H) * 0.62, cx = W / 2, cy = H / 2;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const path = (depth) => { g.beginPath(); for (const s of cracks) { if (s[5] !== depth || s[4] > p) continue; const k = Math.min(1, (p - s[4]) / 0.05); g.moveTo(cx + s[0] * u, cy + s[1] * u); g.lineTo(cx + (s[0] + (s[2] - s[0]) * k) * u, cy + (s[1] + (s[3] - s[1]) * k) * u); } };
+    for (let d = 0; d < 3; d++) {
+      const wd = [3.2, 2, 1.1][d] * (0.7 + Math.min(W, H) / 1400);
+      path(d); g.strokeStyle = 'rgba(0,0,0,.92)'; g.lineWidth = wd * 2.2; g.stroke();
+      if (VD.glow > 0.02) { g.strokeStyle = `rgba(170,195,255,${0.28 * VD.glow})`; g.lineWidth = wd * 5; g.stroke(); }
+      const c = 150 + 105 * VD.glow; g.strokeStyle = `rgba(${c},${c + 4},${Math.min(255, c + 16)},${0.5 + 0.5 * VD.glow})`; g.lineWidth = wd * (0.5 + 0.8 * VD.glow); g.stroke();
+    }
+  }
+
+  // ── 장면 ② 떨어진다 — 영상(fall-<나>.mp4)이 있으면 그것, 없으면 사람 그림이 바람에 나부끼며 ──
+  const FL = { in: 0, speed: 1, drop: 0, dist: 0 };
+  let streaks = null;
+  function sceneFall() {
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#04050c'); gr.addColorStop(0.55, '#0b1026'); gr.addColorStop(1, '#05060f'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const film = A.fall || A.fallStill;
+    if (!streaks) { const R = rng(92); streaks = Array.from({ length: 96 }, () => ({ x: R(), l: 0.05 + 0.2 * R(), v: 0.7 + 1.7 * R(), ph: R() * 1.4, a: 0.05 + 0.2 * R(), w: 0.6 + 1.8 * R(), near: R() < 0.3 })); }
+    const lines = (near) => {
+      g.lineCap = 'round';
+      for (const s of streaks) {
+        if (s.near !== near) continue;
+        const y = H * (1.2 - ((FL.dist * s.v * 0.8 + s.ph) % 1.4)), len = H * s.l * (0.5 + 0.5 * FL.speed) * (near ? 1.5 : 1);
+        g.strokeStyle = `rgba(190,206,255,${s.a * (film ? 0.45 : 1) * (near ? 1.3 : 0.8) * FL.in})`; g.lineWidth = s.w * (near ? 1.8 : 1);
+        g.beginPath(); g.moveTo(s.x * W, y); g.lineTo(s.x * W, y + len); g.stroke();
+      }
+    };
+    lines(false);
+    if (film) cover(film, { x: 0.5 + Math.sin(clock * 0.5) * 0.008, y: 0.5, z: 1.05 + 0.03 * Math.sin(clock * 0.8) }, { a: FL.in, oy: FL.drop * H * 1.25 - (1 - E.out(FL.in)) * H * 0.3 });
+    else {
+      const im = sprite(S.who, 'f');
+      if (im) {
+        const iw = im.naturalWidth, ih = im.naturalHeight, hh = Math.min(H * 0.68, W * 0.95), s = hh / ih, ww = iw * s;
+        const cx = W * 0.5 + Math.sin(clock * 0.55) * W * 0.035, cy = lerp(-hh * 0.7, H * 0.48, E.out(FL.in)) + Math.sin(clock * 1.05) * H * 0.014 + FL.drop * H * 1.6;
+        const rot = -0.52 + Math.sin(clock * 0.42) * 0.2 + FL.drop * 0.5, sc = 1 + Math.sin(clock * 0.7 + 1) * 0.04;
+        for (let k = 3; k >= 1; k--) { g.save(); g.globalAlpha = 0.045 * (4 - k); g.translate(cx, cy - k * 18 * FL.speed); g.rotate(rot); g.scale(sc, sc); g.drawImage(im, -ww / 2, -hh / 2, ww, hh); g.restore(); }   // 잔상(위로)
+        g.save(); g.translate(cx, cy); g.rotate(rot); g.scale(sc, sc);
+        const n = 54, sh = ih / n, k0 = (0.6 + 0.4 * FL.speed) * (hh / 480);
+        for (let i = 0; i < n; i++) {       // 가로로 얇게 썰어 물결치게 — 머리 쪽일수록 크게 나부낀다
+          const t = i / (n - 1), amp = (1.4 + 7.5 * (1 - t) * (1 - t)) * k0, off = Math.sin(clock * 10 + i * 0.5) * amp * 0.55 + Math.sin(clock * 6.3 + i * 0.21) * amp * 0.45;
+          g.drawImage(im, 0, i * sh, iw, sh + 0.6, -ww / 2 + off, -hh / 2 + i * sh * s, ww, sh * s + 0.9);
+        }
+        g.restore();
+      }
+    }
+    lines(true);
+  }
+
+  // ── 장면 ③ 쿠쿵 ──
+  const IM = { t: -1, k: 1 };
+  let dust = null;
+  function sceneImpact() {
+    const t = IM.t; if (t < 0) return;
+    if (!dust) { const R = rng(93); dust = Array.from({ length: 90 }, () => ({ a: -Math.PI * R(), r: 0.2 + 0.8 * R(), s: 1 + 5 * R(), sp: 0.5 + R() })); }
+    const ox = W / 2, oy = H * 0.66, u = Math.max(W, H) * 0.7 * IM.k;
+    const fl = Math.max(0, 1 - t / 0.26);
+    if (fl > 0) { g.strokeStyle = `rgba(255,255,255,${0.75 * fl})`; g.lineCap = 'round'; for (let i = 0; i < 26; i++) { const a = -Math.PI * (i + 0.5) / 26 + Math.sin(i * 9.1) * 0.05, r0 = u * (0.1 + 0.1 * (i % 3)), r1 = u * (0.5 + 0.5 * ((i * 7) % 5) / 4); g.lineWidth = 1.5 + (i % 4); g.beginPath(); g.moveTo(ox + Math.cos(a) * r0, oy + Math.sin(a) * r0 * 0.7); g.lineTo(ox + Math.cos(a) * r1, oy + Math.sin(a) * r1 * 0.7); g.stroke(); } }
+    const al = Math.max(0, 1 - t / 1.5);
+    for (const d of dust) { const k = 1 - Math.exp(-t * 3.2 * d.sp), px = ox + Math.cos(d.a) * u * d.r * k, py = oy + Math.sin(d.a) * u * d.r * k * 0.55 + t * t * 26; g.fillStyle = `rgba(200,195,190,${0.42 * al})`; g.beginPath(); g.arc(px, py, d.s * (1 + t), 0, 7); g.fill(); }
+    g.fillStyle = `rgba(150,145,140,${0.14 * al})`; g.beginPath(); g.ellipse(ox, oy, u * (0.2 + 0.9 * (1 - Math.exp(-t * 4))), u * 0.09, 0, 0, 7); g.fill();
+  }
+
+  // ── 장면 ④ 들썩이는 어깨 — 위에서 내려다본 누운 나 ──
+  const LI = { tw: 0, sh: [0.42, 0.4], im: null, who: null };
+  function makeLie() {
+    if (A.lie) { const p = PARAMS.lie && PARAMS.lie[S.who]; LI.im = A.lie; LI.sh = p && Array.isArray(p.shoulder) ? p.shoulder : [0.42, 0.4]; LI.who = S.who; return; }
+    const im = sprite(S.who, 'f'); if (LI.im && LI.who === S.who && (LI.spr || !im)) return;
+    const sand = PAINT.get('sand'), [c, x] = PAINT.mk(sand.width, sand.height); x.drawImage(sand, 0, 0);
+    LI.spr = !!im; LI.who = S.who; LI.sh = [0.42, 0.42];
+    if (im) {            // 그림이 없으면 — 모래 위에 사람 그림을 눕힌다(머리가 왼쪽)
+      const len = c.width * 0.66, s = len / im.naturalHeight, wd = im.naturalWidth * s, cx = c.width * 0.5, cy = c.height * 0.53, th = -Math.PI / 2 + 0.07;
+      x.save(); x.shadowColor = 'rgba(70,36,22,.5)'; x.shadowBlur = 30; x.shadowOffsetX = 16; x.shadowOffsetY = 20;
+      x.translate(cx, cy); x.rotate(th); x.drawImage(im, -wd / 2, -len / 2, wd, len); x.restore();
+      const lx = -wd * 0.2, ly = -len * 0.31;      // 어깨(그림 안에서)
+      LI.sh = [(cx + lx * Math.cos(th) - ly * Math.sin(th)) / c.width, (cy + lx * Math.sin(th) + ly * Math.cos(th)) / c.height];
+    }
+    LI.im = c;
+  }
+  function sceneLie() {
+    if (!LI.im) return; const tr = cover(LI.im, V);
+    if (LI.tw > 0.002 && tr) {            // 들썩 — 어깨 둘레만 살짝 솟았다 내려앉는다
+      const sx = tr.dx + LI.sh[0] * tr.dw, sy = tr.dy + LI.sh[1] * tr.dh, r0 = Math.min(W, H) * 0.46;
+      for (const [rk, k] of [[1, 0.3], [0.78, 0.6], [0.56, 1]]) {
+        const sc = 1 + 0.03 * LI.tw * k; g.save(); g.beginPath(); g.ellipse(sx, sy, r0 * rk, r0 * rk * 0.82, 0, 0, 7); g.clip();
+        g.translate(sx, sy - 9 * LI.tw * k); g.scale(sc, sc); g.translate(-sx, -sy); g.drawImage(LI.im, tr.dx, tr.dy, tr.dw, tr.dh); g.restore();
+      }
+    }
+  }
+
+  // ── 장면 ⑤ ~ ⑨ 둘러보기 — 그림 한 장 안에서는 천천히 훑고, 다른 쪽을 볼 때는 휙 돌린다 ──
+  const PN = { cur: null, name: '', whip: null, fade: null, glint: 0, bokeh: 0 };
+  const FP = { a: 0, s: 0.27, turn: 0, vid: false, tint: {} };
+  const WK = { b: 0 };
+  let glints = null, bokeh = null;
+  function setCard(name, v) { PN.cur = img(name); PN.name = name; PN.whip = null; PN.fade = null; tweens = tweens.filter((q) => q.obj !== V); Object.assign(V, { x: 0.5, y: 0.5, z: 1, roll: 0, rise: 0 }, v || {}); }
+  function* whipTo(name, vTo, dx, dy, sec) {
+    tweens = tweens.filter((q) => q.obj !== V);
+    const b = img(name), vb = Object.assign({ x: 0.5, y: 0.5, z: 1, roll: 0, rise: 0 }, vTo);
+    const w = (PN.whip = { a: PN.cur, va: { ...V }, b, vb, p: 0, dx, dy, sec: sec || 0.5 }); PN.fade = null; SND.whoosh();
+    yield tw(w, { p: 1 }, sec || 0.5, E.io);
+    PN.cur = b; PN.name = name; Object.assign(V, vb); PN.whip = null;
+  }
+  function tinted(id, v) {                 // 밤빛으로 물들인 사람 그림(한 번만 만든다) — 가로등 빛은 왼쪽에서
+    const key = id + v; if (FP.tint[key]) return FP.tint[key]; const im = sprite(id, v); if (!im) return null;
+    const [c, x] = PAINT.mk(im.naturalWidth, im.naturalHeight); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-atop';
+    x.fillStyle = 'rgba(20,26,82,.5)'; x.fillRect(0, 0, c.width, c.height);
+    const gr = x.createLinearGradient(0, 0, c.width, 0); gr.addColorStop(0, 'rgba(255,205,150,.3)'); gr.addColorStop(0.45, 'rgba(255,205,150,0)'); x.fillStyle = gr; x.fillRect(0, 0, c.width, c.height);
+    return (FP.tint[key] = c);
+  }
+  function drawFront(tr) {
+    const id = frontOf(S.who).id, b = tinted(id, 'b'), s = tinted(id, 's'), f = tinted(id, 'f'); if (!b && !f) return;
+    const hh = FP.s * tr.dh, px = tr.dx + 0.5 * tr.dw, fy = tr.dy + (hzOf(PN.name) + 0.9 * FP.s) * tr.dh, t = FP.turn;      // 같은 키라면 그 사람의 눈은 내 눈높이(수평선)에 온다
+    g.save(); g.globalAlpha = FP.a * 0.6; g.fillStyle = '#03040c'; g.beginPath(); g.ellipse(px, fy, hh * 0.19, hh * 0.032, 0, 0, 7); g.fill(); g.restore();
+    const one = (im, a, sx) => { if (!im || a <= 0.004) return; const ww = (im.width / im.height) * hh * sx; g.save(); g.globalAlpha = FP.a * a; g.drawImage(im, px - ww / 2, fy - hh, ww, hh); g.restore(); };
+    if (t <= 0) one(b || f, 1, 1);
+    else if (t < 0.5) { const k = E.io(t / 0.5); one(b || f, 1 - k, 1 - 0.32 * k); one(s || f, k, 0.68 + 0.32 * k); }
+    else { const k = E.io((t - 0.5) / 0.5); one(s || b, 1 - k, 1 - 0.32 * k); one(f || b, k, 0.68 + 0.32 * k); }
+  }
+  function scenePano() {
+    const w = PN.whip; let tr = null;
+    if (w && w.a && w.b) {
+      const p = w.p, k = Math.sin(Math.PI * p), span = k * Math.min(0.24, 0.1 / w.sec), n = 1 + Math.round(span * 62), DX = w.dx * W * 1.03, DY = w.dy * H * 1.03;
+      for (let i = 0; i < n; i++) {        // 흐림 — 조금씩 어긋난 장면을 고르게 겹친다(가운데에서 가장 세다)
+        const q = clamp(p + (n > 1 ? (i / (n - 1) - 0.5) * span : 0), 0, 1), a = 1 / (i + 1);
+        cover(w.a, w.va, { a, ox: -DX * q, oy: -DY * q }); cover(w.b, w.vb, { a, ox: DX * (1 - q), oy: DY * (1 - q) });
+      }
+    } else if (PN.cur) {
+      tr = cover(PN.cur, V, { hz: hzOf(PN.name) });
+      if (PN.fade && PN.fade.im) cover(PN.fade.im, PN.fade.v || V, { a: PN.fade.p });
+    }
+    if (FP.a > 0.004 && tr && !FP.vid) drawFront(tr);
+    if (PN.glint > 0.01) {                // 바다의 일렁임
+      if (!glints) { const R = rng(94); glints = Array.from({ length: 70 }, () => ({ x: R(), y: R(), l: 0.01 + 0.035 * R(), ph: R() * 7, sp: 1.2 + 2.6 * R() })); }
+      g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+      for (const q of glints) { const a = Math.max(0, Math.sin(clock * q.sp + q.ph)) * PN.glint * 0.5, y = H * (0.42 + 0.34 * q.y); if (a < 0.02) continue; g.strokeStyle = `rgba(255,222,205,${a})`; g.lineWidth = 1 + 2.4 * q.y; const x0 = W * (0.5 + (q.x - 0.5) * (0.5 + 0.9 * q.y)); g.beginPath(); g.moveTo(x0 - W * q.l * (0.4 + q.y), y); g.lineTo(x0 + W * q.l * (0.4 + q.y), y); g.stroke(); }
+      g.restore();
+    }
+    if (PN.bokeh > 0.01) {                // 밤이 오며 켜지는 불빛
+      if (!bokeh) { const R = rng(95); bokeh = Array.from({ length: 64 }, () => ({ x: R(), y: 0.2 + 0.7 * R(), r: 5 + 30 * R() * R(), c: ['255,214,160', '255,170,196', '160,208,255', '255,236,200', '186,164,255'][(R() * 5) | 0], on: R() * 0.75, ph: R() * 7 })); }
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (const q of bokeh) { const a = clamp((PN.bokeh - q.on) * 4, 0, 1) * (0.45 + 0.3 * Math.sin(clock * 2 + q.ph)); if (a < 0.01) continue; const gr = g.createRadialGradient(q.x * W, q.y * H, 0, q.x * W, q.y * H, q.r); gr.addColorStop(0, `rgba(${q.c},${a})`); gr.addColorStop(0.6, `rgba(${q.c},${a * 0.5})`); gr.addColorStop(1, `rgba(${q.c},0)`); g.fillStyle = gr; g.fillRect(q.x * W - q.r, q.y * H - q.r, q.r * 2, q.r * 2); }
+      g.restore();
+    }
+  }
+
+  // ── 장면 ⑩ 하얀 세상 ──
+  const WH = { line: 0 };
+  function sceneWhite() {
+    g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, W, H);
+    if (WH.line > 0.004 && CL.ready) { const r = CL.rect; g.globalCompositeOperation = 'multiply'; g.globalAlpha = WH.line; g.drawImage(CL.src, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+  }
+
+  // ── 대본 ──
+  let lastStep = 0.016, onDone = null;
+  const kill = (c) => { if (c) c.done = true; };
+  function hint(s) { elHint.hidden = !s; elHint.querySelector('span').textContent = s || ''; }
+  function chapter(name) { me.chapter = name; if (S.flags.pro !== name) { S.flags.pro = name; persist(); } elSkip.hidden = name === 'color'; root.classList.toggle('wh', name === 'white' || name === 'color'); }
+  const reset = (o) => Object.assign(FX, { black: 0, white: 0, vig: 0.4, lid: 0, shake: 0, sway: 0, grade: 0, flash: 0 }, o || {});
+  const SEA = { type: 'lowpass', f: 520, q: 0.4, lfo: 0.13, depth: 0.05 };
+  function* script(from) {
+    const at = (ch) => ORDER.indexOf(from) <= ORDER.indexOf(ch);
+    const fp = frontOf(S.who).id;
+    // ───── 꿈 ─────
+    if (at('dream')) {
+      chapter('dream'); scene = sceneVoid; Object.assign(VD, { gray: 0, crack: 0, glow: 0, zoom: 1 }); reset({ vig: 0.55 });
+      yield 0.9;
+      me.beat = 'dream1';
+      yield* line('어느 날, 꿈에서 내가 나에게 이렇게 말을 했다.', { center: true, cls: 'narr', rate: 11, hold: 2.2 });
+      SND.drone(); SND.vol('drone', 0.05, 2.5);
+      tw(VD, { gray: 1 }, 2.4, E.o2); tw(VD, { zoom: 1.12 }, 16, E.lin);
+      yield 0.9; SND.crack(0.2); tw(VD, { crack: 0.07 }, 0.5, E.out); FX.shake = 3;
+      yield 1.1;
+      me.beat = 'dream2'; SND.vol('drone', 0.11, 3);
+      const QUOTE = '“진정한 휴식은\n사라지는 거래.”';
+      yield* line(QUOTE, { center: true, cls: 'scary', rate: 4.6, hold: 2.6, keep: true,
+        onChar: (i, el, n, fast) => { tw(VD, { crack: 0.07 + 0.7 * (i + 1) / n }, 0.25, E.out); if (!fast || i === n - 1) { FX.shake = Math.max(FX.shake, 5); SND.crack(0.4 + 0.5 * i / n); } } });
+      // 글자가 떨어진다 — '사라지는'이 먼저 흩어지고, 바닥이 꺼진다
+      me.beat = 'dreamBreak';
+      const cs = me.chars || [], v0 = QUOTE.replace(/\s/g, '').indexOf('사라지는');
+      cs.forEach((c, i) => { const first = i >= v0 && i < v0 + 4; c.style.setProperty('--r', ((i * 37) % 50 - 25) + 'deg'); c.style.transitionDelay = (first ? 0.05 * (i - v0) : 0.5 + 0.03 * i) + 's'; c.classList.add(first ? 'gone' : 'fall'); });
+      yield 0.5;
+      SND.crack(1); SND.boom(false); FX.shake = 14; tw(VD, { crack: 1 }, 0.35, E.out); tw(VD, { glow: 1 }, 0.3, E.out);
+      yield 0.55; tw(VD, { glow: 0 }, 0.5); tw(FX, { black: 1 }, 0.5, E.i2); SND.vol('drone', 0, 0.6);
+      yield 0.8; clearText(elTxt);
+      // ── 떨어진다(여기서 내가 처음 보인다) ──
+      me.beat = 'fall'; scene = sceneFall; Object.assign(FL, { in: 0, speed: 1, drop: 0, dist: 0 });
+      if (A.fall) { try { A.fall.loop = true; A.fall.currentTime = 0; A.fall.play().catch(() => {}); } catch (e) {} }
+      SND.stop('drone', 0.4); SND.loop('wind', { type: 'bandpass', f: 520, q: 0.6, lfo: 0.9, depth: 0.03 }); SND.vol('wind', 0.16, 1.2);
+      FX.vig = 0.62; tw(FX, { black: 0 }, 0.5, E.out); tw(FL, { in: 1 }, 1.3, E.lin);
+      yield 1.3;
+      yield* line('그 말을 듣고 나는 하염없이 떨어지는 꿈을 꾸었다.', { hold: 2.8 });
+      tw(FL, { speed: 1.9 }, 3, E.i2); SND.vol('wind', 0.24, 2); SND.freq('wind', 820, 3);
+      yield 1.8;
+      me.beat = 'fall2'; tw(FL, { speed: 3.2 }, 2.6, E.i2); SND.vol('wind', 0.34, 2.4); SND.freq('wind', 1300, 2.6);
+      yield* line('어디론가 쿵 떨어지는 소리..', { hold: 1.5 });
+      // ── 쿠쿵!! ──
+      me.beat = 'impact'; tw(FL, { drop: 1 }, 0.3, E.in); yield 0.27;
+      FX.black = 1; SND.stop('wind', 0.03); if (A.fall) { try { A.fall.pause(); } catch (e) {} }
+      scene = sceneImpact; IM.t = -1;
+      yield 0.55;
+      SND.boom(false); FX.shake = 12; FX.black = 0; IM.t = 0; IM.k = 0.5;
+      yield 0.2;
+      SND.boom(true); FX.shake = 40; IM.t = 0; IM.k = 1; FX.flash = 0.5; tw(FX, { flash: 0 }, 0.3, E.out);
+      yield 1.5; tw(FX, { black: 1 }, 0.5); yield 0.7; IM.t = -1;
+      // ── 들썩이는 어깨 ──
+      me.beat = 'shoulder'; makeLie(); scene = sceneLie; LI.tw = 0; FX.vig = 0.4;
+      tweens = tweens.filter((q) => q.obj !== V); Object.assign(V, { x: 0.5, y: 0.5, z: 1, roll: 0.07, rise: 0 });
+      SND.loop('sea', SEA); SND.vol('sea', 0.07, 3);
+      tw(FX, { black: 0 }, 1.1, E.o2); yield 0.7;
+      const mv = tw(V, { x: LI.sh[0], y: LI.sh[1], z: 2.7, roll: 0 }, 3.6, E.io);
+      const ln = fork(line('들썩이는 어깨', { hold: 3.4, noSkip: true }));
+      yield mv; yield 0.15;
+      SND.rustle(); yield tw(LI, { tw: 1 }, 0.1, E.out); yield tw(LI, { tw: 0 }, 0.34, E.o2);
+      yield 0.28; SND.rustle(); yield tw(LI, { tw: 0.55 }, 0.09, E.out); yield tw(LI, { tw: 0 }, 0.3, E.o2);
+      yield ln; yield 0.2; FX.black = 1; yield 0.45;
+    }
+    // ───── 해운대 ─────
+    if (at('hd')) {
+      chapter('hd'); scene = scenePano; reset({ vig: 0.3, lid: 1 }); Object.assign(PN, { whip: null, fade: null, glint: 0, bokeh: 0 }); FP.a = 0;
+      SND.loop('sea', SEA); SND.vol('sea', 0.1, 2);
+      setCard('hd-sky', { x: 0.5, y: 0.5, z: 1.14 });
+      me.beat = 'sky';
+      yield 0.4; yield tw(FX, { lid: 0.72 }, 0.3, E.out); yield tw(FX, { lid: 0.95 }, 0.2); yield 0.12;
+      tw(FX, { sway: 1 }, 2); tw(V, { z: 1.0, x: 0.53 }, 9, E.o2);
+      yield tw(FX, { lid: 0 }, 1.1, E.out);
+      yield* line('그 순간 하늘이 보였다.', { hold: 2.6 });
+      me.beat = 'situp';
+      const up = fork(whipTo('hd-sea', { x: 0.5, y: 0.5, z: 1.06 }, 0, 1, 1.5));
+      yield* line('누워있는 몸을 일으켜 정면을 보았다.', { hold: 2.0 }); yield up;
+      me.beat = 'where';
+      fork((function* () { yield tw(V, { x: 0.43 }, 1.7); yield 0.3; yield tw(V, { x: 0.57 }, 2.4); yield 0.3; yield tw(V, { x: 0.5 }, 1.4); })());
+      yield* line('여기가 어디일까.', { hold: 2.2 });
+      tw(V, { x: 0.5, y: 0.52, z: 1.1 }, 3);
+      yield* line('아마 와본 적 있는 곳 같은데..', { hold: 2.2 });
+      me.beat = 'sunset'; tw(V, { x: 0.45, y: 0.26, z: 1.3 }, 3.4);
+      yield* line('노을로 붉어지는 하늘', { hold: 2.6 });
+      tw(V, { x: 0.63, y: 0.22, z: 1.38 }, 4.6, E.io);
+      yield* line('푸르름과 붉음이 서로 뒤엉킨다.', { hold: 3.0 });
+      me.beat = 'seaView'; tw(V, { x: 0.5, y: 0.66, z: 1.32 }, 3.4); tw(PN, { glint: 1 }, 3); SND.vol('sea', 0.16, 2);
+      yield* line('바다는 보랏빛으로 일렁이고', { hold: 2.8 });
+      tw(V, { x: 0.5, y: 0.95, z: 1.24 }, 2.8); tw(PN, { glint: 0 }, 2);
+      yield* line('나는 모래사장에 앉아있다.', { hold: 2.4 });
+      me.beat = 'turnBack';
+      yield tw(V, { y: 0.56, z: 1.1 }, 0.55, E.o2);
+      const back = fork((function* () { const mid = A['hd-right']; if (mid) yield* whipTo('hd-right', { x: 0.5, y: 0.56, z: 1.1 }, 1, 0, 0.3); yield* whipTo('hd-city', { x: 0.3, y: 0.62, z: 1.14 }, 1, 0, mid ? 0.34 : 0.55); })());
+      yield* line('등을 돌려 보니,', { hold: 1.4 }); yield back;
+      me.beat = 'city'; SND.loop('crowd', { type: 'bandpass', f: 300, q: 0.5, lfo: 0.31, depth: 0.012 }); SND.vol('crowd', 0.05, 2); SND.vol('sea', 0.07, 2);
+      tw(V, { x: 0.7 }, 5, E.io);
+      yield* line('뒤로는 사람들이 북적이는 도시,', { hold: 3.0 });
+      tw(V, { x: 0.56, y: 0.3, z: 1.28 }, 3.8);
+      yield* line('화려한 간판과 호텔 건물들이 즐비한', { hold: 3.0 });
+      tw(V, { x: 0.5, y: 0.5, z: 1.0 }, 2.8);
+      yield* line('여기는 해운대 해수욕장 같다.', { hold: 2.6 });
+      me.beat = 'stand'; tw(V, { y: 0.56, z: 1.03 }, 1.6);
+      yield* line('내가 여기에 왜 있는지는 몰라도', { hold: 1.8 });
+      const st = fork((function* () {       // 일어선다 — 숙였다가, 흔들리며 눈이 높아진다
+        yield 0.5; SND.rustle();
+        yield tw(V, { y: 0.6, z: 1.08, roll: -0.012 }, 0.5, E.o2);
+        tw(V, { rise: 0.1 }, 1.25, E.out); tw(V, { y: 0.47, z: 1.04 }, 1.25, E.out);
+        yield tw(V, { roll: 0.02 }, 0.4, E.o2); SND.step(0); yield tw(V, { roll: -0.013 }, 0.42); SND.step(1); yield tw(V, { roll: 0 }, 0.5, E.o2);
+      })());
+      yield* line('일단 일어서야겠다.', { hold: 2.4 }); yield st;
+      // ── 그 순간 밤이 되었다 ──
+      me.beat = 'night'; SND.vol('sea', 0, 2.2); SND.vol('crowd', 0, 1.6);
+      tw(FX, { grade: 0.92 }, 1.5, E.io); tw(PN, { bokeh: 1 }, 1.6); tw(FX, { sway: 0.5 }, 1);
+      const nl = fork(line('그 순간 밤이 되었다.', { hold: 3.4 }));
+      yield 1.5; SND.night();
+      PN.fade = { im: img('js-road'), v: { x: 0.5, y: 0.56, z: 1.1, roll: 0, rise: 0 }, p: 0 };
+      tw(FX, { grade: 0 }, 1.9, E.io); yield tw(PN.fade, { p: 1 }, 1.9, E.io);
+      setCard('js-road', { x: 0.5, y: 0.56, z: 1.1 }); tw(PN, { bokeh: 0 }, 1.8);
+      yield nl; SND.stop('sea', 0.5); SND.stop('crowd', 0.5);
+    }
+    // ───── 잠수교 ─────
+    if (at('js')) {
+      chapter('js'); scene = scenePano; reset({ vig: 0.42, sway: 0.5 }); Object.assign(PN, { whip: null, fade: null, glint: 0 }); Object.assign(FP, { a: 0, s: 0.27, turn: 0, vid: false });
+      if (from === 'js') { setCard('js-road', { x: 0.5, y: 0.56, z: 1.1 }); PN.bokeh = 0; FX.black = 1; tw(FX, { black: 0 }, 1.2); }
+      SND.loop('river', { type: 'lowpass', f: 340, q: 0.4, lfo: 0.09, depth: 0.02 }); SND.vol('river', 0.06, 2);
+      SND.loop('hum', { osc: [[92, 'sine', 1], [138, 'sine', 0.3]], lfo: 0.17, depth: 0.004 }); SND.vol('hum', 0.014, 3);
+      me.beat = 'road'; tw(V, { y: 0.63, z: 1.22 }, 3.6);
+      yield* line('눈 앞에 보이는 차도.', { hold: 2.4 });
+      const lr = fork((function* () { yield tw(V, { x: 0.16, y: 0.6 }, 1.5); yield 0.5; yield tw(V, { x: 0.84 }, 2.2); yield 0.5; yield tw(V, { x: 0.5 }, 1.3); })());
+      yield* line('양 옆으로 흐르는 강.', { hold: 4.6 }); kill(lr);
+      tw(V, { x: 0.5, y: 0.5, z: 1.05 }, 2.2);
+      yield* line('여기는 한강다리인가.', { hold: 2.2 });
+      me.beat = 'up';
+      const u1 = fork(whipTo('js-up', { x: 0.5, y: 0.62, z: 1.08 }, 0, -1, 0.7));
+      yield* line('내 머리 위로도 다리가 보이고,', { hold: 2.6 }); yield u1; tw(V, { y: 0.42, x: 0.56 }, 2.4);
+      yield 0.5;
+      me.beat = 'left';
+      const l1 = fork((function* () { yield* whipTo('js-road', { x: 0.3, y: 0.52, z: 1.08 }, 0, 1, 0.32); yield* whipTo('js-left', { x: 0.62, y: 0.55, z: 1.08 }, -1, 0, 0.42); tw(V, { x: 0.4 }, 5, E.io); })());
+      yield* line('왼편에는 빛나는 섬이 세 개 있고,', { hold: 3.4 }); yield l1;
+      me.beat = 'right';
+      const r1 = fork((function* () { yield* whipTo('js-road', { x: 0.5, y: 0.54, z: 1.08 }, 1, 0, 0.3); yield* whipTo('js-right', { x: 0.36, y: 0.55, z: 1.08 }, 1, 0, 0.42); tw(V, { x: 0.62 }, 5, E.io); })());
+      yield* line('오른편에는 강물, 그리고 건너에는 도시', { hold: 3.4 }); yield r1;
+      me.beat = 'banpo';
+      const b1 = fork(whipTo('js-road', { x: 0.5, y: 0.5, z: 1.06 }, -1, 0, 0.5));
+      yield* line('아마 반포대교 같아.', { hold: 2.2 }); yield b1;
+      fork((function* () { yield tw(V, { y: 0.66 }, 1.2); yield 0.5; yield tw(V, { y: 0.52 }, 1.4); })());
+      yield* line('이게 무슨 일이지..', { hold: 2.8 });
+      // ── 앞사람 ──
+      me.beat = 'person'; tweens = tweens.filter((q) => q.obj !== V);
+      if (A.turn) {
+        FP.vid = true; try { A.turn.loop = false; A.turn.pause(); A.turn.currentTime = 0; } catch (e) {}
+        PN.fade = { im: A.turn, v: { x: 0.5, y: 0.5, z: 1.02, roll: 0, rise: 0 }, p: 0 }; tw(V, { x: 0.5, y: 0.5, z: 1.02 }, 1.4);
+        yield tw(PN.fade, { p: 1 }, 1.4); PN.cur = A.turn; PN.name = 'turn'; PN.fade = null;
+      } else { tw(FP, { a: 1 }, 1.6, E.o2); tw(V, { x: 0.5, y: 0.56, z: 1.12 }, 2.4); }
+      yield* line('아무리 생각해도 이상해서 앞에 있는 사람을 불러서 물어봐야겠다.', { hold: 2.8 });
+      tweens = tweens.filter((q) => q.obj !== V);
+      // ── 걸어간다(여기서부터 플레이어가 걷는다) → “저기.. 저기요!!” ──
+      me.beat = 'walk'; hint('길게 눌러 걸어가기'); me.walkP = 0; holding = false; WK.b = 0;
+      let ph = 0, steps = 0, shout = null, auto = false; const z0 = V.z, y0 = V.y;
+      while (true) {
+        const go = fwd() || auto;
+        if (go) {
+          if (me.walkP === 0) hint('');
+          me.walkP = Math.min(1, me.walkP + lastStep / (auto ? 2.0 : 2.4)); ph += lastStep * 2 * Math.PI * 1.75;
+          if (Math.floor(ph / Math.PI) > steps) { steps = Math.floor(ph / Math.PI); SND.step(steps % 2); }
+        }
+        WK.b += ((go ? 1 : 0) - WK.b) * Math.min(1, lastStep * 8);
+        const k = E.o2(me.walkP);
+        V.z = z0 + 0.14 * k; V.y = y0 + Math.abs(Math.sin(ph)) * 0.007 * WK.b + 0.02 * k; V.roll = Math.sin(ph) * 0.006 * WK.b; V.x = 0.5 + Math.sin(ph) * 0.003 * WK.b;
+        FP.s = 0.27 + 0.25 * k;
+        if (!shout && me.walkP > 0.14) { me.beat = 'shout'; auto = true; shout = fork(line('“저기.. 저기요!!”', { center: true, cls: 'shout', rate: 9, hold: 1e9, keep: true, noSkip: true })); }
+        if (shout && me.walkP >= 0.62 && me.typed) break;
+        yield NF;
+      }
+      // ── 앞사람이 뒤를 돌아보는 순간 — 고개가 돌아가는 만큼 외침이 지워지고, 얼굴이 다 보이자마자 ──
+      me.beat = 'turn'; const sc = me.chars || [];
+      const capn = fork(line('앞사람이 뒤를 돌아보는 순간', { hold: 1e9, keep: true, noSkip: true }));
+      let faceT = 1.5;
+      if (FP.vid) { const d = A.turn.duration && isFinite(A.turn.duration) ? A.turn.duration : 3, p = PARAMS.turn && PARAMS.turn[fp]; faceT = clamp(p && +p.face ? +p.face : d * 0.8, 0.4, d); try { A.turn.play().catch(() => {}); } catch (e) {} }
+      const t0 = clock, zt = V.z;
+      while (true) {
+        const byClock = (clock - t0) / (FP.vid ? faceT + 0.8 : faceT), p = clamp(FP.vid ? Math.max((A.turn.currentTime || 0) / faceT, byClock) : byClock, 0, 1);
+        FP.turn = p; WK.b += (0 - WK.b) * Math.min(1, lastStep * 6); V.roll *= 0.9; V.z = zt + 0.03 * p;
+        const gone = Math.floor(p * sc.length + 0.001); for (let i = 0; i < sc.length; i++) sc[i].classList.toggle('out', i < gone);
+        if (p >= 1) break;
+        yield NF;
+      }
+      yield 0.12;
+      // ── 눈 앞이 하얘졌다 ──
+      me.beat = 'whiteout'; SND.whiteout(); SND.stop('river', 0.2); SND.stop('hum', 0.2); kill(shout); kill(capn);
+      yield tw(FX, { white: 1 }, 0.2, E.i2);
+      clearText(elTxt); clearText(elCap); if (FP.vid) { try { A.turn.pause(); } catch (e) {} }
+    }
+    // ───── 하얀 세상 ─────
+    if (at('white')) {
+      chapter('white'); scene = sceneWhite; reset({ vig: 0, white: 1 }); WH.line = 0; SND.stopAll(0.4); FP.a = 0;
+      yield 0.6;
+      me.beat = 'white1';
+      yield* line('눈 앞이 하얘졌다.', { center: true, cls: 'white', rate: 9, hold: 2.0 });
+      yield* line('내가 정신을 잃은 게 아니라,', { center: true, cls: 'white', hold: 1.8 });
+      yield* line('정말 온 세상이 하얘졌다.', { center: true, cls: 'white', hold: 2.2 });
+      me.beat = 'silhouette'; colPrepare(); FX.white = 0; tw(WH, { line: 0.45 }, 3.2, E.o2);
+      yield 0.8;
+      yield* line('하얘진 세상에 하늘의 실루엣이 보인다.', { cls: 'white', hold: 2.8 });
+    }
+    // ───── 컬러링 ① ─────
+    chapter('color'); yield* coloring();
+    // ───── 섬으로 ─────
+    me.beat = 'outro'; S.step = 1; delete S.flags.pro; persist();
+    me.opaque = false; root.classList.add('out');
+    yield 2.8;
+    stop(); const cb = onDone; onDone = null; if (cb) cb();
+  }
+
+  // ── 컬러링 ① — 노을 지는 하늘. 칸을 누르면 고른 빛이 누른 자리에서부터 스며든다 ──
+  const PALETTE = [['#E8505B', '진홍'], ['#F6934E', '주황'], ['#FFC48A', '살구'], ['#FFE29A', '노랑'], ['#F7A6C2', '분홍'], ['#B79BE6', '연보라'], ['#7C63C9', '보라'], ['#5B8DEF', '파랑'], ['#2F3F8F', '남색'], ['#9FD3F5', '하늘'], ['#FFF4DD', '크림'], ['#E9CFA6', '모래']];
+  const NOTE = [392, 440, 494, 587, 659, 784, 880, 988, 1175, 1319, 1568, 1760];
+  const CL = { on: false, ready: false, locked: true, zoomed: false, finish: false, w: 0, h: 0, n: 0, total: 0, painted: 0, pick: 0, lineA: 1, paperA: 0, bloom: 0, hintT: 0, anims: [], hist: [], rect: { x: 0, y: 0, w: 1, h: 1 } };
+  function colPrepare() {
+    if (CL.ready) return true;
+    for (const src of [A['col-sky'], PAINT.get('col-sky')]) {
+      if (!src) continue;
+      const [iw, ih] = dim(src), w = 960, h = Math.max(2, Math.round((w * ih) / iw)), [c, x] = PAINT.mk(w, h);
+      x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(src, 0, 0, w, h);
+      let d; try { d = x.getImageData(0, 0, w, h).data; } catch (e) { continue; }      // 다른 곳의 그림이라 못 읽으면 코드 밑그림으로
+      const N = w * h, lab = new Int32Array(N), line = new Uint8Array(N);
+      for (let i = 0; i < N; i++) line[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10 < 150 ? 1 : 0;
+      const stack = new Int32Array(N), area = [0], bb = [null]; let n = 0;
+      for (let p0 = 0; p0 < N; p0++) {        // 칸 나누기 — 선이 아닌 곳을 이어진 덩어리로
+        if (line[p0] || lab[p0]) continue;
+        n++; let sp = 0, a = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; stack[sp++] = p0; lab[p0] = n;
+        while (sp) {
+          const p = stack[--sp], px = p % w, py = (p / w) | 0; a++;
+          if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+          if (px > 0 && !line[p - 1] && !lab[p - 1]) { lab[p - 1] = n; stack[sp++] = p - 1; }
+          if (px < w - 1 && !line[p + 1] && !lab[p + 1]) { lab[p + 1] = n; stack[sp++] = p + 1; }
+          if (py > 0 && !line[p - w] && !lab[p - w]) { lab[p - w] = n; stack[sp++] = p - w; }
+          if (py < h - 1 && !line[p + w] && !lab[p + w]) { lab[p + w] = n; stack[sp++] = p + w; }
+        }
+        area.push(a); bb.push([x0, y0, x1, y1]);
+      }
+      const big = []; let total = 0; for (let r = 1; r <= n; r++) if (area[r] >= 60) { big.push(r); total += area[r]; }
+      if (big.length < 4 || big.length > 400 || total < N * 0.35) continue;      // 선이 안 닫혔거나 얼룩이 너무 많은 그림은 못 쓴다
+      const R = rng(81), grain = new Uint8Array(N), lf = new Uint8Array(N), edge = new Uint8Array(N);
+      for (let i = 0; i < N; i++) grain[i] = 232 + ((R() * 24) | 0);
+      const cell = 26, gw = Math.ceil(w / cell) + 2, gh = Math.ceil(h / cell) + 2, grid = new Float32Array(gw * gh); for (let i = 0; i < grid.length; i++) grid[i] = R();
+      for (let y = 0; y < h; y++) { const gy = y / cell, y0 = gy | 0, fy = gy - y0; for (let xx = 0; xx < w; xx++) { const gx = xx / cell, x0 = gx | 0, fx = gx - x0, a = grid[y0 * gw + x0], b = grid[y0 * gw + x0 + 1], c2 = grid[(y0 + 1) * gw + x0], e = grid[(y0 + 1) * gw + x0 + 1]; lf[y * w + xx] = ((a + (b - a) * fx) * (1 - fy) + (c2 + (e - c2) * fx) * fy) * 255; } }
+      for (let p = 0; p < N; p++) if (!line[p]) { const px = p % w; if ((px > 1 && line[p - 2]) || (px < w - 2 && line[p + 2]) || (p >= 2 * w && line[p - 2 * w]) || (p < N - 2 * w && line[p + 2 * w])) edge[p] = 1; }
+      const [pc, pcx] = PAINT.mk(w, h), [sm, smx] = PAINT.mk(120, Math.max(2, Math.round((120 * h) / w)));
+      Object.assign(CL, { ready: true, w, h, lab, line, n, area, bb, big, total, grain, lf, edge, src, proc: src !== A['col-sky'], col: new Int16Array(n + 1).fill(-1), painted: 0, anims: [], hist: [], pc, pcx, px: pcx.createImageData(w, h), sm, smx });
+      colLayout(); return true;
+    }
+    return false;
+  }
+  function colLayout() {
+    if (!CL.ready) return;
+    const pad = Math.min(W, H) * 0.035, palH = Math.max(clamp(H * 0.16, 78, 118), (elPal.offsetHeight || 0) + 26), aw = W - pad * 2, ah = H - pad * 1.5 - palH, k = Math.min(aw / CL.w, ah / CL.h), rw = CL.w * k, rh = CL.h * k;
+    CL.rect0 = { x: (W - rw) / 2, y: pad + (ah - rh) / 2, w: rw, h: rh };
+    if (!CL.zoomed) CL.rect = { ...CL.rect0 };
+    else { const kk = Math.max(W / CL.w, H / CL.h) * 1.04; CL.rect = { x: (W - CL.w * kk) / 2, y: (H - CL.h * kk) / 2, w: CL.w * kk, h: CL.h * kk }; }
+  }
+  function paintAnim(a) {
+    const d = CL.px.data, col = a.ci >= 0 ? hexc(PALETTE[a.ci][0]) : null, old = a.prev >= 0 ? hexc(PALETTE[a.prev][0]) : null, band = 26, hi = Math.min(a.maxB, Math.floor(a.R));
+    for (let b = a.doneB; b <= hi; b++) {
+      const al = Math.min(1, (a.R - b) / band), i0 = a.start[b], i1 = a.start[b + 1];
+      for (let i = i0; i < i1; i++) {
+        const p = a.order[i], f = (CL.grain[p] / 255) * (CL.edge[p] ? 0.9 : 1), q = p * 4;
+        if (col && old) { d[q] = (old[0] + (col[0] - old[0]) * al) * f; d[q + 1] = (old[1] + (col[1] - old[1]) * al) * f; d[q + 2] = (old[2] + (col[2] - old[2]) * al) * f; d[q + 3] = 255; }
+        else if (col) { d[q] = col[0] * f; d[q + 1] = col[1] * f; d[q + 2] = col[2] * f; d[q + 3] = 255 * al; }
+        else if (old) { d[q] = old[0] * f; d[q + 1] = old[1] * f; d[q + 2] = old[2] * f; d[q + 3] = 255 * (1 - al); }
+      }
+      if (al >= 1) a.doneB = b + 1;
+    }
+  }
+  function skirt(a) {                     // 선 밑으로 빛을 조금 밀어 넣는다(선과 빛 사이에 흰 틈이 없게)
+    const d = CL.px.data, w = CL.w, N = w * CL.h, col = a.ci >= 0 ? hexc(PALETTE[a.ci][0]) : null, OFF = [-1, 1, -w, w, -2, 2, -2 * w, 2 * w, -w - 1, -w + 1, w - 1, w + 1];
+    for (let i = 0; i < a.order.length; i++) {
+      const p = a.order[i]; if (!CL.edge[p]) continue;
+      for (const o of OFF) { const q = p + o; if (q < 0 || q >= N || !CL.line[q]) continue; const k = q * 4; if (col) { d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = 255; } else d[k + 3] = 0; }
+    }
+  }
+  function colFill(r, ci, x0, y0, instant) {
+    if (!CL.ready || r <= 0 || r > CL.n || CL.area[r] < 1) return false;
+    for (const a of CL.anims) if (a.r === r) { a.R = a.maxB + 60; paintAnim(a); skirt(a); a.end = true; }
+    const prev = CL.col[r]; if (prev === ci) return false;
+    const [bx0, by0, bx1, by1] = CL.bb[r], w = CL.w, lab = CL.lab, cnt = CL.area[r];
+    x0 = clamp(x0, bx0, bx1); y0 = clamp(y0, by0, by1);
+    const maxB = Math.ceil(Math.hypot(Math.max(x0 - bx0, bx1 - x0), Math.max(y0 - by0, by1 - y0)) + 40) + 1;
+    const start = new Uint32Array(maxB + 2), ps = new Uint32Array(cnt), bs = new Uint16Array(cnt); let k = 0;
+    for (let y = by0; y <= by1; y++) for (let x = bx0, p = y * w + bx0; x <= bx1; x++, p++) if (lab[p] === r) { const b = (Math.hypot(x - x0, y - y0) + CL.lf[p] * 0.1 + (CL.grain[p] - 232) * 0.3) | 0; ps[k] = p; bs[k] = b; start[b + 1]++; k++; }
+    for (let b = 0; b <= maxB; b++) start[b + 1] += start[b];
+    const order = new Uint32Array(cnt), next = start.slice(0, maxB + 1);
+    for (let i = 0; i < cnt; i++) order[next[bs[i]]++] = ps[i];
+    if (CL.area[r] >= 60) { if (prev < 0 && ci >= 0) CL.painted += cnt; if (prev >= 0 && ci < 0) CL.painted -= cnt; }
+    CL.col[r] = ci;
+    const a = { r, ci, prev, order, start, maxB, R: 0, doneB: 0, v: 280 };
+    if (instant) { a.R = maxB + 60; paintAnim(a); skirt(a); CL.dirty = true; } else CL.anims.push(a);
+    return true;
+  }
+  function colStep(dt) {
+    let dirty = CL.dirty;
+    for (const a of CL.anims) { if (a.end) continue; a.v += dt * 560; a.R += a.v * dt; paintAnim(a); dirty = true; if (a.R > a.maxB + 30) { skirt(a); a.end = true; } }
+    CL.anims = CL.anims.filter((a) => !a.end);
+    if (dirty && CL.pcx) { CL.pcx.putImageData(CL.px, 0, 0); CL.dirty = false; }
+    CL.hintT += dt;
+  }
+  function saveArt() { S.art = S.art || {}; const f = []; for (let r = 1; r <= CL.n; r++) if (CL.col[r] >= 0) f.push([r, CL.col[r]]); S.art.sky = { n: CL.n, proc: CL.proc ? 1 : 0, f }; persist(); }
+  const colPct = () => (CL.total ? CL.painted / CL.total : 0);
+  function colUI() {
+    if (!elPal.childElementCount) {
+      PALETTE.forEach(([hex, ko], i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'dab'; b.style.setProperty('--c', hex); b.setAttribute('aria-label', ko); b.dataset.ci = i; b.addEventListener('click', () => { CL.pick = i; tone(NOTE[i], 0.25, 'sine', 0.03); colUI(); }); elPal.appendChild(b); });
+      const er = document.createElement('button'); er.type = 'button'; er.className = 'dab er'; er.setAttribute('aria-label', '지우개'); er.dataset.ci = -1; er.addEventListener('click', () => { CL.pick = -1; colUI(); }); elPal.appendChild(er);
+    }
+    for (const b of elPal.children) b.classList.toggle('on', +b.dataset.ci === CL.pick);
+    const pct = colPct(), show = CL.on && !CL.locked;
+    elDone.hidden = !(show && pct >= 0.5); elDone.classList.toggle('full', pct > 0.985); elUndo.hidden = !(show && CL.hist.length);
+  }
+  function colTap(x, y) {                 // 그림 안의 점(칸 나눈 크기 기준)을 누른다
+    if (!CL.on || CL.locked) return false;
+    x |= 0; y |= 0; if (x < 0 || y < 0 || x >= CL.w || y >= CL.h) return false;
+    let reg = CL.lab[y * CL.w + x];
+    if (!reg) { let best = 1e9; for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= CL.w || yy >= CL.h) continue; const l = CL.lab[yy * CL.w + xx], dd = dx * dx + dy * dy; if (l && dd < best) { best = dd; reg = l; x = xx; y = yy; } } }   // 선을 눌렀으면 가장 가까운 칸
+    if (!reg) return false;
+    const prev = CL.col[reg]; if (!colFill(reg, CL.pick, x, y)) return false;
+    CL.hist.push([reg, prev]); if (CL.hist.length > 60) CL.hist.shift(); CL.hintT = 0;
+    if (CL.pick >= 0) { tone(NOTE[CL.pick], 0.7, 'sine', 0.035); tone(NOTE[CL.pick] * 1.5, 0.5, 'sine', 0.012, 0.06); } noiseBurst(0.3, 1500, 0.6, 0.022);
+    colUI(); saveArt(); return true;
+  }
+  function colPointer(e) { const r = CL.rect; colTap(((e.clientX - r.x) / r.w) * CL.w, ((e.clientY - r.y) / r.h) * CL.h); }
+  elUndo.addEventListener('click', () => { const hgo = CL.hist.pop(); if (!hgo) return; const [bx0, by0, bx1, by1] = CL.bb[hgo[0]]; colFill(hgo[0], hgo[1], (bx0 + bx1) / 2, (by0 + by1) / 2); SFX.pop(); colUI(); saveArt(); });
+  elDone.addEventListener('click', () => { if (CL.on && !CL.locked) CL.finish = true; });
+  function colHide() { CL.on = false; elPal.hidden = true; elPal.classList.remove('on'); elDone.hidden = true; elUndo.hidden = true; }
+  function sceneColor() {
+    g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, W, H);
+    if (!CL.ready) return; const r = CL.rect;
+    if (CL.paperA > 0.01) { g.save(); g.globalAlpha = CL.paperA; g.shadowColor = 'rgba(70,56,44,.22)'; g.shadowBlur = 26; g.shadowOffsetY = 7; g.fillStyle = '#fff'; g.fillRect(r.x, r.y, r.w, r.h); g.restore(); }
+    g.imageSmoothingEnabled = true; g.drawImage(CL.pc, r.x, r.y, r.w, r.h);
+    if (CL.bloom > 0.01) { CL.smx.clearRect(0, 0, CL.sm.width, CL.sm.height); CL.smx.drawImage(CL.pc, 0, 0, CL.sm.width, CL.sm.height); g.globalAlpha = 0.55 * CL.bloom; g.drawImage(CL.sm, r.x, r.y, r.w, r.h); g.globalAlpha = 1; }
+    if (CL.lineA > 0.004) { g.globalCompositeOperation = 'multiply'; g.globalAlpha = CL.lineA; g.drawImage(CL.src, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+    if (!CL.locked && CL.hintT > 5 && colPct() < 0.985) {        // 한동안 가만있으면 — 아직 흰 칸 하나를 살며시 짚어 준다
+      let best = 0; for (const rr of CL.big) if (CL.col[rr] < 0 && (!best || CL.area[rr] > CL.area[best])) best = rr;
+      if (best) { const [bx0, by0, bx1, by1] = CL.bb[best]; let hx = (bx0 + bx1) >> 1, hy = (by0 + by1) >> 1; if (CL.lab[hy * CL.w + hx] !== best) { for (let xx = bx0; xx <= bx1; xx++) if (CL.lab[hy * CL.w + xx] === best) { hx = xx; break; } }
+        const sx = r.x + (hx / CL.w) * r.w, sy = r.y + (hy / CL.h) * r.h, k = (clock * 0.8) % 1; g.strokeStyle = `rgba(90,80,100,${0.5 * (1 - k)})`; g.lineWidth = 2.5; g.beginPath(); g.arc(sx, sy, 10 + 26 * k, 0, 7); g.stroke(); }
+    }
+  }
+  function* coloring() {
+    scene = sceneColor; reset({ vig: 0 }); colPrepare();
+    Object.assign(CL, { on: true, locked: true, zoomed: false, finish: false, lineA: WH.line || 0, paperA: 0, bloom: 0, hintT: 0 }); colLayout();
+    const sv = S.art && S.art.sky;         // 칠하던 것이 있으면 되살린다
+    if (sv && sv.n === CL.n && !!sv.proc === !!CL.proc && !CL.hist.length && CL.painted === 0) for (const [r, ci] of sv.f || []) if (r >= 1 && r <= CL.n && ci >= 0 && ci < PALETTE.length) { const [bx0, by0, bx1, by1] = CL.bb[r]; colFill(r, ci, (bx0 + bx1) / 2, (by0 + by1) / 2, true); }
+    tw(CL, { lineA: 1, paperA: 1 }, 1.6, E.o2);
+    me.beat = 'colorIntro';
+    yield* line('노을이 지고 있는 하늘을 컬러링해본다.', { cls: 'white', hold: 2.4 });
+    me.beat = 'coloring'; CL.locked = false; CL.hintT = 2; elPal.hidden = false; colUI(); elPal.classList.add('on');
+    { const r0 = CL.rect; colLayout(); const r1 = CL.rect; CL.rect = r0; tw(r0, { x: r1.x, y: r1.y, w: r1.w, h: r1.h }, 0.6, E.o2); }      // 물감 판이 두 줄이면 그림을 조금 올린다
+    yield () => CL.finish;
+    // 마무리 — 선이 옅어지고, 그림이 화면 가득 하늘이 된다
+    me.beat = 'colorDone'; me.warm = 400; CL.locked = true; elPal.classList.remove('on'); elDone.hidden = true; elUndo.hidden = true; SFX.seep(); saveArt();
+    yield 0.45; elPal.hidden = true;
+    tw(CL, { lineA: 0, bloom: 1, paperA: 0 }, 2.6, E.io);
+    CL.zoomed = true; const kk = Math.max(W / CL.w, H / CL.h) * 1.04; tw(CL.rect, { x: (W - CL.w * kk) / 2, y: (H - CL.h * kk) / 2, w: CL.w * kk, h: CL.h * kk }, 3.0, E.io);
+    yield 3.3;
+  }
+
+  // ── 켜고 끄기 ──
+  function play(from, done) {
+    from = ORDER.includes(from) ? from : 'dream'; onDone = done || null;
+    preload(S.who); cos = []; tweens = []; clock = 0; SND.stopAll(0.1);
+    me.on = true; me.opaque = true; me.beat = ''; me.walkP = 0; me.dbgWalk = false; tapped = false; holding = false; skipT = 0;
+    root.hidden = false; root.classList.remove('out', 'wh'); document.body.classList.add('cine'); resize();
+    clearText(elTxt); clearText(elCap); hint(''); colHide(); CL.finish = false;
+    reset({ black: 1 }); scene = null;
+    fork(script(from));
+  }
+  function stop() {
+    me.on = false; me.opaque = false; cos = []; tweens = []; SND.stopAll(0.3); colHide();
+    for (const k of ['fall', 'turn']) if (A[k]) { try { A[k].pause(); } catch (e) {} }
+    root.hidden = true; root.classList.remove('out', 'wh'); document.body.classList.remove('cine'); clearText(elTxt); clearText(elCap); hint('');
+  }
+  function jump(ch) {
+    if (!me.on || !ORDER.includes(ch)) return;
+    cos = []; tweens = []; clearText(elTxt); clearText(elCap); hint(''); SND.stopAll(0.2); colHide(); CL.finish = false; me.walkP = 0;
+    for (const k of ['fall', 'turn']) if (A[k]) { try { A[k].pause(); } catch (e) {} }
+    fork(script(ch));
+  }
+  function step(dt) {
+    if (!me.on) return;
+    lastStep = dt; clock += dt;
+    if (FX.shake > 0) FX.shake = Math.max(0, FX.shake - dt * (18 + FX.shake * 2.8));
+    if (scene === sceneFall) FL.dist += dt * FL.speed;
+    if (IM.t >= 0) IM.t += dt;
+    if (skipDown && me.chapter !== 'color') { skipT += dt; if (skipT > 0.75) { skipT = 0; skipDown = false; jump('color'); } } else skipT = Math.max(0, skipT - dt * 3);
+    elSkip.style.setProperty('--p', Math.min(1, skipT / 0.75).toFixed(3));
+    stepTweens(dt); pump(); if (CL.on) colStep(dt);
+  }
+  window.addEventListener('resize', () => { if (me.on) resize(); });
+  Object.assign(me, {
+    play, stop, jump, step, draw, preload, resize,
+    state: () => (me.on ? { chapter: me.chapter, beat: me.beat, text: me.text, where: me.where, typed: me.typed, card: PN.name, walk: +(me.walkP || 0).toFixed(3), turn: +FP.turn.toFixed(3), white: +FX.white.toFixed(2), black: +FX.black.toFixed(2), crack: +VD.crack.toFixed(2), z: +V.z.toFixed(3), rise: +V.rise.toFixed(3),
+      assets: Object.keys(A), film: !!A.fall, color: CL.ready ? { on: CL.on, locked: CL.locked, regions: CL.big.length, pct: +colPct().toFixed(3), pick: CL.pick, proc: !!CL.proc, w: CL.w, h: CL.h } : null } : null),
+    tap: () => { tapped = true; },
+    walk: (on) => { me.dbgWalk = !!on; },
+    colTap: (x, y) => colTap(x, y),
+    colPick: (i) => { CL.pick = i; colUI(); },
+    colSpots: () => (CL.ready ? CL.big.map((r) => { const [bx0, by0, bx1, by1] = CL.bb[r]; let hx = (bx0 + bx1) >> 1; const hy = (by0 + by1) >> 1; if (CL.lab[hy * CL.w + hx] !== r) for (let xx = bx0; xx <= bx1; xx++) if (CL.lab[hy * CL.w + xx] === r) { hx = xx; break; } return [hx, hy, r, CL.lab[hy * CL.w + hx] === r ? 1 : 0]; }) : []),
+    colDone: () => { if (CL.on && !CL.locked) CL.finish = true; },
+    colRect: () => ({ ...CL.rect }),
+  });
+  return me;
+})();
+
 // ───────────────────────── 18. 시작 · 테마 · 전체 화면 ─────────────────────────
 const startEl = $('#start'), cutEl = startEl.querySelector('.cut');
 const veil = $('#veil');
@@ -2207,6 +3231,8 @@ function showTitle() {
   pad.show(false); veil.classList.remove('on', 'lift');
   handEl.hidden = true; camUser = false; cam.tz = home.z * 0.88; cam.tx = home.x; cam.ty = home.y;
   cutEl.classList.remove('on'); showOpening();
+  if (CINE.on) CINE.stop();
+  if (S && S.step === 0) CINE.preload(S.flags.picked ? S.who : null);
 }
 function begin() {
   audioInit();
@@ -2217,12 +3243,11 @@ function begin() {
   for (const b of ['#btnSnd', '#btnFull', '#btnTune']) $(b).hidden = false;
   sndIcon(); cam.tz = home.z; updateHand(); applyView();
   if (S.step === 0) {
-    // 첫 문장은 검은 화면에서(아주 어둡게 시작) — 그다음 풍경이 천천히 밝아진다
-    S.step = 1; AV.appear = T; veil.classList.remove('lift'); veil.classList.add('on');
-    pad.show(false); btnView.hidden = true;               // 검은 화면 동안엔 조작판도 숨긴다
-    say(LINES.prologue, () => { veil.classList.add('lift'); setTimeout(() => veil.classList.remove('on', 'lift'), 3200); applyView(); });
-    say(LINES.intro, () => { reveal('basket'); S.step = 2; persist(); }); say(LINES.seed);
+    // 서장 — 꿈 → 해운대 → 잠수교 → 하얀 세상 → 컬러링(CINE). 끝나면 섬이 밝아 오고 목소리가 들린다
+    pad.show(false);
+    CINE.play(S.flags.pro, () => { AV.appear = T; updateHand(); showVisit(); applyView(); say(LINES.intro, () => { reveal('basket'); S.step = 2; persist(); }); say(LINES.seed); persist(); });
   }
+  else if (S.step === 1) { say(LINES.intro, () => { reveal('basket'); S.step = 2; persist(); }); say(LINES.seed); }      // 서장 직후에 닫았다 다시 온 판
   else if (Date.now() - prevLast > 30 * 60000) say(LINES.back);
   else if (S.step >= 2 && S.step <= 5 && !Q.length) { /* 이어 하기 — 다음 할 일을 가리키는 숨만 */ }
   persist();
@@ -3435,6 +4460,7 @@ window.__seum = () => S && ({
   arch: S.arch.map((a) => ({ how: a.how, x: a.x })), av: { x: AV.x, y: AV.y, walking: AV.walking }, sub: subOn ? subFull : '', queue: Q.length,
   pal: P.name, hour: +P.h.toFixed(2), off: S.off, assets: Object.keys(IMG), z: +cam.z.toFixed(3), view: W3.on ? W3.view() : 'iso', w3: W3.state(),
   pet: S.pet, pets: PETS.length, own: [...S.pets], visit: S.flags.visit || 0, picked: !!S.flags.picked, petImgs: PIMG[petOf(S.pet).id] ? PIMG[petOf(S.pet).id].n : 0,
+  cine: CINE.state(), art: S.art && S.art.sky ? S.art.sky.f.length : 0,
   who: S.who, people: PEOPLE.length, whoImgs: PEIMG[personOf(S.who).id] ? PEIMG[personOf(S.who).id].n : 0, front: frontOf(S.who).id,
 });
 window.__smDebug = {
@@ -3468,6 +4494,7 @@ window.__smDebug = {
   openPeople: () => openPeople(),
   heroFace: (fx, fy, sec) => { if (W3.heroFace) W3.heroFace(fx, fy, sec); },
   freeze: (on) => { frozen = !!on; },
+  cine: (fn, ...a) => (typeof CINE[fn] === 'function' ? CINE[fn](...a) : undefined),
   held: (h) => setHeld(h),
   obst: () => (W3.obstList ? W3.obstList() : []),
   starter: () => ({ open: !starterEl.hidden, n: starterEl.querySelectorAll('.st').length }),

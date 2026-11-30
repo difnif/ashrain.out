@@ -134,14 +134,63 @@ async function gameChecks(fr, shot, page, off) {
   await fr.locator('#starter .st[data-who="w-p1-0"]').click(); await fr.waitForTimeout(120);
   await fr.locator("#starter .ok").click();
   const DREAM = "어느 날, 꿈에서 내가 나에게 이렇게 말을 했다.";
-  s = await until((x) => x.mode === "play" && x.sub === DREAM, 3000);
-  ok(s.mode === "play" && s.step === 1 && s.sub === DREAM, "G3 누르면 검은 화면에 꿈의 첫 문장(서장)");
-  u = await untilUi((x) => /꿈에서/.test(x.sub), 2500);
-  ok(/꿈에서/.test(u.sub) && (await fr.evaluate(() => document.querySelector("#veil").classList.contains("on"))), "G4 첫 문장도 자막으로 — 한 글자씩, 검은 화면 위에");
+  s = await until((x) => x.mode === "play" && x.cine && x.cine.text === DREAM, 5000);
+  ok(s.mode === "play" && s.step === 0 && s.cine && s.cine.chapter === "dream" && s.cine.where === "center" && s.cine.text === DREAM, "G3 누르면 검은 화면 한가운데에 꿈의 첫 문장(서장 연출)");
+  ok(await fr.locator("#cine").isVisible() && !(await fr.locator("#btnTune").isVisible()) && await fr.locator("#btnFull").isVisible() && await fr.locator("#btnSnd").isVisible(), "G4 서장 동안에는 전체 화면 · 소리 단추만 보인다");
   // Z3. 검은 화면에서 허공을 눌러도 고르기 판 · 설정창이 뜨지 않는다(다음 줄로 넘어갈 뿐)
   await page.mouse.click(off.x + vp.w * 0.55, off.y + vp.h * 0.6); await fr.waitForTimeout(80); await page.mouse.click(off.x + vp.w * 0.55, off.y + vp.h * 0.6); await fr.waitForTimeout(150);
   u = await ui(); s = await S();
-  ok(!u.sheet && !u.tune && !u.pick && s.picked && s.own.length === 0, "Z3 검은 화면에서 허공을 눌러도 아무 판도 뜨지 않는다 · 친구는 아직 없다");
+  ok(!u.sheet && !u.tune && !u.pick && s.picked && s.own.length === 0 && s.cine, "Z3 검은 화면에서 허공을 눌러도 아무 판도 뜨지 않는다 · 친구는 아직 없다");
+
+  // PR. 서장 연출 — 시계를 멈추고 한 칸씩 돌려 가며 컷을 따라간다(대본: 꿈 → 떨어짐 → 쿠쿵 → 어깨 → 하늘 → 해운대 → 밤 → 잠수교 → 앞사람 → 하얘짐)
+  await dbg("freeze", true);
+  const cine = () => dbg("cine", "state");
+  const runTo = async (pred, maxSec, each, d = 0.5) => { let c; for (let t = 0; t < maxSec; t += d) { await dbg("tick", d, 20); c = await cine(); if (each && c) each(c); if (!c || pred(c)) break; } return c; };
+  let c = await runTo((q) => q.beat === "dream2" && q.typed, 25);
+  ok(c && c.beat === "dream2" && /진정한 휴식은 사라지는 거래/.test(c.text) && c.where === "center" && c.crack > 0.5 && (await fr.evaluate(() => document.querySelector("#cine .ctext").classList.contains("scary"))),
+    `PR1 “진정한 휴식은 사라지는 거래.” — 가운데 크게, 글자마다 금이 번진다(금 ${c && c.crack})`);
+  const beats = [];
+  c = await runTo((q) => q.beat === "shoulder" && q.z > 2.5, 45, (q) => { if (beats[beats.length - 1] !== q.beat) beats.push(q.beat); });
+  ok(c && ["fall", "fall2", "impact", "shoulder"].every((b) => beats.includes(b)) && c.z > 2.5, `PR2 떨어진다 → 쿠쿵 → 누운 어깨로 다가간다(당김 ×${c && c.z})`);
+  const cardsHd = new Set();
+  c = await runTo((q) => q.chapter === "hd" && q.card === "hd-sea", 30, (q) => cardsHd.add(q.card));
+  ok(c && c.chapter === "hd" && cardsHd.has("hd-sky") && c.card === "hd-sea", "PR3 눈을 뜨면 하늘 → 몸을 일으키면 바다(해운대)");
+  await shot("sm-cine-sea");
+  await dbg("cine", "jump", "js");          // 해운대 뒷부분은 건너뛰고(시험 갈고리) 잠수교부터
+  const cardsJs = new Set();
+  c = await runTo((q) => q.beat === "walk", 80, (q) => cardsJs.add(q.card));
+  ok(c && c.beat === "walk" && ["js-road", "js-up", "js-left", "js-right"].every((k) => cardsJs.has(k)) && c.walk === 0 && (await fr.locator("#cine .chint").isVisible()),
+    `PR4 잠수교 — 앞 · 위 · 왼 · 오른쪽을 둘러보고(${[...cardsJs].join(" ")}), 앞사람 앞에서 걷기를 기다린다`);
+  await dbg("tick", 1.5, 20); const w0 = (await cine()).walk;                   // 가만있으면 걷지 않는다
+  await page.mouse.move(off.x + vp.w * 0.5, off.y + vp.h * 0.72); await page.mouse.down(); await dbg("tick", 0.2, 20); c = await cine();
+  ok(w0 === 0 && c.walk > 0.05, `PR5 길게 누르면 걸어간다(${w0} → ${c.walk})`);
+  c = await runTo((q) => q.beat === "shout", 8, null, 0.1); await page.mouse.up();          // 외침이 나오면 손을 떼도 마저 걸어간다
+  ok(c && /저기요!!/.test(c.text) && c.where === "center", "PR6 걷자마자 “저기.. 저기요!!” — 그 화면 그대로 가운데에");
+  await shot("sm-cine-shout");
+  c = await runTo((q) => q.beat === "turn" && q.turn > 0.45, 8, null, 0.1);
+  const erased = await fr.evaluate(() => document.querySelectorAll("#cine .ctext .ch.out").length);
+  ok(c && c.beat === "turn" && erased > 0 && c.white < 0.1, `PR7 앞사람이 돌아보는 만큼 외침이 지워진다(${erased}자 · 돌아봄 ${c && c.turn})`);
+  c = await runTo((q) => q.chapter === "white", 8);
+  ok(c && c.chapter === "white", "PR8 얼굴이 다 보이자마자 눈앞이 하얘진다");
+  c = await runTo((q) => q.beat === "coloring", 45);
+  ok(c && c.beat === "coloring" && c.color && c.color.on && !c.color.locked && c.color.regions >= 8 && (await fr.locator("#cine .cpal").isVisible()), `PR9 하얀 세상에 하늘의 밑그림 — 컬러링이 시작된다(칸 ${c && c.color && c.color.regions})`);
+  // CL. 컬러링 ① — 빛을 고르고 칸을 누르면 누른 자리에서부터 스며든다
+  const spots = await dbg("cine", "colSpots"), rect = await dbg("cine", "colRect"), sp0 = spots.find((q) => q[3]);
+  await fr.locator('#cine .dab[data-ci="7"]').click();
+  await page.mouse.click(off.x + rect.x + (sp0[0] / c.color.w) * rect.w, off.y + rect.y + (sp0[1] / c.color.h) * rect.h);
+  await dbg("tick", 0.3, 20); await shot("sm-color-seep");
+  await dbg("tick", 2.5, 20); c = await cine(); s = await S();
+  ok(c.color.pct > 0 && c.color.pick === 7 && s.art === 1, `CL1 빛을 고르고 칸을 누르면 스며든다(${(c.color.pct * 100).toFixed(1)}%) — 그린 것은 저장된다`);
+  await fr.locator("#cine .cundo").click(); await dbg("tick", 2.5, 20); c = await cine();
+  ok(c.color.pct === 0, "CL2 되돌리기");
+  for (const [k, q] of spots.entries()) { await dbg("cine", "colPick", [8, 7, 6, 4, 1, 0, 2, 3, 9, 10, 5, 11][k % 12]); await dbg("cine", "colTap", q[0], q[1]); }
+  await dbg("tick", 3, 20); c = await cine();
+  ok(c.color.pct > 0.98 && (await fr.locator("#cine .cdone").isVisible()), `CL3 다 칠하면 '다 칠했어요'(${(c.color.pct * 100).toFixed(0)}%)`);
+  await shot("sm-color-done");
+  await fr.locator("#cine .cdone").click();
+  c = await runTo((q) => !q, 16); s = await S();
+  ok(!c && s.step === 1 && !s.cine && !(await fr.locator("#cine").isVisible()) && s.art >= spots.length - 1, "CL4 마치면 그림이 화면 가득 하늘이 되고, 섬으로 이어진다");
+  await dbg("freeze", false);
   await dbg("flushSub");
   s = await until((x) => x.step === 2 && x.props.includes("basket"), 3000);
   ok(s.step === 2 && s.props.join() === "basket", "G5 '필요한 건 조금 두었어요' — 씨앗 바구니부터 스며 나온다");
