@@ -17,6 +17,7 @@ import { getRecentConcepts } from "../lib/review";
 import { getWx } from "../lib/wx";
 import ReviewCard from "./ReviewCard";
 import AssessCard from "../pages/assess/AssessCard";
+import MineDashCard from "./MineDashCard";
 
 // 기말 대비 빠른 정답지(2권) — 앱 내 단독 페이지 /answers (로그인 없이도 열림)
 function openAnswerKey() {
@@ -582,9 +583,12 @@ export default function HomeDash({ theme = "light", onToggleTheme }) { // eslint
               onError={(e) => { e.currentTarget.style.display = "none"; }} />
             <span className="hd-philo-arrow">→</span>
           </button>
+
+          {/* ⑫ 채굴 현황 — 모든 유저 공통, 맨 아래 전체 폭 (MineDashCard · mine_stats) */}
+          <MineDashCard />
         </div>
 
-        {/* ⑫ 베타 안내 + 미리보기 링크 */}
+        {/* ⑬ 베타 안내 + 미리보기 링크 */}
         <p className="hd-note">{BETA.notice}<br />불편한 점은 <a href={BETA.feedbackUrl} target="_blank" rel="noreferrer"><b>문의</b></a>로 알려 주세요.</p>
         <div className="hd-links">
           <span style={{ color: "var(--mut)", fontSize: 11.5 }}>미리보기</span>
