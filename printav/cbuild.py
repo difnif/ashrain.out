@@ -53,6 +53,8 @@ def build_set(code, no):
         for k in ("stem", "check", "given", "find"):
             if cs.get(k):
                 row[k] = cs[k]
+        if it.get("fig"):
+            it["fig"]["must"] = 1                       # 프린트의 그림은 자료(표 · 그래프 · 시계) — 해설 판에서 늘 보이게
         row["av"] = it
         items.append(row)
     st = {str(k): v for k, v in M.STAGES.items() if any(r["av"]["st"] == k for r in items)}

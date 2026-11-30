@@ -26,7 +26,7 @@ import { SIG2 } from "../prints/sig2.js";
 
 /** 초등 · 중등 프린트 해설(printav/ 생성기 — ../prints/sig2.js) → 시그니처 프린트 목록(프린트마다 학년 · 단원 · after 가 다르다) */
 const sig2Prints = (F) => F.sets.map((x) => ({ set: x.key, code: x.code, icon: x.icon, n: x.n, title: x.title, short: x.short, desc: x.desc,
-  grade: x.grade, level: x.level, unit: x.unit, after: x.after }));
+  grade: x.grade, level: x.level, unit: x.unit, after: x.after, ...(x.orig === 0 ? { orig: 0 } : {}) }));   // orig 0: 학생 이름이 적힌 원본 — 내놓지 않음
 
 export const FRAMES = [
   { key: "hanoi", title: "하노이의 탑",

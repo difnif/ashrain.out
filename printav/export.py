@@ -3,6 +3,7 @@
 import os, sys, json, importlib, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from lib.pdfx import meta
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 OUT = os.path.join(ROOT, "src", "features", "display", "prints", "sig2.js")
 BUILT = os.path.join(HERE, "built.json")
@@ -37,6 +38,7 @@ def main():
             "key": code, "code": f"{code[:3]}-{code[3:]}", "icon": M.ICON, "n": b["n"], "title": M.TITLE, "short": M.SHORT,
             "desc": M.DESC, "grade": M.GRADE, "level": M.LEVEL, "unit": M.UNIT, "after": M.AFTER,
             "stage": {str(k): v for k, v in M.STAGES.items()},
+            **({"orig": 0} if (meta(code).get("for") or []) else {}),    # 학생 한 명을 위해 만든 프린트 — 원본(이름이 적힘)은 내놓지 않는다
         })
         loaders.append((fr, code))
         if b.get("thumb") and fr not in thumbs or getattr(M, "THUMB_FRAME", False):

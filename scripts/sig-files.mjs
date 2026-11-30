@@ -28,7 +28,7 @@ export const codeKey = (c) => String(c || "").replace(/-/g, "").toUpperCase();
 export function sigCodes(frames) {
   const out = [];
   for (const f of frames) for (const p of f.prints || []) {
-    if (!p.code) continue;
+    if (!p.code || p.orig === 0) continue;                       // orig 0 — 학생 한 명을 위해 만든 프린트(원본에 이름) — 공개 버킷에 올리지 않는다
     const code = codeKey(p.code);
     if (!ALPHA.test(code)) throw new Error(`프린트 코드 꼴이 아니다: ${f.key}:${p.set} ${p.code}`);
     out.push({ code, key: `${f.key}:${p.set}`, title: p.title });

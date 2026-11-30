@@ -1,0 +1,49 @@
+# printav — 수업 프린트 → 시청각 해설 문항
+
+수업에서 나눠 준 프린트(보관함 저장소 `difnif/ashrainout_prints`, 비공개 — `library/<코드>/{print.json, q.pdf, as.pdf …}`)를
+한 장씩 읽어 해설 문항으로 만든다. 문항 하나 = 발문 · 방침 · 판서 줄 · 답 · 그림 DSL(프린트 그림을 옮긴 것, 판서 줄에 맞춰 움직임).
+
+| 어디에 | FRAME | 만드는 것 | 앱에서 |
+|---|---|---|---|
+| 초등 프린트 해설 | `eprint` | `public/av-prints/eprint-<코드>.json` | 시청각 학습 › 문제 풀이 해설(유형별 문제 세트) · 교실 모니터 액자 |
+| 중등 프린트 해설 | `mprint` | `public/av-prints/mprint-<코드>.json` | 같음 |
+| 컨셉 문제 초등부 | `concept` | `public/concept-sets/elem/NN.json` · `index.json` | 공부하기 › 컨셉 문제 › 초등부 |
+
+## 쓰는 법
+
+```
+PRINTS_REPO=../ashrainout_prints   # 기본값(이 레포 옆)
+python3 printav/build.py <코드> … [--preview N] [--no-write]   # eprint · mprint 문항 파일 + printav/built.json
+python3 printav/export.py                                     # src/features/display/prints/sig2.js (머리 정보 · 들여오기)
+python3 printav/cbuild.py [코드 …]                            # 컨셉 문제 초등부 세트 JSON (17세트)
+python3 printav/tools/regress.py [코드 …]                     # lib 를 고친 뒤 — 만든 프린트가 바뀌었는지(파일은 안 씀)
+NODE_PATH=… node printav/tools/render.mjs /tmp/printav/<코드>.json out.png --n 4   # 해설 판 미리 보기(노드 SSR — 기울인 글자 앞 빈칸이 빠져 보이는 건 미리 보기만)
+```
+
+검산이 하나라도 틀리면 파일을 쓰지 않는다(끝 코드 1).
+
+## 문항 모듈 `p/<코드>.py`
+
+머리 정보 `FRAME · TITLE · SHORT · ICON · GRADE · LEVEL · UNIT · AFTER · DESC · STAGES`(+ `XOPTS` · `NO_UNIT_FIX` · `THUMB`)와
+`solve(c)` → `dict(st, q, plan, lines, ans, fig?, chk?, lab?, cs?)`.
+
+- `c` (lib/core.Ctx): `c.x`(문항 자리에서 읽은 글자 · 선 · 칠 — lib/item.py), `c.q` 발문, `c.fig()` 그림 DSL, `c.ans0` 등록 정보의 답, `c.text()` 이름 자리 · 다듬기.
+- 공용: `_kut`(학력평가 대비) · `_long`(긴 문장 꼼꼼히 읽기) · `_ppr`(빼빼로데이) · `_mission`(추석 미션) · `_shade`(색칠한 부분) · `_prop` · `_lingraph` · `_cal2` · `_perim` · `_words` …
+- 컨셉 문제 초등부(`FRAME "concept"`)는 `cs` 에 수준 `lv`(하 · 중 · 상) · 단원 `cat` · 유형 `ty` · `sp` · 답 꼴 `a` · 확인 `check`(· 발문 `stem`)를 더 준다.
+  답 꼴: `opt`(보기 ① ~ ⑤ — `o:[{m,t}]`) · `int`(수 + 단위 `u`) · `txt`(받는 답 여럿 `v`, `x` 면 글 그대로만) · `multi`(칸마다 `parts:[{l,k,…}]`) · `open`(스스로 확인).
+
+## 검산
+
+- 답: 해설의 답(`chk`)과 등록 정보의 답이 수(數)로 같아야 한다.
+- 판서 줄의 「=」: `avgen/core.chain_check`(식) · `lib/elemcheck.eq_check`(초등 풀이 글 — 「4×7=28(명)이에요」 · 「1 m 45 cm+85 cm=2 m 30 cm」 · 「40개월=36개월+4개월=3년 4개월」 · 몫과 나머지). 단위가 다른 갈래끼리 · 「2묶음=2000권」처럼 세는 말이 다른 쪽은 견주지 않는다.
+- 정답지(as.pdf) 풀이를 쓰는 모듈은 `lib/ansdoc.page_lines`(오른쪽 끝까지 찬 줄은 다음 줄과 잇기) · `kut_blocks`(「N. 정답 ③ · 3점 · 단원 · 유형 · 난이도 k」).
+
+## 학생 이름
+
+학생 한 명을 위해 만든 프린트가 많다(`print.json` 의 `for`). 문항 글 · 그림 속 이름은 이름 자리 「＿＿」로 바꾸고(`lib/core.hide_names` — 조사는 받침 없는 이름의 꼴),
+앱이 보는 사람 이름 → 닉네임 → 무작위 이름으로 채운다(`src/lib/viewer.js`). 그림 파일(래스터) 속 표의 이름 칸은 지우고 그 자리에 이름 자리 글자를 얹는다(`_kut.mask_cells`).
+그런 프린트의 원본 PDF 는 공개 버킷에 올리지 않는다(`export.py` 가 `orig: 0` — `scripts/sig-files.mjs` · `lib/sigprint.sigOf`).
+
+## 파일 크기
+
+문항 파일은 앱 번들 밖(`public/av-prints` · `public/concept-sets/elem`) — 프린트 60여 장(20 MB 남짓)을 번들에 넣으면 8 GB 기계에서 `vite build` 가 메모리로 멈췄다.

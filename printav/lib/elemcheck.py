@@ -180,7 +180,9 @@ def eq_check(s):
             vals = [_val(x) for x in sides]
             before = part[:m.start()]
             bs = before.rstrip()
-            if bs and (bs[-1] in "+-*/×÷♥♡□■△▲○●☆★◇◆?" or (bs == before and bs[-1] in "㉠㉡㉢㉣㉤㉥㉦㉧㉨㉩㉪㉫㉬㉭")):
+            lab = re.sub(r"[가-힣A-Za-z0-9]+$", "", bs).rstrip()            # 「12 − 2반 9」 — 이름 붙은 수 앞의 연산
+            if bs and (bs[-1] in "+-*/×÷♥♡□■△▲○●☆★◇◆?" or (bs == before and bs[-1] in "㉠㉡㉢㉣㉤㉥㉦㉧㉨㉩㉪㉫㉬㉭")
+                       or (lab != bs and lab[-1:] in ("+", "-", "*", "/", "×", "÷"))):
                 vals[0] = None                               # 「♥×4=24」 · 「어떤 수 − 27 = 38」 — 앞쪽이 덜 읽힘
             pairs = 0
             for i in range(len(vals) - 1):

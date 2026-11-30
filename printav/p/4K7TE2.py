@@ -3,7 +3,7 @@ from p._words import *
 
 FRAME = "eprint"
 TITLE = "표와 그래프 — 낱말 분류 11"
-SHORT = "낱말 분류"
+SHORT = "낱말 분류 11"
 ICON = "🗂️"
 GRADE, LEVEL, UNIT, AFTER = "초2", "초등", "e2-2:표와 그래프", "e-avg"
 DESC = "국어사전의 낱말 뜻을 읽고 낱말 카드를 분류해 표로 — 센 카드마다 표시하며 세고, 합계와 차이까지."

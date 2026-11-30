@@ -201,6 +201,7 @@ function judgeTxt(a, s) {
   const acc = (Array.isArray(a.v) ? a.v : [a.v]).map(String);
   const t = normTxt(s);
   if (acc.some((x) => normTxt(x) === t)) return true;
+  if (a.x) return false;                                    // x: 글 그대로만(「2씩 작아집니다」를 「2」로 받지 않게)
   const g = numHead(s);
   if (!g) return false;
   return acc.some((x) => { const h = numHead(x); return h && h.n === g.n && (!g.u || normTxt(g.u) === normTxt(h.u)); });

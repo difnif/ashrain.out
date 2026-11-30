@@ -169,6 +169,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.locator(".iv-banner.ok").waitFor({ timeout: 5000 });
     ok(true, `D1 단답 ${intIt.lab}번 ${intIt.a.v} → 정답`);
 
+    // D2. 칸 여럿(multi) — 긴 문장 1번: ‘보다’ 앞 · 더 많은 쪽 · 식 · 답
+    const S6 = JSON.parse(fs.readFileSync(path.join(ROOT, "public/concept-sets/elem/06.json"), "utf8"));
+    const mu = S6.items.find((it) => it.a.k === "multi");
+    await page.goto(base + `#/sets/elem/06/q/${mu.no}`);
+    await page.locator(".cs-min .cs-ii").first().waitFor({ timeout: 10000 });
+    const ins = page.locator(".cs-min .cs-ii");
+    for (let i = 0; i < mu.a.parts.length; i++) {
+      const p = mu.a.parts[i];
+      await ins.nth(i).fill(String(p.k === "int" ? p.v : Array.isArray(p.v) ? p.v[0] : p.v));
+    }
+    await page.locator(".cs-sub").click();
+    await page.locator(".iv-banner.ok").waitFor({ timeout: 5000 });
+    ok(true, `D2 칸 여럿 ${mu.lab}번 (${mu.a.parts.map((p) => p.l).join(" · ")}) → 정답`);
+    await shot("el-multi");
+    // D3. 스스로 확인(open) — 미션
+    await page.goto(base + "#/sets/elem/13/q/1");
+    await page.locator(".cs-openin").waitFor({ timeout: 10000 });
+    await page.locator(".cs-sub").click();
+    await page.locator(".cs-selfbox").waitFor({ timeout: 5000 });
+    ok((await page.locator(".cs-elsol").count()) === 1, "D3 스스로 확인 — 해설이 열리고 맞았어요 · 틀렸어요");
+    await page.locator(".cs-selfbox .sv-btn", { hasText: "맞았어요" }).click();
+    await sleep(300);
+    ok(/맞았어요/.test(await text()), "D4 스스로 매김 저장");
+    // D5. 보기(글) — 낱말 읽기
+    await page.goto(base + "#/sets/elem/17/q/3");
+    await page.locator(".cs-opt").first().waitFor({ timeout: 10000 });
+    await page.locator(".cs-opt", { hasText: "cm²" }).click();
+    await page.locator(".cs-sub").click();
+    await page.locator(".iv-banner.ok").waitFor({ timeout: 5000 });
+    ok(true, "D5 낱말 보기 cm² → 정답");
+
     // E. 진도
     await page.goto(base + "#/sets/elem/01");
     await page.locator(".cs-hero").waitFor();
