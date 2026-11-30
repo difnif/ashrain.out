@@ -10,7 +10,7 @@ cut, out = sys.argv[1], sys.argv[2]
 which = sys.argv[3] if len(sys.argv) > 3 else 'all'
 os.makedirs(out, exist_ok=True)
 idx = json.load(open(WORK + '/index.json')); met = json.load(open(WORK + '/metrics.json')); picks = json.load(open(WORK + '/picks.json'))
-TARGET = 300
+TARGET = int(os.environ.get("MJ_TARGET", 300))   # 가장 큰 모습의 높이(펫 300 · 사람 640)
 _j = lambda n, d: json.load(open(os.path.join(WORK, n))) if os.path.exists(os.path.join(WORK, n)) else d
 OPEN_BAND = _j('open_band.json', {})     # 색으로 다시 잡은 그림의 발밑 땅 선 걷기 세기(번호별)
 TOGGLE = set(_j('toggle.json', []))       # 옆모습 방향을 눈으로 확인해 뒤집을 번호
