@@ -35,13 +35,15 @@ export function regToStage(s) {
     .replace(/[ \t\r\n]+/g, " ").trim();
 }
 /** 무대 글자 다듬기 — 낱자 단위(2.7 m · 40 g)는 바로 세우고, 붙여 쓴 두 문자(ax · bx · kx)는 기울여 쓴다(낱자는 무대 글자가 저절로 기울인다) */
+// 붙여 쓴 두 글자 문자(ab · ax · by · xy · pq …)만 기울인다 — at · on · to · is · (ii) · 21st 같은 영어 · 번호는 그대로 세운다
+const VAR2 = /^(?:[abcdkpq]{2}|[abcdkpqxy][xy]|[xy][abcdkpq])$/;
 export function mathFix(s) {
   return String(s ?? "")
     .replace(/(\d|[a-z]) (m|g)(?![A-Za-z^])/g, "$1 `$2`")
-    .replace(/(^|[^A-Za-z`*])([a-fh-kn-z]{2})(?![A-Za-z])/g, "$1*$2*");
+    .replace(/(^|[^A-Za-z`*])([a-fh-kn-z]{2})(?![A-Za-z])/g, (m0, p, w) => (VAR2.test(w) ? `${p}*${w}*` : m0));
 }
 /** 제목 줄(무대 글자가 아닌 그냥 글자)용 */
-export const flatText = (s) => String(s ?? "").replace(/[‹›]/g, "").replace(/\{([^{}/]*)\/([^{}]*)\}/g, "$1/$2").replace(/\^\{([^}]*)\}/g, "^$1").replace(/\[\[([^\]/]+)\/([^\]]+)\]\]/g, "$1/$2");
+export const flatText = (s) => String(s ?? "").replace(/[‹›`]/g, "").replace(/\{([^{}/]*)\/([^{}]*)\}/g, "$1/$2").replace(/\^\{([^}]*)\}/g, "^$1").replace(/\[\[([^\]/]+)\/([^\]]+)\]\]/g, "$1/$2");
 const plen = (s) => String(s ?? "").replace(/\{[^}]*\}/g, "00").replace(/[‹›]/g, "").length;
 const toks = (s) => String(s).match(/\{[^{}]*\}|\^\{[^}]*\}|./gu) || [];
 

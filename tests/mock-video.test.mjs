@@ -60,13 +60,13 @@ try {
   const P = (p) => JSON.stringify(path.join(ROOT, p));
   fs.writeFileSync(entry, `
 import { renderToStaticMarkup } from "react-dom/server";
-import { mockScenes, rowsOf, mathFix, regToStage, sceneNo, MOCK_LEVELS, cropOf } from ${P("src/pages/mock/mockScenes.jsx")};
+import { mockScenes, rowsOf, mathFix, regToStage, sceneNo, MOCK_LEVELS, cropOf, flatText } from ${P("src/pages/mock/mockScenes.jsx")};
 import { mockVideoSpec, mockVideoSets, MOCK_VIDEO_LSK } from ${P("src/pages/mock/mockVideoSpec.js")};
 import { PALETTE } from ${P("src/features/display/draw.jsx")};
 import { Btn, Ic, FrameIc } from ${P("src/features/display/stage-ui.jsx")};
 import { LessonFrame, paneLoad, fixOpt } from ${P("src/features/display/frames/lesson.jsx")};
 import ${P("src/features/display/frames/allspec.jsx")};
-export { mockScenes, rowsOf, mathFix, regToStage, sceneNo, MOCK_LEVELS, cropOf, mockVideoSpec, mockVideoSets, MOCK_VIDEO_LSK, paneLoad, fixOpt };
+export { mockScenes, rowsOf, mathFix, regToStage, sceneNo, MOCK_LEVELS, cropOf, flatText, mockVideoSpec, mockVideoSets, MOCK_VIDEO_LSK, paneLoad, fixOpt };
 export const single = (sc, t, th) => renderToStaticMarkup(<svg viewBox="0 0 1600 900">{sc.render("m", t, PALETTE[th])}</svg>);
 export const pane = (sc, t, th, uid = "dL") => renderToStaticMarkup(<svg viewBox="0 0 800 900">{sc.pane(t, PALETTE[th], uid)}</svg>);
 const props = (th) => ({ C: PALETTE[th], ui: { Btn, Ic, FrameIc }, ctl: true, poke: () => {}, inert: false, isFs: false, toggleFs: () => {},
@@ -147,6 +147,8 @@ export const frame = (spec, th, pick = null, pickNo = null) => renderToStaticMar
     const mk = base[0].marks.map((x) => x.lab);
     assert.deepEqual([mk[0], mk[1], mk.at(-1)], ["문제", "방침", "답"]);
     assert.deepEqual(base[1].marks.map((x) => x.lab), ["문제", "해설"]);
+    // 눈금 이름(줄 글자 줄임) — 바로 세우기 표시(`m`) · 분수 · 지수 · ‹›는 풀어서
+    assert.equal(m.flatText("2.7 `m`씩 · {1/2} · cm^{3} · ‹x›"), "2.7 m씩 · 1/2 · cm^3 · x");
   });
 
   console.log("그리기");
@@ -183,6 +185,8 @@ export const frame = (spec, th, pick = null, pickNo = null) => renderToStaticMar
     assert.equal(m.mathFix("1분 → 3 m · x분 → 3 × x m"), "1분 → 3 `m` · x분 → 3 × x `m`");
     assert.equal(m.mathFix("10ax = −10bx + 120"), "10*ax* = −10*bx* + 120");
     assert.equal(m.mathFix("직선 l, m, n · 2.7 km"), "직선 l, m, n · 2.7 km");
+    assert.equal(m.mathFix("ab ≤ 12 · ay + b = 0 · xy = 60"), "*ab* ≤ 12 · *ay* + b = 0 · *xy* = 60");
+    assert.equal(m.mathFix("lit a candle at 7 · (ii) 일의 자리 · 21st, 23rd · twenty to four"), "lit a candle at 7 · (ii) 일의 자리 · 21st, 23rd · twenty to four");
     assert.equal(m.regToStage("y = [[1/2]]x + 1, x^2"), "y = {1/2}x + 1, x^{2}");
   });
 
