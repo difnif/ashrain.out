@@ -65,7 +65,7 @@ function ElemSolveInner({ catId, set, it, uid, say, theme }) {
           {it.sp && <span className="cs-sp">{it.sp}</span>}
           {it.ty && <span className="cs-ty">{it.ty}</span>}
         </div>
-        <div className="cs-qb"><ElemQuestion it={it} C={C} /></div>
+        <div className="cs-qb"><ElemQuestion it={it} /></div>
       </div>
 
       <div className="cs-card cs-ansbox">

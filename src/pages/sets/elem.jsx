@@ -29,14 +29,15 @@ export function DslFig({ av, t, C, uid = "q", className = "" }) {
   );
 }
 
-/** 문항: 발문(보기는 답 칸이 그린다) + 문제 때 그림 */
-export function ElemQuestion({ it, C }) {
+/** 문항: 발문(보기는 답 칸이 그린다) + 문제 때 그림 — 문제 그림은 다른 컨셉 문제처럼 늘 흰 종이 칸(.fig-stage)이라
+ *  어두운 테마에서도 밝은 테마 선(검은 선)으로 그린다(어두운 테마 선은 흰 종이 위에서 거의 안 보임). 전개(DslPlayer)는 테마 그대로. */
+export function ElemQuestion({ it }) {
   const av = it.av;
   const t0 = useMemo(() => Math.max(0, l10Plan(av).plan[0] - 1), [av]);
   return (
     <>
       <div className="cs-qt" dangerouslySetInnerHTML={{ __html: mathHtml(it.stem || av.q) }} />
-      {av.fig && <div className="fig-stage cs-qfig cs-elfig"><DslFig av={av} t={t0} C={C} uid={`q${it.id}`} /></div>}
+      {av.fig && <div className="fig-stage cs-qfig cs-elfig"><DslFig av={av} t={t0} C={PALETTE.light} uid={`q${it.id}`} /></div>}
     </>
   );
 }
