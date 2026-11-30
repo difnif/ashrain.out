@@ -2438,7 +2438,7 @@ const CINE = (() => {
     return { dx, dy, dw, dh };
   }
   function draw() {
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     g.save();
     if (FX.shake > 0.05) g.translate((Math.random() * 2 - 1) * FX.shake, (Math.random() * 2 - 1) * FX.shake);
@@ -2635,6 +2635,7 @@ const CINE = (() => {
   const img = (n) => A[n] || PAINT.get(n);
   const HZ = { 'hd-sea': 0.5, 'hd-city': 0.64, 'js-road': 0.56, 'js-left': 0.55, 'js-right': 0.55 };
   const hzOf = (n) => (A[n] && PARAMS.pano && PARAMS.pano[n] && +PARAMS.pano[n].horizon) || (A[n] ? 0.5 : HZ[n]) || 0.5;
+  const vxOf = (n) => (A[n] && PARAMS.pano && PARAMS.pano[n] && +PARAMS.pano[n].vx) || 0.5;      // 길이 모이는 점(앞사람이 서는 자리)
 
   // ── 장면 ① 꿈 — 어둠, 그리고 금 ──
   const VD = { gray: 0, crack: 0, glow: 0, zoom: 1 };
@@ -2767,7 +2768,7 @@ const CINE = (() => {
   }
   function drawFront(tr) {
     const id = frontOf(S.who).id, b = tinted(id, 'b'), s = tinted(id, 's'), f = tinted(id, 'f'); if (!b && !f) return;
-    const hh = FP.s * tr.dh, px = tr.dx + 0.5 * tr.dw, fy = tr.dy + (hzOf(PN.name) + 0.9 * FP.s) * tr.dh, t = FP.turn;      // 같은 키라면 그 사람의 눈은 내 눈높이(수평선)에 온다
+    const hh = FP.s * tr.dh, px = tr.dx + vxOf(PN.name) * tr.dw, fy = tr.dy + (hzOf(PN.name) + 0.9 * FP.s) * tr.dh, t = FP.turn;      // 같은 키라면 그 사람의 눈은 내 눈높이(수평선)에 온다
     g.save(); g.globalAlpha = FP.a * 0.6; g.fillStyle = '#03040c'; g.beginPath(); g.ellipse(px, fy, hh * 0.19, hh * 0.032, 0, 0, 7); g.fill(); g.restore();
     const one = (im, a, sx) => { if (!im || a <= 0.004) return; const ww = (im.width / im.height) * hh * sx; g.save(); g.globalAlpha = FP.a * a; g.drawImage(im, px - ww / 2, fy - hh, ww, hh); g.restore(); };
     if (t <= 0) one(b || f, 1, 1);
@@ -2876,45 +2877,44 @@ const CINE = (() => {
     if (at('hd')) {
       chapter('hd'); scene = scenePano; reset({ vig: 0.3, lid: 1 }); Object.assign(PN, { whip: null, fade: null, glint: 0, bokeh: 0 }); FP.a = 0;
       SND.loop('sea', SEA); SND.vol('sea', 0.1, 2);
-      setCard('hd-sky', { x: 0.5, y: 0.5, z: 1.14 });
+      setCard('hd-sky', { x: 0.58, y: 0.46, z: 1.16 });
       me.beat = 'sky';
       yield 0.4; yield tw(FX, { lid: 0.72 }, 0.3, E.out); yield tw(FX, { lid: 0.95 }, 0.2); yield 0.12;
-      tw(FX, { sway: 1 }, 2); tw(V, { z: 1.0, x: 0.53 }, 9, E.o2);
+      tw(FX, { sway: 1 }, 2); tw(V, { z: 1.02, x: 0.48, y: 0.5 }, 10, E.o2);
       yield tw(FX, { lid: 0 }, 1.1, E.out);
       yield* line('그 순간 하늘이 보였다.', { hold: 2.6 });
       me.beat = 'situp';
-      const up = fork(whipTo('hd-sea', { x: 0.5, y: 0.5, z: 1.06 }, 0, 1, 1.5));
+      const up = fork(whipTo('hd-sea', { x: 0.5, y: 0.5, z: 1.1 }, 0, 1, 1.5));
       yield* line('누워있는 몸을 일으켜 정면을 보았다.', { hold: 2.0 }); yield up;
       me.beat = 'where';
-      fork((function* () { yield tw(V, { x: 0.43 }, 1.7); yield 0.3; yield tw(V, { x: 0.57 }, 2.4); yield 0.3; yield tw(V, { x: 0.5 }, 1.4); })());
+      const lk = fork((function* () { yield tw(V, { x: 0.36, z: 1.34 }, 1.9); yield 0.4; yield tw(V, { x: 0.64 }, 2.8); yield 0.4; yield tw(V, { x: 0.5, y: 0.52, z: 1.18 }, 1.8); })());      // 두리번
       yield* line('여기가 어디일까.', { hold: 2.2 });
-      tw(V, { x: 0.5, y: 0.52, z: 1.1 }, 3);
-      yield* line('아마 와본 적 있는 곳 같은데..', { hold: 2.2 });
-      me.beat = 'sunset'; tw(V, { x: 0.45, y: 0.26, z: 1.3 }, 3.4);
+      yield* line('아마 와본 적 있는 곳 같은데..', { hold: 2.2 }); kill(lk);
+      me.beat = 'sunset'; tw(V, { x: 0.64, y: 0.26, z: 1.9 }, 3.6);
       yield* line('노을로 붉어지는 하늘', { hold: 2.6 });
-      tw(V, { x: 0.63, y: 0.22, z: 1.38 }, 4.6, E.io);
+      tw(V, { x: 0.34, y: 0.26, z: 1.9 }, 5, E.io);
       yield* line('푸르름과 붉음이 서로 뒤엉킨다.', { hold: 3.0 });
-      me.beat = 'seaView'; tw(V, { x: 0.5, y: 0.66, z: 1.32 }, 3.4); tw(PN, { glint: 1 }, 3); SND.vol('sea', 0.16, 2);
+      me.beat = 'seaView'; tw(V, { x: 0.52, y: 0.64, z: 1.42 }, 3.4); tw(PN, { glint: 1 }, 3); SND.vol('sea', 0.16, 2);
       yield* line('바다는 보랏빛으로 일렁이고', { hold: 2.8 });
-      tw(V, { x: 0.5, y: 0.95, z: 1.24 }, 2.8); tw(PN, { glint: 0 }, 2);
+      tw(V, { x: 0.4, y: 0.92, z: 1.36 }, 2.8); tw(PN, { glint: 0 }, 2);
       yield* line('나는 모래사장에 앉아있다.', { hold: 2.4 });
       me.beat = 'turnBack';
       yield tw(V, { y: 0.56, z: 1.1 }, 0.55, E.o2);
-      const back = fork((function* () { const mid = A['hd-right']; if (mid) yield* whipTo('hd-right', { x: 0.5, y: 0.56, z: 1.1 }, 1, 0, 0.3); yield* whipTo('hd-city', { x: 0.3, y: 0.62, z: 1.14 }, 1, 0, mid ? 0.34 : 0.55); })());
+      const back = fork((function* () { const mid = A['hd-right']; if (mid) yield* whipTo('hd-right', { x: 0.5, y: 0.56, z: 1.1 }, 1, 0, 0.3); yield* whipTo('hd-city', { x: 0.3, y: 0.72, z: 1.5 }, 1, 0, mid ? 0.34 : 0.55); })());
       yield* line('등을 돌려 보니,', { hold: 1.4 }); yield back;
       me.beat = 'city'; SND.loop('crowd', { type: 'bandpass', f: 300, q: 0.5, lfo: 0.31, depth: 0.012 }); SND.vol('crowd', 0.05, 2); SND.vol('sea', 0.07, 2);
-      tw(V, { x: 0.7 }, 5, E.io);
+      tw(V, { x: 0.68, y: 0.74 }, 5.2, E.io);
       yield* line('뒤로는 사람들이 북적이는 도시,', { hold: 3.0 });
-      tw(V, { x: 0.56, y: 0.3, z: 1.28 }, 3.8);
+      tw(V, { x: 0.3, y: 0.3, z: 1.36 }, 4.2);
       yield* line('화려한 간판과 호텔 건물들이 즐비한', { hold: 3.0 });
       tw(V, { x: 0.5, y: 0.5, z: 1.0 }, 2.8);
       yield* line('여기는 해운대 해수욕장 같다.', { hold: 2.6 });
-      me.beat = 'stand'; tw(V, { y: 0.56, z: 1.03 }, 1.6);
+      me.beat = 'stand'; tw(V, { y: 0.58, z: 1.06 }, 1.6);
       yield* line('내가 여기에 왜 있는지는 몰라도', { hold: 1.8 });
       const st = fork((function* () {       // 일어선다 — 숙였다가, 흔들리며 눈이 높아진다
         yield 0.5; SND.rustle();
-        yield tw(V, { y: 0.6, z: 1.08, roll: -0.012 }, 0.5, E.o2);
-        tw(V, { rise: 0.1 }, 1.25, E.out); tw(V, { y: 0.47, z: 1.04 }, 1.25, E.out);
+        yield tw(V, { y: 0.64, z: 1.12, roll: -0.012 }, 0.5, E.o2);
+        tw(V, { rise: 0.1 }, 1.25, E.out); tw(V, { y: 0.5, z: 1.06 }, 1.25, E.out);
         yield tw(V, { roll: 0.02 }, 0.4, E.o2); SND.step(0); yield tw(V, { roll: -0.013 }, 0.42); SND.step(1); yield tw(V, { roll: 0 }, 0.5, E.o2);
       })());
       yield* line('일단 일어서야겠다.', { hold: 2.4 }); yield st;
@@ -2934,39 +2934,39 @@ const CINE = (() => {
       if (from === 'js') { setCard('js-road', { x: 0.5, y: 0.56, z: 1.1 }); PN.bokeh = 0; FX.black = 1; tw(FX, { black: 0 }, 1.2); }
       SND.loop('river', { type: 'lowpass', f: 340, q: 0.4, lfo: 0.09, depth: 0.02 }); SND.vol('river', 0.06, 2);
       SND.loop('hum', { osc: [[92, 'sine', 1], [138, 'sine', 0.3]], lfo: 0.17, depth: 0.004 }); SND.vol('hum', 0.014, 3);
-      me.beat = 'road'; tw(V, { y: 0.63, z: 1.22 }, 3.6);
+      me.beat = 'road'; tw(V, { x: vxOf('js-road'), y: 0.64, z: 1.36 }, 3.8);
       yield* line('눈 앞에 보이는 차도.', { hold: 2.4 });
-      const lr = fork((function* () { yield tw(V, { x: 0.16, y: 0.6 }, 1.5); yield 0.5; yield tw(V, { x: 0.84 }, 2.2); yield 0.5; yield tw(V, { x: 0.5 }, 1.3); })());
-      yield* line('양 옆으로 흐르는 강.', { hold: 4.6 }); kill(lr);
+      const lr = fork((function* () { yield tw(V, { x: 0.2, y: 0.56, z: 1.6 }, 1.6); yield 0.5; yield tw(V, { x: 0.8 }, 2.4); yield 0.5; yield tw(V, { x: 0.5, z: 1.3 }, 1.4); })());
+      yield* line('양 옆으로 흐르는 강.', { hold: 5.2 }); kill(lr);
       tw(V, { x: 0.5, y: 0.5, z: 1.05 }, 2.2);
       yield* line('여기는 한강다리인가.', { hold: 2.2 });
       me.beat = 'up';
-      const u1 = fork(whipTo('js-up', { x: 0.5, y: 0.62, z: 1.08 }, 0, -1, 0.7));
-      yield* line('내 머리 위로도 다리가 보이고,', { hold: 2.6 }); yield u1; tw(V, { y: 0.42, x: 0.56 }, 2.4);
+      const u1 = fork(whipTo('js-up', { x: 0.52, y: 0.6, z: 1.12 }, 0, -1, 0.7));
+      yield* line('내 머리 위로도 다리가 보이고,', { hold: 2.6 }); yield u1; tw(V, { y: 0.4, x: 0.44, z: 1.2 }, 3);
       yield 0.5;
       me.beat = 'left';
-      const l1 = fork((function* () { yield* whipTo('js-road', { x: 0.3, y: 0.52, z: 1.08 }, 0, 1, 0.32); yield* whipTo('js-left', { x: 0.62, y: 0.55, z: 1.08 }, -1, 0, 0.42); tw(V, { x: 0.4 }, 5, E.io); })());
+      const l1 = fork((function* () { yield* whipTo('js-road', { x: 0.3, y: 0.52, z: 1.08 }, 0, 1, 0.32); yield* whipTo('js-left', { x: 0.62, y: 0.6, z: 1.2 }, -1, 0, 0.42); tw(V, { x: 0.3, y: 0.72, z: 1.5 }, 5, E.io); })());
       yield* line('왼편에는 빛나는 섬이 세 개 있고,', { hold: 3.4 }); yield l1;
       me.beat = 'right';
-      const r1 = fork((function* () { yield* whipTo('js-road', { x: 0.5, y: 0.54, z: 1.08 }, 1, 0, 0.3); yield* whipTo('js-right', { x: 0.36, y: 0.55, z: 1.08 }, 1, 0, 0.42); tw(V, { x: 0.62 }, 5, E.io); })());
+      const r1 = fork((function* () { yield* whipTo('js-road', { x: 0.5, y: 0.54, z: 1.08 }, 1, 0, 0.3); yield* whipTo('js-right', { x: 0.34, y: 0.5, z: 1.1 }, 1, 0, 0.42); tw(V, { x: 0.66, z: 1.18 }, 5, E.io); })());
       yield* line('오른편에는 강물, 그리고 건너에는 도시', { hold: 3.4 }); yield r1;
       me.beat = 'banpo';
       const b1 = fork(whipTo('js-road', { x: 0.5, y: 0.5, z: 1.06 }, -1, 0, 0.5));
       yield* line('아마 반포대교 같아.', { hold: 2.2 }); yield b1;
-      fork((function* () { yield tw(V, { y: 0.66 }, 1.2); yield 0.5; yield tw(V, { y: 0.52 }, 1.4); })());
-      yield* line('이게 무슨 일이지..', { hold: 2.8 });
+      const dn = fork((function* () { yield tw(V, { y: 0.66, z: 1.2 }, 1.2); yield 0.5; yield tw(V, { y: 0.52, z: 1.1 }, 1.4); })());
+      yield* line('이게 무슨 일이지..', { hold: 2.8 }); kill(dn);
       // ── 앞사람 ──
       me.beat = 'person'; tweens = tweens.filter((q) => q.obj !== V);
       if (A.turn) {
         FP.vid = true; try { A.turn.loop = false; A.turn.pause(); A.turn.currentTime = 0; } catch (e) {}
         PN.fade = { im: A.turn, v: { x: 0.5, y: 0.5, z: 1.02, roll: 0, rise: 0 }, p: 0 }; tw(V, { x: 0.5, y: 0.5, z: 1.02 }, 1.4);
         yield tw(PN.fade, { p: 1 }, 1.4); PN.cur = A.turn; PN.name = 'turn'; PN.fade = null;
-      } else { tw(FP, { a: 1 }, 1.6, E.o2); tw(V, { x: 0.5, y: 0.56, z: 1.12 }, 2.4); }
+      } else { tw(FP, { a: 1 }, 1.6, E.o2); tw(V, { x: vxOf('js-road'), y: hzOf('js-road') + 0.04, z: 1.25 }, 2.4); }
       yield* line('아무리 생각해도 이상해서 앞에 있는 사람을 불러서 물어봐야겠다.', { hold: 2.8 });
       tweens = tweens.filter((q) => q.obj !== V);
       // ── 걸어간다(여기서부터 플레이어가 걷는다) → “저기.. 저기요!!” ──
       me.beat = 'walk'; hint('길게 눌러 걸어가기'); me.walkP = 0; holding = false; WK.b = 0;
-      let ph = 0, steps = 0, shout = null, auto = false; const z0 = V.z, y0 = V.y;
+      let ph = 0, steps = 0, shout = null, auto = false; const z0 = V.z, y0 = V.y, x0 = V.x;
       while (true) {
         const go = fwd() || auto;
         if (go) {
@@ -2976,7 +2976,7 @@ const CINE = (() => {
         }
         WK.b += ((go ? 1 : 0) - WK.b) * Math.min(1, lastStep * 8);
         const k = E.o2(me.walkP);
-        V.z = z0 + 0.14 * k; V.y = y0 + Math.abs(Math.sin(ph)) * 0.007 * WK.b + 0.02 * k; V.roll = Math.sin(ph) * 0.006 * WK.b; V.x = 0.5 + Math.sin(ph) * 0.003 * WK.b;
+        V.z = z0 + 0.14 * k; V.y = y0 + Math.abs(Math.sin(ph)) * 0.007 * WK.b + 0.02 * k; V.roll = Math.sin(ph) * 0.006 * WK.b; V.x = x0 + Math.sin(ph) * 0.003 * WK.b;
         FP.s = 0.27 + 0.25 * k;
         if (!shout && me.walkP > 0.14) { me.beat = 'shout'; auto = true; shout = fork(line('“저기.. 저기요!!”', { center: true, cls: 'shout', rate: 9, hold: 1e9, keep: true, noSkip: true })); }
         if (shout && me.walkP >= 0.62 && me.typed) break;
@@ -3061,6 +3061,15 @@ const CINE = (() => {
       colLayout(); return true;
     }
     return false;
+  }
+  function inner(r) {                     // 칸 안의 한 점(가운데 줄에서 가장 가운데에 가까운 곳)
+    const [bx0, by0, bx1, by1] = CL.bb[r], w = CL.w, cx = (bx0 + bx1) >> 1, cy = (by0 + by1) >> 1;
+    for (let d = 0; d <= by1 - by0; d++) for (const y of d ? [cy - d, cy + d] : [cy]) {
+      if (y < by0 || y > by1) continue; let best = -1;
+      for (let x = bx0; x <= bx1; x++) if (CL.lab[y * w + x] === r && (best < 0 || Math.abs(x - cx) < Math.abs(best - cx))) best = x;
+      if (best >= 0) return [best, y];
+    }
+    return [cx, cy];
   }
   function colLayout() {
     if (!CL.ready) return;
@@ -3149,7 +3158,7 @@ const CINE = (() => {
     if (CL.lineA > 0.004) { g.globalCompositeOperation = 'multiply'; g.globalAlpha = CL.lineA; g.drawImage(CL.src, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     if (!CL.locked && CL.hintT > 5 && colPct() < 0.985) {        // 한동안 가만있으면 — 아직 흰 칸 하나를 살며시 짚어 준다
       let best = 0; for (const rr of CL.big) if (CL.col[rr] < 0 && (!best || CL.area[rr] > CL.area[best])) best = rr;
-      if (best) { const [bx0, by0, bx1, by1] = CL.bb[best]; let hx = (bx0 + bx1) >> 1, hy = (by0 + by1) >> 1; if (CL.lab[hy * CL.w + hx] !== best) { for (let xx = bx0; xx <= bx1; xx++) if (CL.lab[hy * CL.w + xx] === best) { hx = xx; break; } }
+      if (best) { const [hx, hy] = inner(best);
         const sx = r.x + (hx / CL.w) * r.w, sy = r.y + (hy / CL.h) * r.h, k = (clock * 0.8) % 1; g.strokeStyle = `rgba(90,80,100,${0.5 * (1 - k)})`; g.lineWidth = 2.5; g.beginPath(); g.arc(sx, sy, 10 + 26 * k, 0, 7); g.stroke(); }
     }
   }
@@ -3212,7 +3221,7 @@ const CINE = (() => {
     walk: (on) => { me.dbgWalk = !!on; },
     colTap: (x, y) => colTap(x, y),
     colPick: (i) => { CL.pick = i; colUI(); },
-    colSpots: () => (CL.ready ? CL.big.map((r) => { const [bx0, by0, bx1, by1] = CL.bb[r]; let hx = (bx0 + bx1) >> 1; const hy = (by0 + by1) >> 1; if (CL.lab[hy * CL.w + hx] !== r) for (let xx = bx0; xx <= bx1; xx++) if (CL.lab[hy * CL.w + xx] === r) { hx = xx; break; } return [hx, hy, r, CL.lab[hy * CL.w + hx] === r ? 1 : 0]; }) : []),
+    colSpots: () => (CL.ready ? CL.big.map((r) => { const [hx, hy] = inner(r); return [hx, hy, r, CL.lab[hy * CL.w + hx] === r ? 1 : 0]; }) : []),
     colDone: () => { if (CL.on && !CL.locked) CL.finish = true; },
     colRect: () => ({ ...CL.rect }),
   });
