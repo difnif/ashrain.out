@@ -122,6 +122,15 @@ async function gameChecks(fr, shot, page, off) {
   if (lum < 0) lum = await shotLum(page, { x: off.x + vp.w * 0.3, y: off.y + vp.h * 0.45, width: vp.w * 0.4, height: vp.h * 0.25 });
   ok(lum > 25, `G2 캔버스에 섬 · 바다가 그려진다(밝기 ${Math.round(lum)})`);
   await shot("sm-title");
+  // O0. 첫 화면 왼쪽 위 — 나(플레이어)의 얼굴 단추(글자 없이). 누르면 고르기 판, 닫으면 그대로 첫 화면
+  const whoBtn = await fr.evaluate(() => { const b = document.querySelector("#who"), m = b && b.querySelector(".me"), r = b && b.getBoundingClientRect(); return b ? { text: b.innerText.trim(), bg: m ? m.style.backgroundImage : "", x: r.x, y: r.y, w: r.width } : null; });
+  await fr.locator("#who").click();
+  u = await untilUi((x) => x.sheet, 2000);
+  const nWho0 = await fr.locator("#sheet .pgrid.people .pc").count();
+  await fr.locator("#sheet .row .btn.pri").click();
+  s = await S();
+  ok(whoBtn && whoBtn.text === "" && /people\/w-p1-0-f\.webp/.test(whoBtn.bg) && whoBtn.x < 80 && whoBtn.y < 80 && u.sheet && nWho0 === 76 && s.mode === "title" && s.step === 0,
+    `O0 첫 화면 왼쪽 위에 나의 얼굴 단추 — 누르면 고르기 판(${nWho0}명), 닫으면 그대로 첫 화면`);
   await fr.locator("#go").click({ force: true });
   const DREAM = "어느 날, 꿈에서 내가 나에게 이렇게 말을 했다.";
   s = await until((x) => x.mode === "play" && x.sub === DREAM, 3000);
@@ -400,6 +409,35 @@ async function gameChecks(fr, shot, page, off) {
   const face = await fr.evaluate(() => { const m = document.querySelector("#sheet h3 .me"); return m ? m.style.backgroundImage : ""; });
   ok(/jindo-f\.webp/.test(face), "N10 공책 머리에 고른 친구의 얼굴");
   await fr.evaluate(() => { document.querySelector("#sheetOv").hidden = true; });
+
+  // O. 나(플레이어) — 미드저니 사람 76명 · 고르기 판 · 3D에서 보는 쪽에 따라 앞 · 옆 · 뒤
+  s = await S();
+  ok(s.people === 76 && s.who === "w-p1-0" && s.front === "m-p3-0", `O1 사람 ${s.people}명 · 처음 나는 w-p1-0 · 잠수교 앞사람은 반대 성별 짝 번호(${s.front})`);
+  await fr.locator("#btnTune").click(); await untilUi((x) => x.tune, 2000);
+  const tuneTxt = await fr.locator("#tune").innerText();
+  ok(/\n나\n|^나$|나\s*\n/m.test(tuneTxt) && /검은 긴 머리 · 하늘색 후드/.test(tuneTxt) && /부스스한 검은 머리/.test(tuneTxt), "O2 다듬기에 '나'(지금 모습 · 앞사람)");
+  await fr.locator("#tune [data-people]").click();
+  u = await untilUi((x) => x.sheet, 2000);
+  const cnt = async (g) => { await fr.locator(`#sheet .pchips button[data-g="${g}"]`).click(); return fr.locator("#sheet .pgrid .pc").count(); };
+  const nW = await cnt("w"), nM = await cnt("m"), nFa = await cnt("fashion"), nFt = await cnt("fantasy"), nA = await cnt("all");
+  ok(u.sheet && nA === 76 && nW === 39 && nM === 37 && nFa === 16 && nFt === 20, `O3 고르기 판 — 전체 ${nA} · 여 ${nW} · 남 ${nM} · 하이패션 ${nFa} · 화려 · 판타지 ${nFt}`);
+  await fr.locator('#sheet .pgrid .pc[data-who="m-p3-3"]').click();
+  s = await until((x) => x.who === "m-p3-3", 2000);
+  ok(s.who === "m-p3-3" && s.front === "w-p1-3" && /검은 울프컷 · 가죽 재킷/.test(await fr.locator("#sheet .pnow").innerText()), "O4 누르면 바로 그 사람으로(m-p3-3 · 앞사람은 w-p1-3)");
+  await shot("sm-people");
+  await fr.locator("#sheet .row .btn.pri").click();
+  if (WITH_ART) { s = await until((x) => x.whoImgs === 3, 6000); ok(s.whoImgs === 3, `O5 앞 · 옆 · 뒤 그림 셋을 받는다(${s.whoImgs})`); }
+  await dbg("put", 6.5, 9.5); await dbg("aim", 6, 5); await dbg("petPut", 8.6, 10.4); await fr.waitForTimeout(300);
+  await dbg("heroFace", 0, 1, 8); await fr.waitForTimeout(250); const hf = (await dbg("w3")).heroV;
+  await shot("sm-hero-front");
+  await dbg("heroFace", 0, -1, 8); await fr.waitForTimeout(250); const hb = (await dbg("w3")).heroV;
+  ok(hf && hf.id === "m-p3-3" && hf.view === "f" && hb.view === "b", `O6 사진기 쪽을 보면 앞모습 · 등지면 뒷모습(${hf && hf.view} · ${hb && hb.view})`);
+  await dbg("heroFace", 1, 0, 8); await fr.waitForTimeout(250); const hr = (await dbg("w3")).heroV;
+  await shot("sm-hero-side");
+  await dbg("heroFace", -1, 0, 8); await fr.waitForTimeout(250); const hl = (await dbg("w3")).heroV;
+  ok(hr.view === "s" && hl.view === "s" && !hr.mir && hl.mir && (!WITH_ART || (hr.w > 0 && hl.w < 0)), `O7 옆으로 서면 옆모습 — 오른쪽을 보면 그대로, 왼쪽이면 뒤집는다(${hr.w} · ${hl.w})`);
+  if (WITH_ART) ok(hf.img && hr.img && hb.img && hf.h > 1.4 && hf.h < 1.7, `O8 3D 주인공은 고른 사람의 그림 — 키 ${hf.h}칸`);
+  await dbg("heroFace", 0, -1, 1);
   await dbg("save");
 }
 
@@ -438,6 +476,7 @@ async function gameChecks(fr, shot, page, off) {
       await page.waitForFunction(() => window.__seum && window.__seum(), null, { timeout: 20000 });
       const s = await page.evaluate(() => window.__seum());
       ok(s.mode === "title" && s.step >= 6 && s.blocks === 4 && s.plants.length === 2 && s.arch.length === 1, "S1 새로고침해도 땅이 그대로(심은 것 · 쌓은 것 · 공책)");
+      ok(s.who === "m-p3-3" && /people\/m-p3-3-f\.webp/.test(await page.evaluate(() => { const m = document.querySelector("#who .me"); return m ? m.style.backgroundImage : ""; })), "O9 새로고침해도 고른 나(m-p3-3) — 첫 화면 얼굴도");
     } else {
       await mockSupabase(page);
 

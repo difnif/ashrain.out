@@ -105,6 +105,12 @@ button{font:inherit;color:inherit}
 .pgrid .pc span{font-size:11.5px;font-weight:700;line-height:1.2;text-align:center;word-break:keep-all}
 .pgrid .pc.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset;background:var(--paper)}
 .sheet .pnow{font-size:12.5px;color:var(--mut);margin:-4px 0 10px}
+.pgrid.people{grid-template-columns:repeat(auto-fill,minmax(78px,1fr))}
+.pgrid.people .pc i{width:60px;height:100px;background-size:1000% 800%}
+/* 첫 화면 왼쪽 위 — 나(플레이어)의 얼굴. 누르면 고르기 판(글자는 '들어 보세요'뿐이게 얼굴만) */
+#who{pointer-events:auto;position:absolute;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));width:46px;height:46px;border-radius:50%;padding:3px;cursor:pointer;
+  border:1px solid rgba(255,236,214,.5);background:rgba(20,22,44,.3);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#who .me{display:block;width:38px;height:38px;border-radius:50%;background-color:rgba(255,236,214,.16);background-repeat:no-repeat}
 .sheet textarea{width:100%;min-height:120px;resize:none;border:1px solid var(--line);border-radius:12px;background:var(--paper2);color:var(--ink);
   font-family:var(--f-hand);font-size:26px;line-height:1.25;padding:10px 12px;outline:none;-webkit-user-select:text;user-select:text;touch-action:auto}
 .sheet .cnt{font-size:11.5px;color:var(--mut);text-align:right;margin-top:4px}
@@ -186,6 +192,7 @@ body.w3 #sub{bottom:max(176px,calc(env(safe-area-inset-bottom) + 168px))}
     <svg viewBox="0 0 24 24" fill="none" stroke="#FFF1E2" stroke-width="1.7" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>
   </button>
   <div class="cap">들어 보세요</div>
+  <button id="who" type="button" aria-label="나 — 모습 고르기"></button>
 </div>
 
 <div id="veil"></div>
@@ -280,7 +287,7 @@ const DAY = 86400000;
 function fresh() {
   const t = Date.now();
   return { v: 1, made: t, last: t, step: 0, flags: {}, av: { x: 6.5, y: 6.5 }, soil: {}, blocks: {}, plants: {}, memos: [], arch: [],
-    held: null, props: {}, tune: { ...DEF_TUNE }, off: 0, nid: 1, built: 0, pet: 'alpaca' };
+    held: null, props: {}, tune: { ...DEF_TUNE }, off: 0, nid: 1, built: 0, pet: 'alpaca', who: 'w-p1-0' };
 }
 function sanitize(d) {
   if (!d || typeof d !== 'object' || d.v !== 1) return null;
@@ -292,6 +299,7 @@ function sanitize(d) {
   for (const f of ['soil', 'blocks', 'plants', 'props', 'flags']) if (typeof s[f] !== 'object' || Array.isArray(s[f])) s[f] = {};
   if (!s.av || !isFinite(s.av.x) || !isFinite(s.av.y)) s.av = { x: 6.5, y: 6.5 };
   if (typeof s.pet !== 'string') s.pet = 'alpaca';
+  if (typeof s.who !== 'string') s.who = 'w-p1-0';
   return s;
 }
 let saveT = 0;
@@ -504,6 +512,111 @@ function loadPet(id) {
 }
 let petDirty = false;
 const petImg = (v) => { const o = S && PIMG[petOf(S.pet).id]; return o && o[v] && o[v].naturalWidth ? o[v] : null; };
+// ── 나(플레이어) — 미드저니 사람 세 모습 시트(앞 · 옆 · 뒤)에서 잘라 낸 그림. people/<id>-f|s|b.webp, 옆모습은 늘 오른쪽을 본다 ──
+//  3차 프롬프트의 어른 76명(여 39 · 남 37). d: 앞 · 옆 · 뒤 그림 크기(px, 같은 배율 — 가장 큰 쪽 높이 640), a: 고르기 판(atlas.webp) 자리
+//  gr: daily 일상 · season 계절 · 꿈 · fantasy 화려 · 판타지 · fashion 하이패션. 아역 17명은 '어린 나'를 넣을 때 더한다(게임은 어른으로 시작)
+const PEOPLE = [
+  { id: 'w-p1-0', ko: '검은 긴 머리 · 하늘색 후드', sx: 'w', gr: 'daily', d: [[190,640],[164,638],[179,639]], a: 0 },
+  { id: 'w-p1-1', ko: '애쉬 핑크 단발 · 라일락 원피스', sx: 'w', gr: 'daily', d: [[165,638],[142,640],[163,639]], a: 1 },
+  { id: 'w-p1-2', ko: '밤색 포니테일 · 청재킷', sx: 'w', gr: 'daily', d: [[175,626],[154,640],[166,621]], a: 2 },
+  { id: 'w-p1-3', ko: '은발 땋은 머리 · 베이지 트렌치', sx: 'w', gr: 'daily', d: [[231,640],[227,640],[206,639]], a: 3 },
+  { id: 'w-p1-4', ko: '검은 울프컷 · 가죽 재킷', sx: 'w', gr: 'daily', d: [[168,639],[148,640],[188,639]], a: 4 },
+  { id: 'w-p1-5', ko: '라벤더 웨이브 · 비치는 우비', sx: 'w', gr: 'daily', d: [[263,640],[274,638],[263,637]], a: 5 },
+  { id: 'w-p1-6', ko: '낮은 올림머리 · 한복 재킷', sx: 'w', gr: 'daily', d: [[323,640],[302,638],[335,639]], a: 6 },
+  { id: 'w-p1-7', ko: '꿀색 양 갈래 · 민트 야구 점퍼', sx: 'w', gr: 'daily', d: [[199,640],[136,639],[201,639]], a: 7 },
+  { id: 'w-p1-8', ko: '동그란 안경 · 크림 조끼', sx: 'w', gr: 'daily', d: [[179,637],[142,640],[178,637]], a: 8 },
+  { id: 'w-p1-9', ko: '붉은 긴 머리 · 흰 셔츠', sx: 'w', gr: 'daily', d: [[195,640],[146,634],[186,638]], a: 9 },
+  { id: 'w-p2-0', ko: '웨이브 · 더플코트와 빨간 목도리', sx: 'w', gr: 'season', d: [[215,640],[176,637],[196,636]], a: 10 },
+  { id: 'w-p2-1', ko: '검은 단발 · 하늘색 카디건', sx: 'w', gr: 'season', d: [[212,640],[166,630],[212,626]], a: 11 },
+  { id: 'w-p2-2', ko: '백금발 · 검은 리본 · 검은 코트', sx: 'w', gr: 'season', d: [[270,640],[220,633],[247,638]], a: 12 },
+  { id: 'w-p2-3', ko: '갈색 픽시 · 흰 바람막이', sx: 'w', gr: 'season', d: [[190,637],[135,639],[155,640]], a: 13 },
+  { id: 'w-p2-4', ko: '복숭아빛 긴 머리 · 하트 카디건', sx: 'w', gr: 'season', d: [[232,640],[229,635],[243,636]], a: 14 },
+  { id: 'w-p2-5', ko: '검은 긴 머리 · 초록 벨벳 코트', sx: 'w', gr: 'season', d: [[210,640],[209,636],[207,636]], a: 15 },
+  { id: 'w-p2-6', ko: '구리색 곱슬 · 노란 우비', sx: 'w', gr: 'season', d: [[198,638],[150,640],[190,640]], a: 16 },
+  { id: 'w-p2-7', ko: '검정 · 파랑 반묶음 · 테크웨어', sx: 'w', gr: 'season', d: [[213,638],[158,640],[223,637]], a: 17 },
+  { id: 'w-p2-8', ko: '옆으로 땋은 머리 · 흰 패딩과 귀마개', sx: 'w', gr: 'season', d: [[242,636],[182,637],[238,640]], a: 18 },
+  { id: 'w-p2-9', ko: '청록 포니테일 · 리본 재킷', sx: 'w', gr: 'season', d: [[340,637],[290,640],[336,635]], a: 19 },
+  { id: 'w-p6-0', ko: '은발과 티아라 · 하늘색 드레스', sx: 'w', gr: 'fantasy', d: [[397,629],[356,620],[395,640]], a: 20 },
+  { id: 'w-p6-1', ko: '로즈골드 머리 · 왕실 한복', sx: 'w', gr: 'fantasy', d: [[295,627],[309,631],[366,640]], a: 21 },
+  { id: 'w-p6-2', ko: '보석 비녀 · 진홍 동양 판타지', sx: 'w', gr: 'fantasy', d: [[343,640],[302,640],[324,640]], a: 22 },
+  { id: 'w-p6-3', ko: '분홍 양 갈래 · 무대 의상', sx: 'w', gr: 'fantasy', d: [[415,640],[293,635],[418,636]], a: 23 },
+  { id: 'w-p6-4', ko: '꽃관 · 요정 드레스', sx: 'w', gr: 'fantasy', d: [[477,617],[281,631],[473,640]], a: 24 },
+  { id: 'w-p6-5', ko: '작은 실크해트 · 고딕 드레스', sx: 'w', gr: 'fantasy', d: [[414,640],[367,633],[408,640]], a: 25 },
+  { id: 'w-p6-6', ko: '금발 · 흰 금빛 갑옷 드레스', sx: 'w', gr: 'fantasy', d: [[355,640],[301,622],[380,620]], a: 26 },
+  { id: 'w-p6-7', ko: '검은 단발 · 치파오풍 드레스', sx: 'w', gr: 'fantasy', d: [[425,640],[373,627],[375,629]], a: 27 },
+  { id: 'w-p6-8', ko: '민트 머리 · 마법소녀', sx: 'w', gr: 'fantasy', d: [[398,640],[282,639],[392,639]], a: 28 },
+  { id: 'w-p6-9', ko: '흰 머리 · 천상의 사제', sx: 'w', gr: 'fantasy', d: [[434,632],[381,637],[408,640]], a: 29 },
+  { id: 'w-p7-0', ko: '검은 머리 · 진주 자수 재킷', sx: 'w', gr: 'fashion', d: [[218,640],[184,633],[320,630]], a: 30 },
+  { id: 'w-p7-1', ko: '은발 단발 · 스팽글 코트', sx: 'w', gr: 'fashion', d: [[204,640],[144,639],[183,640]], a: 31 },
+  { id: 'w-p7-2', ko: '밤색 웨이브 · 레이스 블라우스와 벨벳 치마', sx: 'w', gr: 'fashion', d: [[217,640],[208,640],[200,639]], a: 32 },
+  { id: 'w-p7-3', ko: '높은 포니테일 · 버건디 정장', sx: 'w', gr: 'fashion', d: [[122,640],[156,622],[120,629]], a: 33 },
+  { id: 'w-p7-4', ko: '복숭아빛 머리 · 튤 치마', sx: 'w', gr: 'fashion', d: [[270,640],[236,638],[253,637]], a: 34 },
+  { id: 'w-p7-5', ko: '파랑 브릿지 · 홀로그램 재킷', sx: 'w', gr: 'fashion', d: [[219,640],[174,637],[211,637]], a: 35 },
+  { id: 'w-p7-6', ko: '올림머리 · 에메랄드 새틴 드레스', sx: 'w', gr: 'fashion', d: [[303,632],[295,633],[279,640]], a: 36 },
+  { id: 'w-p7-7', ko: '꿀색 곱슬 · 분홍 트위드', sx: 'w', gr: 'fashion', d: [[153,637],[120,640],[133,637]], a: 37 },
+  { id: 'w-p7-8', ko: '검은 웨이브 · 흰 레이스와 꽃 모자', sx: 'w', gr: 'fashion', d: [[312,636],[276,640],[364,636]], a: 38 },
+  { id: 'm-p3-0', ko: '부스스한 검은 머리 · 하늘색 후드', sx: 'm', gr: 'daily', d: [[187,639],[130,640],[192,640]], a: 39 },
+  { id: 'm-p3-1', ko: '은발 묶음 · 흰 셔츠', sx: 'm', gr: 'daily', d: [[177,640],[111,637],[151,633]], a: 40 },
+  { id: 'm-p3-2', ko: '연갈색 곱슬 · 니트와 낙타색 코트', sx: 'm', gr: 'daily', d: [[210,640],[143,636],[203,637]], a: 41 },
+  { id: 'm-p3-3', ko: '검은 울프컷 · 가죽 재킷', sx: 'm', gr: 'daily', d: [[187,638],[137,640],[187,638]], a: 42 },
+  { id: 'm-p3-4', ko: '안경 · 남색 카디건', sx: 'm', gr: 'daily', d: [[172,640],[128,637],[182,638]], a: 43 },
+  { id: 'm-p3-5', ko: '꿀색 웨이브 · 파스텔 셔츠', sx: 'm', gr: 'daily', d: [[192,640],[113,638],[186,640]], a: 44 },
+  { id: 'm-p3-6', ko: '반묶음 긴 검은 머리 · 한복 재킷', sx: 'm', gr: 'daily', d: [[206,640],[191,633],[185,637]], a: 45 },
+  { id: 'm-p3-7', ko: '연보라 머리 · 별 목도리', sx: 'm', gr: 'daily', d: [[159,638],[117,638],[155,640]], a: 46 },
+  { id: 'm-p3-8', ko: '갈색 머리 · 흰 트랙 재킷', sx: 'm', gr: 'daily', d: [[190,640],[131,637],[180,632]], a: 47 },
+  { id: 'm-p3-9', ko: '짙은 빨강 머리 · 숯색 코트', sx: 'm', gr: 'daily', d: [[183,640],[140,632],[178,634]], a: 48 },
+  { id: 'm-p4-0', ko: '밤색 곱슬 · 초록 니트 조끼', sx: 'm', gr: 'season', d: [[168,639],[120,640],[165,636]], a: 49 },
+  { id: 'm-p4-1', ko: '흑백 투톤 · 테크웨어', sx: 'm', gr: 'season', d: [[218,640],[138,634],[206,635]], a: 50 },
+  { id: 'm-p4-2', ko: '넘긴 검은 머리 · 베이지 트렌치', sx: 'm', gr: 'season', d: [[180,640],[135,625],[185,627]], a: 51 },
+  { id: 'm-p4-3', ko: '민트 머리 · 야구 점퍼', sx: 'm', gr: 'season', d: [[215,640],[126,638],[199,633]], a: 52 },
+  { id: 'm-p4-4', ko: '은발 긴 땋은 머리 · 흰 코트', sx: 'm', gr: 'season', d: [[261,640],[179,626],[317,626]], a: 53 },
+  { id: 'm-p4-5', ko: '애쉬 브라운 · 데님 재킷', sx: 'm', gr: 'season', d: [[193,640],[122,630],[185,634]], a: 54 },
+  { id: 'm-p4-6', ko: '동그란 안경 · 긴 니트 카디건', sx: 'm', gr: 'season', d: [[211,639],[128,637],[186,640]], a: 55 },
+  { id: 'm-p4-7', ko: '젖은 머리 · 투명 우산', sx: 'm', gr: 'season', d: [[306,631],[274,640],[300,636]], a: 56 },
+  { id: 'm-p4-8', ko: '갈색 머리 · 흰 패딩과 빨간 목도리', sx: 'm', gr: 'season', d: [[306,638],[156,640],[195,637]], a: 57 },
+  { id: 'm-p4-9', ko: '푸른 검은 머리 · 흰 크롭 재킷', sx: 'm', gr: 'season', d: [[201,640],[138,626],[209,628]], a: 58 },
+  { id: 'm-p8-0', ko: '은발 · 흰 금빛 왕자 제복', sx: 'm', gr: 'fantasy', d: [[328,640],[248,626],[299,624]], a: 59 },
+  { id: 'm-p8-1', ko: '상투 · 왕실 한복', sx: 'm', gr: 'fantasy', d: [[451,635],[280,640],[384,636]], a: 60 },
+  { id: 'm-p8-2', ko: '진홍 긴 머리 · 동양 검객', sx: 'm', gr: 'fantasy', d: [[401,640],[314,635],[478,632]], a: 61 },
+  { id: 'm-p8-3', ko: '파스텔 파랑 · 무대 의상', sx: 'm', gr: 'fantasy', d: [[194,640],[142,622],[197,627]], a: 62 },
+  { id: 'm-p8-4', ko: '백금발 · 별 자수 연미복', sx: 'm', gr: 'fantasy', d: [[523,634],[256,638],[445,640]], a: 63 },
+  { id: 'm-p8-5', ko: '검은 머리 빨간 눈 · 고딕 코트', sx: 'm', gr: 'fantasy', d: [[185,640],[153,634],[179,630]], a: 64 },
+  { id: 'm-p8-6', ko: '금발 · 흰 기사 갑옷', sx: 'm', gr: 'fantasy', d: [[312,639],[267,640],[361,633]], a: 65 },
+  { id: 'm-p8-7', ko: '검은 머리 · 차이나 칼라 재킷과 부채', sx: 'm', gr: 'fantasy', d: [[273,640],[232,622],[241,626]], a: 66 },
+  { id: 'm-p8-8', ko: '민트 머리 · 마법 왕자', sx: 'm', gr: 'fantasy', d: [[390,640],[286,636],[404,629]], a: 67 },
+  { id: 'm-p8-9', ko: '흰 머리 · 천상의 사제', sx: 'm', gr: 'fantasy', d: [[429,640],[314,620],[383,629]], a: 68 },
+  { id: 'm-p9-0', ko: '검은 머리 · 학 자수 검은 코트', sx: 'm', gr: 'fashion', d: [[191,640],[146,636],[185,637]], a: 69 },
+  { id: 'm-p9-1', ko: '은발 언더컷 · 은빛 봄버', sx: 'm', gr: 'fashion', d: [[233,638],[149,640],[235,639]], a: 70 },
+  { id: 'm-p9-2', ko: '밤색 웨이브 · 벨벳 조끼', sx: 'm', gr: 'fashion', d: [[168,640],[109,627],[153,612]], a: 71 },
+  { id: 'm-p9-3', ko: '넘긴 머리 · 버건디 더블 정장', sx: 'm', gr: 'fashion', d: [[179,640],[120,627],[174,627]], a: 72 },
+  { id: 'm-p9-4', ko: '복숭아빛 머리 · 오간자 코트와 진주', sx: 'm', gr: 'fashion', d: [[235,638],[209,640],[292,638]], a: 73 },
+  { id: 'm-p9-5', ko: '파랑 브릿지 · 홀로그램 테크웨어', sx: 'm', gr: 'fashion', d: [[247,634],[175,640],[230,634]], a: 74 },
+  { id: 'm-p9-6', ko: '진주 귀걸이 · 에메랄드 새틴 코트', sx: 'm', gr: 'fashion', d: [[254,640],[134,639],[166,638]], a: 75 },
+];
+const PEOPLE_G = [['all', '전체'], ['w', '여자'], ['m', '남자'], ['daily', '일상'], ['season', '계절 · 꿈'], ['fantasy', '화려 · 판타지'], ['fashion', '하이패션']];
+const PERSON_BASE = ASSET_BASE + 'people/', PERSON_COLS = 10, PERSON_DEF = 'w-p1-0', PERSON_H = 1.62;   // 3D 키(칸) — 가장 큰 모습(640px)이 이 키
+const personOf = (id) => PEOPLE.find((p) => p.id === id) || PEOPLE.find((p) => p.id === PERSON_DEF);
+// 잠수교 앞사람 — 반대 성별의 짝 번호 사람(일상 1 ↔ 3 · 계절 2 ↔ 4 · 판타지 6 ↔ 8 · 하이패션 7 ↔ 9). 짝 번호가 없으면 그 줄의 첫 사람
+const PAIR_LINE = { p1: 'p3', p3: 'p1', p2: 'p4', p4: 'p2', p6: 'p8', p8: 'p6', p7: 'p9', p9: 'p7' };
+function frontOf(id) {
+  const p = personOf(id), [, ln, n] = p.id.split('-'), sx = p.sx === 'w' ? 'm' : 'w', ol = PAIR_LINE[ln];
+  return PEOPLE.find((q) => q.id === `${sx}-${ol}-${n}`) || PEOPLE.find((q) => q.id.startsWith(`${sx}-${ol}-`)) || PEOPLE.find((q) => q.sx === sx);
+}
+const PEIMG = {};   // id → { f, s, b } (CORS로 받은 깨끗한 그림만 3D에 쓴다)
+function loadPerson(id) {
+  const p = personOf(id); if (!p || PEIMG[p.id]) return;
+  const o = PEIMG[p.id] = { n: 0 };
+  for (const v of ['f', 's', 'b']) {
+    const load = (cors) => {
+      const im = new Image(); if (cors) im.crossOrigin = 'anonymous';
+      im.onload = () => { im.__clean = cors; o[v] = im; o.n++; };
+      im.onerror = () => { if (cors) load(false); };
+      im.src = PERSON_BASE + p.id + '-' + v + '.webp';
+    };
+    load(true);
+  }
+}
+const personImg = (v) => { const o = S && PEIMG[personOf(S.who).id]; return o && o[v] && o[v].naturalWidth ? o[v] : null; };
 // 시간대 그림은 제 시간에 머물다가, 바뀔 때만 짧게(BG_FADE 시간) 섞인다 — 구도가 다른 두 장이 오래 겹쳐 보이지 않게
 const BG_SPANS = [['bgNight', 19.75, 4.75], ['bgDawn', 4.75, 7.25], ['bgDay', 7.25, 16.75], ['bgDusk', 16.75, 19.75]];
 const BG_FADE = 0.75;
@@ -1577,6 +1690,55 @@ function setPet(id) {
   const p = PETS.find((q) => q.id === id); if (!p || !S) return false;
   S.pet = p.id; loadPet(p.id); petDirty = true; bgDirty = true; persist(); return true;
 }
+// 나(플레이어) — 고른 사람의 얼굴(앞모습 위쪽)을 동그랗게. 첫 화면 단추 · 고르기 판 머리에
+function personFace(size = 36, id) {
+  const p = personOf(id || (S && S.who)), [w, h] = p.d[0], side = h * 0.17, k = size / side;
+  const me = document.createElement('span'); me.className = 'me'; me.setAttribute('aria-hidden', 'true');
+  me.style.cssText = `width:${size}px;height:${size}px;background-image:url("${PERSON_BASE}${p.id}-f.webp");background-size:${(w * k).toFixed(1)}px ${(h * k).toFixed(1)}px;background-position:${(-(w * k - size) / 2).toFixed(1)}px ${(-h * 0.004 * k).toFixed(1)}px`;
+  return me;
+}
+function updateWhoBtn() { const b = $('#who'); if (!b || !S) return; b.innerHTML = ''; b.appendChild(personFace(38)); b.title = '나 · ' + personOf(S.who).ko; }
+function setWho(id) {
+  const p = PEOPLE.find((q) => q.id === id); if (!p || !S) return false;
+  S.who = p.id; loadPerson(p.id); updateWhoBtn(); persist(); return true;
+}
+// 나 고르기 — 여자 · 남자, 옷 결(일상 · 계절 · 꿈 · 화려 · 판타지 · 하이패션)로 골라 보고, 누르면 바로 바뀐다
+function openPeople() {
+  sheetEl.innerHTML = ''; sheetEl.classList.add('pets');
+  const h3 = document.createElement('h3'); h3.textContent = '나';
+  const now0 = document.createElement('div'); now0.className = 'pnow';
+  const chips = document.createElement('div'); chips.className = 'pchips';
+  const grid = document.createElement('div'); grid.className = 'pgrid people';
+  const rows = Math.ceil(PEOPLE.length / PERSON_COLS);
+  let g = 'all';
+  const say = () => { now0.textContent = '섬에서 걷는 나 · ' + personOf(S.who).ko; h3.querySelectorAll('.me').forEach((x) => x.remove()); h3.prepend(personFace()); };
+  const draw = () => {
+    grid.innerHTML = '';
+    for (const p of PEOPLE.filter((q) => g === 'all' || q.sx === g || q.gr === g)) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pc' + (p.id === S.who ? ' on' : ''); b.dataset.who = p.id;
+      const i = document.createElement('i');
+      i.style.backgroundImage = `url("${PERSON_BASE}atlas.webp")`;
+      i.style.backgroundPosition = `${(p.a % PERSON_COLS) / (PERSON_COLS - 1) * 100}% ${Math.floor(p.a / PERSON_COLS) / Math.max(1, rows - 1) * 100}%`;
+      const t = document.createElement('span'); t.textContent = p.ko.split(' · ')[0];
+      b.title = p.ko; b.append(i, t);
+      b.addEventListener('click', () => { if (setWho(p.id)) { SFX.pop(); say(); grid.querySelectorAll('.pc.on').forEach((x) => x.classList.remove('on')); b.classList.add('on'); } });
+      grid.appendChild(b);
+    }
+  };
+  for (const [k, l] of PEOPLE_G) {
+    const c = document.createElement('button'); c.type = 'button'; c.textContent = l; c.dataset.g = k; if (k === g) c.className = 'on';
+    c.addEventListener('click', () => { g = k; chips.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === c)); draw(); grid.scrollTop = 0; });
+    chips.appendChild(c);
+  }
+  const note = document.createElement('p'); note.className = 'note'; note.textContent = '3D에선 보는 쪽에 따라 앞 · 옆 · 뒤 모습이 바뀌어요. 언제든 다듬기에서 다시 고를 수 있어요.';
+  const row = document.createElement('div'); row.className = 'row';
+  const close = document.createElement('button'); close.className = 'btn pri'; close.type = 'button'; close.textContent = '닫기';
+  close.addEventListener('click', () => { sheetOv.hidden = true; });
+  row.appendChild(close);
+  say(); draw();
+  sheetEl.append(h3, now0, chips, grid, note, row);
+  sheetOv.hidden = false;
+}
 // 함께 다닐 친구 고르기 — 무리별로 골라 보고, 누르면 바로 바뀐다
 function openPets() {
   sheetEl.innerHTML = ''; sheetEl.classList.add('pets');
@@ -1663,6 +1825,8 @@ function openTune() {
   </section>
   <section><b>보기</b><div class="row">${[['behind', '뒷모습'], ['first', '1인칭'], ['iso', '3인칭(위에서)']].map(([v, l]) => `<button class="btn${(t.view || 'behind') === v ? ' pri' : ''}" data-view="${v}">${l}</button>`).join('')}</div>
     <p class="note">${W3.ok ? '3인칭(위에서 보는 땅)은 실내 · 미션용 — 지금은 미리 보기.' : '이 기기에선 3D를 열 수 없어 3인칭으로만 보여요.'}</p></section>
+  <section><b>나</b><div class="row" style="justify-content:space-between;align-items:center"><span data-whoname></span><button class="btn" data-people>바꾸기</button></div>
+    <p class="note">미드저니 사람 ${PEOPLE.length}명(여 ${PEOPLE.filter((p) => p.sx === 'w').length} · 남 ${PEOPLE.filter((p) => p.sx === 'm').length}) — 3D에선 보는 쪽에 따라 앞 · 옆 · 뒤 모습이 바뀐다. 첫 화면 왼쪽 위 얼굴을 눌러도 고를 수 있다. 잠수교의 앞사람(반대 성별 · 짝 번호): <span data-front></span></p></section>
   <section><b>함께 다니는 친구</b><div class="row" style="justify-content:space-between;align-items:center"><span data-petname></span><button class="btn" data-pets>바꾸기</button></div>
     <p class="note">미드저니 동물 ${PETS.length}종 — 3D에선 보는 쪽에 따라 앞 · 옆 · 뒤 모습이 바뀐다. 곁에 있는 친구를 눌러도 고를 수 있다.</p></section>
   <section><b>시간 앞당기기</b><div class="row"><button class="btn" data-jump="600000">+10분</button><button class="btn" data-jump="3600000">+1시간</button><button class="btn" data-jump="${DAY}">+1일</button><button class="btn" data-jump="${7 * DAY}">+1주</button></div>
@@ -1676,6 +1840,9 @@ function openTune() {
   tuneEl.querySelectorAll('.mrow .t').forEach((el, k) => { el.textContent = S.memos[k].x; });
   tuneEl.querySelector('[data-petname]').textContent = petOf(S.pet).ko;
   tuneEl.querySelector('[data-pets]').addEventListener('click', () => { tuneOv.hidden = true; openPets(); });
+  tuneEl.querySelector('[data-whoname]').textContent = personOf(S.who).ko;
+  tuneEl.querySelector('[data-front]').textContent = frontOf(S.who).ko;
+  tuneEl.querySelector('[data-people]').addEventListener('click', () => { tuneOv.hidden = true; openPeople(); });
   tuneEl.querySelectorAll('input[type=number]').forEach((el) => el.addEventListener('change', () => { const v = parseFloat(el.value); if (isFinite(v) && v >= 0) { S.tune[el.dataset.k] = v; persist(); } }));
   tuneEl.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { S.tune.view = b.dataset.view; applyView(); persist(); openTune(); }));
   tuneEl.querySelector('[data-real]').addEventListener('change', (e) => { S.tune.hourMode = e.target.checked ? 'real' : 'fixed'; tuneEl.querySelector('[data-hour]').disabled = e.target.checked; palKey = ''; persist(); });
@@ -1941,8 +2108,9 @@ function begin() {
   persist();
 }
 $('#go').addEventListener('click', begin);
+$('#who').addEventListener('click', (e) => { e.stopPropagation(); SFX.pop(); openPeople(); });
 function afterLoad() {
-  loadPet(S.pet);
+  loadPet(S.pet); loadPerson(S.who); updateWhoBtn();
   AV.x = clamp(+S.av.x || 6.5, 0.5, N - 0.5); AV.y = clamp(+S.av.y || 6.5, 0.5, N - 0.5); AV.path = []; AV.act = null; AV.appear = -99;
   for (const k of Object.keys(propSeen)) delete propSeen[k];
   growAll(); memoTick();
@@ -2178,8 +2346,8 @@ const W3 = (() => {
   const plantH3 = (pl, tex) => (tex.image.height / 2) * (pl.k === 't' ? 0.056 : 0.03);   // 나무는 사람 키보다 크게, 꽃은 무릎께
   const propTex = (p) => okImg(IMG[p.id]) ? imgTex(IMG[p.id]) : codeTex('pr' + p.id, 110, 120, (g, w, h) => { const [cx, cy] = tc(p.i, p.j); g.translate(w / 2 - cx, h - 12 - cy); drawProp(g, p, PN, 0); });
   const lanternTex = () => okImg(IMG.lantern) ? imgTex(IMG.lantern) : codeTex('memo', 50, 70, (g, w, h) => { const [cx, cy] = tc(0, 0); g.translate(w / 2 - cx, h - 8 - cy); drawMemo(g, { i: 0, j: 0, id: 1, st: 'k', S: 1e15, l: 0, at: 0, sp: 1 }, PN, 0, 0); });
-  // 플레이어 — 사람(그림이 오기 전엔 코드로 그린 뒷모습), 펫 — 고른 친구의 앞 · 옆 · 뒤(그림이 아직이면 알파카 옛 그림 → 코드 그림)
-  const heroTex = () => okImg(IMG.pback) ? imgTex(IMG.pback) : codeTex('hero', 64, 150, (g, w, h) => drawPersonBack(g, w, h));
+  // 플레이어 — 고른 사람의 앞 · 옆 · 뒤(그림이 아직이면 player-back.png → 코드로 그린 뒷모습), 펫 — 고른 친구의 앞 · 옆 · 뒤(그림이 아직이면 알파카 옛 그림 → 코드 그림)
+  const heroTexOf = (v) => { const im = personImg(v); if (okImg(im)) return imgTex(im); return okImg(IMG.pback) ? imgTex(IMG.pback) : codeTex('hero', 64, 150, (g, w, h) => drawPersonBack(g, w, h)); };
   const petTexOf = (v) => {
     const im = petImg(v); if (okImg(im)) return imgTex(im);
     if (v === 'b' && okImg(IMG.back)) return imgTex(IMG.back);
@@ -2253,7 +2421,8 @@ const W3 = (() => {
       const b = blob(0.3); b.position.set(m.position.x + 0.08, 0.02, m.position.z); dyn.add(b);
       memoObjs.push({ m: mm, bb: m, gl });
     }
-    hero = billboard(heroTex(), 1.62); hero.userData.hit = { kind: 'avatar' }; dyn.add(hero);
+    hero = billboard(heroTexOf(heroF.view), PERSON_H, true); hero.material.side = T3.DoubleSide; hero.material.userData.own = true;
+    hero.userData.hit = { kind: 'avatar' }; hero.userData.key = ''; dyn.add(hero);
     heroBlob = blob(0.42); dyn.add(heroBlob);
     petM = billboard(petTexOf(pet.view), PET_H.M, true); petM.material.side = T3.DoubleSide; petM.material.userData.own = true;
     petM.userData.hit = { kind: 'pet' }; petM.userData.key = ''; dyn.add(petM); pickables.push(petM);
@@ -2290,6 +2459,20 @@ const W3 = (() => {
     const side = pet.fx * uy - pet.fy * ux;            // 사진기의 오른쪽 = (uy, −ux)
     if (Math.abs(side) > 0.08 || pet.view !== 's') pet.mir = side < 0;
   }
+  // ── 나 — 걸어간 쪽을 본다(멈추면 그대로). 사진기 쪽을 보면 앞모습, 등지면 뒷모습, 그 사이는 옆모습(오른쪽이면 그대로, 왼쪽이면 뒤집어) ──
+  const heroF = { fx: 0, fy: -1, view: 'b', mir: false, hold: 0, px: NaN, py: NaN, init: false };
+  function heroFacing(dt) {
+    if (!heroF.init) { [heroF.fx, heroF.fy] = fwd(); heroF.init = true; }
+    const cx = tX(camera.position.x) - AV.x, cy = tY(camera.position.z) - AV.y, cl = Math.hypot(cx, cy) || 1, ux = cx / cl, uy = cy / cl;
+    const mx = AV.x - heroF.px, my = AV.y - heroF.py, md = Math.hypot(mx, my); heroF.px = AV.x; heroF.py = AV.y;
+    if (heroF.hold > 0) heroF.hold -= dt;                    // 시험용으로 방향을 정해 두었을 때
+    else if (md > 0.004 && md < 1) { heroF.fx = mx / md; heroF.fy = my / md; }   // 걸은 쪽(순간이동은 빼고)
+    const dot = heroF.fx * ux + heroF.fy * uy, was = heroF.view;
+    heroF.view = dot > (was === 'f' ? 0.4 : 0.55) ? 'f' : dot < (was === 'b' ? -0.4 : -0.55) ? 'b' : 's';
+    const side = heroF.fx * uy - heroF.fy * ux;
+    if (Math.abs(side) > 0.08 || heroF.view !== 's') heroF.mir = side < 0;
+  }
+  me.heroFace = (fx, fy, sec = 5) => { const l = Math.hypot(fx, fy) || 1; heroF.fx = fx / l; heroF.fy = fy / l; heroF.hold = sec; heroF.init = true; };
   me.petFace = (fx, fy, sec = 5) => { const l = Math.hypot(fx, fy) || 1; pet.fx = fx / l; pet.fy = fy / l; pet.hold = sec; pet.idle = 0; };
   me.petPut = (x, y) => { pet.x = x; pet.y = y; pet.vx = pet.vy = 0; pet.init = true; };
   // ── 앞 칸 표시 · 손에 든 블록의 그림자 · 밭 눈금 · 이야기가 가리키는 물건 · 누른 자리 ──
@@ -2466,6 +2649,11 @@ const W3 = (() => {
       hero.position.set(X, y0 + bob - AV.work * 0.1 + (AV.shake > 0 ? 0 : 0), Z); hero.visible = me.dist > 0.6;
       if (AV.shake > 0) hero.position.x += Math.sin(AV.shake * 60) * 0.04;
       const a = clamp((T - AV.appear) / 1.6, 0, 1); hero.material.opacity = S.step >= 1 ? a : 0; hero.material.transparent = true;
+      heroFacing(dt);
+      const pp = personOf(S.who), mine = okImg(personImg(heroF.view)), hk = pp.id + heroF.view + (mine ? 1 : 0);
+      if (hero.userData.key !== hk) { hero.userData.key = hk; hero.material.map = heroTexOf(heroF.view); hero.material.needsUpdate = true; }
+      const him = hero.material.map.image, hh = mine ? PERSON_H * him.height / 640 : PERSON_H;
+      hero.scale.set(hh * him.width / him.height * (mine && heroF.mir ? -1 : 1), hh, 1);
       heroBlob.position.set(X + 0.08, y0 + 0.025, Z + 0.04); heroBlob.visible = hero.visible && S.step >= 1;
     }
     if (petM) {
@@ -2502,6 +2690,7 @@ const W3 = (() => {
     R.render(scene, camera);
   };
   me.state = () => ({ on: me.on, ok: me.ok, view: me.view(), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), dist: +me.dist.toFixed(2), front: me.front, act: me.frontAct && me.frontAct.label, hero: !!(hero && hero.visible), objs: pickables.length,
+    heroV: hero ? { id: personOf(S.who).id, view: heroF.view, mir: heroF.mir, img: okImg(personImg(heroF.view)), w: +hero.scale.x.toFixed(3), h: +hero.scale.y.toFixed(3) } : null,
     pet: petM ? { id: petOf(S.pet).id, view: pet.view, mir: pet.mir, vis: petM.visible, img: okImg(petImg(pet.view)), w: +petM.scale.x.toFixed(3), h: +petM.scale.y.toFixed(3), x: +pet.x.toFixed(2), y: +pet.y.toFixed(2) } : null });
   return me;
 })();
@@ -2555,6 +2744,7 @@ window.__seum = () => S && ({
   arch: S.arch.map((a) => ({ how: a.how, x: a.x })), av: { x: AV.x, y: AV.y, walking: AV.walking }, sub: subOn ? subFull : '', queue: Q.length,
   pal: P.name, hour: +P.h.toFixed(2), off: S.off, assets: Object.keys(IMG), z: +cam.z.toFixed(3), view: W3.on ? W3.view() : 'iso', w3: W3.state(),
   pet: S.pet, pets: PETS.length, petImgs: PIMG[petOf(S.pet).id] ? PIMG[petOf(S.pet).id].n : 0,
+  who: S.who, people: PEOPLE.length, whoImgs: PEIMG[personOf(S.who).id] ? PEIMG[personOf(S.who).id].n : 0, front: frontOf(S.who).id,
 });
 window.__smDebug = {
   view: (v) => { S.tune.view = v; applyView(); },
@@ -2583,6 +2773,9 @@ window.__smDebug = {
   book: () => openBook(),
   petFace: (fx, fy, sec) => { if (W3.petFace) W3.petFace(fx, fy, sec); },
   petPut: (x, y) => { if (W3.petPut) W3.petPut(x, y); },
+  who: (id) => setWho(id),
+  openPeople: () => openPeople(),
+  heroFace: (fx, fy, sec) => { if (W3.heroFace) W3.heroFace(fx, fy, sec); },
 };
 
 // ── 시작 ──
