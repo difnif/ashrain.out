@@ -534,6 +534,7 @@ async function gameChecks(fr, shot, page, off) {
       await fr2.waitForFunction(() => window.__seum && window.__seum() && window.__seum().step >= 6, null, { timeout: 8000 }).catch(() => {});
       const s2 = await fr2.evaluate(() => window.__seum());
       ok(s2.step >= 6 && s2.blocks === 4 && s2.plants.length === 2 && s2.arch.length === 1, "S2 새로고침해도 땅이 돌아온다(앱이 돌려줌)");
+      ok(saved && saved.who === "m-p3-3" && s2.who === "m-p3-3", `O9 앱 저장에도 고른 나(m-p3-3) — 새로고침 뒤 그대로(${s2.who})`);
 
       // T. 테마 — 판을 새로 열지 않고 바꾼다
       await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "ashrain-theme", newValue: "dark" })));
