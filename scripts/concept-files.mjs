@@ -49,6 +49,8 @@ function localFont(url) {
 }
 
 const index = JSON.parse(fs.readFileSync(path.join(PUB, "index.json"), "utf8")).categories.find((c) => c.id === CAT);
+// 시청각 해설 꼴 범주(초등부 elem — printav/cbuild.py)는 PDF 를 만들지 않는다: 문제지 · 해설지는 앱이 문항에서 바로 만들고 OMR 이 없다.
+if (index?.fmt === "av") { console.log(`${CAT}: 시청각 해설 꼴 범주 — PDF 없음(앱이 문항에서 바로 인쇄)`); process.exit(0); }
 if (!index) throw new Error(`index.json 에 범주 ${CAT} 가 없다`);
 fs.mkdirSync(path.join(OUT, CAT), { recursive: true });
 
