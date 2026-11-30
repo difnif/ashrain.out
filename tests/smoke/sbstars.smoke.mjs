@@ -356,6 +356,21 @@ async function sbChecks(fr, shot, app) {
   ok(hg17.hid && hg17.inF && hg17.rev, "H17 벨만의 숲 속 상대는 밖에서 안 보이고, 같은 숲에 들어가거나 상대가 공격해 드러나면 보인다");
   ok(hg17.hedge && hg17.open, "H17 산울타리 너머 도로의 상대는 정글 안에서 안 보이고, 도로에 나가면 보인다");
   await sleep(250); await shot("sbstars-hex-fog");
+  // H17 안개: 느린 기기 단계에서도 꺼지지 않고, 시야 끝은 계단 없이 서서히 짙어진다
+  const hg17f = await fr.evaluate(() => { const H = __sbstars, P = H.P, D = window.__sbdbg, FQ = D.FQ, FG = D.FG, src0 = H.hex.src[0], lv0 = FQ.lv;
+    const cv = document.getElementById("cv"), gx = cv.getContext("2d"), r = cv.width / innerWidth, pts = [[.08, .3], [.15, .5], [.1, .75], [.5, .2], [.85, .8]];
+    const shade = () => { let s = 0; for (const [a, b] of pts) { const d = gx.getImageData(Math.round(innerWidth * a * r), Math.round(innerHeight * b * r), 1, 1).data; s += d[0] + d[1] + d[2]; } return s / pts.length; };
+    H.hex.src[0] = [{ x: P.x, y: P.y, r: 10, sure: true }]; const out = {};
+    for (const lv of [0, 2]) { FQ.lv = lv; D.noFog = 1; FG.ok = false; H.draw(); const lit = shade(); delete D.noFog; FG.ok = false; H.draw(); const dark = shade();
+      const c = D.fogC, w = c.width, h = c.height, dd = c.getContext("2d").getImageData(0, 0, w, h).data, A = (i, j) => dd[(j * w + i) * 4 + 3];
+      let si = 0, sj = 0, n = 0; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (A(i, j) < 6) { si += i; sj += j; n++; }
+      const ci = Math.round(si / n), cj = Math.round(sj / n), prof = []; for (let i = ci; i < w - 2; i++) prof.push(A(i, cj));
+      let jump = 0, mid = 0; for (let i = 1; i < prof.length; i++) jump = Math.max(jump, Math.abs(prof[i] - prof[i - 1])); for (const a of prof) if (a > 16 && a < 112) mid++;
+      out["lv" + lv] = { far: A(3, 3), edge: prof[prof.length - 1], jump, mid, lit: Math.round(lit), dark: Math.round(dark) }; }
+    H.hex.src[0] = src0; FQ.lv = lv0; FG.ok = false; H.visUpd(true); return out; });
+  for (const lv of ["lv0", "lv2"]) { const f = hg17f[lv];
+    ok(Math.abs(f.far - 128) <= 3 && f.dark < f.lit - 30, `H17 안개 품질 ${lv === "lv0" ? "기본" : "최저(느린 기기)"}에서도 안개를 그린다(먼 곳 알파 ${f.far} · 화면 밝기 ${f.lit}→${f.dark})`);
+    ok(f.jump <= 24 && f.mid >= 6, `H17 안개 품질 ${lv === "lv0" ? "기본" : "최저"} — 시야 끝이 서서히 짙어진다(이웃 칸 알파 차 최대 ${f.jump} · 중간 밝기 ${f.mid}칸)`); }
   const hg18 = await fr.evaluate(() => { const H = __sbstars, P = H.P, cs = H.hex.camp[0]; for (const u of H.U) if (u.team === 1) { u.x = -120; u.y = 3; } cs.rdy = 0; P.x = cs.c.x + 2.6; P.y = cs.c.y; P.lx = P.x; P.ly = P.y; P.lastMove = -9; P.cbuff = null; return { kind: cs.c.kind }; });
   await fr.waitForFunction(() => { const P = __sbstars.P; return P.camp && P.camp.cs.q; }, null, { timeout: 7000 }).catch(() => {});
   const hq18 = await fr.evaluate(() => { const P = __sbstars.P; return P.camp && P.camp.cs.q ? { a: P.camp.cs.q.a, panel: document.getElementById("hexP").classList.contains("on"), t: document.getElementById("hpT").textContent } : null; });

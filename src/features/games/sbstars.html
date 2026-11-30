@@ -2609,7 +2609,7 @@ function terInit(){const H=B.hex;
  H.crane=TR.CR.map(c=>({c,cd:0,ride:null,ang:Math.atan2(c.b.y-c.a.y,c.b.x-c.a.x)}));
  H.gas=TR.GAS.map(g=>({g,x:g.x,y:g.y,vx:0,vy:0,t:0,tick:0}));
  H.scope=TR.SC.map(s=>({s,cd:0,user:null,t0:0}));
- H.campOk=[0,0];H.campBad=[0,0];H.lotusN=[0,0];H.seen=[new Set(),new Set()];H.src=[[],[]];H.visT=0;H.reveal=[[],[]];H.euler=new Set();H.eulerMsg=false;H.terMsg={};}
+ H.campOk=[0,0];H.campBad=[0,0];H.lotusN=[0,0];H.seen=[new Set(),new Set()];H.src=[[],[]];if(typeof FG!=='undefined')FG.ok=false;H.visT=0;H.reveal=[[],[]];H.euler=new Set();H.eulerMsg=false;H.terMsg={};}
 /* 칸 안쪽(산울타리 너머)인가 — 길 찾기에 쓴다 */
 function terQuad(x,y){for(const q of TR.QU)if(inBoxQ(q,x,y)&&SB.polyIn(x,y,q.in26))return q;return null;}
 const inBoxQ=(q,x,y)=>x>=q.bx[0]&&x<=q.bx[2]&&y>=q.bx[1]&&y<=q.bx[3];
@@ -2841,22 +2841,42 @@ function terOverlay(){if(DBG.noOver)return;const H0=B.hex,s=V.s,t=B.t,vw=hexView
   else if(f.k==='horn'){g.save();g.globalAlpha=Math.max(0,f.life/f.L0);g.strokeStyle='#f6d365';g.lineWidth=Math.max(3,s*.15);g.setLineDash([s*.4,s*.3]);g.beginPath();g.moveTo(sx(f.x),sy(f.y));g.lineTo(sx(f.tx),sy(f.ty));g.stroke();g.restore();}}
  for(const r of H0.reveal[0])if(ptVis(r.x,r.y,vw,r.r)){const k=.5+.5*Math.sin(t*4);g.strokeStyle=`rgba(201,162,39,${.4+.3*k})`;g.lineWidth=2;g.setLineDash([8,6]);g.beginPath();g.arc(sx(r.x),sy(r.y),r.r*s,0,7);g.stroke();g.setLineDash([]);}}
 /* ---------- 전장의 안개 — 우리 편이 보는 곳만 밝다(벽 · 산울타리 뒤는 그림자) ---------- */
-const fogC=document.createElement('canvas'),fogX=fogC.getContext('2d');
+const fogC=document.createElement('canvas'),fogX=fogC.getContext('2d'),fogM=document.createElement('canvas'),fogMX=fogM.getContext('2d');
 function visPoly(sv,rays,blk){const pts=[];for(let i=0;i<rays;i++){const a=i*2*Math.PI/rays,dx=Math.cos(a),dy=Math.sin(a);let tm=sv.r;
   for(const e of blk){const ex=e[2]-e[0],ey=e[3]-e[1],den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;const qx=e[0]-sv.x,qy=e[1]-sv.y,tt=(qx*ey-qy*ex)/den,uu=(qx*dy-qy*dx)/den;if(tt>0&&tt<tm&&uu>=0&&uu<=1)tm=tt;}
   pts.push([sv.x+dx*tm,sv.y+dy*tm]);}return pts;}
 const DBG=window.__sbdbg||(window.__sbdbg={});
-/* 기기가 느리면(프레임 평균 20ms 넘게) 안개를 한 단계씩 가볍게: 0 부드럽게 · 1 계단식 · 2 화면 안개 끔(숨김 규칙은 그대로) */
-const FQ={n:0,sum:0,lv:0};function fogQ(ms){if(!hexOn()||B.paused||document.hidden||ms>250)return;FQ.sum+=ms;if(++FQ.n>=90){const a=FQ.sum/FQ.n;FQ.sum=0;FQ.n=0;if(a>20&&FQ.lv<2)FQ.lv++;}}
-function drawFog(){const H0=B.hex;if(!H0||!H0.src||DBG.noFog)return;const k=DBG.fogK||.25,fw=Math.max(8,Math.ceil(W*k)),fh=Math.max(8,Math.ceil(H*k));if(fogC.width!==fw||fogC.height!==fh){fogC.width=fw;fogC.height=fh;}
- const c=fogX;c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.fillStyle='rgb(12,16,48)';c.fillRect(0,0,fw,fh);c.globalCompositeOperation='destination-out';c.fillStyle='#000';
- const vw=hexView(),s=V.s;
- for(const sv of H0.src[0]){if(!ptVis(sv.x,sv.y,vw,sv.r))continue;
-  if(sv.sure){c.beginPath();c.arc(sx(sv.x)*k,sy(sv.y)*k,sv.r*s*k,0,7);c.fill();continue;}
-  const blk=[];for(const w of TR.W){if(w.kind==='trunk')continue;const b=w.bx;if(b[2]<sv.x-sv.r||b[0]>sv.x+sv.r||b[3]<sv.y-sv.r||b[1]>sv.y+sv.r)continue;const P0=w.P;for(let i=0,j=P0.length-1;i<P0.length;j=i++)blk.push([P0[j][0],P0[j][1],P0[i][0],P0[i][1]]);}
-  if(!blk.length){c.beginPath();c.arc(sx(sv.x)*k,sy(sv.y)*k,sv.r*s*k,0,7);c.fill();continue;}
-  const pts=visPoly(sv,sv.wk?40:sv.tower?60:110,blk);c.beginPath();pts.forEach((p,i)=>i?c.lineTo(sx(p[0])*k,sy(p[1])*k):c.moveTo(sx(p[0])*k,sy(p[1])*k));c.closePath();c.fill();}
- c.globalCompositeOperation='source-over';if(DBG.fogSkipDraw||FQ.lv>=2)return;g.save();g.globalAlpha=.5;g.imageSmoothingEnabled=!(DBG.fogNoSmooth||FQ.lv>=1);g.drawImage(fogC,0,0,fw/k,fh/k);g.restore();}
+/* 안개 — 우리 편 시야 밖은 짙게(알파 a), 시야 끝 soft(반지름의 32%)에서 서서히 밝아진다. 수학자 통로 · 광장은 안에 우리 편이 없으면 더 짙게(pk).
+   낮은 해상도 캔버스(화면보다 15%씩 넓게, fogM)에 그리고, 반 칸씩 어긋난 네 장을 더해 한 번 흐린 뒤(fogC — 벽 그림자 · 통로 가장자리도 은은하게) 키워 덮는다.
+   느린 기기는 해상도를 낮추고 몇 프레임에 한 번만 다시 그리되(그사이엔 카메라가 움직인 만큼 밀어서 덮음), 안개를 끄지는 않는다 — 다시 빨라지면 한 단계씩 올린다
+   (올렸다가 또 느려지면 다음엔 더 오래 지켜본 뒤 올린다). 예전엔 프레임 간격 평균이 20ms를 넘으면 계단식 → 안개를 아예 끄고 다시 켜지 않아, 느린 기기에서 1분쯤 뒤 시야가 다 보였다 */
+const FOG={a:.5,pk:.86,soft:.32,col:'12,16,48'};
+const FQL=[{k:.25,every:1,ray:1},{k:.2,every:2,ray:.75},{k:.16,every:3,ray:.55}];
+const FQ={n:0,sum:0,lv:0,good:0,need:3,up:false};DBG.FQ=FQ;DBG.fogC=fogC;DBG.fogM=fogM;
+function fogQ(ms){if(!hexOn()||B.paused||document.hidden||ms>250)return;FQ.sum+=ms;if(++FQ.n>=90){const a=FQ.sum/FQ.n;FQ.sum=0;FQ.n=0;
+ if(a>21){if(FQ.lv<FQL.length-1){FQ.lv++;if(FQ.up)FQ.need=Math.min(40,FQ.need*2);}FQ.good=0;FQ.up=false;}else if(a<18&&FQ.lv>0){if(++FQ.good>=FQ.need){FQ.lv--;FQ.good=0;FQ.up=true;}}else FQ.good=0;}}
+const FG={f:0,ox:0,oy:0,s:0,mx:0,my:0,k:0,ok:false};DBG.FG=FG;
+function drawFog(){const H0=B.hex;if(!H0||!H0.src||DBG.noFog)return;const L=FQL[Math.min(FQL.length-1,FQ.lv)],k=DBG.fogK||L.k,mx=Math.round(W*.15),my=Math.round(H*.15),fw=Math.max(8,Math.ceil((W+2*mx)*k)),fh=Math.max(8,Math.ceil((H+2*my)*k));
+ const stale=!FG.ok||fogC.width!==fw||fogC.height!==fh||FG.s!==V.s||FG.k!==k||FG.mx!==mx||FG.my!==my||Math.abs(V.ox-FG.ox)>mx*.7||Math.abs(V.oy-FG.oy)>my*.7;
+ if(stale||++FG.f>=(DBG.fogEvery||L.every)){FG.f=0;fogPaint(H0,k,mx,my,fw,fh,L);Object.assign(FG,{ox:V.ox,oy:V.oy,s:V.s,k,mx,my,ok:true});}
+ if(DBG.fogSkipDraw)return;g.save();g.imageSmoothingEnabled=true;g.drawImage(fogC,V.ox-FG.ox-mx,V.oy-FG.oy-my,fw/k,fh/k);g.restore();}
+/* 통로(갈림길 3칸 위부터) + 광장 — 같은 방향으로 돌아 합집합 */
+function pkPath(c,pk,X,Y,S){const p=pk.path,q=pk.plaza,sg=Math.sign(p.y1-p.y0)||1,ya=p.y0+sg*3,hw=p.w/2,yt=Math.max(ya,p.y1),yb=Math.min(ya,p.y1);c.beginPath();c.rect(X(p.x0-hw),Y(yt),p.w*S,(yt-yb)*S);c.moveTo(X(q.x+q.r),Y(q.y));c.arc(X(q.x),Y(q.y),q.r*S,0,Math.PI*2);}
+function fogPaint(H0,k,mx,my,fw,fh,L){for(const cv of [fogC,fogM])if(cv.width!==fw||cv.height!==fh){cv.width=fw;cv.height=fh;}
+ const c=fogMX,s=V.s,S=s*k,X=x=>(sx(x)+mx)*k,Y=y=>(sy(y)+my)*k,a=toW(-mx,-my),b=toW(W+mx,H+my),vw={x0:a.x,x1:b.x,y0:b.y,y1:a.y};
+ c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='copy';c.fillStyle='rgba('+FOG.col+','+FOG.a+')';c.fillRect(0,0,fw,fh);c.globalCompositeOperation='destination-out';
+ for(const sv of H0.src[0]){if(!ptVis(sv.x,sv.y,vw,sv.r))continue;const cx=X(sv.x),cy=Y(sv.y),R=Math.max(1,sv.r*S),gr=c.createRadialGradient(cx,cy,R*(1-FOG.soft),cx,cy,R);gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=gr;
+  let blk=null;if(!sv.sure){blk=[];for(const w of TR.W){if(w.kind==='trunk')continue;const bb=w.bx;if(bb[2]<sv.x-sv.r||bb[0]>sv.x+sv.r||bb[3]<sv.y-sv.r||bb[1]>sv.y+sv.r)continue;const P0=w.P;for(let i=0,j=P0.length-1;i<P0.length;j=i++)blk.push([P0[j][0],P0[j][1],P0[i][0],P0[i][1]]);}}
+  if(!blk||!blk.length){c.beginPath();c.arc(cx,cy,R,0,Math.PI*2);c.fill();continue;}
+  const pts=visPoly(sv,Math.max(16,Math.round((sv.wk?40:sv.tower?60:110)*L.ray)),blk);c.beginPath();pts.forEach((p,i)=>i?c.lineTo(X(p[0]),Y(p[1])):c.moveTo(X(p[0]),Y(p[1])));c.closePath();c.fill();}
+ /* 수학자 통로 · 광장: 안에 우리 편이 있으면 통째로 밝게, 없으면 밖에서 비추던 것도 지우고 더 짙게 */
+ if(H0.inPk)for(const pk of HXS.pockets){const q=pk.plaza;if(!ptVis(q.x,(q.y+pk.path.y0)/2,vw,q.r+14))continue;pkPath(c,pk,X,Y,S);c.globalCompositeOperation='destination-out';c.fillStyle='#000';c.fill();
+  if(!H0.inPk[0].has(pk.k)){c.globalCompositeOperation='source-over';c.fillStyle='rgba('+FOG.col+','+FOG.pk+')';c.fill();}}
+ c.globalCompositeOperation='source-over';
+ /* 흐리기: 반 칸씩 어긋나게 네 번 더하면(각 1/4) 칸마다 둘레 3×3을 1·2·1 무게로 고르게 섞은 것과 같다 */
+ const o=fogX;o.setTransform(1,0,0,1,0,0);o.globalAlpha=1;o.globalCompositeOperation='source-over';o.clearRect(0,0,fw,fh);o.imageSmoothingEnabled=true;
+ if(DBG.fogNoBlur){o.drawImage(fogM,0,0);return;}
+ o.globalCompositeOperation='lighter';o.globalAlpha=.25;o.drawImage(fogM,-.5,-.5);o.drawImage(fogM,.5,-.5);o.drawImage(fogM,-.5,.5);o.drawImage(fogM,.5,.5);o.globalAlpha=1;o.globalCompositeOperation='source-over';}
 function viewInHex(){const v=hexView();return SB.inHex(v.x0,v.y0,0)&&SB.inHex(v.x1,v.y0,0)&&SB.inHex(v.x0,v.y1,0)&&SB.inHex(v.x1,v.y1,0);}
 /* 화면이 통째로 한 칸 안이면 그 칸 바닥색으로 한 번에 칠한다 */
 function viewQuad(vw){for(const q of TR.QU){if(!boxVis(q,vw,0))continue;if(SB.polyIn(vw.x0,vw.y0,q.P)&&SB.polyIn(vw.x1,vw.y0,q.P)&&SB.polyIn(vw.x0,vw.y1,q.P)&&SB.polyIn(vw.x1,vw.y1,q.P))return q;}return null;}
@@ -2870,7 +2890,9 @@ function terMini(r,k,mx,my){if(DBG.noMini)return;if(mmT.w!==r.w){mmT.w=r.w;const
   for(const w of TR.W){polyP(x,v,w.P);x.fillStyle=w.kind==='hedge'?TC2.hedgeS:'#5b4a7a';x.fill();}}
  g.drawImage(mmT.c,r.x,r.y,r.w,r.h);}
 function terMiniFog(r,k,mx,my){if(DBG.noMini)return;const H0=B.hex;if(!H0.src)return;if(mmF.width!==r.w){mmF.width=r.w;mmF.height=r.h;}const c=mmF.getContext('2d');c.globalCompositeOperation='source-over';c.clearRect(0,0,r.w,r.h);c.fillStyle='rgba(12,16,48,.42)';c.fillRect(0,0,r.w,r.h);
- c.globalCompositeOperation='destination-out';c.fillStyle='#000';for(const sv of H0.src[0]){c.beginPath();c.arc(mx(sv.x)-r.x,my(sv.y)-r.y,Math.max(1.5,sv.r*k),0,7);c.fill();}c.globalCompositeOperation='source-over';g.drawImage(mmF,r.x,r.y);}
+ c.globalCompositeOperation='destination-out';for(const sv of H0.src[0]){const X0=mx(sv.x)-r.x,Y0=my(sv.y)-r.y,R0=Math.max(1.5,sv.r*k),gr=c.createRadialGradient(X0,Y0,R0*(1-FOG.soft),X0,Y0,R0);gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=gr;c.beginPath();c.arc(X0,Y0,R0,0,7);c.fill();}
+ if(H0.inPk)for(const pk of HXS.pockets)if(!H0.inPk[0].has(pk.k)){pkPath(c,pk,x=>mx(x)-r.x,y=>my(y)-r.y,k);c.globalCompositeOperation='source-over';c.fillStyle='rgba(12,16,48,.55)';c.fill();}
+ c.globalCompositeOperation='source-over';g.drawImage(mmF,r.x,r.y);}
 
 /* ---------- 스터디룸 대전 — 학년 · 예산 · 상점 · 강화 스킬 · 수학자 통로 · 파업 · 5분 성장 ----------
    초등(시작 학년): 맞히면 인부. 인부가 꽉 차면(HX.cap) 맞힐 때마다 인부들이 잠깐 강해지고, 몇 문제 더 맞히면 학년이 오른다.
