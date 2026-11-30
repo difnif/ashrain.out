@@ -288,6 +288,8 @@ def _tail(s):
             return _DIGIT_BAT[n[-1]]
         return _ZEROS_BAT.get(z, 4)
     ch = s[-1] if s else "가"
+    if "\u3131" <= ch <= "\u314e":                          # 낱자 ㄱ ㄴ ㄷ ㄹ … — 기역 · 니은 · 디귿 · 리을(받침 있음, ㄹ 은 ㄹ 받침)
+        return 8 if ch == "ㄹ" else 1
     o = ord(ch) - 0xAC00
     if 0 <= o < 11172:
         return o % 28

@@ -66,6 +66,21 @@ def _edge_dist(a, b):
 def _inside_pt(x, y, r, m=0):
     return r[0] - m <= x <= r[2] + m and r[1] - m <= y <= r[3] + m
 
+def _verts(p):
+    """길의 꼭짓점들(선 · 사각 · 곡선의 끝점)"""
+    out = []
+    for it in p.items:
+        if it[0] == "l":
+            out += [(it[1][0], it[1][1]), (it[2][0], it[2][1])]
+        elif it[0] == "c":
+            out += [(it[1][0], it[1][1]), (it[4][0], it[4][1])]
+        elif it[0] == "qu":
+            out += [(float(q[0]), float(q[1])) for q in it[1]]
+        elif it[0] == "re":
+            r = it[1]
+            out += [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])]
+    return out
+
 class X:
     """문항 하나를 읽은 것"""
     def __init__(self, code, item, key="q.pdf", bbox=None, page=None, opts=None):
@@ -118,10 +133,19 @@ class X:
                 t = "box"
             elif k in ("rect", "rrect") and stroke_only is not None and len([x for x in inside if not x.faint]) >= 1 and sum(len(x.t) for x in inside) >= 14 and h <= 60 and not [q for q in R.paths if q is not p and q.tag not in ("bg", "bar", "sep", "frame") and _inside_r(q.rect, p.rect)]:
                 t = "note"
-            elif k in ("circle", "rrect") and w <= 26 and h <= 26 and inside and all(re.fullmatch(r"\(?%s[.)]?" % re.escape(self.no), x.t.strip()) for x in inside):
+            elif k in ("circle", "rrect") and w <= 30 and h <= 26 and inside and all(re.fullmatch(r"\(?%s[.)]?" % re.escape(self.no), x.t.strip()) for x in inside):
                 t = "badge"
             p.tag = t
             tags.setdefault(t, []).append(p)
+        # 답 밑줄(bar)로 읽힌 가로선이라도 한 끝이 그림 꼭짓점에 붙어 있으면 그림의 선(늘인 변 · 연장선)
+        figs0 = [q for q in tags.get("fig", []) if max(q.rect[2] - q.rect[0], q.rect[3] - q.rect[1]) > 20]
+        for p in list(tags.get("bar", [])):
+            ends = [(p.rect[0], (p.rect[1] + p.rect[3]) / 2), (p.rect[2], (p.rect[1] + p.rect[3]) / 2)]
+            hit = any(any(abs(ex - vx) < 1.2 and abs(ey - vy) < 1.2 for vx, vy in _verts(q)) for q in figs0 for ex, ey in ends)
+            if hit:
+                p.tag = "fig"
+                tags["bar"].remove(p)
+                tags.setdefault("fig", []).append(p)
         # 꼬리표가 한 줄로 셋 이상 늘어서면 표 머리 칸(요일 칸 …) — 그림
         pl = tags.get("pill", [])
         for p in list(pl):
