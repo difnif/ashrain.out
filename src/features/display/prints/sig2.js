@@ -828,7 +828,122 @@ export const SIG2 = {
  "mprint": {
   "title": "중등 프린트 해설",
   "desc": "수업에서 나눠 준 중1 범위 프린트를 한 장씩 — 최대공약수 · 정수와 유리수 · 문자와 식 · 좌표평면 · 정비례와 반비례 그래프 · 원뿔대 · 색칠한 부분의 둘레와 넓이. 프린트 번호 그대로, 그림은 프린트 그림을 옮겨 풀이에 맞춰 움직여요.",
-  "sets": []
+  "sets": [
+   {
+    "key": "9RRQW8",
+    "code": "9RR-QW8",
+    "icon": "🔗",
+    "n": 100,
+    "title": "최대공약수 · 최소공배수 실수 없이 100",
+    "short": "최대공약수 · 최소공배수 100",
+    "desc": "소인수분해해서 거듭제곱으로 정리한 뒤 — 최대공약수는 공통인 소인수의 지수가 작은 것, 최소공배수는 모든 소인수의 지수가 큰 것(100문항).",
+    "grade": "중1",
+    "level": "중등",
+    "unit": "m1-1:소인수분해",
+    "after": "m-prime",
+    "stage": {
+     "1": "1단계",
+     "2": "2단계",
+     "3": "3단계",
+     "4": "4단계",
+     "5": "5단계"
+    }
+   },
+   {
+    "key": "S5WU73",
+    "code": "S5W-U73",
+    "icon": "✳️",
+    "n": 120,
+    "title": "분수에 곱해 자연수 만들기 120",
+    "short": "분수에 곱해 자연수 120",
+    "desc": "어느 분수에 곱해도 자연수가 되려면 분모들의 공배수 — 가장 작은 수 · 가장 작은 기약분수 · 범위 안의 수(120문항).",
+    "grade": "중1",
+    "level": "중등",
+    "unit": "m1-1:소인수분해",
+    "after": "m-prime",
+    "stage": {
+     "1": "1단계",
+     "2": "2단계",
+     "3": "3단계",
+     "4": "4단계",
+     "5": "5단계"
+    }
+   },
+   {
+    "key": "M574G6",
+    "code": "M57-4G6",
+    "icon": "📍",
+    "n": 400,
+    "title": "좌표평면 · 문자 좌표 점 찍기 400제",
+    "short": "문자 좌표 점 찍기 400",
+    "desc": "문자에 주어진 수를 넣어 좌표를 구하고(음수 · 분수는 괄호에 넣어서), 원점에서 x만큼 가로로 → y만큼 세로로 가서 점을 찍어요(400문항).",
+    "grade": "중1",
+    "level": "중등",
+    "unit": "m1-1:좌표평면과 그래프",
+    "after": "m-coord",
+    "stage": {
+     "1": "문자 하나",
+     "2": "문자 둘",
+     "3": "곱 · 거듭제곱 · 분수가 섞인 식"
+    }
+   },
+   {
+    "key": "WJF2TY",
+    "code": "WJF-2TY",
+    "icon": "🪞",
+    "n": 50,
+    "title": "좌표평면 · 대칭인 점 찾기 50",
+    "short": "대칭인 점 50",
+    "desc": "x축에 대하여는 y의 부호만, y축에 대하여는 x의 부호만, 원점에 대하여는 둘 다 반대로 — 점을 찍고 접거나 돌려 보며(50문항).",
+    "grade": "중1",
+    "level": "중등",
+    "unit": "m1-1:좌표평면과 그래프",
+    "after": "m-coord",
+    "stage": {
+     "1": "x축에 대하여 대칭",
+     "2": "y축에 대하여 대칭",
+     "3": "원점에 대하여 대칭"
+    }
+   },
+   {
+    "key": "7M574Y",
+    "code": "7M5-74Y",
+    "icon": "📈",
+    "n": 200,
+    "title": "정비례 그래프 위의 점 200",
+    "short": "정비례 위의 점 200",
+    "desc": "상황에서 관계식 세우기 · 관계식에 x나 y를 넣어 순서쌍의 빈칸 채우기 — 그래프 위에 점을 찍으며(200문항).",
+    "grade": "중1",
+    "level": "중등",
+    "unit": "m1-1:좌표평면과 그래프",
+    "after": "m-prop",
+    "stage": {
+     "1": "상황 → 관계식",
+     "2": "x → y",
+     "3": "y → x",
+     "4": "좌표 여러 개"
+    }
+   },
+   {
+    "key": "BW5K5T",
+    "code": "BW5-K5T",
+    "icon": "📉",
+    "n": 200,
+    "title": "반비례 그래프 위의 점 200",
+    "short": "반비례 위의 점 200",
+    "desc": "상황에서 관계식 세우기 · 관계식에 x나 y를 넣어 순서쌍의 빈칸 채우기 — 그래프 위에 점을 찍으며(200문항).",
+    "grade": "중1",
+    "level": "중등",
+    "unit": "m1-1:좌표평면과 그래프",
+    "after": "m-prop",
+    "stage": {
+     "1": "상황 → 관계식",
+     "2": "x → y",
+     "3": "y → x",
+     "4": "좌표 여러 개"
+    }
+   }
+  ]
  }
 };
 
@@ -842,10 +957,13 @@ export const SIG2_LOADERS = {
   "eprint:5QB95Z": () => import("./eprint-5QB95Z.js"),
   "eprint:74M9RR": () => import("./eprint-74M9RR.js"),
   "eprint:74TYZZ": () => import("./eprint-74TYZZ.js"),
+  "mprint:7M574Y": () => import("./mprint-7M574Y.js"),
   "eprint:86KS5E": () => import("./eprint-86KS5E.js"),
+  "mprint:9RRQW8": () => import("./mprint-9RRQW8.js"),
   "eprint:A2RTHS": () => import("./eprint-A2RTHS.js"),
   "eprint:B64AB3": () => import("./eprint-B64AB3.js"),
   "eprint:BT7T6U": () => import("./eprint-BT7T6U.js"),
+  "mprint:BW5K5T": () => import("./mprint-BW5K5T.js"),
   "eprint:BZPETC": () => import("./eprint-BZPETC.js"),
   "eprint:CNMNVJ": () => import("./eprint-CNMNVJ.js"),
   "eprint:DSNVFW": () => import("./eprint-DSNVFW.js"),
@@ -857,14 +975,17 @@ export const SIG2_LOADERS = {
   "eprint:HKUYA6": () => import("./eprint-HKUYA6.js"),
   "eprint:JTS4QX": () => import("./eprint-JTS4QX.js"),
   "eprint:M3AWT3": () => import("./eprint-M3AWT3.js"),
+  "mprint:M574G6": () => import("./mprint-M574G6.js"),
   "eprint:Q8NWJP": () => import("./eprint-Q8NWJP.js"),
   "eprint:QZUHZG": () => import("./eprint-QZUHZG.js"),
   "eprint:R3SX45": () => import("./eprint-R3SX45.js"),
   "eprint:R7DDPS": () => import("./eprint-R7DDPS.js"),
   "eprint:RXRHP7": () => import("./eprint-RXRHP7.js"),
+  "mprint:S5WU73": () => import("./mprint-S5WU73.js"),
   "eprint:TQXF7Z": () => import("./eprint-TQXF7Z.js"),
   "eprint:TWAMVC": () => import("./eprint-TWAMVC.js"),
   "eprint:VX94NT": () => import("./eprint-VX94NT.js"),
+  "mprint:WJF2TY": () => import("./mprint-WJF2TY.js"),
   "eprint:WPCNZZ": () => import("./eprint-WPCNZZ.js"),
   "eprint:X3K56Q": () => import("./eprint-X3K56Q.js"),
   "eprint:X972HU": () => import("./eprint-X972HU.js"),

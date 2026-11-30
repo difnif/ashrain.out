@@ -3773,9 +3773,17 @@
 "sub": "모양을 숫자로 바꾸기"
 }
 },
+"7M574Y": {
+"frame": "mprint",
+"n": 200
+},
 "86KS5E": {
 "frame": "eprint",
 "n": 192
+},
+"9RRQW8": {
+"frame": "mprint",
+"n": 100
 },
 "A2RTHS": {
 "frame": "eprint",
@@ -5418,6 +5426,10 @@
 "sub": "양 → 끝나는 시각"
 }
 },
+"BW5K5T": {
+"frame": "mprint",
+"n": 200
+},
 "BZPETC": {
 "frame": "eprint",
 "n": 18
@@ -5696,6 +5708,10 @@
 "M3AWT3": {
 "frame": "eprint",
 "n": 30
+},
+"M574G6": {
+"frame": "mprint",
+"n": 400
 },
 "Q8NWJP": {
 "frame": "eprint",
@@ -6488,6 +6504,10 @@
 "frame": "eprint",
 "n": 30
 },
+"S5WU73": {
+"frame": "mprint",
+"n": 120
+},
 "TQXF7Z": {
 "frame": "eprint",
 "n": 80
@@ -6499,6 +6519,10 @@
 "VX94NT": {
 "frame": "eprint",
 "n": 100
+},
+"WJF2TY": {
+"frame": "mprint",
+"n": 50
 },
 "WPCNZZ": {
 "frame": "eprint",
