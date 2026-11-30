@@ -122,21 +122,26 @@ async function gameChecks(fr, shot, page, off) {
   if (lum < 0) lum = await shotLum(page, { x: off.x + vp.w * 0.3, y: off.y + vp.h * 0.45, width: vp.w * 0.4, height: vp.h * 0.25 });
   ok(lum > 25, `G2 캔버스에 섬 · 바다가 그려진다(밝기 ${Math.round(lum)})`);
   await shot("sm-title");
-  // O0. 첫 화면 왼쪽 위 — 나(플레이어)의 얼굴 단추(글자 없이). 누르면 고르기 판, 닫으면 그대로 첫 화면
-  const whoBtn = await fr.evaluate(() => { const b = document.querySelector("#who"), m = b && b.querySelector(".me"), r = b && b.getBoundingClientRect(); return b ? { text: b.innerText.trim(), bg: m ? m.style.backgroundImage : "", x: r.x, y: r.y, w: r.width } : null; });
-  await fr.locator("#who").click();
-  u = await untilUi((x) => x.sheet, 2000);
-  const nWho0 = await fr.locator("#sheet .pgrid.people .pc").count();
-  await fr.locator("#sheet .row .btn.pri").click();
-  s = await S();
-  ok(whoBtn && whoBtn.text === "" && /people\/w-p1-0-f\.webp/.test(whoBtn.bg) && whoBtn.x < 80 && whoBtn.y < 80 && u.sheet && nWho0 === 76 && s.mode === "title" && s.step === 0,
-    `O0 첫 화면 왼쪽 위에 나의 얼굴 단추 — 누르면 고르기 판(${nWho0}명), 닫으면 그대로 첫 화면`);
+  // Z1 · Z2. 첫 화면부터 전체 화면 · 소리 단추가 보인다. 시작을 누르면 먼저 '나'를 고른다 — 여섯 사람 가운데(그 밖은 다듬기에서만)
+  ok(await fr.locator("#btnFull").isVisible() && await fr.locator("#btnSnd").isVisible() && !(await fr.locator("#btnTune").isVisible()), "Z1 첫 화면부터 전체 화면 · 소리 단추가 보인다(다듬기는 아직)");
   await fr.locator("#go").click({ force: true });
+  await fr.waitForFunction(() => window.__smDebug.starter().open, null, { timeout: 3000 }).catch(() => {});
+  const st0 = await dbg("starter"); s = await S();
+  const stIds = await fr.evaluate(() => [...document.querySelectorAll("#starter .st")].map((b) => b.dataset.who));
+  ok(st0.open && st0.n === 6 && s.mode === "title" && stIds.filter((x) => x[0] === "w").length === 3 && stIds.filter((x) => x[0] === "m").length === 3 && (await fr.locator("#starter .ok").isDisabled()),
+    `Z2 시작을 누르면 먼저 '나'를 고른다 — 여섯 사람(여 3 · 남 3), 고르기 전에는 넘어가지 않는다`);
+  await shot("sm-starter");
+  await fr.locator('#starter .st[data-who="w-p1-0"]').click(); await fr.waitForTimeout(120);
+  await fr.locator("#starter .ok").click();
   const DREAM = "어느 날, 꿈에서 내가 나에게 이렇게 말을 했다.";
   s = await until((x) => x.mode === "play" && x.sub === DREAM, 3000);
   ok(s.mode === "play" && s.step === 1 && s.sub === DREAM, "G3 누르면 검은 화면에 꿈의 첫 문장(서장)");
   u = await untilUi((x) => /꿈에서/.test(x.sub), 2500);
   ok(/꿈에서/.test(u.sub) && (await fr.evaluate(() => document.querySelector("#veil").classList.contains("on"))), "G4 첫 문장도 자막으로 — 한 글자씩, 검은 화면 위에");
+  // Z3. 검은 화면에서 허공을 눌러도 고르기 판 · 설정창이 뜨지 않는다(다음 줄로 넘어갈 뿐)
+  await page.mouse.click(off.x + vp.w * 0.55, off.y + vp.h * 0.6); await fr.waitForTimeout(80); await page.mouse.click(off.x + vp.w * 0.55, off.y + vp.h * 0.6); await fr.waitForTimeout(150);
+  u = await ui(); s = await S();
+  ok(!u.sheet && !u.tune && !u.pick && s.picked && s.own.length === 0, "Z3 검은 화면에서 허공을 눌러도 아무 판도 뜨지 않는다 · 친구는 아직 없다");
   await dbg("flushSub");
   s = await until((x) => x.step === 2 && x.props.includes("basket"), 3000);
   ok(s.step === 2 && s.props.join() === "basket", "G5 '필요한 건 조금 두었어요' — 씨앗 바구니부터 스며 나온다");
@@ -396,9 +401,33 @@ async function gameChecks(fr, shot, page, off) {
   ok(w.scene.grass > 1500 && (!WITH_ART || (w.scene.scn >= 41 && w.scene.deco === 1 && w.scene.farTrees > 50 && w.scene.plantArt > 0)),
     `Y1 풍경 — 풀포기 ${w.scene.grass}${WITH_ART ? ` · 미드저니 풍경 ${w.scene.scn}장 · 밭 식물 ${w.scene.plantArt} · 먼 언덕 나무 ${w.scene.farTrees}` : " · 그림이 없으면 코드 그림"}`);
 
+  // Z4 · Z5. 사물은 사물답게 — 둘레의 나무 · 덤불은 지나갈 수 없고(막힌다), 가까이 가도 옅어지지 않는다. 가리면 사진기가 다가간다
+  const obs = (await dbg("obst")).filter((o) => o.r >= 0.3 && o.h > 1.5).sort((a, b) => Math.hypot(a.x - 6, a.y - 6) - Math.hypot(b.x - 6, b.y - 6))[0];
+  if (obs) {
+    await dbg("view", "behind"); await dbg("put", obs.x, obs.y + 1.6); await dbg("aim", Math.floor(obs.x), Math.floor(obs.y) - 3); await fr.waitForTimeout(300);
+    await dbg("freeze", true); await dbg("joy", 0, -1); await dbg("tick", 1.5); await dbg("joy", 0, 0); await dbg("tick", 0.2);
+    s = await S(); w = await dbg("w3");
+    const dObs = Math.hypot(s.av.x - obs.x, s.av.y - obs.y);
+    ok(dObs > obs.r + 0.15 && s.av.y > obs.y - 0.2 && w.scene.faded === 0, `Z4 나무를 향해 걸어도 뚫고 지나가지 못한다(줄기까지 ${dObs.toFixed(2)}칸에서 막힘) · 옅어진 사물 ${w.scene.faded}개`);
+    await dbg("put", obs.x, obs.y - 1.2); await dbg("aim", Math.floor(obs.x), Math.floor(obs.y) - 6); await dbg("tick", 0.8);
+    w = await dbg("w3");
+    ok(w.scene.distC < w.dist - 0.3 && w.scene.faded === 0, `Z5 나무가 사진기와 나 사이를 가리면 사물을 지우지 않고 사진기가 다가간다(${w.dist} → ${w.scene.distC})`);
+    await dbg("freeze", false);
+  }
+  // Z6. 친구(펫)는 놀면서 얻는다 — 꽃이 핀 뒤 조용한 알림이 뜨고, 누르면 셋 가운데 하나를 고른다
+  s = await S();
+  ok(s.own.length === 0 && s.visit >= 1 && await fr.locator("#visit").isVisible() && !(await dbg("w3")).pet.vis, `Z6 처음엔 친구가 없다 — 꽃이 피고 나면 '친구가 찾아왔어요' 알림(${s.visit})`);
+  await fr.locator("#visit").click(); u = await untilUi((x) => x.sheet, 2000);
+  const nVisit = await fr.locator("#sheet .pgrid.three .pc").count();
+  const firstPet = await fr.locator("#sheet .pgrid.three .pc").first().getAttribute("data-pet");
+  await fr.locator("#sheet .pgrid.three .pc").first().click(); await fr.waitForTimeout(400);
+  s = await S(); w = await dbg("w3");
+  ok(nVisit === 3 && s.own.length === 1 && s.own[0] === firstPet && s.pet === firstPet && w.pet.vis, `Z7 셋 가운데 하나를 고르면 곁에 온다(${firstPet})`);
+  await shot("sm-visit");
+
   // N. 함께 다닐 친구(펫) — 고르기 판 · 3D에서 보는 쪽에 따라 앞 · 옆 · 뒤
   s = await S();
-  ok(s.pets === 97 && s.pet === "alpaca", `N1 친구 ${s.pets}종 · 처음 친구는 알파카`);
+  ok(s.pets === 97 && s.own.length === 1, `N1 친구 ${s.pets}종 가운데 지금 가진 친구 ${s.own.length}`);
   await fr.locator("#btnTune").click(); await untilUi((x) => x.tune, 2000);
   ok(/함께 다니는 친구/.test(await fr.locator("#tune").innerText()), "N2 다듬기에 '함께 다니는 친구'");
   await fr.locator("#tune [data-pets]").click();
@@ -503,7 +532,7 @@ async function gameChecks(fr, shot, page, off) {
       await page.waitForFunction(() => window.__seum && window.__seum(), null, { timeout: 20000 });
       const s = await page.evaluate(() => window.__seum());
       ok(s.mode === "title" && s.step >= 6 && s.blocks === 4 && s.plants.length === 2 && s.arch.length === 1, "S1 새로고침해도 땅이 그대로(심은 것 · 쌓은 것 · 공책)");
-      ok(s.who === "m-p3-3" && /people\/m-p3-3-f\.webp/.test(await page.evaluate(() => { const m = document.querySelector("#who .me"); return m ? m.style.backgroundImage : ""; })), "O9 새로고침해도 고른 나(m-p3-3) — 첫 화면 얼굴도");
+      ok(s.who === "m-p3-3" && s.picked && s.own.length >= 1, `O9 새로고침해도 고른 나(m-p3-3) · 얻은 친구(${s.own.length})가 그대로`);
     } else {
       await mockSupabase(page);
 
