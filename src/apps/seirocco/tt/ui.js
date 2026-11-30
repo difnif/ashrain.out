@@ -4,6 +4,7 @@
    맨 위 칸은 프린트 코드면 채점, 학생 이름이면 그 학생 화면 */
 import * as B from "./backend";
 import { importView, pcAutoSync } from "./importer";
+import { reportView } from "./report";
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
   gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee } from "./logic";
 import * as S from "./share";
@@ -300,6 +301,7 @@ function route() {
   const R = { convert: viewConvert, register: viewRegister, grade: viewGrade, class: viewClass, students: viewStudents, prints: viewPrints, print: viewPrint, log: viewLog,
     export: viewExport, account: viewAccount, wrong: viewWrong, inbox: viewInbox, parts: viewParts, books: viewBooks, today: viewToday,
     bookcopy: viewBookCopy, ask: viewAsk,
+    report: (...a) => reportView({ view, $, $$, esc, toast, modal }, ...a),
     import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a) }[parts[0]];
   view.innerHTML = `<div class="card"><span class="busy"></span>불러오는 중…</div>`;
   refreshInboxTab();

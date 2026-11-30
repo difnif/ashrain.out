@@ -333,3 +333,31 @@
 .tt-root .chip.tgo{text-decoration:none;cursor:pointer}
 .tt-root .chip.tgo:hover{background:var(--acc);color:#fff}
 .tt-root .chip.tgo:hover button{color:#fff}
+/* 보고서 (report.js) */
+.tt-root .modal-box.wide{width:min(920px,96vw);max-width:none}
+.tt-root .rp-tbl{width:100%;border-collapse:collapse}
+.tt-root .rp-tbl td{padding:6px 6px;border-top:1px solid var(--line);vertical-align:middle}
+.tt-root .rp-tbl tr.click{cursor:pointer}.tt-root .rp-tbl tr.click:hover td{background:var(--accbg)}
+.tt-root .rp-period label{display:inline-flex;gap:6px;align-items:center}
+.tt-root .rp-period input[type=date]{padding:5px 8px;border:1.5px solid var(--line);border-radius:8px}
+.tt-root .rp-src td:first-child{width:38%}
+.tt-root .rp-rd{display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;padding:3px 9px;border:1.5px solid var(--line);border-radius:999px;font-size:13px;cursor:pointer;background:#fff}
+.tt-root .rp-rd.on{border-color:var(--acc);background:var(--accbg);font-weight:700}
+.tt-root .rp-rd.out{opacity:.55}.tt-root .rp-rd.out.on{opacity:1}
+.tt-root .rp-off td{opacity:.45}
+.tt-root .rp-cands{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:10px}
+.tt-root .rp-cand{border:2px solid var(--line);border-radius:12px;padding:8px;background:#fff}
+.tt-root .rp-cand.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--accbg)}
+.tt-root .rp-img{position:relative;height:170px;background:var(--bg);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.tt-root .rp-img img{max-width:100%;max-height:100%;object-fit:contain}
+.tt-root .rp-nobox{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:var(--warn);padding:10px}
+.tt-root .rp-cand textarea{width:100%;margin-top:4px;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 7px;resize:vertical}
+.tt-root .rp-crop{position:relative;max-height:70vh;overflow:auto;touch-action:none;user-select:none;cursor:crosshair;border:1px solid var(--line);border-radius:8px}
+.tt-root .rp-crop img{display:block;width:100%;pointer-events:none}
+.tt-root .rp-sel{position:absolute;border:2.5px solid var(--acc);background:rgba(20,184,166,.12);pointer-events:none}
+.tt-root .rp-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 14px}
+.tt-root .rp-form label{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tt-root .rp-form input,.tt-root .rp-form select{padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;max-width:150px}
+.tt-root .rp-rss{display:grid;gap:8px;margin-top:8px}
+.tt-root .rp-rs{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
+.tt-root .rp-rs.on{border-color:var(--acc);background:var(--accbg)}
