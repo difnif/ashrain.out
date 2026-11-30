@@ -207,7 +207,7 @@ async function sbChecks(fr, shot, app) {
   await fr.locator("#go").click();
   await fr.waitForFunction(() => __sbstars.B.on && __sbstars.B.cd <= 0, null, { timeout: 8000 });
   const hh1 = await fr.evaluate(() => { const H = __sbstars; return { rule: H.B.rule, free: H.B.free, n: H.U.length, w: H.AR.x1 - H.AR.x0, h: +(H.AR.y1 - H.AR.y0).toFixed(1), d: Math.hypot(H.P.x - H.HEX.rooms[0].x, H.P.y - H.HEX.rooms[0].y), left: H.B.left, btn: getComputedStyle(document.getElementById("roomBtn")).display !== "none" }; });
-  ok(hh1.rule === "hex" && hh1.free && hh1.n === 6 && hh1.w === 52 && hh1.d < 6.2 && hh1.left === 480 && hh1.btn, `H1 스터디룸 대전 3대3 — 6각형 맵 ${hh1.w} × ${hh1.h}, 우리 스터디룸 앞에서 시작, 8분, 귀환 · 스터디룸 단추`);
+  ok(hh1.rule === "hex" && hh1.free && hh1.n === 6 && hh1.w === 260 && hh1.d < 6.2 && hh1.left === 900 && hh1.btn, `H1 스터디룸 대전 3대3 — 아주 큰 6각형 맵 ${hh1.w} × ${hh1.h}(예전의 5배), 우리 스터디룸 앞에서 시작, 15분, 귀환 · 스터디룸 단추`);
   if (app) ok((await app.page.locator(".ag-root.ag-imm").count()) === 1, "H1 전투 중에는 앱 상단 바를 숨긴다");
   await fr.evaluate(() => { for (const u of __sbstars.U) if (u !== __sbstars.P) u.st.stunT = 1e9; });
   const hq0 = await fr.evaluate(() => ({ x: __sbstars.P.x, y: __sbstars.P.y }));
@@ -255,8 +255,8 @@ async function sbChecks(fr, shot, app) {
   const hg8 = await fr.evaluate(() => { const H = __sbstars, P = H.P, er = H.HEX.rooms[1]; P.x = er.x - 7; P.y = er.y; H.sim(.1); const weak = P.weakT > H.B.t, k = H.HX.zoneSlow; const m = H.spawnWorker(0, "hv"); m.x = P.x + 1; m.y = P.y; m.state = "escort"; m.wx = m.x; m.wy = m.y; m.wt = 99; H.sim(.1); return { weak, k, esc: !(P.weakT > H.B.t) }; });
   ok(hg8.weak && hg8.esc, `H8 상대 스터디룸 둘레 출입 통제 구역 — 혼자면 느리고(×${hg8.k}) 약하고, 우리 중장비 곁이면 괜찮다`);
   const hg9 = await fr.evaluate(() => { const H = __sbstars, P = H.P, er = H.HEX.rooms[1]; for (const u of H.U) if (u.team === 1) { u.inRoom = false; u.x = -18; u.y = 14; } P.x = er.x; P.y = er.y; H.sim(.1); return { pushed: Math.hypot(P.x - er.x, P.y - er.y) > H.HEX.ROOM_R, duel: !!H.myDuel() }; });
-  ok(hg9.pushed && !hg9.duel, "H9 2:30 전에는 상대 스터디룸 문이 닫혀 있다");
-  await fr.evaluate(() => { const H = __sbstars, er = H.HEX.rooms[1]; H.B.t = 200; H.B.left = 280; H.P.x = er.x - 3.3; H.P.y = er.y; });
+  ok(hg9.pushed && !hg9.duel, "H9 4:00 전에는 상대 스터디룸 문이 닫혀 있다");
+  await fr.evaluate(() => { const H = __sbstars, er = H.HEX.rooms[1]; H.B.t = 250; H.B.left = 650; H.P.x = er.x - 3.3; H.P.y = er.y; });
   await touch(fr, "pointerdown", 43, mx, my); await touch(fr, "pointermove", 43, mx + 70, my); await sleep(700); await touch(fr, "pointerup", 43, mx + 70, my); await sleep(100);
   const hg9b = await fr.evaluate(() => { const H = __sbstars, D = H.myDuel(); if (!D) return null; const P = H.P, h0 = P.hp; H.hurt(P, 800, H.U.find((u) => u.team === 1)); return { inv: D.inv === P, def: D.def ? D.def.ch.name : "감독관", panel: document.getElementById("hexP").classList.contains("on"), dmg: h0 - P.hp }; });
   ok(!!hg9b && hg9b.inv && hg9b.panel && hg9b.dmg === 0, `H9 문이 열린 뒤 상대 스터디룸에 들어가면 무적 · 연산 대결(상대: ${hg9b && hg9b.def})`);
@@ -268,7 +268,7 @@ async function sbChecks(fr, shot, app) {
   await shot("sbstars-hex-result");
   await fr.locator("#again").click();
   await fr.waitForFunction(() => __sbstars.B.on && __sbstars.B.cd <= 0 && __sbstars.B.rule === "hex", null, { timeout: 8000 });
-  await fr.evaluate(() => { const H = __sbstars; for (const u of H.U) if (u !== H.P) u.st.stunT = 1e9; H.B.t = 200; H.B.left = 280; const r = H.HEX.rooms[0]; H.P.x = r.x + 4; H.P.y = r.y; });
+  await fr.evaluate(() => { const H = __sbstars; for (const u of H.U) if (u !== H.P) u.st.stunT = 1e9; H.B.t = 250; H.B.left = 650; const r = H.HEX.rooms[0]; H.P.x = r.x + 4; H.P.y = r.y; });
   await sleep(150); await fr.locator("#roomBtn").click(); await sleep(150);
   await fr.evaluate(() => { const H = __sbstars, r = H.HEX.rooms[0], e = H.U.find((u) => u.team === 1); e.st.stunT = 0; e.x = r.x + 1; e.y = r.y; });
   await sleep(250);
@@ -286,9 +286,46 @@ async function sbChecks(fr, shot, app) {
   await fr.evaluate(() => { __sbstars.B.left = 0.05; });
   await fr.waitForFunction(() => document.getElementById("result").classList.contains("open"), null, { timeout: 6000 }).catch(() => {});
   const hg12 = await fr.evaluate(() => ({ why: (__sbstars.hex && __sbstars.hex.endWhy) || "", res: document.getElementById("resB").innerText }));
-  ok(/시간이 끝났어요/.test(hg12.why) && /점수/.test(hg12.res), "H12 8분이 끝나면 점수(포탑 3 · 처치 1 · 수학자 2)로 결과");
+  ok(/시간이 끝났어요/.test(hg12.why) && /점수/.test(hg12.res), "H12 15분이 끝나면 점수(포탑 3 · 처치 1 · 수학자 2)로 결과");
   await fr.locator("#toLobbyBtn").click(); await sleep(200);
   ok(await fr.locator("#lobby").isVisible(), "H12 로비로 돌아온다");
+
+  // H13 ~ H16. 큰 맵 — 철거 · 6인실 · 부활 시간 · 출발 가속 (5대5)
+  await fr.locator('#mode [data-m="5"]').click(); await fr.locator("#go").click();
+  await fr.waitForFunction(() => __sbstars.B.on && __sbstars.B.cd <= 0 && __sbstars.B.rule === "hex", null, { timeout: 8000 });
+  await fr.evaluate(() => { for (const u of __sbstars.U) if (u !== __sbstars.P) u.st.stunT = 1e9; });
+  const hg13 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, si = 1, st = H.HEX.sites[si]; H.buildTower(si, 0); const tw = X.towers[si];
+    const far = H.spawnWorker(1, "wk"); far.x = tw.x + 7; far.y = tw.y - 7; const pick = H.wkTarget(far, H.HX.wk.aggro);
+    const ms = []; for (let i = 0; i < 7; i++) { const m = H.spawnWorker(1, i === 6 ? "hv" : "wk"); m.x = tw.x + (i - 3) * .7; m.y = tw.y - 2.2; ms.push(m); }
+    const hp0 = tw.hp; H.P.x = st.x + 4; H.P.y = st.y - 4; H.sim(1.5); const dmg1 = hp0 - tw.hp, label = tw.demoT > H.B.t - 1.2;
+    H.sim(40); return { pick: pick === tw, d: +Math.hypot(far.x - tw.x, far.y - tw.y).toFixed(1), dmg1, label, demo: X.demoDmg[1], gone: !X.towers[si] || X.towers[si] !== tw, log: X.twLog.map((e) => e.by) }; });
+  ok(hg13.pick && hg13.dmg1 > 0 && hg13.label && hg13.demo > 0, `H13 상대 인부가 우리 포탑을 철거한다 — ${hg13.d}칸 떨어진 인부도 포탑으로 · 첫 1.5초에 ${hg13.dmg1} 피해 · 「철거 중!」`);
+  ok(hg13.gone && hg13.log.some((b) => b === "wk" || b === "hv"), `H13 인부 · 중장비가 몰려오면 포탑이 무너진다(${hg13.log.join(", ")})`);
+  await shot("sbstars-hex-demolish");
+  const hg14 = await fr.evaluate(() => { const H = __sbstars, X = H.hex, P = H.P, r = H.HEX.rooms[0]; H.B.t = 250; H.B.left = 650;
+    const mates = H.U.filter((u) => u.team === 0 && u !== P), foes = H.U.filter((u) => u.team === 1); for (const u of H.U) { u.st.stunT = 0; u.ai = false; }
+    H.enterRoom(P); for (const u of mates) H.enterRoom(u); const occ5 = H.roomOcc(0);
+    const go = (e) => { e.x = r.x + 1; e.y = r.y + .3; H.sim(.05); }; go(foes[0]); const d1 = X.room[0].duels.slice(); const occ6 = H.roomOcc(0);
+    go(foes[1]); const pushed = Math.hypot(foes[1].x - r.x, foes[1].y - r.y) > H.HEX.ROOM_R && !foes[1].duelInv;
+    H.exitRoom(mates[0]); const occ5b = H.roomOcc(0); const extra = H.U.find((u) => u.team === 0 && !u.inRoom && u !== P); H.enterRoom(mates[0]); const full7 = !mates[0].inRoom ? 0 : 1;
+    H.exitRoom(mates[0]); go(foes[1]); const d2 = X.room[0].duels.slice();
+    return { occ5, occ6, def1: d1.length === 1 && d1[0].def === P, pushed, occ5b, full7, two: d2.length === 2 && d2[1].def && d2[1].def !== P && d2[1].def.inRoom, title: document.getElementById("hpT").textContent, seats: H.HX.seats }; });
+  ok(hg14.seats === 6 && hg14.occ5 === 5 && hg14.occ6 === 6 && hg14.def1, `H14 스터디룸은 6인실 — 우리 다섯이 들어가 있고 상대 하나가 들어오면 6/6(나와 대결)`);
+  ok(hg14.pushed && hg14.occ5b === 5 && hg14.full7 === 1, "H14 꽉 차면(6/6) 상대도 못 들어오고 튕겨 나간다 · 한 명이 나가면 다시 들어갈 수 있다");
+  ok(hg14.two && /대결/.test(hg14.title), "H14 상대가 여럿 들어오면 저마다 비어 있는 우리 편과 따로 대결(대결 2건)");
+  await shot("sbstars-hex-6seats");
+  const hg15 = await fr.evaluate(() => { const H = __sbstars, P = H.P, e = H.U.find((u) => u.team === 1), o = [];
+    for (const t of [0, 300, 600, 1200]) { H.B.t = t; o.push(H.respT()); }
+    if (P.inRoom) H.exitRoom(P); for (const D of [...H.hex.room[0].duels]) { D.inv.duelInv = false; } H.hex.room[0].duels.length = 0;
+    H.B.t = 600; H.B.left = 300; P.x = 0; P.y = 0; H.hurt(P, 1e7, e); const r0 = P.resp; return { o, r0, hud: document.getElementById("hinv").textContent }; });
+  ok(hg15.o.join(",") === "5,18,30,45" && Math.round(hg15.r0) === 30, `H15 부활 시간이 점점 길어진다(0분 ${hg15.o[0]}초 · 5분 ${hg15.o[1]}초 · 10분 ${hg15.o[2]}초 · 20분 ${hg15.o[3]}초, 최대 45초)`);
+  await sleep(300);
+  ok(/부활\s*30초/.test(await fr.evaluate(() => document.getElementById("hinv").textContent)), "H15 위쪽 줄에 지금 부활 시간");
+  const hg16 = await fr.evaluate(() => { const H = __sbstars, P = H.P; P.resp = .01; H.sim(.2); const after = !P.dead && P.dashT > H.B.t, k = H.spdOf(P);
+    H.doAttack(P, 1, 0, 3); const k2 = H.spdOf(P); return { after, k: +k.toFixed(2), k2: +k2.toFixed(2) }; });
+  ok(hg16.after && hg16.k > hg16.k2 * 1.5, `H16 다시 살아나면(스터디룸에서 나와도) 잠깐 빨라지고(×${hg16.k}) 공격하면 끝(×${hg16.k2})`);
+  await fr.evaluate(() => __sbstars.toLobby()); await sleep(200);
+  await fr.locator('#mode [data-m="3"]').click();
 
   // T. 훈련장 — 서른 명의 기본 공격 · 필살기
   await fr.locator('#rulesel [data-r="ko"]').click();

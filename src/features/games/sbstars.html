@@ -238,7 +238,7 @@ body.hexmode main.grid.classic,body.hexmode #fill,body.hexmode #reset{display:no
   <div class="chd" id="chd" aria-live="polite"></div>
  </section>
  <main class="hexinfo" id="hexInfo">
-  <section class="card"><div class="mh"><h2>6각형 맵</h2><p>대각선 9개가 도로 · 양 끝 꼭짓점에 스터디룸</p></div><div class="fig2"><canvas id="hexPv" aria-label="스터디룸 대전 맵 미리보기"></canvas></div></section>
+  <section class="card"><div class="mh"><h2>6각형 맵</h2><p>한 변 130칸 · 대각선 9개가 도로 · 양 끝에 스터디룸(6인실)</p></div><div class="fig2"><canvas id="hexPv" aria-label="스터디룸 대전 맵 미리보기"></canvas></div></section>
   <section class="card"><h2>스터디룸 대전</h2><ol>
    <li><b>스터디룸</b>에서 연산 문제를 맞힐 때마다 <b>공사 인부</b>가 나가요. 4문제마다 <b>중장비</b>(대포), 7문제마다 <b>설계 인력</b>(주변 인부 강화)이 함께 나가요.</li>
    <li>인부는 <b>우리 편 챔피언이 많이 선 도로</b>로 끌려가요(중력처럼). 걸으며 도로를 넓히고, 꼭짓점에 닿으면 <b>포탑</b>을 세워요.</li>
@@ -303,15 +303,15 @@ body.hexmode main.grid.classic,body.hexmode #fill,body.hexmode #reset{display:no
 </div>
 <div class="modal" id="help" role="dialog" aria-modal="true" aria-labelledby="helpT"><div class="sheet">
  <h2 id="helpT">게임 방법</h2>
- <p class="hl0"><b>스터디룸 대전</b>(기본) — 6각형 맵, 대각선 9개가 도로예요. 자유롭게 움직이고 탄환 제한이 없어요.</p>
+ <p class="hl0"><b>스터디룸 대전</b>(기본) — 아주 큰 6각형 맵(한 변 130칸), 대각선 9개가 도로예요. 자유롭게 움직이고 탄환 제한이 없어요.</p>
  <ol>
-  <li><b>스터디룸</b>(우리 편 꼭짓점의 집)에서 「들어가기」를 누르면 연산 문제가 나와요. 맞힐 때마다 <b>공사 인부</b>가 나가고, 4문제마다 <b>중장비</b>(대포 — 포탑에 큰 피해), 7문제마다 <b>설계 인력</b>(둘레 인부 강화)이 함께 나가요. 멀리 있으면 「귀환」(3.5초, Q 키).</li>
-  <li>인부는 <b>우리 편 챔피언이 많이 선 도로</b>로 끌려가요. 걸으며 도로를 넓히고, 들어가는 도로를 충분히 넓힌 뒤 꼭짓점에 닿으면 <b>포탑</b>을 세워요. 포탑 자리는 스터디룸이 없는 꼭짓점 4곳이에요.</li>
+  <li><b>스터디룸</b>(우리 편 꼭짓점의 집)에서 「들어가기」를 누르면 연산 문제가 나와요. 맞힐 때마다 <b>공사 인부</b>가 나가고, 4문제마다 <b>중장비</b>(대포 — 포탑에 큰 피해), 7문제마다 <b>설계 인력</b>(둘레 인부 강화)이 함께 나가요. 스터디룸은 <b>6인실</b> — 우리 편과 대결하러 들어온 상대를 합쳐 6명까지 들어가요. 멀리 있으면 「귀환」(3.5초, Q 키). 스터디룸에서 나오거나 다시 살아나면 8초 동안 빨라져요(공격하거나 맞으면 끝).</li>
+  <li>인부는 <b>우리 편 챔피언이 많이 선 도로</b>로 끌려가요. 걸으며 도로를 넓히고, 들어가는 도로를 충분히 넓힌 뒤 꼭짓점에 닿으면 <b>포탑</b>을 세워요. 포탑 자리는 스터디룸이 없는 꼭짓점 4곳이에요. 상대 포탑에 닿은 인부 · 중장비는 그 포탑을 <b>철거</b>해요 — 몰려오면 포탑도 무너지니 지켜 주세요.</li>
   <li>우리 포탑 곁에서 「궤적」 단추로 <b>로그함수 꼴</b>(사정거리 9.6 · 곧장 쫓아가 한 명) ↔ <b>이차함수 꼴</b>(사정거리 6.6 · 떨어진 둘레 1.45칸을 크게)을 바꿔요. 반피 이하면 이차 고정.</li>
   <li>인부를 잡으면 <b>다각형 잔해</b>(세모 · 네모 · 오각 …)가 남아요. 밟아서 주우면 <b>우리 스터디룸 문제의 학년 · 난이도가 내려가고 상대는 올라가요</b>. 챔피언 · 포탑이 쓰러져도 큰 잔해가 남아요.</li>
   <li>일정 시간마다 위 · 아래 빈터에 <b>수학자 광장</b>이 넓게 열려요. 수학자를 때리면 ① ② ③ 존과 3지 선다 5문제 — 5번 정답 존에 더 많이 남은 편이 스킬이나 능력치를 가져가요(존 안끼리 1.4배 · 밖에서 안으로 0.6배).</li>
-  <li>상대 스터디룸 문 안으로 들어가면 <b>무적</b>이 되고 안에 있던 사람(없으면 감독관)과 <b>연산 대결</b>을 해요. 한 문제라도 늦으면 튕겨 나가고, 먼저 맞히면 그 스터디룸이 함락돼 <b>바로 승리</b>해요. 스터디룸 둘레 <b>출입 통제 구역</b>에서는 상대가 느리고 약해져요 — 우리 중장비 · 설계 인부 곁이면 괜찮아요.</li>
-  <li>8분이 끝나면 점수(포탑 3 · 처치 1 · 수학자 2)로 가려요. 아래는 <b>클래식 처치전</b>(직선 레일) 설명이에요.</li>
+  <li>상대 스터디룸 문(4:00에 열려요) 안으로 들어가면 <b>무적</b>이 되고 안에 있던 사람(모자라면 감독관)과 한 명씩 짝지어 <b>연산 대결</b>을 해요. 한 문제라도 늦으면 튕겨 나가고, 먼저 맞히면 그 스터디룸이 함락돼 <b>바로 승리</b>해요. 스터디룸 둘레 <b>출입 통제 구역</b>에서는 상대가 느리고 약해져요 — 우리 중장비 · 설계 인부 곁이면 괜찮아요.</li>
+  <li>쓰러지면 처음엔 5초, 1분마다 2.5초씩 길어져(최대 45초) 스터디룸 앞에서 다시 나와요. 15분이 끝나면 점수(포탑 3 · 처치 1 · 수학자 2)로 가려요. 아래는 <b>클래식 처치전</b>(직선 레일) 설명이에요.</li>
   <li><b>일차함수</b> 문제를 맞히면 그 직선 y = ax + b가 내 길이 돼요. 전투에서는 <b>가진 직선 위로만</b> 움직이고, 1칸 달릴 때마다 그 직선의 이동값이 1칸 줄어요.</li>
   <li>조이스틱을 밀면 방향이 비슷한 기울기 가운데 지금 내 자리 가까이를 지나는(y절편이 b = y<sub>0</sub> − a·x<sub>0</sub>에 가까운) 직선을 골라 올라타요.</li>
   <li>문제 하나는 기본 <b>1칸</b>뿐이에요. <b>경우의 수</b>의 답 n은 다음 보상을 n번 뽑기(파스칼 뽑기)로, <b>확률</b>의 답 p는 뽑을 때마다 p의 확률로 ×10(베르누이 시행)을 줘요. 확률 부스터가 둘이면 두 번 다 성공할 때 ×100.</li>
@@ -580,8 +580,9 @@ const QUIZ_THEMES=Object.keys(QZT);
 /* ---------- 6각형 맵(스터디룸 대전) ----------
    꼭짓점 V0(오른쪽)부터 시계 반대 방향으로 V1 … V5. 대각선 9개(긴 것 3 · 짧은 것 6)가 도로이고,
    서로 만나는 점(가운데 1 · 별 안쪽 꼭짓점 6 · 별 안쪽 변의 가운데 6)에서 나뉘어 도로 조각 36개 · 갈림길 19개가 된다.
-   스터디룸은 V3(왼쪽, 0팀) · V0(오른쪽, 1팀), 포탑 자리는 V1 · V2 · V4 · V5, 수학자 광장은 위 · 아래 변의 세모 빈터. */
-const HEXR=26;
+   스터디룸은 V3(왼쪽, 0팀) · V0(오른쪽, 1팀), 포탑 자리는 V1 · V2 · V4 · V5.
+   수학자 광장은 위 · 아래 변의 세모 빈터 안쪽 — 열리면 둥근 광장(반지름 9)과 별 안쪽 꼭짓점에서 이어지는 넓은 길(폭 7)이 생긴다. */
+const HEXR=130;
 function hexGeo(R){
  const V=[];for(let k=0;k<6;k++){const a=k*Math.PI/3;V.push([R*Math.cos(a),R*Math.sin(a)]);}
  const D=[[0,3,1],[1,4,1],[2,5,1],[0,2,0],[1,3,0],[2,4,0],[3,5,0],[4,0,0],[5,1,0]];
@@ -607,8 +608,8 @@ function hexGeo(R){
  const rooms=[Object.assign(inset(V[3],3.4),{node:3,team:0}),Object.assign(inset(V[0],3.4),{node:0,team:1})];
  const sites=[1,2,4,5].map(k=>Object.assign(inset(V[k],2.6),{node:k,vx:V[k][0],vy:V[k][1],near:V[k][0]>0?1:0}));
  const ap=R*Math.sqrt(3)/2;
- const pockets=[{k:'top',tri:[[V[1][0],V[1][1]],[V[2][0],V[2][1]],[0,R/Math.sqrt(3)]],node:I90,sage:{x:0,y:R*.66},zones:{x0:-.28*R,x1:.28*R,y0:.745*R,y1:.85*R}},
-  {k:'bot',tri:[[V[4][0],V[4][1]],[V[5][0],V[5][1]],[0,-R/Math.sqrt(3)]],node:I270,sage:{x:0,y:-R*.66},zones:{x0:-.28*R,x1:.28*R,y0:-.85*R,y1:-.745*R}}];
+ const yI=R/Math.sqrt(3),PL=16,mkPk=(k,s0,node,tri)=>{const cy=s0*(yI+PL);return{k,tri,node,plaza:{x:0,y:cy,r:9},path:{x0:0,y0:s0*yI,x1:0,y1:cy,w:7},sage:{x:0,y:cy-s0*3.6},zones:s0>0?{x0:-7.2,x1:7.2,y0:cy+.8,y1:cy+3.6}:{x0:-7.2,x1:7.2,y0:cy-3.6,y1:cy-.8}};};
+ const pockets=[mkPk('top',1,I90,[[V[1][0],V[1][1]],[V[2][0],V[2][1]],[0,yI]]),mkPk('bot',-1,I270,[[V[4][0],V[4][1]],[V[5][0],V[5][1]],[0,-yI]])];
  return{R,ap,V,nodes,segs,DD,NX,nodeAt,rooms,sites,pockets,I90,I270,ROOM_R:2.4,PLAZA_R:6.2,ZONE_R:10.5,PAD_R:3.1,W0L:3.0,W0S:2.6,WMAX:4.8,WBUILD:3.4};}
 const HEX=hexGeo(HEXR);
 MAPS.hex={key:'hex',name:'6각형 맵',x0:-HEXR,x1:HEXR,y0:-HEX.ap,y1:HEX.ap,base:0,walls:[]};
@@ -622,7 +623,8 @@ function hexWalk(x,y,r,W,open){if(!inHex(x,y,r*.6))return false;const m=r*.45;
  for(const s of HEX.segs){const hw=W[s.id]/2-m;if(hw>0&&segDist(x,y,s)<=hw)return true;}
  for(const q of HEX.rooms)if(Math.hypot(x-q.x,y-q.y)<=HEX.PLAZA_R-m)return true;
  for(const q of HEX.sites)if(Math.hypot(x-q.x,y-q.y)<=HEX.PAD_R-m)return true;
- if(open)for(const pk of HEX.pockets)if(open[pk.k]&&inTri(x,y,pk.tri,m))return true;
+ if(open)for(const pk of HEX.pockets){if(!open[pk.k])continue;const q=pk.plaza,p=pk.path;if(Math.hypot(x-q.x,y-q.y)<=q.r-m)return true;
+  const lo=Math.min(p.y0,p.y1),hi=Math.max(p.y0,p.y1);if(y>=lo&&y<=hi&&Math.abs(x-p.x0)<=p.w/2-m)return true;}
  return false;}
 function hexWidths(){return HEX.segs.map(s=>s.long?HEX.W0L:HEX.W0S);}
 /* 스터디룸 연산 문제 — 학년(1 ~ 6 초등, 7 ~ 9 중학교)마다 정답이 정수인 꼴. e는 검산용 식 */
@@ -963,7 +965,7 @@ function renderDetail(){const c=CH[S.ch],A=c.atk,Sp=c.sup,bar=(l,v,col)=>`<span 
  $('chd').innerHTML=h;const cv0=$('chPort'),g0=cv0.getContext('2d');g0.clearRect(0,0,240,280);ell(g0,120,256,70,15,c.col+'40');drawFig(g0,120,258,64,c,{portrait:true,combat:true,face:{x:.3,y:-.15},t:0,aim:-.35});}
 function gapText(){const sums=new Map();for(const L of S.lines){const k=L.n+'/'+L.d;sums.set(k,(sums.get(k)||0)+L.fuel);}const miss=slopes(S.tier).filter(a=>(sums.get(a.n+'/'+a.d)||0)<3);
  return miss.length?'길이 거의 없는 기울기: '+miss.slice(0,8).map(a=>fh(a)).join(', ')+(miss.length>8?' …':'')+' — 일차함수 문제가 이 기울기를 더 자주 내요.':'이 난이도의 모든 기울기에 길이 있어요.';}
-function modeHint(){const n=S.mode,g=goalOf(S.rule,n);if(S.rule==='hex')return`스터디룸 대전 ${n}대${n} — 6각형 맵 · 8분. 상대 스터디룸에서 연산 대결에 이기면 바로 승리, 시간이 끝나면 점수(포탑 3 · 처치 1 · 수학자 2). 시작 문제 ${SB.GRADE_NM[S.grade]}–${SB.GRADE_NM[Math.min(9,S.grade+1)]}.`;return S.rule==='mega'?`초대형 맵 ${n}대${n} — 처치 ${g}점 먼저 · 5분. 미니 도형 사냥(필살기 충전 가속 · 조각) · 상대 기술 상점 · 수학자 소환 문제(5문제, 마지막 정답 존 다수결).`:`처치전 ${n}대${n} — 28 × 20 맵, 처치 ${g}점 먼저 · ${n>=5?'4':'3'}분.`;}
+function modeHint(){const n=S.mode,g=goalOf(S.rule,n);if(S.rule==='hex')return`스터디룸 대전 ${n}대${n} — 아주 큰 6각형 맵 · 15분. 상대 스터디룸에서 연산 대결에 이기면 바로 승리, 시간이 끝나면 점수(포탑 3 · 처치 1 · 수학자 2). 시작 문제 ${SB.GRADE_NM[S.grade]}–${SB.GRADE_NM[Math.min(9,S.grade+1)]}.`;return S.rule==='mega'?`초대형 맵 ${n}대${n} — 처치 ${g}점 먼저 · 5분. 미니 도형 사냥(필살기 충전 가속 · 조각) · 상대 기술 상점 · 수학자 소환 문제(5문제, 마지막 정답 존 다수결).`:`처치전 ${n}대${n} — 28 × 20 맵, 처치 ${g}점 먼저 · ${n>=5?'4':'3'}분.`;}
 function renderInv(){const tf=totalFuel();$('mapcap').innerHTML=`직선 <b>${S.lines.length.toLocaleString()}</b>개 · 이동값 <b>${Math.floor(tf).toLocaleString()}</b>칸`;
  $('rule').innerHTML='조이스틱 방향 → 기울기, 내 자리 (x<sub>0</sub>, y<sub>0</sub>) → 필요한 y절편 b = y<sub>0</sub> − a·x<sub>0</sub>. 가진 직선 가운데 둘 다 가까운 것을 골라 그 위로만 달려요. '+TIER_TXT[S.tier]+' 지도는 처치전 맵(28 × 20)이에요.';
  const lr=S.lobs.map(l=>l[1]-l[0]).sort((a,b)=>a-b);
@@ -1295,7 +1297,7 @@ function foesOf(team){const o=[];for(const u of U)if(!u.dead&&u.team!==team&&!u.
 function unitFoes(team){return U.filter(v=>!v.dead&&v.team!==team&&!v.inRoom&&!v.duelInv);}
 function nearest(u,list,maxD){let b=null,bd=maxD||1e9;for(const v of list){if(v===u)continue;const d=Math.hypot(v.x-u.x,v.y-u.y);if(d<bd){bd=d;b=v;}}return b;}
 function buffOf(u,k){const b=u.buff;return b&&b.until>B.t&&b.st===k?b.v:0;}
-function spdOf(u){let k=1;const s=u.st;if(u.weakT>B.t)k*=HX.zoneSlow;if(s.slowT>B.t)k*=s.slowF;if(s.spdT>B.t)k*=s.spdF;if(s.duel&&s.duel.until>B.t)k*=s.duel.spd;if(s.phaseT>B.t)k*=s.phaseF||1.35;if(s.hwT>B.t)k*=s.hwF||1.4;if(s.topT>B.t)k*=s.topF||1.25;const b=buffOf(u,'spd');if(b)k*=b;return k;}
+function spdOf(u){let k=1;const s=u.st;if(B.rule==='hex'&&u.kind==='unit'){k*=HX.spdK;if(u.dashT>B.t)k*=HX.dashK;}if(u.weakT>B.t)k*=HX.zoneSlow;if(s.slowT>B.t)k*=s.slowF;if(s.spdT>B.t)k*=s.spdF;if(s.duel&&s.duel.until>B.t)k*=s.duel.spd;if(s.phaseT>B.t)k*=s.phaseF||1.35;if(s.hwT>B.t)k*=s.hwF||1.4;if(s.topT>B.t)k*=s.topF||1.25;const b=buffOf(u,'spd');if(b)k*=b;return k;}
 function rateOf(u){let k=u.rate||1;if(B.inf&&u===P)k*=4;const b=buffOf(u,'rate');if(b)k*=b;return k;}
 function lsOf(u){let l=u.ch.pas&&u.ch.pas.t==='ls'?u.ch.pas.rate:0;if(u.st.lsT>B.t)l=Math.max(l,u.st.ls);return l;}
 function cdMul(u){return buffOf(u,'cd')||1;}
@@ -1404,7 +1406,7 @@ function aiSuper(u,t,d,Sp,bor){const k=Sp.t,ally=U.filter(v=>!v.dead&&v.team===u
 
 /* ---------- 공격 ---------- */
 const SNDK={shot:'snipe',cone:'punch',slash:'slash',spin:'whirl',thrust:'slash',wave:'wave',lob:'lob',chain:'zap'};
-function doAttack(u,dx,dy,dd){if(stunned(u))return;const A=u.ch.atk,L=Math.hypot(dx,dy)||1;dx/=L;dy/=L;u.face={x:dx,y:dy};u.cd=A.cd*cdMul(u);u.lastAtk=B.t;if(u===P)B.stats.atk++;u.atkT=B.t;u.atkA={x:dx,y:dy};
+function doAttack(u,dx,dy,dd){u.dashT=0;if(stunned(u))return;const A=u.ch.atk,L=Math.hypot(dx,dy)||1;dx/=L;dy/=L;u.face={x:dx,y:dy};u.cd=A.cd*cdMul(u);u.lastAtk=B.t;if(u===P)B.stats.atk++;u.atkT=B.t;u.atkA={x:dx,y:dy};
  Snd.play(A.t==='wave'&&u.ch.k==='ref'?'whistle':SNDK[A.t]||'shot',u===P);if(u===P&&(A.t==='cone'||A.t==='slash'||A.t==='spin'||A.t==='thrust'))addShake(2);
  if(A.t==='shot')fireShots(u,A,dx,dy);
  else if(A.t==='cone')coneHit(u,dx,dy,A.range,A.dmg,A);
@@ -1436,7 +1438,7 @@ const PENTO={F:[[1,0],[2,0],[0,1],[1,1],[1,2]],I:[[0,0],[0,1],[0,2],[0,3],[0,4]]
 const PCOL={F:'#ef476f',I:'#00b4d8',L:'#f4a261',N:'#8338ec',P:'#06d6a0',T:'#a855f7',U:'#ffd166',V:'#3a86ff',W:'#fb5607',X:'#e63946',Y:'#2a9d8f',Z:'#118ab2'};
 const HEXN=[93,93,93,93,93,93];
 function supTarget(u,dx,dy,dd,Sp){const R=Math.max(1,Math.min(Sp.range||7,dd==null?(Sp.range||7)*.7:dd));return{x:clamp(u.x+dx*R,AR.x0+.6,AR.x1-.6),y:clamp(u.y+dy*R,AR.y0+.6,AR.y1-.6)};}
-function useSuper(u,dx,dy,dd,SpO,fromK){if(stunned(u)||u.dead)return false;const Sp=SpO||u.ch.sup,L=Math.hypot(dx,dy)||1;dx/=L;dy/=L;
+function useSuper(u,dx,dy,dd,SpO,fromK){if(stunned(u)||u.dead)return false;u.dashT=0;const Sp=SpO||u.ch.sup,L=Math.hypot(dx,dy)||1;dx/=L;dy/=L;
  if(Sp.t==='zeno'&&!zeno(u,dx,dy,Sp))return false;
  let duelT=null;if(Sp.t==='duel'){duelT=nearest(u,unitFoes(u.team),Sp.range);if(!duelT){if(u===P)toast('결투를 걸 적이 가까이 없어요');return false;}}
  if(!SpO)u.sup=0;u.lastAtk=B.t;u.face={x:dx,y:dy};u.supT=B.t;Snd.play('sup',u===P);if(u===P){B.stop=.05;addShake(4);}
@@ -1505,6 +1507,7 @@ function zoneOf(e){if(!QZ||!QZ.on||!e)return -1;const z=qzRect();if(e.x<z.x0||e.
 function hurt(v,amt,src,opt){opt=opt||{};if(!v||v.dead||B.end)return 0;
  if(v.kind==='sage'){sageHit(src);return 0;}
  if(v.inRoom||v.duelInv)return 0;
+ if(v.dashT)v.dashT=0;
  if(v.kind==='mob'&&v.mk==='cat'&&!v.alive)return 0;
  let a=amt,own=src&&src.kind==='mob'?src.own:src;
  if(src&&src.kind==='unit')a*=dmgMul(src,v);
@@ -1519,7 +1522,7 @@ function hurt(v,amt,src,opt){opt=opt||{};if(!v||v.dead||B.end)return 0;
  if(own&&own.kind==='unit'&&!own.dead){if(!opt.sup)own.sup=Math.min(own.ch.sup.need,own.sup+a*rateOf(own)*(src.kind==='mob'?.5:1));const ls=src.kind==='unit'?lsOf(src):0;if(ls>0&&own.hp<own.max){const g0=Math.min(own.max-own.hp,Math.round(a*ls));if(g0>0){own.hp+=g0;if(Math.random()<.4)txt.push({x:own.x,y:own.y+1.1,s:'+'+g0,life:.6,col:'#c084fc'});}}}
  if(v.kind==='unit'&&v.ch.pas&&v.ch.pas.t==='conserve')v.sup=Math.min(v.ch.sup.need,v.sup+a*v.ch.pas.rate);
  if(own===P){B.stats.dmg+=a;B.dmgLog.push([B.t,a]);if(a>B.best)B.best=a;}
- if(v.hp<=0){v.hp=0;if(v.kind==='unit')kill(v,own);else if(v.kind==='tower')towerDie(v,own);else mobDie(v,own);}
+ if(v.hp<=0){v.hp=0;if(v.kind==='unit')kill(v,own);else if(v.kind==='tower')towerDie(v,own||src);else mobDie(v,own);}
  return a;}
 function heal(v,amt,src,sup){if(!v||v.dead||v.hp>=v.max)return;const a=Math.min(v.max-v.hp,Math.round(amt));v.hp+=a;Snd.play('heal',src===P);txt.push({x:v.x,y:v.y+1.1,s:'+'+a,life:.8,col:'#3ee08a'});if(src&&src.kind==='unit'&&!src.dead&&!sup)src.sup=Math.min(src.ch.sup.need,src.sup+a*.8*rateOf(src));if(src===P)B.stats.heal+=a;}
 function kill(v,src){v.dead=true;v.resp=v.dummy?1.5:B.rule==='hex'?respT():(B.rule==='mega'||S.mode>=5)?5:4;v.inRoom=false;v.recall=null;v.duelInv=false;v.plan=null;v.nav=null;if(B.rule==='hex')dropDebris(v.x,v.y,4,v.team);burst(v.x,v.y+.4,v.ch.col);fx.push({k:'ghost',x:v.x,y:v.y,ch:v.ch,face:v.face,dummy:!!v.dummy,life:.8,L0:.8});Snd.play('ko',1);v.st=mkSt();v.line=null;v.snap=null;
@@ -1536,7 +1539,7 @@ function mobDie(m,src){m.dead=true;if(m.wk){burst(m.x,m.y+.3,m.team===0?'#9ec0ff
  if(m.team===2&&src&&src.kind==='unit'){const d=MINI[m.mk];src.coins+=d.coin;src.minis++;src.rate=Math.min(2.5,(src.rate||1)+d.rate);if(src===P){B.stats.minis++;B.stats.coins+=d.coin;popText(m.x,m.y+1.4,'+'+d.coin+' 조각 · 충전 ×'+src.rate.toFixed(2),'#b45309');Snd.play('coin',1);}
   if(d.boss){for(const v of U)if(!v.dead&&v.team===src.team&&v!==src){v.coins+=3;v.rate=Math.min(2.5,v.rate+.1);}toast((src.team===0?'우리 편':'상대 편')+'이 정이십면체 대장을 쓰러뜨렸어요!');}}
  else if(m.own&&src===P)popText(m.x,m.y+1.2,'소환물 처치','#c81e1e');}
-function respawn(u){u.dead=false;u.plan=null;u.nav=null;u.lane=null;u.weakT=0;u.max=maxOf(u);u.hp=u.max;u.x=u.hx;u.y=u.hy;u.st=mkSt();u.line=null;u.snap=null;u.dir=null;u.lastDmg=-9;u.cd=0;u.spawnT=B.t;u.lx=u.x;u.ly=u.y;pushOut(u);at(.35,()=>ring(u.x,u.y,.9,'#c9d3ea'));}
+function respawn(u){u.dead=false;u.plan=null;u.nav=null;u.lane=null;u.weakT=0;if(B.rule==='hex')u.dashT=B.t+HX.dashT;u.max=maxOf(u);u.hp=u.max;u.x=u.hx;u.y=u.hy;u.st=mkSt();u.line=null;u.snap=null;u.dir=null;u.lastDmg=-9;u.cd=0;u.spawnT=B.t;u.lx=u.x;u.ly=u.y;pushOut(u);at(.35,()=>ring(u.x,u.y,.9,'#c9d3ea'));}
 function endBattle(r){if(B.end)return;B.end=r;if(B.hex)setTimeout(()=>hexPanel(true),0);B.endT=1.1;Snd.play(r==='win'?'win':r==='lose'?'lose':'beep',1);if(r==='win')S.wins++;else if(r==='lose')S.losses++;S.lines=S.lines.filter(L=>L.fuel>1e-4);if(QZ)QZ.on=false;quizPanel();closeShop();save();}
 function shove(v,ux,uy,d){if(v.fixed||v.inRoom||v.duelInv)return d;let rem=d;const n=Math.max(1,Math.ceil(d/.15));for(let i=0;i<n;i++){const st=d/n,nx=v.x+ux*st,ny=v.y+uy*st;if(solidAt(nx,ny,v.r,v))break;v.x=nx;v.y=ny;rem-=st;}if(v===P){P.line=null;P.snap=null;}return rem;}
 /* 상태 */
@@ -1631,7 +1634,7 @@ function megaUpd(dt){const qon=QZ&&QZ.on;
 function pickMini(k){const d=MINI[k];return{r:d.r,hp:d.hp,spd:d.spd,dmg:d.dmg,cd:d.cd};}
 function spawnWave(){const n0=mobs.filter(m=>m.team===2&&m.mk!=='boss').length;if(n0>=24)return;for(const [nx,ny] of MAPS.mega.nests){for(let i=0;i<2;i++){const r=Math.random(),k=r<.5?'tri':r<.78?'sq':'pent',x=nx+(Math.random()-.5)*2,y=ny+(Math.random()-.5)*2;const m=mkMob(Object.assign({mk:k,team:2,x,y,home:{x:nx,y:ny}},pickMini(k)));mobs.push(m);pushOut(m);}fx.push({k:'ring',x:nx,y:ny,R:1.6,life:.6,L0:.6,col:'#8a93a6'});}}
 function spawnSage(){const used=B.sageUsed||(B.sageUsed=[]),pool=SAGES.filter(s=>!used.includes(s.k)),d=(pool.length?pool:SAGES)[Math.floor(Math.random()*(pool.length?pool.length:SAGES.length))];used.push(d.k);
- const sp0=B.rule==='hex'&&B.hex?B.hex.pk.sage:{x:MAPS.mega.sage[0],y:MAPS.mega.sage[1]},x=sp0.x,y=sp0.y;SAGE={kind:'sage',d,x,y,r:.9,hit:-9,dead:false,gone:false,leaveT:B.t+60,team:-1};B.sageN++;Snd.play('quiz',1);toast(d.sh+' 선생님이 나타났어요 — 때리면 3지 선다 문제 5개! 보상: '+d.rw.txt.split(' — ')[0]);}
+ const sp0=B.rule==='hex'&&B.hex?B.hex.pk.sage:{x:MAPS.mega.sage[0],y:MAPS.mega.sage[1]},x=sp0.x,y=sp0.y;SAGE={kind:'sage',d,x,y,r:.9,hit:-9,dead:false,gone:false,leaveT:B.t+(B.rule==='hex'?90:60),team:-1};B.sageN++;Snd.play('quiz',1);toast(d.sh+' 선생님이 나타났어요 — 때리면 3지 선다 문제 5개! 보상: '+d.rw.txt.split(' — ')[0]);}
 function sageHit(src){if(!SAGE||QZ&&QZ.on||!src)return;const o=src.kind==='mob'?src.own:src;if(!o||o.kind!=='unit'||o.team<0||o.team>1)return;SAGE.hit=B.t;startQuiz(o);}
 function startQuiz(o){const d=SAGE.d,list=SB.QUIZ_KINDS.slice(0,4).map(k=>SB.genQuiz(k,S.tier)).concat([SB.genQuiz('lin',S.tier,d.k)]);
  QZ={on:true,d,list,q:0,phase:'ask',t0:B.t,T:12,trig:o.team,res:[],end:null};for(const u of U){u.quizOut=false;u.part=false;u.zoneGo=null;u.zThink=B.t+.6+Math.random()*2.6;}
@@ -1651,7 +1654,7 @@ function quizFinish(team,why){const d=QZ.d;QZ.on=false;QZ.end={team,why,t:B.t};c
  else{const win=U.filter(u=>!u.dead&&!u.dummy&&u.team===team);if(d.rw.t==='skill'){const sp=chSup(d.rw.from);for(const u of win){if(u.borrow.length<2)u.borrow.push({sup:sp,from:d.rw.from,name:sp.name,src:'sage'});}}else{for(const u of U)if(!u.dummy&&u.team===team)u.buff={st:d.rw.st,v:d.rw.v,until:B.t+90,name:d.sh};}
   toast((team===0?'우리 편':'상대 편')+'이 '+d.sh+'의 '+eul(d.rw.txt.split(' — ')[0])+' 가져갔어요! ('+r.n[0]+' : '+r.n[1]+')');Snd.play(team===0?'win':'lose',1);if(team===0&&P)popText(P.x,P.y+2.8,d.rw.txt.split(' — ')[0]+' 획득!','#8a4700');}
  B.stats.quiz.push({name:d.sh,team,why,n:r?r.n:[0,0]});for(const u of U){u.quizOut=false;u.part=false;u.zoneGo=null;}
- SAGE=null;B.sageT=B.t+45;if(B.rule==='hex'&&B.hex){B.hex.misT=B.t+45;B.hex.closeT[B.hex.pk.k]=B.t+6;if(team!=null)B.hex.mis[team]++;}quizPanel();}
+ SAGE=null;B.sageT=B.t+45;if(B.rule==='hex'&&B.hex){B.hex.misT=B.t+60;B.hex.closeT[B.hex.pk.k]=B.t+6;if(team!=null)B.hex.mis[team]++;}quizPanel();}
 const priceOf=ch=>Math.round(ch.sup.need/400);
 function shopItems(team){const seen=new Set(),out=[];for(const u of U){if(u.dummy||u.team===team||seen.has(u.ch.k))continue;seen.add(u.ch.k);out.push(u.ch);}return out;}
 function aiBuy(u){const it=shopItems(u.team);if(!it.length)return;const ch=it[Math.floor(Math.random()*it.length)],p=priceOf(ch);if(u.coins>=p&&u.borrow.length<2){u.coins-=p;u.borrow.push({sup:ch.sup,from:ch.k,name:ch.sup.name,src:'shop'});}}
@@ -1734,6 +1737,7 @@ function drawUnit(u){const t=B.t,k=V.s,R=u.r*k*1.22,st=u.st,moving=t-u.mvT<.12,a
  if(u===P){g.fillStyle='rgba(20,28,70,.4)';g.fillRect(X-bw/2,by+bh+2,bw,3);g.fillStyle=P.sup>=P.ch.sup.need?'#ffb800':C.hl;g.fillRect(X-bw/2,by+bh+2,bw*P.sup/P.ch.sup.need,3);tagText(g,'('+f1(u.x)+', '+f1(u.y)+')',X,Y+R*.75,Math.max(11,Math.min(13,V.s*.26)),C.ink);}
  if(u.duelInv){const kk=.5+.5*Math.sin(t*8);g.strokeStyle=`rgba(255,215,0,${.6+.4*kk})`;g.lineWidth=3;g.beginPath();g.ellipse(X,Y-R*1.3,R*1.7,R*2.1,0,0,7);g.stroke();tagText(g,'무적 · 대결 중',X,Y+R*.75+12,12,'#8a4700');}
  if(u.weakT>t&&!u.duelInv)tagText(g,'느림 · 약함',X,Y+R*.75+(u===P?14:0),11,'#c81e1e');
+ if(u.dashT>t&&B.rule==='hex'){const f=u.face||{x:1,y:0},ex=-f.x,ey=f.y,nx=-ey,ny=ex;g.save();g.strokeStyle='rgba(255,255,255,.92)';g.lineWidth=2.2;g.lineCap='round';for(let i=-1;i<=1;i++){const bx=X+ex*R*1.1+nx*i*R*.45,by=Y-R*.8+ey*R*1.1+ny*i*R*.45,L=R*(i?.8:1.2)*(.7+.3*Math.sin(t*20+i));g.beginPath();g.moveTo(bx,by);g.lineTo(bx+ex*L,by+ey*L);g.stroke();}g.restore();}
  if(u.recall&&u!==P){const kk=Math.min(1,(t-u.recall.t0)/u.recall.T);g.strokeStyle=TEAMC(u);g.lineWidth=3;g.beginPath();g.arc(X,Y-R*1.2,R*1.6,-Math.PI/2,-Math.PI/2+kk*6.283);g.stroke();}
  const ex=(u.quizOut&&QZ&&QZ.on)?' · 탈락':(u.part&&QZ&&QZ.on)?' · 생존':'';teamTag(u,X,by-Math.max(11,V.s*.26),ex);}
 function drawDummy(u){const t=B.t,R=u.r*V.s*1.05,hs=t-u.hit<.15?1-(t-u.hit)/.15:0,sp=t-u.spawnT<.35?(t-u.spawnT)/.35:1,drop=sp<1?(1-sp)*(1-sp)*V.s*2.4:0,X=sx(u.x)+(Math.random()-.5)*6*hs,Yg=sy(u.y),Y=Yg-drop-R*1.1;
@@ -1909,15 +1913,18 @@ function playerBorrow(vx,vy,l){if(P.dead||!P.borrow.length)return;const b=P.borr
 
 /* ---------- 스터디룸 대전(6각형 맵) — 상태 · 인부 · 포탑 · 잔해 · 스터디룸 · 대결 · 수학자 광장 ---------- */
 const HXS=SB.HEX,rf=Math.random;
-const HX={time:480,door:150,cap:40,buildNeed:24,escort:4.6,zoneSlow:.6,weakOut:.6,weakIn:1.25,lvStep:.045,lvSpan:3,
- wk:{name:'공사 인부',hp:900,dmg:90,cd:1,spd:2.3,r:.32,rng:1.1,aggro:3.6,widen:.011,build:1,debris:1,life:150},
- hv:{name:'중장비',hp:2600,dmg:220,tdmg:650,cd:1.7,spd:1.85,r:.5,rng:4.4,aggro:5.2,widen:.02,build:2,debris:3,life:170},
- ds:{name:'설계 인력',hp:1400,dmg:0,cd:1,spd:2.2,r:.36,rng:0,aggro:0,widen:.008,build:1.5,debris:2,life:160,aura:4.2},
- tw:{hp:9000,r:1,logR:9.6,quadR:6.6,logD:520,quadD:880,logCd:1.1,quadCd:1.6,splash:1.45,champMul:.35,wkMul:.6,petMul:.5}};
+const HX={time:900,door:240,cap:60,seats:6,buildNeed:24,escort:4.6,zoneSlow:.6,weakOut:.6,weakIn:1.25,lvStep:.045,lvSpan:3,spdK:1.3,dashK:1.6,dashT:8,demoR:12,firstMis:120,
+ wk:{name:'공사 인부',hp:900,dmg:90,cd:1,spd:3.1,r:.32,rng:1.1,aggro:3.6,widen:.011,build:1,debris:1,life:300},
+ hv:{name:'중장비',hp:2600,dmg:220,tdmg:650,cd:1.7,spd:2.5,r:.5,rng:4.4,aggro:5.2,widen:.02,build:2,debris:3,life:330},
+ ds:{name:'설계 인력',hp:1400,dmg:0,cd:1,spd:3,r:.36,rng:0,aggro:0,widen:.008,build:1.5,debris:2,life:320,aura:4.2},
+ tw:{hp:9000,r:1,logR:9.6,quadR:6.6,logD:520,quadD:880,logCd:1.1,quadCd:1.6,splash:1.45,champMul:.35,wkMul:3,petMul:.5,vsWk:.6}};
 const hexOn=()=>B.rule==='hex'&&!!B.hex;
-const respT=()=>Math.round(Math.min(14,6+B.t/60));
-function hexInit(){hxBase.dirty=true;B.hex={W:SB.hexWidths(),wT:new Array(HXS.segs.length).fill(-9),wA:new Array(HXS.segs.length).fill(0),open:{top:false,bot:false},closeT:{top:0,bot:0},lv:[S.grade,S.grade],lv0:S.grade,towers:[null,null,null,null],build:[[0,0],[0,0],[0,0],[0,0]],
- debris:[],tsh:[],room:[{rt:0,solved:0,duel:null,sent:[0,0,0]},{rt:1,solved:0,duel:null,sent:[0,0,0]}],mis:[0,0],abs:[0,0],built:[0,0],misT:70,misN:0,pk:HXS.pockets[0],endWhy:null,full:0};}
+/* 맵 크기 배율(예전 한 변 26칸 기준) — 거리로 끌림을 재는 곳에 쓴다 */
+const DSC=HXS.R/26;
+/* 부활 시간 — 처음 5초, 1분마다 2.5초씩 길어져 최대 45초 */
+const respT=()=>Math.round(Math.min(45,5+2.5*B.t/60));
+function hexInit(){B.hex={W:SB.hexWidths(),wT:new Array(HXS.segs.length).fill(-9),wA:new Array(HXS.segs.length).fill(0),open:{top:false,bot:false},closeT:{top:0,bot:0},lv:[S.grade,S.grade],lv0:S.grade,towers:[null,null,null,null],build:[[0,0],[0,0],[0,0],[0,0]],
+ debris:[],tsh:[],room:[{rt:0,solved:0,duels:[],sent:[0,0,0]},{rt:1,solved:0,duels:[],sent:[0,0,0]}],mis:[0,0],abs:[0,0],built:[0,0],misT:HX.firstMis,demoMsg:0,twLog:[],demoDmg:[0,0],occMax:[0,0],duelMax:[0,0],misN:0,pk:HXS.pockets[0],endWhy:null,full:0};}
 const roomOf=t=>HXS.rooms[t];
 const doorOf=t=>{const r=HXS.rooms[t],dx=-Math.sign(r.x)||1;return{x:r.x+dx*3.2,y:r.y};};
 function hexSpawnPts(t,n){const r=HXS.rooms[t],dx=-Math.sign(r.x)||1,ys={1:[0],2:[-1.4,1.4],3:[0,-2,2],5:[0,-1.8,1.8,-3.4,3.4]}[n]||[0];return ys.map((y,i)=>({x:r.x+dx*(3.3+(i>=3?1.3:i?.6:0)),y:r.y+y}));}
@@ -1961,9 +1968,9 @@ function nextSeg(m,nid,inSeg){const n=HXS.nodes[nid];let c=n.adj.filter(id=>id!=
  const eb=HXS.rooms[1-m.team],ob=HXS.rooms[m.team],mates=U.filter(u=>!u.dead&&!u.inRoom&&!u.dummy&&u.team===m.team);
  const ws=c.map(id=>{const s=HXS.segs[id],o=s.a===nid?s.b:s.a,on=HXS.nodes[o],ux=(on.x-n.x)/s.len,uy=(on.y-n.y)/s.len;
   const cs=(x,y)=>{const vx=x-n.x,vy=y-n.y,d=Math.hypot(vx,vy)||1;return[(vx*ux+vy*uy)/d,d];};let sc=.3;
-  for(const a of mates){const [k,d]=cs(a.x,a.y),mass=a===P?1.4:1;sc+=SB.segDist(a.x,a.y,s)<3.2?mass*2.2:mass*Math.max(0,k)/(1+d/10);}
+  for(const a of mates){const [k,d]=cs(a.x,a.y),mass=a===P?1.4:1;sc+=SB.segDist(a.x,a.y,s)<3.2?mass*3:mass*Math.max(0,k)/(1+d/(10*DSC));}
   {const [k]=cs(eb.x,eb.y);sc+=.45*Math.max(0,k);}
-  for(let i=0;i<4;i++){const tw=B.hex.towers[i],st=HXS.sites[i];if(tw&&tw.team===m.team)continue;const [k,d]=cs(st.vx,st.vy);sc+=(tw?.4:.5)*Math.max(0,k)/(1+d/14);}
+  for(let i=0;i<4;i++){const tw=B.hex.towers[i],st=HXS.sites[i];if(tw&&tw.team===m.team)continue;const [k,d]=cs(st.vx,st.vy);sc+=(tw?1.6:.5)*Math.max(0,k)/(1+d/(14*DSC));}
   {const [k]=cs(ob.x,ob.y);if(k>.6)sc*=.35;}
   return Math.max(.02,sc*sc);});
  let tot=ws.reduce((a,b)=>a+b,0),r=rf()*tot,pick=c[c.length-1];for(let i=0;i<c.length;i++){r-=ws[i];if(r<=0){pick=c[i];break;}}
@@ -1975,14 +1982,16 @@ function wkArrive(m){const nid=m.to,si=siteAt(nid);m.inSeg=m.seg;
  nextSeg(m,nid,m.seg);}
 function dsNear(m){for(const q of mobs)if(q!==m&&!q.dead&&q.mk==='ds'&&q.team===m.team&&Math.hypot(q.x-m.x,q.y-m.y)<HX.ds.aura)return true;return false;}
 function wkTarget(m,R0){let b=null,bd=R0,pri=9;for(const v of foesOf(m.team)){if(v.kind==='sage'||v.inRoom||v.duelInv)continue;const d=Math.hypot(v.x-m.x,v.y-m.y)-(v.r||.4)*.5;if(d>R0)continue;
-  const p=v.kind==='mob'?(v.wk?0:1):v.kind==='tower'?(m.mk==='hv'?-1:2):3;if(p<pri||(p===pri&&d<bd)){pri=p;bd=d;b=v;}}return b;}
+  const p=v.kind==='mob'?(v.wk?0:1):v.kind==='tower'?(m.mk==='hv'?-1:2):3;if(p<pri||(p===pri&&d<bd)){pri=p;bd=d;b=v;}}
+ if(!b||b.kind==='unit'){let tb=null,td=HX.demoR;for(const tw of B.hex.towers){if(!tw||tw.team===m.team)continue;const d=Math.hypot(tw.x-m.x,tw.y-m.y);if(d<td){td=d;tb=tw;}}if(tb)return tb;}
+ return b;}
 function workerUpd(m,dt){const D=HX[m.mk],bo=m.mk!=='ds'&&dsNear(m)?1.3:1,sp=m.spd*(bo>1?1.2:1)*mobSpd(m)/m.spd;
  const tgt=D.aggro>0?wkTarget(m,D.aggro):null;
  if(tgt){m.fight=true;const d=Math.hypot(tgt.x-m.x,tgt.y-m.y),rr0=(tgt.r||.45)*.9;
   if(d>D.rng+rr0)mobStep(m,tgt.x,tgt.y,sp,dt);
-  else{m.face={x:(tgt.x-m.x)/(d||1),y:(tgt.y-m.y)/(d||1)};if(m.cdT<=0){m.cdT=D.cd;m.atkT=B.t;
+  else{m.face={x:(tgt.x-m.x)/(d||1),y:(tgt.y-m.y)/(d||1)};if(tgt.kind==='tower'){m.demo=B.t;tgt.demoT=B.t;if(m.team===1&&tgt.team===0&&B.t>B.hex.demoMsg){B.hex.demoMsg=B.t+12;toast('상대 인부들이 우리 포탑('+siteName(tgt.site)+')을 철거하고 있어요!');}}if(m.cdT<=0){m.cdT=D.cd;m.atkT=B.t;
    if(m.mk==='hv'){const a=Math.atan2(tgt.y-m.y,tgt.x-m.x),v=10;addShot({x:m.x+Math.cos(a)*.55,y:m.y+Math.sin(a)*.55,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:(D.rng+1.2)/v,team:m.team,dmg:Math.round((tgt.kind==='tower'?D.tdmg:D.dmg)*bo),o:m,k:'hv',r:.2,hitSet:new Set()});if(onScr(m.x,m.y))Snd.play('boom',0);}
-   else{hurt(tgt,Math.round(D.dmg*bo),m);fx.push({k:'claw',x:tgt.x,y:tgt.y,life:.2,L0:.2});}}}
+   else{const dd=Math.round(D.dmg*bo);if(tgt.kind==='tower')B.hex.demoDmg[m.team]+=dd*HX.tw.wkMul;hurt(tgt,dd,m);fx.push({k:'claw',x:tgt.x,y:tgt.y,life:.2,L0:.2});}}}
   if(m.seg!=null)widen(m.seg,D.widen*.4*dt);return;}
  m.fight=false;
  if(m.state==='site'){const st=HXS.sites[m.site],tw=B.hex.towers[m.site];
@@ -2005,7 +2014,7 @@ function buildTower(si,t){const H=B.hex,st=HXS.sites[si];H.build[si]=[0,0];const
  toast((t===0?'우리 편':'상대 편')+' 인부들이 '+siteName(si)+'에 포탑을 세웠어요');}
 const siteName=si=>['오른쪽 위 꼭짓점','왼쪽 위 꼭짓점','왼쪽 아래 꼭짓점','오른쪽 아래 꼭짓점'][si];
 const twRange=tw=>tw.mode==='log'?HX.tw.logR:HX.tw.quadR;
-function towerDie(tw,src){const H=B.hex;tw.dead=true;H.towers[tw.site]=null;H.build[tw.site]=[0,0];burst(tw.x,tw.y+.8,tw.team===0?C.blue:C.red);addShake(dist(P,tw)<12?8:0);Snd.play('boom',1);
+function towerDie(tw,src){const H=B.hex;tw.dead=true;H.twLog.push({t:Math.round(B.t),team:tw.team,by:src?(src.wk?src.mk:src.kind):'?'});H.towers[tw.site]=null;H.build[tw.site]=[0,0];burst(tw.x,tw.y+.8,tw.team===0?C.blue:C.red);addShake(dist(P,tw)<12?8:0);Snd.play('boom',1);
  dropDebris(tw.x,tw.y,6,tw.team);toast((tw.team===0?'우리':'상대')+' 포탑('+siteName(tw.site)+')이 무너졌어요');}
 function setTowerMode(tw,mode){if(!tw||tw.dead)return false;if(mode==='log'&&tw.hp<=tw.max*.5)return false;tw.mode=mode;return true;}
 function updTowers(dt){const H=B.hex;for(const tw of H.towers){if(!tw)continue;tw.cdT-=dt;if(tw.hp<=tw.max*.5)tw.mode='quad';
@@ -2018,9 +2027,9 @@ function updTowers(dt){const H=B.hex;for(const tw of H.towers){if(!tw)continue;t
   if(dist(P,tw)<16)Snd.play(tw.mode==='log'?'shot':'lob',0);}}
 function updTShots(dt){const H=B.hex;for(const s of H.tsh){s.t+=dt;if(s.k==='log'&&s.tgt&&!s.tgt.dead&&!s.tgt.inRoom&&!s.tgt.duelInv){s.tx=s.tgt.x;s.ty=s.tgt.y;}
   if(s.t<s.T)continue;s.dead=true;
-  if(s.k==='log'){if(s.tgt&&!s.tgt.dead&&!s.tgt.inRoom&&!s.tgt.duelInv&&Math.hypot(s.tgt.x-s.tx,s.tgt.y-s.ty)<1.6){hurt(s.tgt,s.dmg,s.tw);puff(s.tx,s.ty+.3,s.team===0?C.blue:C.red);}}
+  if(s.k==='log'){if(s.tgt&&!s.tgt.dead&&!s.tgt.inRoom&&!s.tgt.duelInv&&Math.hypot(s.tgt.x-s.tx,s.tgt.y-s.ty)<1.6){hurt(s.tgt,Math.round(s.dmg*(s.tgt.wk?HX.tw.vsWk:1)),s.tw);puff(s.tx,s.ty+.3,s.team===0?C.blue:C.red);}}
   else{ring(s.tx,s.ty,s.R,s.team===0?C.blue:C.red);for(let i=0;i<10;i++)fx.push({k:'p',x:s.tx,y:s.ty,vx:(rf()-.5)*6,vy:(rf()-.5)*6,life:.45,col:i%2?'#fff':'#ffb347',r:.08});
-   for(const v of foesOf(s.team)){if(v.kind==='sage'||v.kind==='tower'||v.inRoom||v.duelInv)continue;if(Math.hypot(v.x-s.tx,v.y-s.ty)<s.R+(v.r||.4)*.5)hurt(v,s.dmg,s.tw);}
+   for(const v of foesOf(s.team)){if(v.kind==='sage'||v.kind==='tower'||v.inRoom||v.duelInv)continue;if(Math.hypot(v.x-s.tx,v.y-s.ty)<s.R+(v.r||.4)*.5)hurt(v,Math.round(s.dmg*(v.wk?HX.tw.vsWk:1)),s.tw);}
    if(dist(P,{x:s.tx,y:s.ty})<14)Snd.play('boom',0);}}
  H.tsh=H.tsh.filter(s=>!s.dead);}
 /* ---------- 잔해 — 흡수하면 우리 문제는 쉬워지고 상대 문제는 어려워진다 ---------- */
@@ -2040,11 +2049,12 @@ const proctorT=g=>2.3+.45*g+rf()*1.3;
 function newQ(t){return SB.genArith(B.hex.lv[t]);}
 function studyCorrect(t,who){const rm=B.hex.room[t];rm.solved++;spawnWorker(t,'wk');if(rm.solved%4===0)spawnWorker(t,'hv');if(rm.solved%7===0)spawnWorker(t,'ds');
  if(who===P){B.stats.solved=(B.stats.solved||0)+1;Snd.play('right',1);}}
-function enterRoom(u){if(u.inRoom||u.dead||u.duelInv)return;u.inRoom=true;u.roomT=B.t;u.dir=null;u.nav=null;u.recall=null;u.plan=null;const rm=HXS.rooms[u.team];u.x=rm.x;u.y=rm.y;u.lx=u.x;u.ly=u.y;
+function enterRoom(u){if(u.inRoom||u.dead||u.duelInv)return;if(roomOcc(u.team)>=HX.seats){if(u===P)toast('스터디룸이 꽉 찼어요 — '+HX.seats+'인실');return;}u.inRoom=true;u.roomT=B.t;u.dir=null;u.nav=null;u.recall=null;u.plan=null;const rm=HXS.rooms[u.team];u.x=rm.x;u.y=rm.y;u.lx=u.x;u.ly=u.y;
  for(const m of mobs)if(m.own===u&&!m.dead&&m.mk!=='glider')m.life=Math.min(m.life==null?99:m.life,.4);
  if(u.ai){const q=newQ(u.team);u.study={next:B.t+aiSolveT(u,q.g),left:6+Math.floor(rf()*5)};}
  if(u===P){P.room={q:newQ(0),inp:'',fb:'',fbT:0,lock:0};hexPanel(true);toast('스터디룸 — 문제를 맞힐 때마다 인부가 나가요');}}
-function exitRoom(u){if(!u.inRoom)return;u.inRoom=false;const d=doorOf(u.team);u.x=d.x;u.y=d.y+(rf()-.5)*1.2;pushOut(u);u.lx=u.x;u.ly=u.y;u.study=null;u.nav=null;if(u===P){P.room=null;hexPanel(true);}}
+function exitRoom(u){if(!u.inRoom)return;u.inRoom=false;const d=doorOf(u.team);u.x=d.x;u.y=d.y+(rf()-.5)*1.2;pushOut(u);u.lx=u.x;u.ly=u.y;u.study=null;u.nav=null;u.dashT=B.t+HX.dashT;if(u===P){P.room=null;hexPanel(true);}}
+const roomOcc=t=>{let n=0;for(const u of U)if(!u.dead&&u.inRoom&&u.team===t)n++;return n+B.hex.room[t].duels.length;};
 function startRecall(u){if(u.inRoom||u.dead||u.duelInv||u.recall)return;u.recall={t0:B.t,T:3.5,hp:u.hp};if(u===P)toast('귀환 중 — 3.5초 동안 움직이지 않으면 스터디룸으로 가요');}
 function roomTick(dt){const H=B.hex;
  for(const u of U){if(u.dead)continue;
@@ -2052,31 +2062,33 @@ function roomTick(dt){const H=B.hex;
   if(!u.inRoom)continue;u.hp=Math.min(u.max,u.hp+u.max*.15*dt);u.sup=Math.min(u.ch.sup.need,u.sup);
   if(u.ai&&u.study){if(B.t>=u.study.next){if(rf()<aiAcc())studyCorrect(u.team,u);u.study.left--;const q=newQ(u.team);u.study.next=B.t+aiSolveT(u,q.g);}
    const threat=U.some(v=>!v.dead&&!v.inRoom&&v.team!==u.team&&dist(v,HXS.rooms[u.team])<HXS.ZONE_R+3),mates=U.filter(v=>!v.dead&&v.inRoom&&v.team===u.team&&v!==u).length;
-   if(!H.room[u.team].duel&&((u.study.left<=0&&!threat&&u.hp>u.max*.8)||(mates&&u.study.left<=2&&!threat)||(wkCount(u.team)>=18&&!threat&&u.study.left<=3)))exitRoom(u);}}
+   if(!H.room[u.team].duels.length&&((u.study.left<=0&&!threat&&u.hp>u.max*.8)||(mates&&u.study.left<=2&&!threat)||(wkCount(u.team)>=18&&!threat&&u.study.left<=3)))exitRoom(u);}}
  /* 상대가 문 안으로 들어오면 대결 */
  for(const t of [0,1]){const rm=HXS.rooms[t],R2=HXS.ROOM_R;for(const u of U){if(u.dead||u.inRoom||u.dummy||u.team===t||u.duelInv)continue;const d=Math.hypot(u.x-rm.x,u.y-rm.y);if(d>R2)continue;
    const shut=B.t<HX.door;if(shut&&u===P&&!(H.doorMsg>B.t)){H.doorMsg=B.t+3;toast('스터디룸 문은 '+Math.floor(HX.door/60)+':'+String(HX.door%60).padStart(2,'0')+'에 열려요');}
-   if(shut||H.room[t].duel||u.safeT>B.t){if(d<.01){u.x=rm.x+(-Math.sign(rm.x)||1)*(R2+.7);}else{u.x=rm.x+(u.x-rm.x)/d*(R2+.7);u.y=rm.y+(u.y-rm.y)/d*(R2+.7);}pushOut(u);continue;}startDuel(u,t);}}
+   const full=roomOcc(t)>=HX.seats;if(full&&u===P&&!(H.doorMsg>B.t)){H.doorMsg=B.t+3;toast('상대 스터디룸이 꽉 찼어요 — '+HX.seats+'인실');}
+   if(shut||full||u.safeT>B.t){if(d<.01){u.x=rm.x+(-Math.sign(rm.x)||1)*(R2+.7);}else{u.x=rm.x+(u.x-rm.x)/d*(R2+.7);u.y=rm.y+(u.y-rm.y)/d*(R2+.7);}pushOut(u);continue;}startDuel(u,t);}}
+ for(const t of [0,1]){const o=roomOcc(t);if(o>H.occMax[t])H.occMax[t]=o;if(H.room[t].duels.length>H.duelMax[t])H.duelMax[t]=H.room[t].duels.length;}
  duelTick();}
 /* ---------- 스터디룸 대결 — 먼저 맞히는 쪽이 이긴다. 들어간 쪽이 이기면 그 스터디룸 함락(승리), 지면 튕겨 나간다 ---------- */
-function startDuel(inv,t){const H=B.hex,rm=H.room[t];const inside=U.filter(v=>!v.dead&&v.inRoom&&v.team===t);
+function startDuel(inv,t){const H=B.hex,rm=H.room[t];const inside=U.filter(v=>!v.dead&&v.inRoom&&v.team===t&&!rm.duels.some(D=>D.def===v));
  const def=inside.includes(P)?P:inside.sort((a,b)=>b.hp-a.hp)[0]||null;
  const D={rt:t,inv,def,t0:B.t,T:20,iq:newQ(inv.team),dq:newQ(t),ia:null,da:null,inp:'',lock:0,fb:'',n:0};
  const hum=v=>v===P&&!P.ai;if(!hum(inv))D.ia=B.t+aiSolveT(inv,D.iq.g);if(!hum(def))D.da=B.t+(def?aiSolveT(def,D.dq.g):proctorT(D.dq.g));
- inv.duelInv=true;inv.dir=null;inv.nav=null;inv.recall=null;inv.st.stunT=0;rm.duel=D;const rr=HXS.rooms[t];inv.x=rr.x+(inv.x-rr.x)*.6;inv.y=rr.y+(inv.y-rr.y)*.6;
+ inv.duelInv=true;inv.dir=null;inv.nav=null;inv.recall=null;inv.dashT=0;inv.st.stunT=0;rm.duels.push(D);const rr=HXS.rooms[t];inv.x=rr.x+(inv.x-rr.x)*.6;inv.y=rr.y+(inv.y-rr.y)*.6;
  const dn=def?def===P?'나':def.ch.name:'감독관';Snd.play('quiz',1);
  if(inv===P)toast('상대 스터디룸에 들어왔어요 — '+jo(dn,'과','와')+' 연산 대결! 먼저 맞히면 이겨요');
  else if(def===P)toast('상대 '+jo(inv.ch.name,'이','가')+' 우리 스터디룸에 들어왔어요 — 먼저 맞히면 막아요!');
  else toast((t===0?'우리':'상대')+' 스터디룸에서 대결 — '+(inv.team===0?'우리 ':'상대 ')+inv.ch.name+' 대 '+dn);
  if(inv===P||def===P)hexPanel(true);}
-function duelTick(){const H=B.hex;for(const rm of H.room){const D=rm.duel;if(!D)continue;if(D.inv.dead){rm.duel=null;D.inv.duelInv=false;if(D.inv===P||D.def===P)hexPanel(true);continue;}
+function duelTick(){const H=B.hex;for(const rm of H.room)for(const D of rm.duels.slice()){if(B.end)return;if(D.inv.dead){rm.duels.splice(rm.duels.indexOf(D),1);D.inv.duelInv=false;if(D.inv===P||D.def===P)hexPanel(true);continue;}
   if(D.def&&D.def!==P&&(D.def.dead||!D.def.inRoom)){D.def=null;D.da=B.t+proctorT(D.dq.g);}
-  if(D.ia!=null&&B.t>=D.ia){if(rf()<aiAcc()){duelEnd(rm,'inv');continue;}D.ia=B.t+1.8+aiSolveT(D.inv,D.iq.g)*.7;}
-  if(D.da!=null&&B.t>=D.da){if(rf()<(D.def?aiAcc():.95)){duelEnd(rm,'def');continue;}D.da=B.t+1.8+(D.def?aiSolveT(D.def,D.dq.g):proctorT(D.dq.g))*.7;}
-  if(B.t-D.t0>=D.T)duelEnd(rm,'def','시간이 끝났어요');}}
-function duelAnswer(ok){const H=B.hex;for(const rm of H.room){const D=rm.duel;if(!D||(D.inv!==P&&D.def!==P))continue;const me=D.inv===P?'inv':'def';
-  if(ok){duelEnd(rm,me);return;}D.lock=B.t+1.5;D.fb='틀렸어요 — 1.5초 뒤 새 문제';if(me==='inv')D.iq=newQ(P.team);else D.dq=newQ(P.team);D.inp='';Snd.play('wrong',1);}}
-function duelEnd(rm,who,why){const D=rm.duel;rm.duel=null;const inv=D.inv,t=rm.rt;inv.duelInv=false;B.hex.duelLog=(B.hex.duelLog||[]).concat([{t:B.t,inv:inv.team,win:who==='inv'}]);
+  if(D.ia!=null&&B.t>=D.ia){if(rf()<aiAcc()){duelEnd(rm,D,'inv');continue;}D.ia=B.t+1.8+aiSolveT(D.inv,D.iq.g)*.7;}
+  if(D.da!=null&&B.t>=D.da){if(rf()<(D.def?aiAcc():.95)){duelEnd(rm,D,'def');continue;}D.da=B.t+1.8+(D.def?aiSolveT(D.def,D.dq.g):proctorT(D.dq.g))*.7;}
+  if(B.t-D.t0>=D.T)duelEnd(rm,D,'def','시간이 끝났어요');}}
+function duelAnswer(ok){const H=B.hex;for(const rm of H.room)for(const D of rm.duels){if(D.inv!==P&&D.def!==P)continue;const me=D.inv===P?'inv':'def';
+  if(ok){duelEnd(rm,D,me);return;}D.lock=B.t+1.5;D.fb='틀렸어요 — 1.5초 뒤 새 문제';if(me==='inv')D.iq=newQ(P.team);else D.dq=newQ(P.team);D.inp='';Snd.play('wrong',1);return;}}
+function duelEnd(rm,D,who,why){const i=rm.duels.indexOf(D);if(i<0)return;rm.duels.splice(i,1);const inv=D.inv,t=rm.rt;inv.duelInv=false;B.hex.duelLog=(B.hex.duelLog||[]).concat([{t:B.t,inv:inv.team,win:who==='inv'}]);
  if(who==='inv'){B.hex.endWhy=(inv.team===0?'상대 스터디룸 함락! 우리 ':'우리 스터디룸 함락… 상대 ')+jo(inv.ch.name,'이','가')+' 연산 대결에서 이겼어요';hexPanel(true);endBattle(inv.team===0?'win':'lose');return;}
  B.hex.invCd=B.hex.invCd||[0,0];B.hex.invCd[inv.team]=B.t+40;const c=HXS.rooms[t],dx=-Math.sign(c.x)||1;inv.x=c.x+dx*(HXS.PLAZA_R+.8);inv.y=c.y+(rf()-.5)*2.4;pushOut(inv);inv.lx=inv.x;inv.ly=inv.y;stunU(inv,1.2);inv.safeT=B.t+1.6;
  popText(inv.x,inv.y+2.2,'튕겨 나감!','#c81e1e');Snd.play('punch',1);
@@ -2084,8 +2096,8 @@ function duelEnd(rm,who,why){const D=rm.duel;rm.duel=null;const inv=D.inv,t=rm.r
 /* ---------- 수학자 광장(용 · 바론처럼) — 대각선이 아닌 위 · 아래 빈터에 나타나고, 그동안 넓은 광장이 열린다 ---------- */
 function hexMission(dt){const H=B.hex;
  for(const pk of HXS.pockets)if(H.open[pk.k]&&H.closeT[pk.k]&&B.t>=H.closeT[pk.k]){H.open[pk.k]=false;H.closeT[pk.k]=0;for(const u of U)if(!u.dead&&!u.inRoom)pushOut(u);for(const m of mobs)if(!m.dead)pushOut(m);}
- if(!SAGE&&!(QZ&&QZ.on)&&B.t>=H.misT){const pk=HXS.pockets[H.misN%2];H.misN++;H.pk=pk;H.open[pk.k]=true;H.closeT[pk.k]=0;spawnSage();toast((pk.k==='top'?'위':'아래')+'쪽 빈터에 수학자 광장이 열렸어요');}
- if(SAGE&&!(QZ&&QZ.on)&&B.t>SAGE.leaveT){toast(SAGE.d.sh+' 선생님이 떠났어요 — 광장이 곧 닫혀요');SAGE=null;H.misT=B.t+40;H.closeT[H.pk.k]=B.t+4;}
+ if(!SAGE&&!(QZ&&QZ.on)&&B.t>=H.misT){const pk=HXS.pockets[H.misN%2];H.misN++;H.pk=pk;H.open[pk.k]=true;H.closeT[pk.k]=0;spawnSage();toast((pk.k==='top'?'위':'아래')+'쪽 빈터에 수학자 광장과 넓은 길이 열렸어요');}
+ if(SAGE&&!(QZ&&QZ.on)&&B.t>SAGE.leaveT){toast(SAGE.d.sh+' 선생님이 떠났어요 — 광장이 곧 닫혀요');SAGE=null;H.misT=B.t+60;H.closeT[H.pk.k]=B.t+4;}
  if(QZ&&QZ.on)quizUpd(dt);}
 function hexScore(t){const H=B.hex;return H.towers.filter(w=>w&&w.team===t).length*3+B.kills[t]+H.mis[t]*2;}
 function hexUpd(dt){const H=B.hex;
@@ -2104,15 +2116,19 @@ function towerThreat(u,x,y){for(const tw of B.hex.towers){if(!tw||tw.team===u.te
  if(tank>=2||tw.hp<tw.max*.3||(u.ch.role==='탱커'&&u.hp>u.max*.7))continue;return tw;}return null;}
 function hexPlan(u){const t=u.team,rm=HXS.rooms[t],er=HXS.rooms[1-t],mates=U.filter(v=>!v.dead&&v.team===t&&!v.dummy),inside=mates.filter(v=>v.inRoom),out=mates.filter(v=>!v.inRoom);
  const foesNear=U.filter(v=>!v.dead&&!v.inRoom&&v.team!==t&&dist(v,rm)<HXS.ZONE_R+3),nearFoe=U.some(v=>!v.dead&&!v.inRoom&&v.team!==t&&dist(v,u)<5.5);
- if(u.hp<u.max*.32&&!nearFoe){u.plan={k:'home'};return;}
- if(foesNear.length&&!inside.length){const cl=out.filter(v=>v.ai).sort((a,b)=>dist(a,rm)-dist(b,rm))[0];if(cl===u&&dist(u,rm)<34){u.plan={k:'enter'};return;}}
+ if(u.hp<u.max*.32&&!nearFoe&&roomOcc(t)<HX.seats){u.plan={k:'home'};return;}
+ const full=roomOcc(t)>=HX.seats;
+ if(foesNear.length&&!inside.length&&!full){const cl=out.filter(v=>v.ai).sort((a,b)=>dist(a,rm)-dist(b,rm))[0];if(cl===u){u.plan={k:'enter'};return;}}
  if(foesNear.length&&dist(u,rm)<24){const f=foesNear[0];u.plan={k:'defend',x:f.x,y:f.y};return;}
  if(QZ&&QZ.on&&!u.quizOut&&u.zoneGo){u.plan={k:'quiz'};return;}
- if(!inside.length&&wkCount(t)<8){const c=out.filter(v=>v.ai).sort((a,b)=>dist(a,rm)-dist(b,rm))[0];if(c===u){u.plan={k:'enter'};return;}}
+ if(!inside.length&&!full&&wkCount(t)<8){const c=out.filter(v=>v.ai).sort((a,b)=>dist(a,rm)-dist(b,rm))[0];if(c===u){u.plan={k:'enter'};return;}}
  const esc=mobs.some(m=>!m.dead&&m.wk&&m.team===t&&(m.mk==='hv'||m.mk==='ds')&&dist(m,er)<HXS.ZONE_R),defN=U.filter(v=>!v.dead&&!v.inRoom&&v.team!==t&&dist(v,er)<13).length;
  const H=B.hex,cd=H.invCd?H.invCd[t]:0,inside1=U.some(v=>!v.dead&&v.inRoom&&v.team!==t),easier=H.lv[t]<=H.lv[1-t]-.35;
  if(B.t>=HX.door&&B.t>=cd&&u.hp>u.max*.6&&((esc&&defN<=1&&(easier||!inside1))||(defN===0&&dist(u,er)<22&&!inside1))&&(u.plan&&u.plan.k==='invade'||rf()<.18)){u.plan={k:'invade'};return;}
- if(SAGE&&!SAGE.gone&&!(QZ&&QZ.on)){const ord=out.filter(v=>v.ai).sort((a,b)=>dist(a,SAGE)-dist(b,SAGE)),i=ord.indexOf(u);if(i>=0&&i<2&&dist(u,SAGE)<40){u.plan={k:'sage',x:SAGE.x,y:SAGE.y};return;}}
+ /* 밀어붙이기 — 상대가 여럿 쓰러졌거나 우리 인부가 상대 스터디룸 앞까지 갔으면 다 같이 간다 */
+ const deadF=U.filter(v=>v.dead&&v.team!==t&&!v.dummy).length,escN=mobs.filter(m=>!m.dead&&m.wk&&m.team===t&&dist(m,er)<HXS.ZONE_R+8).length;
+ if(B.t>=HX.door-20&&u.hp>u.max*.7&&(deadF>=Math.max(2,Math.ceil(mates.length/2))||escN>=3)&&(u.plan&&u.plan.k==='push'||rf()<.3)){u.plan={k:'push',x:er.x+(er.x<0?1:-1)*(HXS.ZONE_R+4),y:er.y};return;}
+ if(SAGE&&!SAGE.gone&&!(QZ&&QZ.on)){const ord=out.filter(v=>v.ai).sort((a,b)=>dist(a,SAGE)-dist(b,SAGE)),i=ord.indexOf(u);if(i>=0&&i<2&&dist(u,SAGE)<70){u.plan={k:'sage',x:SAGE.x,y:SAGE.y};return;}}
  if(u.lane==null||rf()<.04)u.lane=assignLane(u);
  const L=u.lane,ours=[],theirs=[];for(const m of mobs){if(m.dead||!m.wk||laneOf(m)!==L)continue;(m.team===t?ours:theirs).push(m);}
  let pt;if(theirs.length)pt=theirs.reduce((a,b)=>dist(a,rm)<dist(b,rm)?a:b);else if(ours.length)pt=ours.reduce((a,b)=>dist(a,rm)>dist(b,rm)?a:b);else{const n=HXS.nodes[LANE_NODE[L]];pt={x:n.x,y:n.y};}
@@ -2128,8 +2144,8 @@ function hexAiUpd(u,dt){if(u.inRoom||u.duelInv||stunned(u)||u.recall)return;
  else tgt=nearest(u,foesOf(u.team).filter(v=>v.kind!=='sage'&&!v.inRoom&&!v.duelInv),A.range);
  if(pl.k==='quiz'){if(u.zoneGo)navStep(u,u.zoneGo.x,u.zoneGo.y,sp,dt,.3);}
  else if(pl.k==='enter'||pl.k==='home'){const rm=HXS.rooms[u.team];
-  if(pl.k==='home'&&dist(u,rm)>16&&!unitFoes(u.team).some(v=>!v.inRoom&&dist(v,u)<7)){startRecall(u);return;}
-  if(dist(u,rm)<2.2)enterRoom(u);else navStep(u,rm.x,rm.y,sp,dt,.2);}
+  if(dist(u,rm)>(pl.k==='home'?16:30)&&!unitFoes(u.team).some(v=>!v.inRoom&&dist(v,u)<9)){startRecall(u);return;}
+  if(dist(u,rm)<2.2){enterRoom(u);if(!u.inRoom)u.plan={k:'lane'},u.th=0;}else navStep(u,rm.x,rm.y,sp,dt,.2);}
  else if(pl.k==='invade'){const er=HXS.rooms[1-u.team];navStep(u,er.x,er.y,sp,dt,.05);}
  else if(tgt){const near=tgt.kind==='unit'?u.ch.ai.near:Math.min(u.ch.ai.near,1.2),far=tgt.kind==='unit'?u.ch.ai.far:Math.min(u.ch.ai.far,Math.max(1,A.range*.8));
   const vx=tgt.x-u.x,vy=tgt.y-u.y,d=Math.hypot(vx,vy)||1;let dx,dy;
@@ -2158,47 +2174,68 @@ const TC=t=>t===0?C.blue:C.red;
 function hexPath(c,v,R0,dx,dy){R0=R0==null?HXS.R:R0;c.beginPath();for(let k=0;k<6;k++){const a=k*Math.PI/3,x=v.ox+(dx||0)+R0*Math.cos(a)*v.s,y=v.oy+(dy||0)-R0*Math.sin(a)*v.s;k?c.lineTo(x,y):c.moveTo(x,y);}c.closePath();}
 function triPath(c,v,T){c.beginPath();T.forEach((p,i)=>{const x=v.ox+p[0]*v.s,y=v.oy-p[1]*v.s;i?c.lineTo(x,y):c.moveTo(x,y);});c.closePath();}
 const RD={edge:'#ffffff',base:'#8d97ae',dash:'#ffd23f',lot:'#f3efe3',g1:'#e6dfcc',g5:'#d3c8ad'};
-/* 바닥: 빈터(공사 부지) · 좌표 모눈 · 광장 · 출입 통제 구역 · 앞마당 · 포탑 자리 · 도로 */
-function drawHexMap(c,v,W,open,opt){opt=opt||{};const s=v.s,H=B.hex;
- c.save();hexPath(c,v,HXS.R,3,7);c.fillStyle='rgba(6,14,70,.32)';c.fill();hexPath(c,v);c.fillStyle=RD.lot;c.fill();c.clip();
- const vw=opt.vw||{x0:-HXS.R,x1:HXS.R,y0:-HXS.ap,y1:HXS.ap};c.lineWidth=1;
- for(let i=Math.ceil(vw.x0);i<=vw.x1;i++){const X=Math.round(v.ox+i*s)+.5;c.strokeStyle=i%5===0?RD.g5:RD.g1;c.beginPath();c.moveTo(X,v.oy-vw.y1*s);c.lineTo(X,v.oy-vw.y0*s);c.stroke();}
- for(let j=Math.ceil(vw.y0);j<=vw.y1;j++){const Y=Math.round(v.oy-j*s)+.5;c.strokeStyle=j%5===0?RD.g5:RD.g1;c.beginPath();c.moveTo(v.ox+vw.x0*s,Y);c.lineTo(v.ox+vw.x1*s,Y);c.stroke();}
- if(s>=14){c.strokeStyle='rgba(39,50,79,.28)';c.lineWidth=1.5;c.beginPath();c.moveTo(v.ox-HXS.R*s,v.oy);c.lineTo(v.ox+HXS.R*s,v.oy);c.moveTo(v.ox,v.oy-HXS.ap*s);c.lineTo(v.ox,v.oy+HXS.ap*s);c.stroke();}
- for(const pk of HXS.pockets){const on=open&&open[pk.k];triPath(c,v,pk.tri);if(on){c.fillStyle='rgba(255,236,170,.75)';c.fill();c.strokeStyle='#d99a00';c.lineWidth=3;c.stroke();}
-  else{c.fillStyle='rgba(160,112,60,.07)';c.fill();c.setLineDash([5,6]);c.strokeStyle='rgba(160,112,60,.55)';c.lineWidth=2;c.stroke();c.setLineDash([]);}
-  if(s>=10){const cx=(pk.tri[0][0]+pk.tri[1][0]+pk.tri[2][0])/3,cy=pk.tri[0][1]*.5+pk.sage.y*.5;tagText(c,on?'수학자 광장':'수학자 광장(닫힘)',v.ox+cx*s,v.oy-(cy+(pk.k==='top'?1.4:-1.4))*s,Math.max(10,Math.min(15,s*.38)),on?'#8a4700':'#8b6b45');}}
- for(const t of [0,1]){const r=HXS.rooms[t],X=v.ox+r.x*s,Y=v.oy-r.y*s;c.beginPath();c.arc(X,Y,HXS.ZONE_R*s,0,7);c.fillStyle=t===0?'rgba(47,123,255,.07)':'rgba(255,59,59,.07)';c.fill();c.setLineDash([8,7]);c.strokeStyle=t===0?'rgba(47,123,255,.55)':'rgba(255,59,59,.55)';c.lineWidth=2;c.stroke();c.setLineDash([]);
-  c.beginPath();c.arc(X,Y,HXS.PLAZA_R*s,0,7);c.fillStyle=t===0?'#e2ebff':'#ffe6e6';c.fill();c.strokeStyle=t===0?'rgba(47,123,255,.6)':'rgba(255,59,59,.6)';c.lineWidth=2;c.stroke();
-  if(s>=10)tagText(c,'출입 통제 구역',X+(t===0?1:-1)*HXS.ZONE_R*.62*s,Y-HXS.ZONE_R*.8*s,Math.max(10,Math.min(13,s*.32)),t===0?'#1b4fd8':'#c81e1e');}
- for(const st of HXS.sites){const X=v.ox+st.x*s,Y=v.oy-st.y*s;c.beginPath();c.arc(X,Y,HXS.PAD_R*s,0,7);c.fillStyle='#dcdfe8';c.fill();c.setLineDash([4,5]);c.strokeStyle='rgba(29,36,64,.35)';c.lineWidth=1.5;c.stroke();c.setLineDash([]);}
+/* 바닥: 좌표 모눈 · 수학자 광장 · 출입 통제 구역 · 앞마당 · 포탑 자리 · 도로
+   맵이 아주 커서(한 변 130칸) 통째로 한 장에 그려 둘 수 없다 — 매 프레임 화면에 보이는 부분만 그린다(모눈은 두 번에 몰아서, 도로는 화면 둘레에서 잘라서) */
+const gridStep=s=>{for(const k of [1,2,5,10,25,50])if(k*s>=7)return k;return 100;};
+function clipSeg(x0,y0,x1,y1,b){let t0=0,t1=1;const dx=x1-x0,dy=y1-y0;
+ for(const [p,q] of [[-dx,x0-b.x0],[dx,b.x1-x0],[-dy,y0-b.y0],[dy,b.y1-y0]]){if(p===0){if(q<0)return null;continue;}const r=q/p;if(p<0){if(r>t1)return null;if(r>t0)t0=r;}else{if(r<t0)return null;if(r<t1)t1=r;}}
+ return t0<=t1?[t0,t1]:null;}
+function drawHexMap(c,v,W,open,opt){opt=opt||{};const s=v.s,R=HXS.R,ap=HXS.ap,X=x=>v.ox+x*s,Y=y=>v.oy-y*s;
+ const vw=opt.vw||{x0:-R-1,x1:R+1,y0:-ap-1,y1:ap+1},vis=(x,y,r)=>x+r>=vw.x0&&x-r<=vw.x1&&y+r>=vw.y0&&y-r<=vw.y1;
+ const inner=SB.inHex(vw.x0,vw.y0,0)&&SB.inHex(vw.x1,vw.y0,0)&&SB.inHex(vw.x0,vw.y1,0)&&SB.inHex(vw.x1,vw.y1,0);
+ c.save();
+ if(inner){c.fillStyle=RD.lot;c.fillRect(X(vw.x0),Y(vw.y1),(vw.x1-vw.x0)*s,(vw.y1-vw.y0)*s);}
+ else{hexPath(c,v,R,3,7);c.fillStyle='rgba(6,14,70,.32)';c.fill();hexPath(c,v);c.fillStyle=RD.lot;c.fill();c.clip();}
+ const xa=Math.max(vw.x0,-R),xb=Math.min(vw.x1,R),ya=Math.max(vw.y0,-ap),yb=Math.min(vw.y1,ap),st=gridStep(s);c.lineWidth=1;
+ for(const mj of [false,true]){c.beginPath();
+  for(let n=Math.ceil(xa/st);n*st<=xb;n++){if((n%5===0)!==mj)continue;const XX=Math.round(X(n*st))+.5;c.moveTo(XX,Y(yb));c.lineTo(XX,Y(ya));}
+  for(let n=Math.ceil(ya/st);n*st<=yb;n++){if((n%5===0)!==mj)continue;const YY=Math.round(Y(n*st))+.5;c.moveTo(X(xa),YY);c.lineTo(X(xb),YY);}
+  c.strokeStyle=mj?RD.g5:RD.g1;c.stroke();}
+ if(s>=14){c.strokeStyle='rgba(39,50,79,.28)';c.lineWidth=1.5;c.beginPath();if(ya<=0&&yb>=0){c.moveTo(X(xa),Y(0));c.lineTo(X(xb),Y(0));}if(xa<=0&&xb>=0){c.moveTo(X(0),Y(ya));c.lineTo(X(0),Y(yb));}c.stroke();}
+ /* 수학자 광장 — 열리면 둥근 광장과 도로까지 이어지는 넓은 길 */
+ for(const pk of HXS.pockets){const q=pk.plaza,p=pk.path,on=!!(open&&open[pk.k]),sg=Math.sign(q.y)||1,ylo=Math.min(p.y0,p.y1),yhi=Math.max(p.y0,p.y1);
+  if(!vis(q.x,(q.y+p.y0)/2,q.r+Math.abs(q.y-p.y0)/2+1))continue;
+  const hw=p.w/2,yc=q.y-sg*Math.sqrt(q.r*q.r-hw*hw);
+  c.beginPath();c.rect(X(p.x0-hw),Y(yhi),p.w*s,(yhi-ylo)*s);c.moveTo(X(q.x+q.r),Y(q.y));c.arc(X(q.x),Y(q.y),q.r*s,0,Math.PI*2);
+  c.fillStyle=on?'rgba(255,236,170,.8)':'rgba(160,112,60,.07)';c.fill();
+  c.beginPath();c.moveTo(X(q.x+q.r),Y(q.y));c.arc(X(q.x),Y(q.y),q.r*s,0,Math.PI*2);for(const k of [-1,1]){c.moveTo(X(p.x0+k*hw),Y(p.y0));c.lineTo(X(p.x0+k*hw),Y(yc));}
+  if(on){c.strokeStyle='#d99a00';c.lineWidth=3;c.stroke();}else{c.setLineDash([5,6]);c.strokeStyle='rgba(160,112,60,.55)';c.lineWidth=2;c.stroke();c.setLineDash([]);}
+  if(s>=6)tagText(c,on?'수학자 광장':'수학자 광장 (닫힘)',X(q.x),Y(q.y+sg*(q.r-1.6)),Math.max(10,Math.min(15,s*.38)),on?'#8a4700':'#8b6b45');}
+ for(const t of [0,1]){const r=HXS.rooms[t];if(!vis(r.x,r.y,HXS.ZONE_R+1))continue;const XX=X(r.x),YY=Y(r.y);c.beginPath();c.arc(XX,YY,HXS.ZONE_R*s,0,7);c.fillStyle=t===0?'rgba(47,123,255,.07)':'rgba(255,59,59,.07)';c.fill();c.setLineDash([8,7]);c.strokeStyle=t===0?'rgba(47,123,255,.55)':'rgba(255,59,59,.55)';c.lineWidth=2;c.stroke();c.setLineDash([]);
+  c.beginPath();c.arc(XX,YY,HXS.PLAZA_R*s,0,7);c.fillStyle=t===0?'#e2ebff':'#ffe6e6';c.fill();c.strokeStyle=t===0?'rgba(47,123,255,.6)':'rgba(255,59,59,.6)';c.lineWidth=2;c.stroke();
+  if(s>=10)tagText(c,'출입 통제 구역',XX+(t===0?1:-1)*HXS.ZONE_R*.62*s,YY-HXS.ZONE_R*.8*s,Math.max(10,Math.min(13,s*.32)),t===0?'#1b4fd8':'#c81e1e');}
+ for(const st0 of HXS.sites){if(!vis(st0.x,st0.y,HXS.PAD_R+1))continue;const XX=X(st0.x),YY=Y(st0.y);c.beginPath();c.arc(XX,YY,HXS.PAD_R*s,0,7);c.fillStyle='#dcdfe8';c.fill();c.setLineDash([4,5]);c.strokeStyle='rgba(29,36,64,.35)';c.lineWidth=1.5;c.stroke();c.setLineDash([]);}
+ /* 도로 — 화면(조금 넉넉히) 안쪽만 잘라 그린다 */
+ const RS=[];for(const sg of HXS.segs){const m=W[sg.id]/2+1,cl=clipSeg(sg.x0,sg.y0,sg.x1,sg.y1,{x0:vw.x0-m,x1:vw.x1+m,y0:vw.y0-m,y1:vw.y1+m});if(cl)RS.push([sg,cl]);}
+ const line=(sg,cl)=>{const dx=sg.x1-sg.x0,dy=sg.y1-sg.y0;c.beginPath();c.moveTo(X(sg.x0+dx*cl[0]),Y(sg.y0+dy*cl[0]));c.lineTo(X(sg.x0+dx*cl[1]),Y(sg.y0+dy*cl[1]));};
  c.lineCap='round';
- for(const sg of HXS.segs){c.strokeStyle=RD.edge;c.lineWidth=W[sg.id]*s;c.beginPath();c.moveTo(v.ox+sg.x0*s,v.oy-sg.y0*s);c.lineTo(v.ox+sg.x1*s,v.oy-sg.y1*s);c.stroke();}
- for(const sg of HXS.segs){c.strokeStyle=RD.base;c.lineWidth=Math.max(1,W[sg.id]*s-Math.max(2,s*.12));c.beginPath();c.moveTo(v.ox+sg.x0*s,v.oy-sg.y0*s);c.lineTo(v.ox+sg.x1*s,v.oy-sg.y1*s);c.stroke();}
- if(s>=8){c.setLineDash([s*.7,s*.7]);c.lineCap='butt';for(const sg of HXS.segs){if(!sg.long)continue;c.strokeStyle=RD.dash;c.lineWidth=Math.max(1.2,s*.08);c.beginPath();c.moveTo(v.ox+sg.x0*s,v.oy-sg.y0*s);c.lineTo(v.ox+sg.x1*s,v.oy-sg.y1*s);c.stroke();}c.setLineDash([]);}
+ for(const [sg,cl] of RS){c.strokeStyle=RD.edge;c.lineWidth=W[sg.id]*s;line(sg,cl);c.stroke();}
+ for(const [sg,cl] of RS){c.strokeStyle=RD.base;c.lineWidth=Math.max(1,W[sg.id]*s-Math.max(2,s*.12));line(sg,cl);c.stroke();}
+ if(s>=8){c.setLineDash([s*.7,s*.7]);c.lineCap='butt';c.strokeStyle=RD.dash;c.lineWidth=Math.max(1.2,s*.08);for(const [sg,cl] of RS){if(!sg.long)continue;c.lineDashOffset=cl[0]*sg.len*s;line(sg,cl);c.stroke();}c.setLineDash([]);c.lineDashOffset=0;}
  c.lineCap='round';c.restore();
- c.save();hexPath(c,v);c.strokeStyle='rgba(29,36,64,.55)';c.lineWidth=2.5;c.stroke();c.restore();}
-/* 바닥은 한 장에 그려 두고(도로가 넓어지거나 광장이 열릴 때만 다시) 매 프레임에는 붙이기만 — 큰 면을 매번 칠하면 느리다 */
-const hxBase={c:document.createElement('canvas'),s:0,k:0,W:null,open:'',dirty:true};
-function hexBaseUpdate(){const H=B.hex,s=V.s,ok=(H.open.top?'t':'')+(H.open.bot?'b':'');let need=hxBase.dirty||hxBase.s!==s||hxBase.open!==ok||!hxBase.W;
- if(!need)for(let i=0;i<H.W.length;i++)if(Math.abs(H.W[i]-hxBase.W[i])>=.1){need=true;break;}if(!need)return;
- const w=2*HXS.R*s+2*BM,h=2*HXS.ap*s+2*BM,k=Math.max(1,Math.min(dpr,Math.sqrt(6e6/(w*h)))),c=hxBase.c,pw=Math.ceil(w*k),ph=Math.ceil(h*k);if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph;}
- const x=c.getContext('2d');x.setTransform(k,0,0,k,0,0);x.clearRect(0,0,w,h);drawHexMap(x,{ox:BM+HXS.R*s,oy:BM+HXS.ap*s,s},H.W,H.open,{});
- hxBase.s=s;hxBase.k=k;hxBase.W=H.W.slice();hxBase.open=ok;hxBase.dirty=false;}
-function drawRoadWork(){const H=B.hex,s=V.s;g.save();g.lineCap='butt';g.setLineDash([s*.22,s*.5]);g.strokeStyle='rgba(255,138,0,.7)';g.lineWidth=Math.max(1.5,s*.07);
- for(const sg of HXS.segs){if(B.t-H.wT[sg.id]>2||H.W[sg.id]>=HXS.WMAX)continue;const hw=H.W[sg.id]/2,nx=-sg.uy,ny=sg.ux;if(!onScr((sg.x0+sg.x1)/2,(sg.y0+sg.y1)/2,sg.len*s))continue;
-  for(const k of [-1,1]){g.beginPath();g.moveTo(sx(sg.x0+nx*hw*k),sy(sg.y0+ny*hw*k));g.lineTo(sx(sg.x1+nx*hw*k),sy(sg.y1+ny*hw*k));g.stroke();}}g.setLineDash([]);g.restore();}
+ if(!inner){c.save();hexPath(c,v);c.strokeStyle='rgba(29,36,64,.55)';c.lineWidth=2.5;c.stroke();c.restore();}}
+/* 넓히는 중인 도로 — 양쪽 가장자리에 주황 줄 */
+function drawRoadWork(vw){const H=B.hex,s=V.s;g.save();g.lineCap='butt';g.setLineDash([s*.22,s*.5]);g.strokeStyle='rgba(255,138,0,.7)';g.lineWidth=Math.max(1.5,s*.07);
+ for(const sg of HXS.segs){if(B.t-H.wT[sg.id]>2||H.W[sg.id]>=HXS.WMAX)continue;const hw=H.W[sg.id]/2,nx=-sg.uy,ny=sg.ux,cl=clipSeg(sg.x0,sg.y0,sg.x1,sg.y1,{x0:vw.x0-hw-1,x1:vw.x1+hw+1,y0:vw.y0-hw-1,y1:vw.y1+hw+1});if(!cl)continue;
+  const dx=sg.x1-sg.x0,dy=sg.y1-sg.y0,ax=sg.x0+dx*cl[0],ay=sg.y0+dy*cl[0],bx=sg.x0+dx*cl[1],by=sg.y0+dy*cl[1];g.lineDashOffset=cl[0]*sg.len*s;
+  for(const k of [-1,1]){g.beginPath();g.moveTo(sx(ax+nx*hw*k),sy(ay+ny*hw*k));g.lineTo(sx(bx+nx*hw*k),sy(by+ny*hw*k));g.stroke();}}
+ g.setLineDash([]);g.lineDashOffset=0;g.restore();}
 /* 스터디룸 건물 */
-function drawRoom(t){const r=HXS.rooms[t],X=sx(r.x),Y=sy(r.y),s=V.s,R0=HXS.ROOM_R*s,col=TC(t),H=B.hex,inside=U.filter(u=>!u.dead&&u.inRoom&&u.team===t).length,D=H.room[t].duel;
+function drawRoom(t){const r=HXS.rooms[t],X=sx(r.x),Y=sy(r.y),s=V.s,R0=HXS.ROOM_R*s,col=TC(t),H=B.hex,inside=U.filter(u=>!u.dead&&u.inRoom&&u.team===t).length,DS=H.room[t].duels,occ=inside+DS.length;
  g.save();g.fillStyle='rgba(6,14,70,.22)';g.beginPath();for(let k=0;k<6;k++){const a=Math.PI/6+k*Math.PI/3;g.lineTo(X+Math.cos(a)*R0+3,Y+Math.sin(a)*R0+6);}g.closePath();g.fill();
  g.beginPath();for(let k=0;k<6;k++){const a=Math.PI/6+k*Math.PI/3;g.lineTo(X+Math.cos(a)*R0,Y+Math.sin(a)*R0);}g.closePath();g.fillStyle='#fdfdff';g.fill();g.strokeStyle=col;g.lineWidth=Math.max(3,s*.14);g.stroke();
  g.beginPath();for(let k=0;k<6;k++){const a=Math.PI/6+k*Math.PI/3;g.lineTo(X+Math.cos(a)*R0*.62,Y-R0*.18+Math.sin(a)*R0*.5);}g.closePath();g.fillStyle=shade(col,.88);g.fill();
  const dx=-Math.sign(r.x)||1;g.fillStyle=inside?'#ffe66d':'#c9d3ea';for(const k of [-1,1])rr(g,X+k*R0*.42-R0*.12,Y+R0*.18,R0*.24,R0*.22,3),g.fill();
  g.fillStyle=shade(col,.68);rr(g,X+dx*R0*.62-R0*.11,Y-R0*.05,R0*.22,R0*.5,3);g.fill();
- tagText(g,'스터디룸',X,Y-R0*1.18,Math.max(11,Math.min(16,s*.42)),col);
- if(B.t<HX.door){const l=Math.ceil(HX.door-B.t);tagText(g,'문 열림까지 '+Math.floor(l/60)+':'+String(l%60).padStart(2,'0'),X,Y+R0*1.12+(inside?14:0),Math.max(10,Math.min(13,s*.32)),'#5c6584');}
- if(inside)tagText(g,'안에 '+inside+'명 · 문제 푸는 중',X,Y+R0*1.12,Math.max(10,Math.min(13,s*.32)),'#1d2440');
- if(D){const k=.5+.5*Math.sin(B.t*10);g.strokeStyle=`rgba(255,183,3,${.5+.5*k})`;g.lineWidth=4;g.beginPath();g.arc(X,Y,R0*1.35,0,7);g.stroke();pillText(g,'연산 대결 중!',X,Y-R0*1.75,Math.max(12,Math.min(16,s*.4)),'#8a4700','rgba(255,243,196,.95)');}
+ tagText(g,'스터디룸 · '+HX.seats+'인실',X,Y-R0*1.18,Math.max(11,Math.min(16,s*.42)),col);
+ /* 자리 여섯 — 우리 편이 앉은 자리 · 대결하러 들어온 상대(금테) · 빈자리 */
+ const dr=Math.max(3,Math.min(6,s*.13)),gap=dr*2.7,y0=Y+R0+dr+5,fz=Math.max(10,Math.min(13,s*.32));
+ for(let i=0;i<HX.seats;i++){const xx=X+(i-(HX.seats-1)/2)*gap;g.beginPath();g.arc(xx,y0,dr,0,7);
+  if(i<inside){g.fillStyle=col;g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;}else if(i<occ){g.fillStyle=TC(1-t);g.fill();g.strokeStyle='#ffd23f';g.lineWidth=2;}else{g.fillStyle='#fff';g.fill();g.strokeStyle='rgba(29,36,64,.45)';g.lineWidth=1.2;}g.stroke();}
+ let ly=y0+dr+fz*.85;
+ if(B.t<HX.door){const l=Math.ceil(HX.door-B.t);tagText(g,'문 열림까지 '+Math.floor(l/60)+':'+String(l%60).padStart(2,'0'),X,ly,fz,'#5c6584');ly+=fz+4;}
+ if(occ)tagText(g,occ+'/'+HX.seats+(inside?' · 문제 푸는 중':' · 감독관과 대결'),X,ly,fz,occ>=HX.seats?'#c81e1e':'#1d2440');
+ if(DS.length){const k=.5+.5*Math.sin(B.t*10);g.strokeStyle=`rgba(255,183,3,${.5+.5*k})`;g.lineWidth=4;g.beginPath();g.arc(X,Y,R0*1.35,0,7);g.stroke();pillText(g,'연산 대결 중!'+(DS.length>1?' ×'+DS.length:''),X,Y-R0*1.75,Math.max(12,Math.min(16,s*.4)),'#8a4700','rgba(255,243,196,.95)');}
  g.restore();}
 /* 포탑 — 몸통 · 궤적 표시(로그 / 이차) · 체력 */
 function drawTower(tw){const X=sx(tw.x),Y=sy(tw.y),s=V.s,col=TC(tw.team),h=tw.hp/tw.max,hitk=B.t-tw.hit<.12;
@@ -2210,7 +2247,11 @@ function drawTower(tw){const X=sx(tw.x),Y=sy(tw.y),s=V.s,col=TC(tw.team),h=tw.hp
  if(tw.mode==='log'){for(let i=0;i<=16;i++){const x=i/16,yy=Math.log2(1+3*x)/2;const px=-s*.55+x*s*1.1,py=s*.25-yy*s*.5;i?g.lineTo(px,py):g.moveTo(px,py);}}
  else{for(let i=0;i<=16;i++){const x=i/16,yy=4*x*(1-x);const px=-s*.55+x*s*1.1,py=s*.25-yy*s*.5;i?g.lineTo(px,py):g.moveTo(px,py);}}
  g.stroke();g.restore();
+ if(h<.75){g.strokeStyle='rgba(29,36,64,.6)';g.lineWidth=Math.max(1,s*.05);g.beginPath();g.moveTo(X-s*.32,Y-s*1.72);g.lineTo(X-s*.1,Y-s*1.38);g.lineTo(X-s*.28,Y-s*1.06);g.lineTo(X-s*.06,Y-s*.7);
+  if(h<.5){g.moveTo(X+s*.36,Y-s*1.55);g.lineTo(X+s*.12,Y-s*1.22);g.lineTo(X+s*.3,Y-s*.88);}
+  if(h<.25){g.moveTo(X-s*.44,Y-s*.5);g.lineTo(X-s*.16,Y-s*.36);g.lineTo(X+s*.2,Y-s*.46);g.lineTo(X+s*.44,Y-s*.26);}g.stroke();}
  tagText(g,tw.mode==='log'?'log':'x²',X,Y-s*3,Math.max(10,Math.min(15,s*.4)),tw.hp<=tw.max*.5?'#c81e1e':C.ink);
+ if(tw.demoT&&B.t-tw.demoT<1.2)pillText(g,'철거 중!',X,Y+s*.95,Math.max(11,Math.min(14,s*.34)),'#c81e1e','rgba(255,236,236,.95)');
  const bw=s*1.9;g.fillStyle='rgba(29,36,64,.55)';rr(g,X-bw/2,Y-s*3.55,bw,Math.max(4,s*.16),3);g.fill();g.fillStyle=h>.5?col:'#ff9d00';rr(g,X-bw/2,Y-s*3.55,bw*h,Math.max(4,s*.16),3);g.fill();
  g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=1.5;g.beginPath();g.moveTo(X,Y-s*3.55);g.lineTo(X,Y-s*3.55+Math.max(4,s*.16));g.stroke();}
 function drawTowerRange(tw,mine){const R0=twRange(tw),X=sx(tw.x),Y=sy(tw.y);g.save();g.setLineDash([6,6]);g.strokeStyle=mine?'rgba(47,123,255,.7)':'rgba(255,59,59,.6)';g.lineWidth=2;g.beginPath();g.arc(X,Y,R0*V.s,0,7);g.stroke();g.setLineDash([]);
@@ -2247,9 +2288,9 @@ function drawTShot(s0){const k=Math.min(1,s0.t/s0.T),gx=s0.x0+(s0.tx-s0.x0)*k,gy
 function drawHexMinimap(){const r=mmRect(),k=r.w/AW(),mx=x=>r.x+(x-AR.x0)*k,my=y=>r.y+(AR.y1-y)*k,HB=B.hex;
  g.save();g.fillStyle='rgba(255,255,255,.9)';rr(g,r.x-4,r.y-4,r.w+8,r.h+8,9);g.fill();g.strokeStyle='rgba(29,36,64,.35)';g.lineWidth=1;g.stroke();
  const mv={ox:mx(0),oy:my(0),s:k};hexPath(g,mv);g.fillStyle=RD.lot;g.fill();
- for(const pk of HXS.pockets)if(HB.open[pk.k]){triPath(g,mv,pk.tri);g.fillStyle='rgba(255,215,90,.8)';g.fill();}
+ for(const pk of HXS.pockets)if(HB.open[pk.k]){const q=pk.plaza,p=pk.path;g.strokeStyle='rgba(255,200,60,.95)';g.lineWidth=Math.max(2,p.w*k);g.lineCap='butt';g.beginPath();g.moveTo(mx(p.x0),my(p.y0));g.lineTo(mx(p.x1),my(p.y1));g.stroke();circ(g,mx(q.x),my(q.y),Math.max(3,q.r*k),'rgba(255,200,60,.95)');}
  g.lineCap='round';for(const sg of HXS.segs){g.strokeStyle=RD.base;g.lineWidth=Math.max(1.2,HB.W[sg.id]*k);g.beginPath();g.moveTo(mx(sg.x0),my(sg.y0));g.lineTo(mx(sg.x1),my(sg.y1));g.stroke();}
- for(const t of [0,1]){const rm=HXS.rooms[t];circ(g,mx(rm.x),my(rm.y),Math.max(4,HXS.ROOM_R*k),TC(t),'#fff',1.5);if(HB.room[t].duel){g.strokeStyle='#ff9d00';g.lineWidth=2;g.beginPath();g.arc(mx(rm.x),my(rm.y),HXS.ROOM_R*k+4,0,7);g.stroke();}}
+ for(const t of [0,1]){const rm=HXS.rooms[t];circ(g,mx(rm.x),my(rm.y),Math.max(4,HXS.ROOM_R*k),TC(t),'#fff',1.5);if(HB.room[t].duels.length){g.strokeStyle='#ff9d00';g.lineWidth=2;g.beginPath();g.arc(mx(rm.x),my(rm.y),HXS.ROOM_R*k+4,0,7);g.stroke();}}
  for(let i=0;i<4;i++){const st=HXS.sites[i],tw=HB.towers[i];if(tw){g.fillStyle=TC(tw.team);g.fillRect(mx(st.x)-4,my(st.y)-4,8,8);g.strokeStyle='#fff';g.lineWidth=1;g.strokeRect(mx(st.x)-4,my(st.y)-4,8,8);}else{g.strokeStyle='rgba(29,36,64,.5)';g.lineWidth=1;g.strokeRect(mx(st.x)-3,my(st.y)-3,6,6);}}
  for(const m of mobs){if(m.dead)continue;g.fillStyle=m.wk?(m.team===0?'#5b8dff':'#ff6b6b'):m.team===0?'#7fb6ff':'#ff9a9a';g.fillRect(mx(m.x)-1.2,my(m.y)-1.2,m.mk==='hv'?3.6:2.4,m.mk==='hv'?3.6:2.4);}
  if(SAGE){g.fillStyle='#ffb703';star5(g,mx(SAGE.x),my(SAGE.y),6,2.5);g.fill();g.strokeStyle=C.ink;g.stroke();}
@@ -2257,7 +2298,8 @@ function drawHexMinimap(){const r=mmRect(),k=r.w/AW(),mx=x=>r.x+(x-AR.x0)*k,my=y
  const v0=toW(0,TOP),v1=toW(W,H);g.strokeStyle='rgba(29,36,64,.6)';g.lineWidth=1.2;g.strokeRect(mx(clamp(v0.x,AR.x0,AR.x1)),my(clamp(v0.y,AR.y0,AR.y1)),(clamp(v1.x,AR.x0,AR.x1)-clamp(v0.x,AR.x0,AR.x1))*k,(clamp(v0.y,AR.y0,AR.y1)-clamp(v1.y,AR.y0,AR.y1))*k);g.restore();}
 
 /* 한 장면 — 땅 · 건물 · 인부 · 포탑 · 잔해 (캐릭터는 공용 그리기에서) */
-function drawHexGround(){hexBaseUpdate();const c=hxBase.c,bx=sx(-HXS.R)-BM,by=sy(HXS.ap)-BM;g.drawImage(c,bx,by,c.width/hxBase.k,c.height/hxBase.k);drawRoadWork();
+function hexView(){const a=toW(0,0),b=toW(W,H);return{x0:a.x-1,x1:b.x+1,y0:b.y-1,y1:a.y+1};}
+function drawHexGround(){const vw=hexView();drawHexMap(g,V,B.hex.W,B.hex.open,{vw});drawRoadWork(vw);
  for(const d of B.hex.debris)if(onScr(d.x,d.y))drawDebris(d);
  const tw=myTowerNear();if(tw)drawTowerRange(tw,true);
  for(const t of B.hex.towers)if(t&&t.team!==0&&P&&!P.dead&&!P.inRoom&&dist(P,t)<twRange(t)+3.5)drawTowerRange(t,false);
@@ -2265,19 +2307,21 @@ function drawHexGround(){hexBaseUpdate();const c=hxBase.c,bx=sx(-HXS.R)-BM,by=sy
  if(P&&P.recall){const k=Math.min(1,(B.t-P.recall.t0)/P.recall.T);g.save();g.strokeStyle='#2f7bff';g.lineWidth=4;g.beginPath();g.arc(sx(P.x),sy(P.y)-V.s*.5,V.s*1.2,-Math.PI/2,-Math.PI/2+k*Math.PI*2);g.stroke();g.restore();}}
 /* ---------- 스터디룸 · 대결 창 ---------- */
 const hpC={};function hpSet(id,h){if(hpC[id]===h)return;hpC[id]=h;const e=$(id);if(e)e.innerHTML=h;}
-function myDuel(){if(!hexOn())return null;for(const rm of B.hex.room){const D=rm.duel;if(D&&(D.inv===P||D.def===P))return D;}return null;}
+function myDuel(){if(!hexOn())return null;for(const rm of B.hex.room)for(const D of rm.duels)if(D.inv===P||D.def===P)return D;return null;}
 function hexPanel(force){const el=$('hexP');if(!el)return;const D=myDuel(),on=hexOn()&&B.on&&!B.end&&!!(P&&(P.inRoom||D));
  el.classList.toggle('on',on);if(!on)return;const H=B.hex;
  if(D){const mine=D.inv===P,q=mine?D.iq:D.dq,opp=mine?(D.def?D.def.ch.name:'감독관'):D.inv.ch.name,oppT=mine?D.da:D.ia,left=Math.max(0,D.T-(B.t-D.t0));
-  hpSet('hpT','스터디룸 대결');hpSet('hpS',(mine?'상대 스터디룸':'우리 스터디룸')+' · 나 대 '+opp);$('hpX').hidden=true;
+  const nD=H.room[D.rt].duels.length;hpSet('hpT','스터디룸 대결');hpSet('hpS',(mine?'상대 스터디룸':'우리 스터디룸')+' · 나 대 '+opp+(nD>1?' · 지금 대결 '+nD+'건':''));$('hpX').hidden=true;
   hpSet('hpVs','<span>'+(mine?'내가 먼저 맞히면 <b>함락(승리)</b>':'내가 먼저 맞히면 <b>막아 냄</b>')+'</span><span>남은 '+Math.ceil(left)+'초</span>');
   const k=oppT?Math.max(0,Math.min(1,1-(oppT-B.t)/Math.max(1,oppT-D.t0))):0;$('hpBar').style.width=Math.round(k*100)+'%';$('hpBarW').hidden=false;hpSet('hpBarL',opp+' 푸는 중…');
   hpSet('hpQ','<small>'+q.gn+'</small> '+q.q+' = ?');hpSet('hpIn',(D.inp||'')+'<i class="cur"></i>');hpSet('hpFb',B.t<D.lock?D.fb:'');
   hpSet('hpSt',mine?'들어간 쪽이 한 문제라도 늦으면 튕겨 나가요':'상대가 먼저 맞히면 우리 스터디룸이 함락돼요');}
  else{const R0=P.room;if(!R0)return;const rm=H.room[0],n=rm.solved,nh=4-n%4,nd=7-n%7;
-  hpSet('hpT','스터디룸');hpSet('hpS','문제 범위 '+SB.gradeRange(H.lv[0])+(H.lv[0]<H.lv[1]?' · 상대보다 쉬워요':H.lv[0]>H.lv[1]?' · 상대보다 어려워요':''));$('hpX').hidden=false;
+  const occ=roomOcc(0),mates=U.filter(u=>u!==P&&!u.dead&&u.inRoom&&u.team===0).map(u=>u.ch.name),invs=rm.duels.map(D=>D.inv.ch.name);
+  hpSet('hpT','스터디룸 <small>'+HX.seats+'인실 · '+occ+'/'+HX.seats+'</small>');hpSet('hpS','문제 범위 '+SB.gradeRange(H.lv[0])+(H.lv[0]<H.lv[1]?' · 상대보다 쉬워요':H.lv[0]>H.lv[1]?' · 상대보다 어려워요':''));$('hpX').hidden=false;
   hpSet('hpVs','');$('hpBarW').hidden=true;hpSet('hpQ','<small>'+R0.q.gn+'</small> '+R0.q.q+' = ?');hpSet('hpIn',(R0.inp||'')+'<i class="cur"></i>');hpSet('hpFb',B.t<R0.fbT?R0.fb:'');
-  hpSet('hpSt','맞힌 문제 <b>'+n+'</b> · 인부 '+rm.sent[0]+' · 중장비 '+rm.sent[1]+' · 설계 '+rm.sent[2]+'<br>중장비까지 '+nh+'문제 · 설계 인력까지 '+nd+'문제 · 체력 '+Math.round(P.hp/P.max*100)+'%');}}
+  hpSet('hpSt','맞힌 문제 <b>'+n+'</b> · 인부 '+rm.sent[0]+' · 중장비 '+rm.sent[1]+' · 설계 '+rm.sent[2]+'<br>중장비까지 '+nh+'문제 · 설계 인력까지 '+nd+'문제 · 체력 '+Math.round(P.hp/P.max*100)+'%'+
+   (mates.length?'<br>함께 푸는 친구: '+mates.join(', '):'')+(invs.length?'<br>대결하러 온 상대: '+invs.join(', '):''));}}
 function hpKey(k){if(!hexOn()||!B.on||B.end)return;const D=myDuel();
  if(D){if(B.t<D.lock)return;if(k==='확인'){if(!D.inp)return;const v=parseInt(D.inp.replace(/−/g,'-'),10),q=D.inv===P?D.iq:D.dq;D.inp='';duelAnswer(v===q.a);hexPanel(true);return;}D.inp=editInp(D.inp,k);hexPanel(true);return;}
  const R0=P.room;if(!R0)return;if(k==='확인'){if(!R0.inp)return;const v=parseInt(R0.inp.replace(/−/g,'-'),10),ok=v===R0.q.a,n=B.hex.room[0].solved;
@@ -2289,25 +2333,26 @@ function editInp(s,k){s=s||'';if(k==='⌫')return s.slice(0,-1);if(k==='−')ret
 function drawHexPreview(){const cv0=$('hexPv');if(!cv0)return;const r=cv0.getBoundingClientRect();if(!r.width)return;const d=Math.min(2,devicePixelRatio||1),w=r.width,h=r.height;if(cv0.width!==Math.round(w*d)){cv0.width=Math.round(w*d);cv0.height=Math.round(h*d);}
  const c=cv0.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);const s=Math.min((w-16)/(2*HXS.R),(h-16)/(2*HXS.ap)),v={ox:w/2,oy:h/2,s};
  drawHexMap(c,v,SB.hexWidths(),{top:true,bot:false},{});
- for(const t of [0,1]){const rm=HXS.rooms[t],X=v.ox+rm.x*s,Y=v.oy-rm.y*s;circ(c,X,Y,HXS.ROOM_R*s,TC(t),'#fff',2);tagText(c,t===0?'우리 스터디룸':'상대 스터디룸',X+(t===0?1:-1)*s*2,Y-HXS.ROOM_R*s-12,12,t===0?'#1b4fd8':'#c81e1e',t===0?'left':'right');}
+ for(const t of [0,1]){const rm=HXS.rooms[t],X=v.ox+rm.x*s,Y=v.oy-rm.y*s,r0=Math.max(7,HXS.ROOM_R*s);circ(c,X,Y,r0,TC(t),'#fff',2);tagText(c,t===0?'우리 스터디룸':'상대 스터디룸',X+(t===0?-4:4),Y-r0-12,12,t===0?'#1b4fd8':'#c81e1e',t===0?'left':'right');}
  for(const st of HXS.sites){const X=v.ox+st.x*s,Y=v.oy-st.y*s;c.fillStyle='#fff';rr(c,X-6,Y-6,12,12,3);c.fill();c.strokeStyle=C.ink;c.lineWidth=1.5;c.stroke();}
  tagText(c,'포탑 자리',v.ox+HXS.sites[1].x*s,v.oy-HXS.sites[1].y*s+16,11,C.ink);
  const pk=HXS.pockets[0];c.fillStyle='#ffb703';star5(c,v.ox+pk.sage.x*s,v.oy-pk.sage.y*s,8,3.4);c.fill();c.strokeStyle=C.ink;c.lineWidth=1;c.stroke();}
 /* ---------- 상단 줄 ---------- */
 function hexHud(){const Hx=B.hex,m=Math.floor(B.left/60),s=Math.floor(B.left%60),a=hexScore(0),b=hexScore(1),D=myDuel(),tw=myTowerNear();
  setH('score',`<small>우리</small> <b class="me">${a}</b> : <b class="op">${b}</b> <small>상대 · ${m}:${String(s).padStart(2,'0')}</small>`);
- let e;if(P.dead)e='<small>쓰러졌어요 — '+Math.max(1,Math.ceil(P.resp))+'초 뒤 스터디룸 앞에서 다시 나와요</small>';
+ let e;if(P.dead)e='<small>쓰러졌어요 — '+Math.max(1,Math.ceil(P.resp))+'초 뒤 스터디룸 앞에서 다시 나와요 · 부활 시간은 1분마다 길어져요</small>';
  else if(D)e='<b class="warn">스터디룸 대결!</b> <small>먼저 맞히는 쪽이 이겨요</small>';
  else if(P.inRoom)e='스터디룸 안 <small>맞힐 때마다 인부가 나가요 · 체력이 차요</small>';
  else if(P.recall)e='귀환 중 <small>'+Math.max(0,P.recall.T-(B.t-P.recall.t0)).toFixed(1)+'초 — 움직이거나 맞으면 끊겨요</small>';
  else if(stunned(P))e='<b class="warn">기절!</b> <small>잠깐 움직이거나 공격할 수 없어요</small>';
  else if(weakNow(P))e='<b class="warn">출입 통제 구역</b> <small>느려지고 약해져요 — 중장비 · 설계 인부 곁이면 괜찮아요</small>';
  else if(inFoeZone(P))e='출입 통제 구역 <small>중장비 · 설계 인부와 함께라 괜찮아요 — 스터디룸 문으로!</small>';
+ else if(P.dashT>B.t)e='<b>출발 가속</b> <small>'+Math.ceil(P.dashT-B.t)+'초 동안 빨라요 — 공격하거나 맞으면 끝나요</small>';
  else if(tw)e=(tw.mode==='log'?'우리 포탑 · 로그함수 꼴':'우리 포탑 · 이차함수 꼴')+' <small>'+(tw.hp<=tw.max*.5?'반피 이하 — 이차 고정':'「궤적」 단추로 바꿔요')+'</small>';
  else e='<small>인부는 우리 편 챔피언이 많은 도로로 모여요 · 잔해를 주우면 우리 문제가 쉬워져요</small>';
  setH('eqn',e);
  const t0=Hx.towers.filter(w=>w&&w.team===0).length,t1=Hx.towers.filter(w=>w&&w.team===1).length;
- setH('hinv',`<span>우리 문제 <b>${SB.gradeRange(Hx.lv[0])}</b></span><span>인부 <b>${wkCount(0)}</b></span><span>포탑 <b>${t0}</b></span><span class="vs">상대 문제 <b>${SB.gradeRange(Hx.lv[1])}</b></span><span>인부 <b>${wkCount(1)}</b></span><span>포탑 <b>${t1}</b></span>`+(P.buff&&P.buff.until>B.t?`<span>${P.buff.name} <b>${Math.ceil(P.buff.until-B.t)}초</b></span>`:''));
+ setH('hinv',`<span>우리 문제 <b>${SB.gradeRange(Hx.lv[0])}</b></span><span>인부 <b>${wkCount(0)}</b></span><span>포탑 <b>${t0}</b></span><span class="vs">상대 문제 <b>${SB.gradeRange(Hx.lv[1])}</b></span><span>인부 <b>${wkCount(1)}</b></span><span>포탑 <b>${t1}</b></span>`+`<span>부활 <b>${respT()}초</b></span>`+(P.buff&&P.buff.until>B.t?`<span>${P.buff.name} <b>${Math.ceil(P.buff.until-B.t)}초</b></span>`:''));
  setH('roomBtn',P.inRoom?'<span class="l">스터디룸 나가기</span><span class="s">나가기</span>':P.recall?'<span class="l">귀환 멈추기</span><span class="s">멈춤</span>':!P.dead&&dist(P,HXS.rooms[0])<=HXS.PLAZA_R+.5?'<span class="l">스터디룸 들어가기</span><span class="s">들어가기</span>':'<span class="l">귀환 · 스터디룸</span><span class="s">귀환</span>');
  const dis=!!(P.dead||D);if($('roomBtn').disabled!==dis)$('roomBtn').disabled=dis;
  setH('towerBtn',tw?(tw.hp<=tw.max*.5?'<span class="l">궤적: 이차 고정</span><span class="s">이차</span>':tw.mode==='log'?'<span class="l">궤적: 로그 → 이차</span><span class="s">→ 이차</span>':'<span class="l">궤적: 이차 → 로그</span><span class="s">→ 로그</span>'):'');
@@ -2424,11 +2469,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('help').classList
 function init(){SB.setMap('std');loadState();renderKP();resetAns();renderAll();bindLobby();const mapRO=new ResizeObserver(()=>mapResize());mapRO.observe($('mapfig'));mapResize();requestAnimationFrame(mapFrame);
  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{renderChars();mapDirty=true;});
  if(settled)settleHelp();else setTimeout(()=>{if(!settled){settled=true;settleHelp();}},900);
- window.__sbstars={get S(){return S;},cur,get tab(){return tab;},typeKey,startBattle,get P(){return P;},get U(){return U;},get mobs(){return mobs;},get dws(){return dws;},get zones(){return zones;},get QZ(){return QZ;},get SAGE(){return SAGE;},B,CH,SAGES,MINI,useSuper,doAttack,testFill,renderInv,pack,unpack,btnPos,mmRect,get shots(){return shots.length;},get shotN(){return shotN;},get lobs(){return lobs.length;},get movers(){return movers.length;},
+ window.__sbstars={draw,get S(){return S;},cur,get tab(){return tab;},typeKey,startBattle,get P(){return P;},get U(){return U;},get mobs(){return mobs;},get dws(){return dws;},get zones(){return zones;},get QZ(){return QZ;},get SAGE(){return SAGE;},B,CH,SAGES,MINI,useSuper,doAttack,testFill,renderInv,pack,unpack,btnPos,mmRect,get shots(){return shots.length;},get shotN(){return shotN;},get lobs(){return lobs.length;},get movers(){return movers.length;},
   spawnSage,spawnWave,startQuiz:o=>{if(!SAGE)spawnSage();startQuiz(o||P);},buy,openShop,toLobby,hurt,zoneCenter,AR,fs:()=>({el:!!fsEl(),imm:fsState.imm}),host:()=>({inFrame,canLocal}),CAM,V,solidAt,
-  HEX:HXS,HX,get hex(){return B.hex;},spawnWorker,enterRoom,exitRoom,startDuel,hpKey,roomBtnAct,towerBtnAct,setTowerMode,buildTower,dropDebris,hexScore,hexPanel,myDuel,startRecall,navPath,
+  HEX:HXS,HX,get hex(){return B.hex;},respT,spdOf,roomOcc,wkTarget,spawnWorker,enterRoom,exitRoom,startDuel,hpKey,roomBtnAct,towerBtnAct,setTowerMode,buildTower,dropDebris,hexScore,hexPanel,myDuel,startRecall,navPath,
   sim:(sec,dt)=>{dt=dt||.05;const n=Math.round(sec/dt);for(let i=0;i<n&&B.on&&!B.shown;i++){update(dt);}return{t:B.t,end:B.end};},auto:on=>{if(P)P.ai=!!on;},
-  stats:()=>{const X=B.hex;return{t:+B.t.toFixed(1),end:B.end,why:X&&X.endWhy,score:X?[hexScore(0),hexScore(1)]:null,kills:B.kills.slice(),towers:X?X.towers.map(t=>t?t.team:-1):null,built:X&&X.built,lv:X&&X.lv.map(v=>+v.toFixed(2)),solved:X&&X.room.map(r=>r.solved),sent:X&&X.room.map(r=>r.sent),wk:[wkCount(0),wkCount(1)],abs:X&&X.abs,mis:X&&X.mis,duels:X&&(X.duelLog||[]).length,W:X&&+(X.W.reduce((a,b)=>a+b,0)/X.W.length).toFixed(2)};}};}
+  stats:()=>{const X=B.hex;return{t:+B.t.toFixed(1),end:B.end,why:X&&X.endWhy,score:X?[hexScore(0),hexScore(1)]:null,kills:B.kills.slice(),towers:X?X.towers.map(t=>t?t.team:-1):null,built:X&&X.built,lv:X&&X.lv.map(v=>+v.toFixed(2)),solved:X&&X.room.map(r=>r.solved),sent:X&&X.room.map(r=>r.sent),wk:[wkCount(0),wkCount(1)],abs:X&&X.abs,mis:X&&X.mis,duels:X&&(X.duelLog||[]).length,duelLog:X&&(X.duelLog||[]).map(d=>Math.round(d.t)+(d.win?'W':'L')+d.inv),twLog:X&&X.twLog.map(e=>e.t+':'+e.team+'<'+e.by),occMax:X&&X.occMax,demo:X&&X.demoDmg.map(Math.round),duelMax:X&&X.duelMax,W:X&&+(X.W.reduce((a,b)=>a+b,0)/X.W.length).toFixed(2)};}};}
 init();
 }
 </script>
