@@ -2313,6 +2313,7 @@ function drawHexMap(c,v,W,open,opt){opt=opt||{};const s=v.s,R=HXS.R,ap=HXS.ap,X=
  c.save();
  const qv=inner&&opt.vw?viewQuad(vw):null;if(inner){c.fillStyle=qv?(qv.kind==='river'?TC2.river:TC2.jungle):RD.lot;c.fillRect(X(vw.x0),Y(vw.y1),(vw.x1-vw.x0)*s,(vw.y1-vw.y0)*s);}
  else{hexPath(c,v,R,3,7);c.fillStyle='rgba(6,14,70,.32)';c.fill();hexPath(c,v);c.fillStyle=RD.lot;c.fill();c.clip();}
+ terQuadFill(c,v,vw,qv);
  const xa=Math.max(vw.x0,-R),xb=Math.min(vw.x1,R),ya=Math.max(vw.y0,-ap),yb=Math.min(vw.y1,ap),st=gridStep(s);c.lineWidth=1;
  for(const mj of [false,true]){c.beginPath();
   for(let n=Math.ceil(xa/st);n*st<=xb;n++){if((n%5===0)!==mj)continue;const XX=Math.round(X(n*st))+.5;c.moveTo(XX,Y(yb));c.lineTo(XX,Y(ya));}
@@ -2636,8 +2637,9 @@ const polyP=(c,v,P,dx,dy)=>{c.beginPath();for(let i=0;i<P.length;i++){const X=v.
 const boxVis=(o,vw,m)=>o.bx[2]+m>=vw.x0&&o.bx[0]-m<=vw.x1&&o.bx[3]+m>=vw.y0&&o.bx[1]-m<=vw.y1;
 const ptVis=(x,y,vw,m)=>x+m>=vw.x0&&x-m<=vw.x1&&y+m>=vw.y0&&y-m<=vw.y1;
 /* 바닥 — 정글 풀밭 · 강둑 · 물 · 섬 · 다리 · 늪 · 물살 · 기중기 발판 · 가브리엘의 뿔 · 연꽃 · 망원경 */
+/* 칸 바닥(모눈 아래) */
+function terQuadFill(c,v,vw,qv){if(DBG.noFloor)return;for(const q of TR.QU){if(q===qv||!boxVis(q,vw,1))continue;polyP(c,v,q.P);c.fillStyle=q.kind==='river'?TC2.river:TC2.jungle;c.fill();}}
 function terFloor(c,v,vw,lite,qv){if(DBG.noFloor)return;const s=v.s,X=x=>v.ox+x*s,Y=y=>v.oy-y*s,t=B&&B.t||0,H0=B&&B.hex&&B.hex.camp?B.hex:null;
- for(const q of TR.QU){if(q===qv||!boxVis(q,vw,1))continue;polyP(c,v,q.P);c.fillStyle=q.kind==='river'?TC2.river:TC2.jungle;c.fill();}
  for(const g0 of TR.GAS){if(!ptVis(g0.x,g0.y,vw,g0.R+1))continue;c.beginPath();c.arc(X(g0.x),Y(g0.y),g0.R*s,0,7);c.fillStyle=TC2.swamp;c.fill();if(!lite){c.setLineDash([4,5]);c.strokeStyle='rgba(84,110,40,.55)';c.lineWidth=1.5;c.stroke();c.setLineDash([]);}}
  for(const a of TR.WA){if(!boxVis(a,vw,1))continue;polyP(c,v,a.P);c.fillStyle=a.deep?(a.name==='연못 깊은 곳'?TC2.deep2:TC2.deep):TC2.shallow;c.fill();
   if(!lite&&s>=10&&a.deep&&a.name!=='연못 깊은 곳'){c.save();polyP(c,v,a.P);c.clip();c.strokeStyle='rgba(255,255,255,.28)';c.lineWidth=Math.max(1,s*.05);const y0=Math.max(a.bx[1],vw.y0),y1=Math.min(a.bx[3],vw.y1);
