@@ -98,6 +98,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const browser = await chromium.launch({ headless: !HEADED, env: { ...process.env, LANG: "C.UTF-8", LC_ALL: "C.UTF-8" } });
   const ctx = await browser.newContext({ viewport: { width: 420, height: 860 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
+  // 답 칸은 문항이 뜬 30 ms 뒤 첫 칸에 저절로 포커스(common.AnswerInput) — 그 전에 둘째 칸을 채우면 글자가 첫 칸으로 갈 수 있어 기다린다
+  const settled = () => page.waitForFunction(() => document.activeElement?.classList?.contains("cs-ii"), null, { timeout: 3000 }).catch(() => sleep(200));
   await mockAll(ctx, page);
   await page.route(/https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, (r) => r.abort());
   const errors = [];
@@ -164,6 +166,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const intIt = S1.items.find((it) => it.a.k === "int");
     await page.goto(base + `#/sets/elem/01/q/${intIt.no}`);
     await page.locator(".cs-ii").waitFor({ timeout: 10000 });
+    await settled();
     await page.locator(".cs-ii").fill(String(intIt.a.v));
     await page.locator(".cs-sub").click();
     await page.locator(".iv-banner.ok").waitFor({ timeout: 5000 });
@@ -174,6 +177,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const mu = S6.items.find((it) => it.a.k === "multi");
     await page.goto(base + `#/sets/elem/06/q/${mu.no}`);
     await page.locator(".cs-min .cs-ii").first().waitFor({ timeout: 10000 });
+    await settled();
     const ins = page.locator(".cs-min .cs-ii");
     for (let i = 0; i < mu.a.parts.length; i++) {
       const p = mu.a.parts[i];
