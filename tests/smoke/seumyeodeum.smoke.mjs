@@ -389,6 +389,12 @@ async function gameChecks(fr, shot, page, off) {
   await fr.locator("#actB").dispatchEvent("pointerdown"); await dbg("tick", 0.8); s = await S();      // 시험으로 심은 것은 다시 뽑아 둔다(뒤의 저장 검사가 그대로 보게)
   ok(!s.plants.some((p) => p.at === "1,1"), "Q6 거두기(뽑기)도 몸짓으로 — 쪼그려 뽑으면 흙이 튀고 사라진다");
   await dbg("freeze", false); await dbg("held", null);
+  // Y. 풍경 — 풀포기 · (그림이 있으면) 2차 미드저니 '자라는 단계'로 그린 밭 식물 · 둘레 나무 · 소품 · 먼 언덕 나무
+  if (WITH_ART) await fr.waitForFunction(() => { const w = window.__seum().w3; return w.scene.scn >= 41 && w.scene.deco === 1; }, null, { timeout: 8000 }).catch(() => {});
+  await fr.waitForTimeout(400);
+  w = await dbg("w3");
+  ok(w.scene.grass > 1500 && (!WITH_ART || (w.scene.scn >= 41 && w.scene.deco === 1 && w.scene.farTrees > 50 && w.scene.plantArt > 0)),
+    `Y1 풍경 — 풀포기 ${w.scene.grass}${WITH_ART ? ` · 미드저니 풍경 ${w.scene.scn}장 · 밭 식물 ${w.scene.plantArt} · 먼 언덕 나무 ${w.scene.farTrees}` : " · 그림이 없으면 코드 그림"}`);
 
   // N. 함께 다닐 친구(펫) — 고르기 판 · 3D에서 보는 쪽에 따라 앞 · 옆 · 뒤
   s = await S();
