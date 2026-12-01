@@ -8,10 +8,11 @@ import { reportView } from "./report";
 import * as R from "./reportdata";
 import { testsView } from "./tests";
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
-  gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee, ymOf, validYm, ymLabel as ymText, monthChoices, GRADES, normGrade } from "./logic";
+  gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee, ymOf, validYm, ymLabel as ymText, monthChoices } from "./logic";
 import * as S from "./share";
 import { splitLabel, partLabel } from "./parts";
 import { pointsMap, partPointsOf, itemsScore, itemScore, canPoint, fmtPts, num } from "./score";
+import { GRADES, normGrade } from "./logic";          // 학생 학년 고르기
 
 const PH = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 

@@ -5,10 +5,11 @@ import {
   fmtCode, normCode, newCode, nowIso, todayStr, normName, summarize, currentMarks, roundMarks, roundsInfo, gradingStats,
   everWrong, autoJudge, guessLevel, safeName, cleanName, stripNames,
   localDay, daysBetween, parsePages, fmtPages, mergeRanges, parseProgress, uncheckedPages,
-  monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions, normGrade,
+  monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions,
 } from "./logic";
 import { groupProblems, relayout, partsFromAnswer, splitLabel, partLabel, baseHash } from "./parts";
 import { pointsMap, partPointsOf, gradingScores, scoreBrief, itemScore, roundPts } from "./score";
+import { normGrade } from "./logic";            // 학생 학년(「중2」 꼴)
 
 const engine = () => import("./engine/index.js");
 const CLASS_KINDS = ["used", "graded", "reviewed", "homework"];
