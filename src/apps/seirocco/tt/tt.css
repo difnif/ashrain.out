@@ -418,3 +418,6 @@
 .tt-root .tt-top[hidden]{display:none}
 .tt-root .tt-top:hover{border-color:var(--acc);color:var(--acc)}
 @media (max-width:760px){.tt-root table.gd{font-size:13px}.tt-root table.gd td,.tt-root table.gd th{padding:6px 5px}}
+/* 프린트 학년 · 학기 · 단원 · 학교급 바꾸기 권하기 (2026-12-02) */
+.tt-root .tag.warn{background:#fef3c7;color:#92400e}
+.tt-root .pcur{gap:8px;flex-wrap:wrap}

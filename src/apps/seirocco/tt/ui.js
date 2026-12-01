@@ -10,6 +10,8 @@ import { testsView } from "./tests";
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
   gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee, ymOf, validYm, ymLabel as ymText, monthChoices, resCode, baseRes } from "./logic";
 import * as S from "./share";
+import { GRADES as TERMS, unitName, placeRow } from "./curriculum";       // 프린트 학년 · 학기 · 단원
+import { levelHint } from "./logic";
 import { splitLabel, partLabel } from "./parts";
 import { pointsMap, partPointsOf, itemsScore, itemScore, canPoint, fmtPts, num } from "./score";
 import { GRADES, normGrade } from "./logic";          // 학생 학년 고르기
@@ -515,6 +517,29 @@ async function viewConvert(sub, a) {
   };
 }
 
+// ── 프린트 학년 · 학기(· 단원) 고르기 — 보고서의 학년 · 학기 찾기가 가장 먼저 본다(정하지 않으면 제목 · 부제로 짐작)
+const LV_OF = { 초: "초등", 중: "중등", 고: "고등" };
+const unitsOf = (g) => { const out = []; for (let no = 1; no <= 20; no++) { const n = unitName(g, no); if (n) out.push([no, n]); } return out; };
+// 지금 짐작 — 보고서와 같은 방법(제목 · 부제 · 초등/중등 · 보관함 학년)
+function guessCur(p) {
+  const lib = p.options && p.options.library && p.options.library.grade;
+  const gs = placeRow({ name: p.title || "", title: p.title || "", sub: p.sub || "", lv: p.level === "중등" ? "중" : p.level === "초등" ? "초" : "",
+    gr: /^(초|중)[1-6]$/.test(lib || "") ? lib : "" }, -1);
+  return gs.g ? `${gs.g}${gs.no != null ? ` ${gs.no}. ${gs.unit}` : gs.span ? ` ${gs.span[0]}~${gs.span[1]}단원` : ""}` : "";
+}
+// cur = {g, no} | null · guess = 지금 짐작 글 · onPick(g, no) — g "" = 정하지 않음
+function curPick(el, cur, guess, onPick) {
+  if (!el) return;
+  const g0 = cur && cur.g ? cur.g : "", units = g0 ? unitsOf(g0) : [];
+  el.innerHTML = `<b>학년 · 학기</b>
+    <select class="tin" data-k="term" style="width:auto;min-width:0"><option value="">정하지 않음 — 제목 · 부제로 짐작</option>${TERMS.map((g) => `<option value="${g}"${g === g0 ? " selected" : ""}>${g}</option>`).join("")}</select>
+    ${units.length ? `<select class="tin" data-k="unit" style="width:auto;min-width:0"><option value="">단원은 정하지 않음(여러 단원 · 문항 유형으로)</option>${units.map(([no, n]) => `<option value="${no}"${cur.no === no ? " selected" : ""}>${no}. ${esc(n)}</option>`).join("")}</select>` : ""}
+    <span class="sub small">${g0 ? "보고서의 학년 · 학기 · 단원 찾기가 이것을 가장 먼저 봐요" : guess ? `보고서가 지금 이렇게 짐작해요: <b>${esc(guess)}</b> — 틀리면 골라 주세요` : "보고서가 제목 · 부제로 짐작해요 — 지금은 못 찾았어요"}</span>`;
+  $('[data-k="term"]', el).onchange = (ev) => onPick(ev.target.value, null);
+  const u = $('[data-k="unit"]', el);
+  if (u) u.onchange = (ev) => onPick(g0, ev.target.value === "" ? null : +ev.target.value);
+}
+
 function printCard(p) {
   return `<div class="card"><div class="result">
     <span class="codebig">${esc(p.code_fmt)}</span>
@@ -762,6 +787,7 @@ function regReview(d, students, forS = null) {
         <label class="k">부제</label><input class="tin" id="rsub" value="${esc(d.sub || "")}" placeholder="(선택)">
         <label class="k">주관식 표시</label><div id="rlabel"></div>
         <label class="k">학교급</label><div id="rlevel"></div>
+        <label class="k">학년 · 학기</label><div class="row pcur" id="rcur"></div>
         <label class="k">출제 대상</label><div id="rtargets"></div>
         <label class="k">나누기</label><div class="row"><div id="rmode"></div><span id="rcountBox" class="row"><input type="number" class="tin" id="rcount" min="1" max="200" style="min-width:0;width:90px" value="${items.length || 10}"><span class="sub small">문항</span></span></div>
       </div></div>
@@ -772,7 +798,22 @@ function regReview(d, students, forS = null) {
     <div class="row" style="justify-content:flex-end"><button class="btn big" id="rcommit">등록하고 코드 받기</button></div>`;
   seg($("#rlabel"), [["서답형", "서답형"], ["단답형", "단답형"]], label, (v) => (label = v));
   let level = (d.library && ["초등", "중등", "고등"].includes(d.library.level) && d.library.level) || store.get("regLevel", "중등");
-  seg($("#rlevel"), [["초등", "초등"], ["중등", "중등"], ["고등", "고등"]], level, (v) => { level = v; store.set("regLevel", v); });
+  seg($("#rlevel"), [["초등", "초등"], ["중등", "중등"], ["고등", "고등"]], level, (v) => { level = v; store.set("regLevel", v); drawRC(); });
+  // 학년 · 학기(· 단원) — 고르면 등록 뒤 프린트에 적고, 학교급도 맞춘다
+  let rcur = null;
+  const regGuess = () => guessCur({ title: $("#rtitle").value, sub: $("#rsub").value, level, options: d.library ? { library: d.library } : {} });
+  function drawRC() {
+    curPick($("#rcur"), rcur, regGuess(), (g, no) => {
+      rcur = g ? { g, no } : null;
+      if (g && LV_OF[g[0]] && level !== LV_OF[g[0]]) {
+        level = LV_OF[g[0]];
+        seg($("#rlevel"), [["초등", "초등"], ["중등", "중등"], ["고등", "고등"]], level, (v) => { level = v; store.set("regLevel", v); drawRC(); });
+      }
+      drawRC();
+    });
+  }
+  drawRC();
+  ["rtitle", "rsub"].forEach((k) => { const x = $("#" + k); if (x) x.addEventListener("input", () => { if (!rcur) drawRC(); }); });
   const known = new Set(students.map((x) => x.name));
   const targets = nameChips($("#rtargets"), students, [...((d.library && d.library.for) || []).filter((n) => known.has(n)), ...(forS ? [forS.name] : [])]);
   const modes = [["items", "문항별로 자르기"], ["pages", "쪽 단위 (그림 없이)"]];
@@ -816,8 +857,12 @@ function regReview(d, students, forS = null) {
     const btn = $("#rcommit"); btn.disabled = true;
     try {
       const list = cur();
-      const p = await api("register/commit", { draft: d.draft, title: $("#rtitle").value, sub: $("#rsub").value, label, level, targets: targets.get(), mode,
+      let p = await api("register/commit", { draft: d.draft, title: $("#rtitle").value, sub: $("#rsub").value, label, level, targets: targets.get(), mode,
         count: list.length, items: list.map((it, i) => ({ seq: mode === "pages" ? i + 1 : it.seq, label: it.label, answer: it.answer, choice: it.choice, keep: it.keep })) });
+      if (rcur) {                                   // 고른 학년 · 학기(· 단원)를 프린트에
+        try { await api("prints/" + p.code, { curriculum: rcur }); p = { ...p, options: { ...(p.options || {}), curriculum: { ...rcur, unit: rcur.no != null ? unitName(rcur.g, rcur.no) : "" } } }; }
+        catch (e) { toast("학년 · 학기는 못 적었어요 — 프린트 화면에서 다시 골라 주세요: " + e.message, 5000); }
+      }
       out.innerHTML = `<h2 style="margin-top:18px">등록했어요</h2>${printCard(p)}<div class="assign"></div><p class="sub small">위 「시험지 PDF」는 오른쪽 위에 코드를 찍은 인쇄용이에요. 이미 뽑아 둔 종이라면 코드를 손으로 적거나 프린트함에서 제목으로 찾으면 돼요.</p>`;
       bindPrintCards(out);
       assignRow($(".assign", out), p, students, forS);
@@ -3198,8 +3243,9 @@ async function viewPrint(code) {
   const PPM = p.scoring ? pointsMap(p.items, partPointsOf(p.options)) : null;          // 배점 점수(문항 배점이 있는 시험)
   view.innerHTML = `<h1>${esc(p.title)}</h1>
     ${printCard(p)}
-    <div class="card"><div class="row"><b>학교급</b><div id="pLevel"></div><span class="sub small">전사용 내보내기에서 가이드를 고를 때 써요</span>
+    <div class="card"><div class="row"><b>학교급</b><div id="pLevel"></div><span class="sub small">전사용 내보내기에서 가이드를 고를 때 써요</span><span id="pLvHint"></span>
       ${p.n_sols ? `<span class="tag" style="margin-left:auto">해설 그림 ${p.n_sols}문항</span>` : ""}</div>
+      <div class="row pcur" style="margin-top:10px" id="pCur"></div>
       <div class="row" style="margin-top:10px"><b>받기</b><a class="btn ghost small" href="/dl/print/${p.code}.json" download title="번호·정답·유형·정답률·전사본(있으면)·학생들 결과 개수">문항 JSON</a>
         ${(p.extras || []).map((x) => `<a class="btn ghost small" href="${fileUrl(x.file)}" target="_blank" title="${esc(x.role)} · 보관함에서 같이 받은 파일">📎 ${esc(x.name)}</a>`).join("")}
         <span class="sub small">시험지·정답해설 PDF는 위 단추로 · JSON은 유사 문항을 만들 때 Claude에게 같이 주세요</span></div></div>
@@ -3225,7 +3271,31 @@ async function viewPrint(code) {
   bindPrintCards(view);
   bindRows(view);
   bindScanButtons(view);
-  seg($("#pLevel"), [["초등", "초등"], ["중등", "중등"], ["고등", "고등"]], p.level || "중등", async (v) => { await api("prints/" + p.code, { level: v }); toast("학교급: " + v); });
+  seg($("#pLevel"), [["초등", "초등"], ["중등", "중등"], ["고등", "고등"]], p.level || "중등", async (v) => { await api("prints/" + p.code, { level: v }); p.level = v; toast("학교급: " + v); drawLvHint(); });
+  // 학년 · 학기(· 단원) — 보고서가 가장 먼저 본다. 안 정하면 제목 · 부제로 짐작(지금 짐작도 보여 줌)
+  const drawCur = () => curPick($("#pCur"), p.options && p.options.curriculum, guessCur(p), saveCur);
+  async function saveCur(g, no) {
+    try {
+      await api("prints/" + p.code, { curriculum: { g, no } });
+      const unit = g && no != null ? unitName(g, no) : "";
+      p.options = { ...(p.options || {}) };
+      if (g) p.options.curriculum = { g, no, unit }; else delete p.options.curriculum;
+      toast(g ? `학년 · 학기: ${g}${unit ? ` ${no}. ${unit}` : ""}` : "학년 · 학기를 지웠어요 — 제목 · 부제로 짐작해요");
+      if (g && LV_OF[g[0]] && p.level !== LV_OF[g[0]]) { route(); return; }          // 학교급도 맞췄으면 화면을 새로
+      drawCur(); drawLvHint();
+    } catch (e) { toast(e.message, 4000); drawCur(); }
+  }
+  // 학교급이 내용과 다르면 바꾸기를 권함(예: 초등 양식으로 만든 중1 프린트)
+  function drawLvHint() {
+    const cur = p.options && p.options.curriculum;
+    const want = cur ? LV_OF[cur.g[0]] : levelHint(p.title, p.sub || "", p.items.map((it) => it.tag));
+    const el = $("#pLvHint");
+    if (!el) return;
+    el.innerHTML = want && want !== (p.level || "중등") ? ` <span class="tag warn" title="${cur ? "정한 학년 · 학기" : "제목 · 부제 · 문항 유형의 단원 이름"}로 보면">내용으로 보면 ${want}이에요</span> <button class="btn ghost small" id="pLvFix" type="button">${want}으로 바꾸기</button>` : "";
+    if ($("#pLvFix")) $("#pLvFix").onclick = async () => { await api("prints/" + p.code, { level: want }); toast("학교급: " + want); route(); };
+  }
+  drawCur();
+  drawLvHint();
   const drawKeys = () => {
     $("#kg").innerHTML = p.items.map((it) => `<div class="keycell ${it.choice ? "ch" : ""}"><b title="${esc(nob(it))}">${esc(nolab(it).replace(/^(서답형|서술형|주관식|단답형)\s*/, "서"))}</b><input data-seq="${it.seq}" value="${esc(ans[it.seq])}" placeholder="${it.choice ? "1~5" : "답"}">${it.answer_png ? `<img class="kimg" src="${fileUrl(p.code + "/" + it.answer_png)}" alt="" title="빠른정답 그림">` : ""}
       ${it.choice ? `<span class="cbtns">${[1, 2, 3, 4, 5].map((n) => `<button data-c="${n}" data-seq="${it.seq}" style="${ans[it.seq] === String(n) ? "background:var(--acc);color:#fff" : ""}">${n}</button>`).join("")}</span>` : ""}</div>`).join("");
@@ -3543,7 +3613,7 @@ const EV = {
   grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
   print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
-  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", round_month: "채점 데이터 달",
+  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
   book_add: "교재 등록", book_edit: "교재 고침", book_assign: "교재 붙임", book_unassign: "교재 뺌", book_delete: "교재 지움", book_log: "교재 기록", student_month: "재원 · 원비", fee_plan: "원비표", attendance: "결석부", book_import: "교재 분석 넣음", book_mark: "교재 채점", question: "물어볼 것", export_book: "교재 분석 맡기기",
 };
 function evDetail(e) {
@@ -3560,6 +3630,7 @@ function evDetail(e) {
       return d.undo_of ? `<b>되돌림</b> · ${what} — 전 달로` : `${what} → ${d.month ? esc(ymText(d.month, today)) + " 데이터" : "정한 달 지움"}`;
     }
     case "answers_edit": return `${d.n}칸`;
+    case "print_curriculum": { const one = (x) => (!x || !x.g ? "정하지 않음" : `${x.g}${x.unit ? ` ${x.no}. ${x.unit}` : ""}`); return `${esc(fmtCode(d.code || ""))} · ${esc(one(d.before))} → ${esc(one(d))}`; }
     case "scan_upload": case "scan_round": case "scan_delete":
       return [esc(d.name || ""), "round" in d ? esc(whenText(d.round)) : "", d.pages ? `${d.pages}쪽` : ""].filter(Boolean).join(" · ");
     case "grading_start": case "student_add": return "";

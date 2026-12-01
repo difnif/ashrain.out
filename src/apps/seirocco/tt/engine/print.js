@@ -256,7 +256,7 @@ async function buildMathflat(group, pair, cfg0, opts, ctx, known, sids) {
   const nch = rows.filter((r) => r.choice).length;
   const brief = await storePrint(ctx, {
     code, items: rows, files, targets: sids,
-    row: { title, sub, kind: "mathflat", template: cfg.양식, label: cfg.주관식_이름, level: ctx.guessLevel(title, sub, cfg.양식), n_items: rows.length, n_choice: nch,
+    row: { title, sub, kind: "mathflat", template: cfg.양식, label: cfg.주관식_이름, level: ctx.guessLevel(title, sub, cfg.양식, rows.map((r) => r.tag)), n_items: rows.length, n_choice: nch,
       pages: sheet.layout.P, sources: srcNames, files: { sheet: `${code}/sheet.pdf`, answer: answerPdf ? `${code}/answer.pdf` : null, src: [], extras: [] },
       name_boxes: sheet.name_boxes, options: Object.fromEntries(Object.entries(opts).filter(([k]) => k !== "targets")), shelf: "active" },
     logKind: "convert", logDetail: { title, items: items.length, parts: rows.length - items.length, pages: sheet.layout.P, template: cfg.양식, files: srcNames, anon: found.size, solutions: items.filter((it) => it.sol).length },

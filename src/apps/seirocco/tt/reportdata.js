@@ -258,7 +258,9 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
     const mo = new Map([...byRound.keys()].map((r) => [r, rmonths.get(`${g.id}:${r}`)?.month || null]));     // 차마다 넣은 달
     // 프린트 표시 — 학년 · 학기 찾기에 씀(부제 「4-1 큰 수」 · 초등/중등 · 보관함 학년)
     const lv = p.level === "중등" ? "중" : p.level === "초등" ? "초" : "", gr = /^(초|중)[1-6]$/.test(p.options?.library?.grade || "") ? p.options.library.grade : "";
-    G.push({ id: g.id, dup, print: { title: p.title, sub: p.sub || "", lv, gr, code: p.code, kind: p.kind, pages: p.pages || 1 }, items: itemCache.get(p.id), byRound, months: mo });
+    const cu = p.options?.curriculum || {};            // 프린트 화면에서 정한 학년 · 학기(· 단원)
+    G.push({ id: g.id, dup, print: { title: p.title, sub: p.sub || "", lv, gr, set: cu.g || "", setNo: cu.g && cu.no != null ? cu.no : null, code: p.code, kind: p.kind, pages: p.pages || 1 },
+      items: itemCache.get(p.id), byRound, months: mo });
   }
   // 교재 채점
   const books = [], bookFiles = [];

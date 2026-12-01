@@ -140,13 +140,15 @@ export function studentAnchor(grade) {
 const lastNo = (g) => Math.max(0, ...(UNITS.get(g) ? [...UNITS.get(g).keys()] : [0]));
 
 // 한 줄(문항 뭉치)을 학년 · 학기 · 단원에 놓기
-// r = {name: 유형 이름(없으면 프린트 제목), title: 프린트 제목(강사도구 문항), sub: 프린트 부제, lv: 초|중, gr: 보관함 학년, n, wrong}
+// r = {name: 유형 이름(없으면 프린트 제목), title: 프린트 제목(강사도구 문항), sub: 프린트 부제, lv: 초|중, gr: 보관함 학년, n, wrong,
+//      set: 프린트에 정해 둔 학년 · 학기(「초4-1」), setNo: 그 단원 번호(없으면 null)} — set은 강사가 프린트 화면에서 정한 것이라 보고서 화면 규칙(map)보다 먼저
 export function placeRow(r, anchor = -1, map = null) {
   const title = r.title || "", sub = r.sub || "", hint = `${sub} ${title}`.trim();
   const lv = r.lv || "";
   const gr = r.gr || gradeOnly(hint, lv) || "";
   const who = norm(title || r.name);                                  // 강사가 정할 때의 이름(프린트 제목, 외부 보고서는 단원 이름)
-  const set = map ? map[who] || map[norm(r.name)] || "" : "";
+  const set = r.set || (map ? map[who] || map[norm(r.name)] || "" : "");
+  const pin = r.set && r.setNo != null && unitName(r.set, r.setNo) ? { g: r.set, no: r.setNo, unit: unitName(r.set, r.setNo) } : null;     // 단원까지 정한 프린트
   const o0 = { anchor, lv, gr };
   const tok = set && /-/.test(set) ? set : gradeToken(hint, o0) || (title ? null : gradeToken(r.name, o0));
   const ctx = tok ? gradeIndex(tok) : set ? gradeIndex(set) : gr ? gradeIndex(gr) : anchor;
@@ -155,7 +157,8 @@ export function placeRow(r, anchor = -1, map = null) {
   const inGr = (x, g) => x && x.g.startsWith(g);
   let u = null, from = "";                                              // from = 단원을 어디서 찾았나(un 이름 · uh 부제+제목)
   const pick = (...xs) => { for (const [x, f] of xs) if (x) { from = f; return x; } return null; };
-  if (set) u = pick([un && inGr(un, set) && un, "un"], [uh && inGr(uh, set) && uh, "uh"]) || { g: set, no: null, unit: null };
+  if (pin) u = pin;
+  else if (set) u = pick([un && inGr(un, set) && un, "un"], [uh && inGr(uh, set) && uh, "uh"]) || { g: set, no: null, unit: null };
   else if (un && un.strong) u = pick([un, "un"]);                        // 유형 이름이 단원 이름 그대로
   else if (tok) u = pick([un && un.g === tok && un, "un"], [uh && uh.g === tok && uh, "uh"]) || { g: tok, no: null, unit: null };
   else if (gr) u = pick([inGr(un, gr) && un, "un"], [inGr(uh, gr) && uh, "uh"], [un && un.far <= 2.5 && un, "un"], [uh && uh.far <= 2.5 && uh, "uh"]) || { g: gr, no: null, unit: null };
@@ -171,7 +174,7 @@ export function placeRow(r, anchor = -1, map = null) {
   let full = /^(초|중)\d-\d$/.test(u.g);
   // 단원 번호가 적힌 제목 — 「5,6단원」 「1~2단원」 「5·6단원」 · 「전범위」 「전 단원」
   let numbered = false;
-  if (full && hint) {
+  if (full && hint && !pin) {
     let m = /(?<!\d)([1-9])\s*[,·~∼\-–]\s*([1-9])\s*단원/.exec(hint);
     if (m) { const a = Math.min(+m[1], +m[2]), b = Math.max(+m[1], +m[2]); if (b <= lastNo(u.g)) { u.span = [a, b]; u.no = null; numbered = true; } }
     else if (/전\s*범위|전\s*단원|전체/.test(hint)) { u.span = [1, lastNo(u.g)]; u.no = null; numbered = true; }
@@ -179,7 +182,7 @@ export function placeRow(r, anchor = -1, map = null) {
   }
   // 부제가 「처음 유형 ~ 끝 유형」(매쓰플랫 변환 · 시험 범위)이면 그 사이 단원. 두 학기에 걸치면 단원은 정하지 않는다
   const rg = sub.split(/\s[~∼]\s/);
-  if (rg.length === 2 && !numbered) {
+  if (rg.length === 2 && !numbered && !pin) {
     const a = unitGrade(rg[0], o), b = unitGrade(rg[1], o);
     if (a && b && a.g === b.g && (!fixed || a.g === u.g)) {
       if (u.g !== a.g) { u = { g: a.g, no: null, unit: null, span: null }; full = true; }
