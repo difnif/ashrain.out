@@ -510,6 +510,31 @@ export const SIG2 = {
     }
    },
    {
+    "key": "PUQZP8",
+    "code": "PUQ-ZP8",
+    "icon": "📝",
+    "n": 20,
+    "title": "혼합계산 활용, 한 구절씩 식으로 20제",
+    "short": "혼합계산 활용 20",
+    "desc": "문제를 한 구절씩 끊어 식 조각으로 — 물건값 · 나누어 내기 · 나누어 담기 · 무게 · 이어 붙인 길이 · 나이 · 어떤 수 · 바르게 계산 · 날마다 · 1분에 ~씩, 10가지 유형 × 2문제(앞 문제 식의 값 · 뒤 문제 □ 구하기).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-1:자연수의 혼합 계산",
+    "after": "e-mix",
+    "stage": {
+     "1": "물건값과 거스름돈",
+     "2": "함께 산 값을 나누어 내기",
+     "3": "똑같이 나누어 담기 · 나누어 주기",
+     "4": "빈 그릇의 무게",
+     "5": "겹쳐 이어 붙인 길이",
+     "6": "나이",
+     "7": "어떤 수 구하기",
+     "8": "바르게 계산한 값",
+     "9": "날마다 일정하게",
+     "10": "1분에 ~씩(거리)"
+    }
+   },
+   {
     "key": "ED7M9E",
     "code": "ED7-M9E",
     "icon": "⏳",
@@ -1382,6 +1407,7 @@ export const SIG2_LOADERS = {
   "eprint:JTS4QX": () => avPrint("eprint-JTS4QX"),
   "eprint:M3AWT3": () => avPrint("eprint-M3AWT3"),
   "mprint:M574G6": () => avPrint("mprint-M574G6"),
+  "eprint:PUQZP8": () => avPrint("eprint-PUQZP8"),
   "eprint:Q8NWJP": () => avPrint("eprint-Q8NWJP"),
   "eprint:QZUHZG": () => avPrint("eprint-QZUHZG"),
   "eprint:R3SX45": () => avPrint("eprint-R3SX45"),
