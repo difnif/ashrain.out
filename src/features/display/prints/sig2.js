@@ -568,6 +568,26 @@ export const SIG2 = {
     }
    },
    {
+    "key": "58VB3V",
+    "code": "58V-B3V",
+    "icon": "🧮",
+    "n": 100,
+    "title": "혼합계산, 왜 이 순서일까? 100제",
+    "short": "혼합계산 순서 100",
+    "desc": "곱셈 · 나눗셈은 기준이 붙은 한 덩어리라 먼저, 덧셈 · 뺄셈은 이야기의 차례라 앞에서부터, 괄호는 결과를 한 덩어리로 포장 — 덩어리 상자 · 순서 번호 · 계산 순서 나무로 5단계 100문항(괄호 넣기 4문항 포함).",
+    "grade": "초5",
+    "level": "초등",
+    "unit": "e5-1:자연수의 혼합 계산",
+    "after": "e-mix",
+    "stage": {
+     "1": "덧셈 · 뺄셈 — 이야기의 차례대로",
+     "2": "곱셈 · 나눗셈 — 앞에서 만든 덩어리가 다음의 기준",
+     "3": "곱셈이 섞이면 — 덩어리 먼저",
+     "4": "나눗셈까지 — 사칙연산이 모두 섞인 식",
+     "5": "괄호 — 계산한 결과를 한 덩어리로 포장"
+    }
+   },
+   {
     "key": "ED7M9E",
     "code": "ED7-M9E",
     "icon": "⏳",
@@ -1406,6 +1426,7 @@ export const SIG2_LOADERS = {
   "eprint:4DYFMQ": () => avPrint("eprint-4DYFMQ"),
   "eprint:4K7TE2": () => avPrint("eprint-4K7TE2"),
   "eprint:589Z9T": () => avPrint("eprint-589Z9T"),
+  "eprint:58VB3V": () => avPrint("eprint-58VB3V"),
   "eprint:5QB95Z": () => avPrint("eprint-5QB95Z"),
   "mprint:73FR78": () => avPrint("mprint-73FR78"),
   "eprint:74M9RR": () => avPrint("eprint-74M9RR"),
