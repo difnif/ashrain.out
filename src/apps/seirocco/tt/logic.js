@@ -1,6 +1,8 @@
 // 시록고 강사도구 — 채점 계산(순수 함수). PC server.py 의 summarize · current_marks · round_marks · rounds_info ·
 // grading_stats · wrong_history · auto_judge 를 그대로 옮김.
 
+import { unitCandidates } from "./curriculum.js";
+
 export const CODE_ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 export const normCode = (s) => String(s || "").toUpperCase().split("").filter((c) => CODE_ALPHA.includes(c)).join("");
 export const fmtCode = (c) => (c && c.length === 6 ? c.slice(0, 3) + "-" + c.slice(3) : c || "");
@@ -210,11 +212,32 @@ export function judge(key, given) {
 export const LEVELS = ["초등", "중등", "고등"];
 // 프린트 양식 [값, 보이는 이름] — 「초등 크리스마스」는 초등 양식 + 장식(전구 줄·도장 화환·아래 눈밭 띠)
 export const TEMPLATES = [["문정중", "문정중 (중등)"], ["초등", "초등 (귀여운)"], ["초등 크리스마스", "초등 크리스마스"]];
-export function guessLevel(title, sub, template) {
-  const t = `${title} ${sub}`;
-  if (String(template || "").startsWith("초등") || /초\s*[1-6]|초등/.test(t)) return "초등";
-  if (/고\s*[1-3]|고등|수학\s*[ⅠⅡ]|미적분|기하|확률과\s*통계/.test(t)) return "고등";
-  return "중등";
+// 학교급(초등 · 중등 · 고등) — ① 이름에 적힌 학교(「[중1-1]」 「(중2)」 「초등 5」 「고1」 「예비중」) ② 없으면 단원 이름(부제 「처음 유형 ~ 끝 유형」 ·
+// 문항 유형 이름)이 들어 있는 학기의 학교 ③ 그래도 모르면 양식(초등 양식이면 초등) ④ 중등.
+// 예전에는 양식을 먼저 봐서, 초등 양식으로 만든 중1 프린트(소인수분해)가 「초등」이 됐다.
+export function guessLevel(title, sub, template, names = []) {
+  return levelHint(title, sub, names) || (String(template || "").startsWith("초등") ? "초등" : "중등");
+}
+// ① · ②만(양식 · 기본값 없이) — 모르면 "". 프린트 화면이 지금 학교급과 다르면 바꾸기를 권할 때도 씀
+export function levelHint(title, sub, names = []) {
+  const t = `${title || ""} ${sub || ""}`;
+  const at = (c, n) => new RegExp(`(^|[^가-힣])${c}\\s*[1-${n}](?!\\d)`).test(t);          // 「집중 1」 「참고 1」 「최초 1」은 아님
+  if (at("고", 3) || /고등|수학\s*[ⅠⅡ]|미적분|기하|확률과\s*통계/.test(t)) return "고등";
+  const mid = at("중", 3) || /중등|중학|예비\s*중/.test(t), ele = at("초", 6) || /초등/.test(t);
+  if (mid !== ele) return mid ? "중등" : "초등";
+  return levelOfUnits([sub, ...names]);
+}
+// 단원 이름들 → 학교급. 이름마다 그 이름이 들어 있는 학기의 학교를 모아, 한 학교로만 나오는 이름이 많은 쪽(같으면 모든 이름의 표) — 모르면 ""
+export function levelOfUnits(names) {
+  const one = { 초: 0, 중: 0 }, all = { 초: 0, 중: 0 };
+  for (const nm of names || []) for (const part of String(nm || "").split(/\s[~∼]\s/)) {
+    const sch = [...new Set(unitCandidates(part).map((g) => g[0]))];
+    if (sch.length === 1) one[sch[0]]++;
+    for (const x of sch) all[x]++;
+  }
+  if (one.초 !== one.중) return one.초 > one.중 ? "초등" : "중등";
+  if (all.초 !== all.중) return all.초 > all.중 ? "초등" : "중등";
+  return "";
 }
 
 export function safeName(s, n = 60) {

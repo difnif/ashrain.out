@@ -225,12 +225,13 @@ export function summarize(ext, prints, books, opts = {}) {
   // 학년 · 학기 비중 — 외부 보고서는 단원별 문항, 강사도구는 문항의 유형 이름(tag; 없으면 프린트 제목)과 프린트 표시(부제 · 초등/중등 · 보관함 학년), 교재는 문항 주제
   // (문항 topic은 「2단계」 같은 프린트 안 구분이라 학년 찾기에는 쓰지 않는다)
   const GR = new Map();
-  const addG = (row) => { const k = `${row.name}\u0001${row.title || ""}`; const o = GR.get(k) || { ...row, n: 0, wrong: 0 }; o.n += row.n; o.wrong += row.wrong; GR.set(k, o); };
+  const addG = (row) => { const k = `${row.name}\u0001${row.title || ""}\u0001${row.set || ""}\u0001${row.setNo ?? ""}`; const o = GR.get(k) || { ...row, n: 0, wrong: 0 }; o.n += row.n; o.wrong += row.wrong; GR.set(k, o); };
   for (const e of ext) {
     if ((e.types || []).length) for (const t of e.types) addG({ name: t.name, n: t.n || 0, wrong: t.wrong || 0 });
     else for (const x of e.sheets || []) addG({ name: x.name, title: x.name, n: x.n || 0, wrong: Math.round((x.n || 0) * (1 - (x.rate ?? 100) / 100)) });
   }
-  for (const { g, st } of PV) for (const s of st) addG({ name: s.tag || g.print.title, title: g.print.title, sub: g.print.sub || "", lv: g.print.lv || "", gr: g.print.gr || "", n: 1, wrong: s.first === "X" ? 1 : 0 });
+  for (const { g, st } of PV) for (const s of st) addG({ name: s.tag || g.print.title, title: g.print.title, sub: g.print.sub || "", lv: g.print.lv || "", gr: g.print.gr || "",
+    set: g.print.set || "", setNo: g.print.setNo ?? null, n: 1, wrong: s.first === "X" ? 1 : 0 });             // set · setNo = 프린트 화면에서 정한 학년 · 학기 · 단원
   for (const b of books) for (const it of b.items) if (it.first) addG({ name: it.topic || b.title, title: b.title, gr: b.gr || "", n: 1, wrong: it.first === "X" ? 1 : 0 });
   const grades = gradeBand([...GR.values()], opts.anchor ?? -1, opts.gradeMap || null);
   const range = studyRange(grades.units);

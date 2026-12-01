@@ -8,6 +8,7 @@ import {
   monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions,
 } from "./logic";
 import { groupProblems, relayout, partsFromAnswer, splitLabel, partLabel, baseHash } from "./parts";
+import { GRADES as TERMS, unitName } from "./curriculum";        // 프린트 학년 · 학기 · 단원
 import { pointsMap, partPointsOf, gradingScores, scoreBrief, itemScore, roundPts } from "./score";
 
 const engine = () => import("./engine/index.js");
@@ -1630,6 +1631,19 @@ export async function api(path, body) {
     const up = { updated_at: nowIso() };
     if ("title" in body) up.title = String(body.title || "").trim();
     if (["초등", "중등", "고등"].includes(body.level)) up.level = body.level;
+    // 학년 · 학기(· 단원) — 보고서의 학년 · 학기 찾기가 가장 먼저 본다. {g: 「초4-1」, no: 단원 번호 | null}, g "" = 지우기(제목 · 부제로 짐작)
+    if ("curriculum" in body) {
+      const c = body.curriculum || {}, g = String(c.g || "").trim();
+      if (g && !TERMS.includes(g)) throw new Error("학년 · 학기는 초1-1 ~ 중3-2 · 고1 가운데 골라요");
+      const no = g && c.no != null && c.no !== "" ? Number(c.no) : null;
+      if (no != null && !unitName(g, no)) throw new Error("그 학기에 없는 단원이에요");
+      const unit = no != null ? unitName(g, no) : "";
+      const opt = { ...(pr.options || {}) };
+      if (g) opt.curriculum = { g, no, unit }; else delete opt.curriculum;
+      up.options = opt;
+      if (g && !up.level) up.level = g[0] === "초" ? "초등" : g[0] === "중" ? "중등" : "고등";
+      log("print_curriculum", null, pr.id, { code: pr.code, g, no, unit, before: (pr.options || {}).curriculum || null });
+    }
     if (Object.keys(up).length > 1) must(await T("tt_prints").update(up).eq("id", pr.id));
     if (body.answers) {
       for (const [seq, a] of Object.entries(body.answers)) must(await T("tt_print_items").update({ answer: String(a || "").trim() }).eq("print_id", pr.id).eq("seq", Number(seq)));
