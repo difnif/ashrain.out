@@ -431,6 +431,25 @@ export function pageLines(spans) {
   }).sort((a, b) => a.y - b.y || a.x - b.x);
 }
 export const pageText = (spans) => pageLines(spans).map((l) => l.text).join("\n");
+// 표 읽기용 줄: 같은 높이 글자를 한 줄로, 칸 사이가 넓으면 탭 — 외부 보고서(매쓰플랫) 표를 읽을 때 씀
+export function rowsText(spans) {
+  const ss = [...spans].sort((a, b) => a.base - b.base || a.x - b.x);
+  const rows = [];
+  for (const s of ss) {
+    const r = rows[rows.length - 1];
+    if (r && Math.abs(r.base - s.base) < 0.5 * Math.min(r.size, s.size)) { r.items.push(s); r.size = Math.max(r.size, s.size); }
+    else rows.push({ base: s.base, size: s.size, items: [s] });
+  }
+  return rows.map((r) => {
+    const it = r.items.sort((a, b) => a.x - b.x);
+    let t = "";
+    for (let i = 0; i < it.length; i++) {
+      if (i) { const gap = it[i].x - it[i - 1].x1; t += gap > 1.6 * Math.min(it[i].size, it[i - 1].size) ? "\t" : gap > 0.15 * it[i].size ? " " : ""; }
+      t += it[i].t;
+    }
+    return t;
+  }).join("\n");
+}
 
 const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];

@@ -70,13 +70,13 @@ async function printBrief(pid) {
   return (await printBriefs([p]))[0];
 }
 const ITEM_COLS = "seq,src,src_no,choice,hash,png,answer,label,points,topic,answer_png,sol_png,tag,rate,scale,origin,page,bbox";
-async function itemsOf(pid) {
+export async function itemsOf(pid) {
   return all(() => T("tt_print_items").select(ITEM_COLS).eq("print_id", pid).order("seq"));
 }
 // taught = 풀어 줌(맞음으로 셈) — 칸이 아직 없으면(supabase/2026-11_tt_taught.sql 전) 그 칸 없이
 let taughtCol = true;
 const TAUGHT_SQL = "「풀어 줌」은 DB에 supabase/2026-11_tt_taught.sql 을 넣어야 써요";
-async function marksOf(gids) {
+export async function marksOf(gids) {
   if (!gids.length) return [];
   if (taughtCol) {
     try { return await all(() => T("tt_marks").select("id,grading_id,session_no,seq,result,answer,at,taught").in("grading_id", gids).order("id")); }
@@ -84,7 +84,7 @@ async function marksOf(gids) {
   }
   return all(() => T("tt_marks").select("id,grading_id,session_no,seq,result,answer,at").in("grading_id", gids).order("id"));
 }
-async function sessionsOf(gids) {
+export async function sessionsOf(gids) {
   if (!gids.length) return [];
   return all(() => T("tt_sessions").select("*").in("grading_id", gids).order("no"));
 }
@@ -95,7 +95,7 @@ let scanRoundCol = true;
 const noRoundCol = (r) => !!r.error && /\bround\b/.test(r.error.message || "") && /column|schema cache/i.test(r.error.message || "");
 export const scanRoundOk = () => scanRoundCol;
 const cleanRound = (v) => { const n = Number(v); return v !== null && v !== "" && Number.isInteger(n) && n >= 1 && n <= 9 ? n : null; };
-async function scanList(gid) {
+export async function scanList(gid) {
   let r = scanRoundCol ? await T("tt_scans").select(SCAN_COLS + ",round").eq("grading_id", gid).eq("deleted", false).order("id") : null;
   if (r && noRoundCol(r)) { scanRoundCol = false; r = null; }
   if (!r) r = await T("tt_scans").select(SCAN_COLS).eq("grading_id", gid).eq("deleted", false).order("id");
@@ -300,7 +300,7 @@ async function printPick(sid, q) {
 
 // ── 교재 — 프린트 표(tt_prints)에 options.textbook 으로 둔다(DB는 그대로).
 //   role 'master' = 교재 자체(이름 · 출판사 · 학년), role 'student' = 학생마다 붙인 교재(채점 기록 · 스캔본이 여기 달림)
-const bookOf = (p) => (p && p.options && p.options.textbook) || null;
+export const bookOf = (p) => (p && p.options && p.options.textbook) || null;
 async function freeCode() {
   for (let i = 0; i < 50; i++) { const c = newCode(); if (!must(await T("tt_prints").select("id").eq("code", c).limit(1)).length) return c; }
   throw new Error("코드를 만들지 못했어요");

@@ -236,6 +236,7 @@ export async function renderSheet(items, layout, cfg, title, sub) {
   const [x0, y0, x1, y1] = GEO.frame;
   const nch = items.filter((it) => it.choice).length;
   const embedded = new Map();
+  layout.boxes = new Map();          // 문항 번호 → {page, bbox:[x0,y0,x1,y1] pt, 왼쪽 위 원점} — 보고서 풀이 발췌에서 스캔본을 자를 자리
   const emb = async (it, v) => {
     const key = it.seq + ":" + v;
     if (!embedded.has(key)) embedded.set(key, await ctx.doc.embedPng(it.renders[v]));
@@ -289,6 +290,7 @@ export async function renderSheet(items, layout, cfg, title, sub) {
         }
         const w = it.sizes[v][0];
         pen.image(await emb(it, v), cx0 + GEO.gutter, y, cx0 + GEO.gutter + w, y + h);
+        layout.boxes.set(it.seq, { page: pg + 1, bbox: [cx0, y, cx0 + GEO.gutter + w, y + h].map((v) => Math.round(v * 10) / 10) });
         y += h + u * it.w;
       }
       if (ci === 2 * P - 1 && cfg.끝_표시) {

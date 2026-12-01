@@ -53,6 +53,8 @@ export async function composeSheet(items, cfg, title, sub) {
   return { pdf, layout, name_boxes: cfg._name_box ? [cfg._name_box] : [] };
 }
 
+// 시험지 안 문항 자리(쪽 · 상자) — 채점 스캔본에서 풀이를 잘라 볼 때 씀
+const placeOf = (sheet, seq) => { const b = sheet.layout.boxes && sheet.layout.boxes.get(seq); return b ? { page: b.page, bbox: b.bbox } : {}; };
 // 코드 잡기 (내 프린트끼리 겹치지 않게)
 export async function reserveCode(ctx, want = null) {
   const { T, must, newCode, normCode } = ctx;
@@ -247,7 +249,7 @@ async function buildMathflat(group, pair, cfg0, opts, ctx, known, sids) {
     probs.push({ no: String(it.seq), parts: it.choice ? null : it.parts || null,
       row: { seq: it.seq, src: strip(ctx, it.src, names), src_no: String(it.no), choice: !!it.choice, hash: it.hash, png: `items/${n3}.png`,
         answer: it.answer || "", answer_png: it.answer_png ? `answers/${n3}.png` : null, sol_png: it.sol ? `sols/${n3}.png` : null,
-        tag: it.tag || "", rate: String(it.rate || "").replace("정답률", "").trim() } });
+        tag: it.tag || "", rate: String(it.rate || "").replace("정답률", "").trim(), ...placeOf(sheet, it.seq) } });
   }
   const rows = expandParts(probs);                 // 하위 문제가 있는 문항은 하위 문제마다 한 줄(label 「3 (1)」)
   const srcNames = group.map((u) => strip(ctx, u.name, names) || "학습지.pdf");
@@ -334,7 +336,7 @@ export async function wrongMake(b, ctx) {
     if (it.answer_png) files.push({ rel: `${code}/answers/${n3}.png`, data: it.answer_png, type: "image/png" });
     if (it.sol) files.push({ rel: `${code}/sols/${n3}.png`, data: it.sol.png, type: "image/png" });
     const base = { src: it.src, png: `items/${n3}.png`, answer_png: it.answer_png ? `answers/${n3}.png` : null, sol_png: it.sol ? `sols/${n3}.png` : null,
-      tag: it.tag, rate: it.rate, topic: src.topic || "", scale: it.k };
+      tag: it.tag, rate: it.rate, topic: src.topic || "", scale: it.k, ...placeOf(sheet, it.seq) };
     if (it.parts) {
       for (const x of it.parts) rows.push({ ...base, seq: rows.length + 1, label: `${it.seq} ${partLabel(splitLabel(x.label).part)}`, src_no: x.label || String(x.seq),
         choice: false, hash: x.hash || `${pr.code}:${x.seq}`, answer: x.answer || "", points: x.points ?? null, origin: `${pr.code}:${x.seq}:${x.label || x.seq}` });
