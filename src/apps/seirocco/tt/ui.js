@@ -1017,7 +1017,7 @@ async function gradeRun(p, sid, extra) {
   view.innerHTML = `
     <div class="stickybar"><div class="card" style="margin:0">
       <div class="row" style="justify-content:space-between">
-        <div><b style="font-size:19px">${esc(d.student.name)}</b> <span class="sub">· ${esc(p.title)}</span> <span class="code sub">${esc(p.code_fmt)}</span>
+        <div><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로"><b style="font-size:19px">${esc(d.student.name)}</b></a> <span class="sub">· ${esc(p.title)}</span> <span class="code sub">${esc(p.code_fmt)}</span>
           ${cur.round > 1 ? `<span class="tag ses">${cur.round}차</span>` : ""} <span id="stTag"></span></div>
         <div class="row"><div id="modeSeg"></div>
           ${p.sheet_pages && p.sheet_pages.length ? `<button class="btn ghost small" id="showSheet">시험지 보기</button>` : ""}
@@ -1732,7 +1732,7 @@ viewGrade = async function (code, sid, extra) {
   const scCell = (r) => (PM ? `<td><b>${fmtPts(itemsScore(PM, d.items, r).got)}</b></td>` : "");
   const scoreBig = !PM ? "" : `<span class="n s" title="문항 배점으로 환산한 점수 — 맞음 = 배점, 틀림 · 안 풂 = 0, 부분점수 · 감점 반영">${R.length > 1 && s1.got !== sNow.got
     ? `1차 <b>${fmtPts(s1.got)}</b> → 지금 <b>${fmtPts(sNow.got)}</b>` : `<b>${fmtPts(s1.got)}</b>`}<small> / ${fmtPts(PM.max)}점</small></span>`;
-  view.innerHTML = `<h1>${esc(d.student.name)} · ${esc(d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span></h1>
+  view.innerHTML = `<h1><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a> · ${esc(d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span></h1>
     <div class="card"><div class="gsum">${scoreBig}<span class="n o">O ${d.summary.O}</span>${d.summary.T ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${d.summary.T}</span>` : ""}<span class="n x">X ${d.summary.X}</span>${d.summary.S ? `<span class="n st" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${d.summary.S}</span>` : ""}<span class="n u">안 풂 ${d.summary.U}</span>${d.summary.P ? `<span class="n p">넘어감 ${d.summary.P}</span>` : ""}${d.summary.none ? `<span class="n">남음 ${d.summary.none}</span>` : ""} ${statusTag(d.grading.status)}
       ${R.length > 1 ? `<span class="tag ses">${last.round}차까지</span>` : ""}</div>
       ${d.summary.P ? `<p class="sub small" style="margin:6px 0 0">넘어감 ${d.summary.P}문항은 푼 만큼만 매기고 넘긴 문항이에요 — 다시 풀기 · 오답 · 정답률에 넣지 않아요. 나중에 풀어 오면 「1차 채점 수정」에서 매겨요.</p>` : ""}
