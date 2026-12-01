@@ -3186,7 +3186,8 @@ async function viewPrints() {
   const q = store.get("printQ", "");
   let trash = false;
   view.innerHTML = `<h1>프린트함</h1><div class="card"><div class="row"><input class="tin" id="pq" placeholder="제목·코드·파일 이름으로 찾기" value="${esc(q)}" style="flex:1">
-    <a class="btn ghost" href="#/tt/register/lib">보관함</a><button class="btn ghost" id="pTrash">지운 프린트</button></div></div><div id="pl"></div>`;
+    <a class="btn ghost" href="#/tt/register/lib">보관함</a><button class="btn ghost" id="pTrash">지운 프린트</button></div></div><div id="pFix"></div><div id="pl"></div>`;
+  drawFixCard($("#pFix"));
   const loadTrash = async () => {
     const list = await api("prints?deleted=1");
     $("#pl").innerHTML = `<div class="card"><h2>지운 프린트 <span class="sub small">되살리면 프린트함에 다시 보여요. 완전히 지우면 채점 기록까지 모두 지워지고 코드가 비워져요.</span></h2>
@@ -3217,6 +3218,85 @@ async function viewPrints() {
   $("#pq").oninput = () => { trash = false; $("#pTrash").classList.remove("on"); clearTimeout(t); t = setTimeout(load, 250); };
   $("#pTrash").onclick = () => { trash = !trash; $("#pTrash").classList.toggle("on", trash); $("#pTrash").textContent = trash ? "← 프린트함" : "지운 프린트"; load(); };
   await load();
+}
+
+/* 예전 프린트 채우기(보고서 인계 ② · ⑤) — 문항 자리(시험지에서 찾기) · 유형 이름(매쓰플랫 원본 PDF에서 읽기).
+   PC에서 옮겨 온 변환 프린트처럼 비어 있는 것을 채운다. 보고서가 풀이 발췌(스캔본 자르기)와 단원 나누기에 쓴다 */
+async function drawFixCard(box) {
+  if (!box) return;
+  let d;
+  try { d = await api("prints/fix"); } catch { box.innerHTML = ""; return; }
+  if (!box.isConnected) return;
+  if (!d.boxes.length && !d.tags.length) { box.innerHTML = ""; return; }
+  const sum = (xs) => xs.reduce((a, x) => a + x.missing, 0);
+  box.innerHTML = `<div class="card fixcard"><h2 style="margin-top:0">예전 프린트 채우기 <span class="sub small">보고서의 풀이 발췌와 단원 나누기에 써요</span></h2>
+    ${d.boxes.length ? `<div class="row"><b>문항 자리</b><span class="small">자리가 빈 프린트 <b>${d.boxes.length}개</b>(문항 ${sum(d.boxes)}개) — 시험지 PDF에서 번호와 칸을 찾아 채워요</span>
+      <button class="btn small" id="fxBoxes" type="button">한 번에 찾기</button></div><div class="small sub" id="fxBoxOut"></div>` : ""}
+    ${d.tags.length ? `<div class="row" style="margin-top:8px"><b>유형 이름</b><span class="small">유형 이름이 빈 매쓰플랫 변환 프린트 <b>${d.tags.length}개</b>(문항 ${sum(d.tags)}개) —
+      매쓰플랫에서 받은 <b>원본 문제지 PDF</b>를 여러 개 한꺼번에 놓으면, 문항 그림이 같은 프린트를 찾아 채워요</span>
+      <label class="btn small ghost" style="cursor:pointer">원본 PDF 고르기<input type="file" accept=".pdf" multiple id="fxTagIn" hidden></label></div>
+      <div class="drop small" id="fxDrop" style="margin-top:6px;padding:10px">여기에 매쓰플랫 원본 PDF를 끌어다 놓아도 돼요 (파일은 저장하지 않고 유형 이름만 읽어요)</div>
+      <div class="small" id="fxTagOut"></div>` : ""}</div>`;
+  if ($("#fxBoxes", box)) $("#fxBoxes", box).onclick = async (ev) => {
+    const btn = ev.currentTarget; btn.disabled = true;
+    const out = $("#fxBoxOut", box); let filled = 0; const bad = [];
+    for (let i = 0; i < d.boxes.length; i++) {
+      const x = d.boxes[i];
+      out.textContent = `${i + 1}/${d.boxes.length} · ${x.title} 찾는 중…`;
+      try { const r = await api(`prints/${x.code}/boxes`, {}); filled += r.filled; if (!r.ok || r.missing.length) bad.push(`${x.code_fmt} ${r.ok ? `못 찾은 ${r.missing.length}문항` : "번호를 다 못 찾음"}`); }
+      catch (err) { bad.push(`${x.code_fmt} ${err.message}`); }
+    }
+    out.innerHTML = `${d.boxes.length}개 프린트에서 문항 ${filled}개의 자리를 채웠어요.${bad.length ? ` <span class="warn-t">못 채운 것: ${bad.map(esc).join(" · ")}</span> — 보고서 화면 「자리 정하기」로 손수 정할 수 있어요` : ""}`;
+    toast(`문항 자리 ${filled}개를 채웠어요`);
+  };
+  const doTags = async (files) => {
+    const out = $("#fxTagOut", box);
+    const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+    if (!pdfs.length) return toast("PDF를 골라 주세요");
+    const lines = [];
+    for (let i = 0; i < pdfs.length; i++) {
+      out.textContent = `${i + 1}/${pdfs.length} · ${pdfs[i].name} 읽는 중…`;
+      try {
+        const u = await upload(pdfs[i]);
+        const r = await api("prints/tags", { upload: u.id });
+        lines.push(r.ok ? `✓ ${esc(r.file)} → <b>${esc(r.title || "")}</b> <span class="code">${esc(fmtCode(r.code))}</span> 유형 이름 ${r.filled}문항 (문항 그림 ${r.same}/${r.cmp} 같음)`
+          : `✗ ${esc(r.file)} — ${esc(r.why || "맞는 프린트가 없어요")}${r.code ? ` (가장 비슷한 것 ${esc(fmtCode(r.code))})` : ""}`);
+      } catch (err) { lines.push(`✗ ${esc(pdfs[i].name)} — ${esc(err.message)}`); }
+    }
+    out.innerHTML = lines.join("<br>");
+    toast("유형 이름 읽기를 마쳤어요");
+  };
+  if ($("#fxTagIn", box)) $("#fxTagIn", box).onchange = (ev) => doTags(ev.target.files);
+  const drop = $("#fxDrop", box);
+  if (drop) {
+    drop.ondragover = (ev) => { ev.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = (ev) => { ev.preventDefault(); drop.classList.remove("over"); doTags(ev.dataTransfer.files); };
+  }
+}
+
+// 프린트 화면 — 이 프린트의 문항 자리 · 유형 이름이 비었으면 채우기
+function printFixRow(p) {
+  const nobox = p.items.filter((it) => !it.bbox).length, notag = p.items.filter((it) => !String(it.tag || "").trim()).length;
+  const tagOk = p.kind === "mathflat" && notag > 0, boxOk = !!p.pdf && nobox > 0;
+  if (!tagOk && !boxOk) return "";
+  return `<div class="card" id="pFixRow"><div class="row"><b>비어 있는 것</b>
+    ${boxOk ? `<span class="small">문항 자리 ${nobox}/${p.items.length}</span><button class="btn ghost small" id="pFixBox" type="button" title="시험지 PDF에서 번호와 칸을 찾아 채워요 — 보고서 풀이 발췌가 스캔본을 자를 자리">시험지에서 찾기</button>` : ""}
+    ${tagOk ? `<span class="small">유형 이름 ${notag}/${p.items.length}</span><label class="btn ghost small" style="cursor:pointer" title="매쓰플랫에서 받은 원본 문제지 PDF — 문항 그림이 같은지 보고 유형 이름 · 정답률을 채워요(파일은 저장하지 않음)">매쓰플랫 원본으로 채우기<input type="file" accept=".pdf" id="pFixTag" hidden></label>` : ""}
+    <span class="sub small">보고서의 풀이 발췌(문항 자리)와 단원 나누기(유형 이름)에 써요</span></div></div>`;
+}
+function bindPrintFix(p) {
+  if ($("#pFixBox")) $("#pFixBox").onclick = async (ev) => {
+    ev.currentTarget.disabled = true;
+    try { const r = await api(`prints/${p.code}/boxes`, {}); toast(r.ok ? `문항 자리 ${r.filled}개를 채웠어요${r.missing.length ? ` · 못 찾은 ${r.missing.length}문항(${r.missing.slice(0, 5).join(", ")})` : ""}` : "시험지에서 번호를 다 못 찾아 채우지 않았어요 — 보고서 화면 「자리 정하기」로 손수 정해 주세요", 5000); route(); }
+    catch (e) { toast(e.message, 5000); ev.currentTarget.disabled = false; }
+  };
+  if ($("#pFixTag")) $("#pFixTag").onchange = async (ev) => {
+    const f = ev.target.files[0];
+    if (!f) return;
+    try { const u = await upload(f); const r = await api(`prints/${p.code}/tags`, { upload: u.id }); toast(`유형 이름 ${r.filled}문항을 채웠어요 (문항 그림 ${r.same}/${r.cmp} 같음)`, 5000); route(); }
+    catch (e) { toast(e.message, 6000); }
+  };
 }
 
 /* 정답 줄 붙여넣기: "1) ③ 2) 4 3) 12cm" 또는 "3 4 12 ..." → 순서대로 */
@@ -3259,6 +3339,7 @@ async function viewPrint(code) {
           <td>${statusTag(g.status)}${g.n_rounds > 1 ? ` <span class="tag ses">${g.n_rounds}차</span>` : ""}${gdLine(g.graded_days)}</td><td>${sumText(g.summary)}${scoreTag(g)}${roundNote(g)}</td><td class="sub small">${shortWhen(g.updated_at)}</td>
           <td><button class="btn small ghost" style="white-space:nowrap" data-scan="${g.id}" data-r="${g.n_rounds || 1}" data-t="${esc(p.title)}" data-n="${esc(g.name)}" title="학생이 푼 종이 스캔본 올리기 · 1차·2차 표시">${scanLabel({ length: g.n_scans || 0 })}</button></td></tr>`).join("")}</table>` : `<div class="empty">아직 없어요</div>`}</div>
     </div>
+    ${printFixRow(p)}
     <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">정답 (빠른정답) <span class="sub small" id="nAns"></span></h2>
       <div class="row"><label class="btn ghost small" style="cursor:pointer">정답 PDF 첨부<input type="file" accept=".pdf" id="ansPdf" hidden></label>${p.answer_pages.length ? `<button class="btn ghost small" id="ansView">정답해설 보기</button>` : ""}<button class="btn" id="ansSave">정답 저장</button></div></div>
       <details ${p.n_answers ? "" : "open"}><summary>한꺼번에 붙여넣기</summary>
@@ -3305,6 +3386,7 @@ async function viewPrint(code) {
     $$("#kg input").forEach((i) => (i.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { const nx = $(`#kg input[data-seq="${+i.dataset.seq + 1}"]`); if (nx) nx.focus(); } }));
   };
   drawKeys();
+  bindPrintFix(p);
   $("#ansFill").onclick = () => { const r = parseKeyText($("#ansBulk").value, p.items.length); Object.assign(ans, r); drawKeys(); toast(`${Object.keys(r).length}칸 채웠어요`); };
   $("#ansSave").onclick = async () => { await api("prints/" + p.code, { answers: ans }); toast("정답을 저장했어요"); };
   $("#ansPdf").onchange = async (e) => {

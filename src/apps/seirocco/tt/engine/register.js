@@ -169,6 +169,16 @@ function subsInRect(pg, r) {
   const [x0, y0, x1, y1] = r;
   return partsFromLines(pg.lines.filter((l) => l.x >= x0 - 3 && l.x <= x1 && l.y >= y0 - 2 && l.y1 <= y1 + 3).map((l) => l.text));
 }
+// 시험지 PDF에서 문항 자리 찾기 — 번호(「1.」 「서답형 1」 …)와 그 아래 칸. 예전 프린트(PC에서 옮겨 온 변환 프린트 등)의
+// 문항 자리(page · bbox)를 다시 채울 때 쓴다. → [{label, n, kind, page(1부터), bbox:[x0,y0,x1,y1] pt, 왼쪽 위 원점}]
+export async function itemBoxes(bytes) {
+  const D = await readDoc(bytes);
+  const its = detectItems(D);
+  const rs = regions(D, its);
+  return its.map((it, i) => ({ label: it.label, n: Number((/\d+/.exec(it.label) || [])[0]) || null, kind: it.kind,
+    page: rs[i][0] + 1, bbox: rs[i][1].map((v) => Math.round(v * 10) / 10) }));
+}
+
 // 이미 등록한 프린트(문제지 PDF)의 문항마다 하위 문제 수 — {seq: n}. items: [{seq, page(1부터), bbox}]
 export async function partsInSheet(bytes, items) {
   const D = await readDoc(bytes);
