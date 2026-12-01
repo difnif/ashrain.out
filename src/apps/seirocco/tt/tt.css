@@ -371,3 +371,17 @@
 .tt-root .ts-tbl input::placeholder{color:#94a3b8}
 .tt-root .ts-trend td{text-align:center;min-width:72px}.tt-root .ts-trend td:first-child{text-align:left}
 .tt-root .ts-trend hr,.tt-root #rpTests hr{border:0;border-top:1px dashed var(--line);margin:3px 0}
+/* 배점 점수(모의고사 · 시험) — 배점 딱지 · 받은 점수 · 부분점수 · 감점 (2026-12) */
+.tt-root .tag.pts{background:#ccfbf1;color:#115e59}
+.tt-root .tag.score{background:#ccfbf1;color:#115e59;white-space:nowrap}
+.tt-root .tag.score small{font-weight:600;opacity:.8}
+.tt-root .gsum .n.s{color:#0f766e;background:#ccfbf1}
+.tt-root .gsum .n.s small{font-size:13px;font-weight:700;color:#115e59}
+.tt-root .ptsrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--sub)}
+.tt-root .ptsrow b{color:var(--ink);font-size:15px}
+.tt-root .ptsrow.set .ptsgot b{color:#0f766e}
+.tt-root .ptsrow label{display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.tt-root .ptsrow .pin{width:54px;padding:4px 6px;border:1.5px solid var(--line);border-radius:8px;font-weight:700;text-align:right;background:#fff}
+.tt-root .ptsrow .pin:focus{outline:none;border-color:var(--acc)}
+.tt-root .ptsrow .pin::placeholder{color:#94a3b8;font-weight:500}
+.tt-root .linkbtn{border:0;background:none;color:var(--acc);font-weight:700;padding:0;cursor:pointer;font-size:12.5px;text-decoration:underline}

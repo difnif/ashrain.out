@@ -84,38 +84,52 @@ async function report(blocks, footer) {
 }
 const res = (r) => ({ O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌" }[r || ""] || "·");
 
+// 배점 점수 — 「72 / 100점」 · 「72.5점」
+const pt = (x) => String(Math.round((Number(x) || 0) * 100) / 100);
+const ptsLine = (s) => (s ? `${pt(s.got)} / ${pt(s.max)}점${s.left ? ` (안 매긴 ${s.left}문항 빼고)` : ""}` : "");
 export async function gradingPdf(d) {
   const nr = Math.max(1, ...d.rounds.map((r) => r.round));
-  const head = ["번호", "정답", ...Array.from({ length: nr }, (_, k) => `${k + 1}차`), "최종", "학생 답", "유형", "정답률"];
+  const sc = !!d.score;                     // 배점 점수(문항 배점이 있는 시험)
+  const head = ["번호", "정답", ...(sc ? ["배점"] : []), ...Array.from({ length: nr }, (_, k) => `${k + 1}차`), "최종", ...(sc ? ["점수"] : []), "학생 답", "유형", "정답률"];
   const rows = d.items.map((it) => {
     const by = Object.fromEntries((it.rounds || []).map((x) => [x.round, x.result === "O" && x.taught ? "T" : x.result]));
-    return [it.label, it.answer, ...Array.from({ length: nr }, (_, k) => res(by[k + 1])), res(it.final), it.given, it.tag, it.rate];
+    const got = sc ? [it.got === null || it.got === undefined ? "" : `${pt(it.got)}${it.partial !== undefined ? " (부분)" : ""}${it.deduct ? ` (−${pt(it.deduct)})` : ""}`] : [];
+    return [it.label, it.answer, ...(sc ? [it.points === undefined ? "" : `${pt(it.points)}${it.points_est ? "≈" : ""}`] : []),
+      ...Array.from({ length: nr }, (_, k) => res(by[k + 1])), res(it.final), ...got, it.given, it.tag, it.rate];
   });
   const hasP = (d.summary.P || 0) > 0 || d.rounds.some((r) => r.summary.P);
-  const rs = d.rounds.map((r) => [`${r.round}차`, r.kind === "solve" ? "처음 풀기" : "다시 풀기", r.summary.total, r.summary.O, r.summary.X, r.summary.U, ...(hasP ? [r.summary.P || 0] : []), r.summary.none, String(r.started_at || "").slice(0, 10)]);
+  const rs = d.rounds.map((r) => [`${r.round}차`, r.kind === "solve" ? "처음 풀기" : "다시 풀기", r.summary.total, r.summary.O, r.summary.X, r.summary.U, ...(hasP ? [r.summary.P || 0] : []), r.summary.none,
+    ...(sc ? [r.score ? ptsLine(r.score) : ""] : []), String(r.started_at || "").slice(0, 10)]);
   const s = d.summary;
+  const many = sc && d.rounds.length > 1 && d.score1;
   return report([
     { h1: `채점 결과 — ${d.title}` },
     { meta: `${d.student} · 코드 ${d.code} · 처음 채점 ${String(d.started || "").slice(0, 10)} · 스캔본 ${d.scans}개` },
+    ...(sc ? [{ box: many ? `점수: 1차 ${ptsLine(d.score1)} → 다시 풀어 지금 ${ptsLine(d.score)}` : `점수: ${ptsLine(d.score)}` }] : []),
+    ...(sc && (d.score.partial || d.score.deduct) ? [{ meta: `부분점수 ${d.score.partial || 0}문항 · 감점 합 ${pt(d.score.deduct || 0)}점` }] : []),
+    ...(sc && d.points_note ? [{ meta: "배점 끝의 ≈ = 하위 문제 배점을 몰라 문제 배점을 고르게 나눈 것" }] : []),
     { box: `최종: 맞음 ${s.O}${s.T ? `(풀어 줌 ${s.T})` : ""} · 틀림 ${s.X} · 안 풂 ${s.U}${s.P ? ` · 넘어감 ${s.P}` : ""} · 안 매김 ${s.none} / ${s.total}문항` },
     ...(s.T ? [{ meta: "풀어 줌 = 선생님이 풀어 준 문제(번호에 박스) — 맞음으로 셈" }] : []),
     ...(s.P ? [{ meta: "넘어감 = 푼 만큼만 매기고 넘긴 문항(학습 계획상 풀지 않음 — 틀림 · 안 풂으로 세지 않음)" }] : []),
-    { h2: "차수별" }, { table: { head: ["차", "종류", "문항", "맞음", "틀림", "안 풂", ...(hasP ? ["넘어감"] : []), "안 매김", "날짜"], rows: rs } },
+    { h2: "차수별" }, { table: { head: ["차", "종류", "문항", "맞음", "틀림", "안 풂", ...(hasP ? ["넘어감"] : []), "안 매김", ...(sc ? ["점수(그 차까지)"] : []), "날짜"], rows: rs } },
     { h2: "문항별" }, { table: { head, rows, left: [head.length - 2] } },
   ], `${d.title} · ${d.code} · ${d.student}`);
 }
 export async function studentPdf(d) {
+  const anyScore = d.gradings.some((g) => g.score);
   const rows = d.gradings.map((g) => {
     const s = g.summary, s1 = g.rounds.length ? g.rounds[0].summary : s;
     const tot = (x) => x.total - (x.P || 0);                 // 넘어감(푼 만큼만 매기고 넘긴 문항)은 문항 수에서 뺌
-    return [String(g.started || "").slice(0, 10), g.title, g.code, `${s1.O}/${tot(s1)}`, g.rounds.length, `${s.O}/${tot(s)}${s.P ? ` (넘어감 ${s.P})` : ""}`, s.X, s.U];
+    const scc = anyScore ? [g.score ? (g.score1 && g.rounds.length > 1 && g.score1.got !== g.score.got ? `${pt(g.score1.got)} → ${pt(g.score.got)}` : pt((g.score1 || g.score).got)) + ` / ${pt(g.score.max)}` : ""] : [];
+    return [String(g.started || "").slice(0, 10), g.title, g.code, `${s1.O}/${tot(s1)}`, g.rounds.length, `${s.O}/${tot(s)}${s.P ? ` (넘어감 ${s.P})` : ""}`, s.X, s.U, ...scc];
   });
   const wr = d.wrong_items.map((w) => [`${w.title || ""} ${w.code_fmt || ""}`, w.label, w.answer, (w.rounds || []).map((x) => `${x.round}차 ${x.result}`).join(" → "), res(w.final), w.tag]);
   const per = `${d.period.from || "처음"} ~ ${d.period.to || "오늘"}`;
   return report([
     { h1: `${d.student} 학습 기록` },
     { meta: `기간 ${per} · 채점 ${d.gradings.length}건 · 틀린 적 있는 문항 ${d.wrong_items.length}개` },
-    { h2: "프린트별" }, { table: { head: ["날짜", "프린트", "코드", "1차 맞음", "차 수", "최종 맞음", "틀림", "안 풂"], rows: rows.length ? rows : [["채점 기록이 없어요", "", "", "", "", "", "", ""]], left: [1] } },
+    { h2: "프린트별" }, { table: { head: ["날짜", "프린트", "코드", "1차 맞음", "차 수", "최종 맞음", "틀림", "안 풂", ...(anyScore ? ["점수(1차 → 지금)"] : [])],
+      rows: rows.length ? rows : [["채점 기록이 없어요", "", "", "", "", "", "", "", ...(anyScore ? [""] : [])]], left: [1] } },
     { h2: "틀린 적 있는 문항" }, { table: { head: ["프린트", "번호", "정답", "차수별", "최종", "유형"], rows: wr.length ? wr : [["없어요", "", "", "", "", ""]], left: [0, 5] } },
   ], `${d.student} 학습 기록 · ${per}`);
 }

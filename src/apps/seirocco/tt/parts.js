@@ -64,8 +64,15 @@ export function groupProblems(rows) {
   return out;
 }
 
-// 문제 → 채점 단위 줄로 펼치기. problems: [{ row:{…문항 줄 필드}, no:"3", parts:null | [{label, answer}] }]
+// 하위 문제 배점 — 모든 하위 문제에 수로 있을 때만 [3, 4], 아니면 null
+const partPts = (parts) => (parts.every((x) => x && x.points !== null && x.points !== undefined && x.points !== "" && Number.isFinite(Number(x.points)))
+  ? parts.map((x) => Number(x.points)) : null);
+// 배점 합(빈 배점은 빼고, 모두 비면 null)
+const sumPts = (rows) => rows.reduce((a, r) => (r.points === null || r.points === undefined || r.points === "" ? a : (a ?? 0) + Number(r.points)), null);
+
+// 문제 → 채점 단위 줄로 펼치기. problems: [{ row:{…문항 줄 필드}, no:"3", parts:null | [{label, answer, points?}] }]
 // 하위 문제가 하나라도 있으면 모든 줄의 label 에 문제 번호를 적는다.
+// 배점: 하위 문제마다 배점(points)이 있으면 그대로, 없으면 문제 배점을 첫 줄에(나머지 줄은 빈 배점 — 점수 셀 때 나눔)
 export function expandParts(problems) {
   const any = problems.some((p) => p.parts && p.parts.length >= 2);
   const rows = [];
@@ -75,9 +82,10 @@ export function expandParts(problems) {
       rows.push({ ...base, seq: rows.length + 1, label: any ? base.label || String(p.no) : base.label });
       continue;
     }
+    const pp = partPts(p.parts);
     p.parts.forEach((pt, k) => {
       rows.push({ ...base, seq: rows.length + 1, label: `${base.label || p.no} ${pt.label || partLabel(k + 1)}`, answer: String(pt.answer || ""), choice: false,
-        hash: base.hash ? `${baseHash(base.hash)}#${k + 1}` : base.hash, points: k === 0 ? base.points ?? null : null });
+        hash: base.hash ? `${baseHash(base.hash)}#${k + 1}` : base.hash, points: pp ? pp[k] : k === 0 ? base.points ?? null : null });
     });
   }
   return rows;
@@ -85,6 +93,7 @@ export function expandParts(problems) {
 
 // 지금 문항 줄 + 고친 하위 문제 수 → 새 배치(tt_relayout_items 에 넘김)
 // plan: Map(문제 첫 줄 seq → [{label, answer}] | null(나누지 않음)). 줄마다 from = 기록(채점 표시)을 물려받을 옛 seq.
+// 배점: 하위 문제 수가 그대로면 줄마다 배점 그대로, 수가 바뀌면 문제 배점(줄 배점 합)을 첫 줄에, 하나로 묶으면 줄 배점 합
 export function relayout(rows, plan) {
   const groups = groupProblems(rows);
   const any = groups.some((g) => { const p = plan.has(g.rows[0].seq) ? plan.get(g.rows[0].seq) : g.parts ? g.rows : null; return p && p.length >= 2; });
@@ -94,15 +103,18 @@ export function relayout(rows, plan) {
     const want = plan.has(first.seq) ? plan.get(first.seq) : g.parts ? g.rows.map((r) => ({ label: partLabel(splitLabel(r.label).part), answer: r.answer })) : null;
     const h = baseHash(first.hash);
     if (!want || want.length < 2) {
-      // 하나로: 첫 줄의 기록을 물려받음. 정답은 나눠 적었던 것을 「(1) a (2) b」로 다시 모음
+      // 하나로: 첫 줄의 기록을 물려받음. 정답은 나눠 적었던 것을 「(1) a (2) b」로 다시 모음, 배점은 하위 문제 배점 합
       const ans = g.parts ? g.rows.map((r) => `${partLabel(splitLabel(r.label).part)} ${r.answer || ""}`.trim()).join(" ") : first.answer || "";
-      out.push({ from: first.seq, label: any ? g.base : g.parts ? g.base : first.label || "", answer: g.parts ? ans : first.answer || "", choice: g.parts ? false : !!first.choice, hash: h || null });
+      out.push({ from: first.seq, label: any ? g.base : g.parts ? g.base : first.label || "", answer: g.parts ? ans : first.answer || "", choice: g.parts ? false : !!first.choice, hash: h || null,
+        ...(g.parts ? { points: sumPts(g.rows) } : {}) });
       continue;
     }
+    const same = g.parts && g.rows.length === want.length;
     want.forEach((pt, k) => {
       const old = g.parts ? g.rows.find((r) => splitLabel(r.label).part === k + 1) : null;
+      const pts = same ? (old ? old.points ?? null : null) : k === 0 ? (g.parts ? sumPts(g.rows) : first.points ?? null) : null;
       out.push({ from: (old || first).seq, label: `${g.base} ${pt.label || partLabel(k + 1)}`, answer: String(pt.answer ?? (old ? old.answer : "") ?? ""), choice: false,
-        hash: h ? `${h}#${k + 1}` : null, points: k === 0 ? (old || first).points ?? null : null });
+        hash: h ? `${h}#${k + 1}` : null, points: pts });
     });
   }
   return out.map((r, i) => ({ seq: i + 1, ...r }));

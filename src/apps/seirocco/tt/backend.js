@@ -8,6 +8,7 @@ import {
   monthStart, addMonths, parseFee, monthFlag, monthTotals,
 } from "./logic";
 import { groupProblems, relayout, partsFromAnswer, splitLabel, partLabel, baseHash } from "./parts";
+import { pointsMap, partPointsOf, gradingScores, scoreBrief, itemScore, roundPts } from "./score";
 
 const engine = () => import("./engine/index.js");
 const CLASS_KINDS = ["used", "graded", "reviewed", "homework"];
@@ -73,16 +74,40 @@ const ITEM_COLS = "seq,src,src_no,choice,hash,png,answer,label,points,topic,answ
 export async function itemsOf(pid) {
   return all(() => T("tt_print_items").select(ITEM_COLS).eq("print_id", pid).order("seq"));
 }
-// taught = 풀어 줌(맞음으로 셈) — 칸이 아직 없으면(supabase/2026-11_tt_taught.sql 전) 그 칸 없이
-let taughtCol = true;
+// taught = 풀어 줌(맞음으로 셈), score · deduct = 부분점수 · 감점 — 칸이 아직 없으면(supabase/2026-11_tt_taught.sql ·
+// 2026-12_tt_mark_points.sql 전) 그 칸 없이(배점 점수는 맞음 · 틀림으로만 셈)
+let taughtCol = true, ptsCol = true;
 const TAUGHT_SQL = "「풀어 줌」은 DB에 supabase/2026-11_tt_taught.sql 을 넣어야 써요";
+const PTS_SQL = "부분점수 · 감점은 DB에 supabase/2026-12_tt_mark_points.sql 을 넣어야 써요";
 export async function marksOf(gids) {
   if (!gids.length) return [];
-  if (taughtCol) {
-    try { return await all(() => T("tt_marks").select("id,grading_id,session_no,seq,result,answer,at,taught").in("grading_id", gids).order("id")); }
-    catch (e) { if (!/taught/.test(String(e.message || e))) throw e; taughtCol = false; }
+  for (;;) {
+    const cols = "id,grading_id,session_no,seq,result,answer,at" + (taughtCol ? ",taught" : "") + (ptsCol ? ",score,deduct" : "");
+    try { return await all(() => T("tt_marks").select(cols).in("grading_id", gids).order("id")); }
+    catch (e) {
+      const msg = String(e.message || e);
+      if (taughtCol && /taught/.test(msg)) { taughtCol = false; continue; }
+      if (ptsCol && /\b(score|deduct)\b/.test(msg)) { ptsCol = false; continue; }
+      throw e;
+    }
   }
-  return all(() => T("tt_marks").select("id,grading_id,session_no,seq,result,answer,at").in("grading_id", gids).order("id"));
+}
+// 배점 점수(모의고사 · 시험) — 프린트마다 배점 지도(점수를 세지 않는 프린트는 없음). prints: [{id, options}]
+// 배점이 1이 아닌 문항이 있는 프린트만 문항 줄을 읽는다.
+async function pointsMaps(prints) {
+  const ids = [...new Set(prints.map((x) => x.id))];
+  const out = new Map();
+  if (!ids.length) return out;
+  const hit = await all(() => T("tt_print_items").select("print_id").in("print_id", ids).not("points", "is", null).neq("points", 1).order("print_id"));
+  const wids = [...new Set(hit.map((x) => x.print_id))];
+  if (!wids.length) return out;
+  const rows = await all(() => T("tt_print_items").select("print_id,seq,label,png,points").in("print_id", wids).order("print_id").order("seq"));
+  const om = new Map(prints.map((x) => [x.id, x.options]));
+  for (const id of wids) {
+    const pm = pointsMap(rows.filter((r) => r.print_id === id), partPointsOf(om.get(id)));
+    if (pm) out.set(id, pm);
+  }
+  return out;
 }
 export async function sessionsOf(gids) {
   if (!gids.length) return [];
@@ -147,7 +172,7 @@ export async function gradingDetail(gid) {
   for (const it of items) {
     it.mark = cur.get(it.seq) || null;
     it.rounds = [...rm.keys()].sort((a, b) => a - b).filter((r) => rm.get(r).has(it.seq))
-      .map((r) => ({ round: r, result: rm.get(r).get(it.seq).result, answer: rm.get(r).get(it.seq).answer, taught: !!rm.get(r).get(it.seq).taught }));
+      .map((r) => { const x = rm.get(r).get(it.seq); return { round: r, result: x.result, answer: x.answer, taught: !!x.taught, score: x.score ?? null, deduct: x.deduct ?? null }; });
     it.wrong_before = hist.get(it.hash) || 0;
     it.repeat = it.wrong_before + (it.rounds.some((x) => x.result === "X") ? 1 : 0) >= 2;
   }
@@ -158,12 +183,17 @@ export async function gradingDetail(gid) {
   const pd = (pe && pe.detail) || {};
   const pass = pe && Number(pd.grading) === g.id && Number(pd.session) === last.no && last.ended_at
     ? { id: pe.id, at: pe.at, kind: pd.kind, round: pd.round, n: pd.n, undone: !!pd.undone_by } : null;
+  // 배점 점수(문항 배점이 있는 시험) — 1차 · 차마다 · 지금. ok = 부분점수 · 감점을 적을 수 있음(DB 칸이 있음)
+  const pm = pointsMap(items, partPointsOf(p.options));
+  const sc = gradingScores(pm, marks, sessions);
   return {
     pass,
-    grading: g, print: p, student: st, items, sessions, rounds: roundsInfo(sessions, marks, items.map((i) => i.seq)),
+    grading: g, print: p, student: st, items, sessions,
+    rounds: roundsInfo(sessions, marks, items.map((i) => i.seq)).map((r) => (sc ? { ...r, score: sc.rounds.find((x) => x.round === r.round) || null } : r)),
     cur: { round: last.round || 1, kind: last.kind || "solve", targets: last.targets || null, no: last.no || 1 },
     summary: summarize(items), scans,
     retry_candidates: items.filter((i) => ["X", "U"].includes(i.mark?.result)).map((i) => i.seq),
+    ...(pm ? { scoring: { max: pm.max, est: pm.est, ok: ptsCol }, score: sc.score, score1: sc.score1 } : {}),
   };
 }
 
@@ -200,7 +230,7 @@ async function studentDetail(sid) {
   const pm = new Map(prints.map((p) => [p.id, p]));
   const gs = must(await T("tt_gradings").select("id,print_id,status").eq("student_id", sid));
   const gids = gs.map((g) => g.id);
-  const [marks, sessions] = await Promise.all([marksOf(gids), sessionsOf(gids)]);
+  const [marks, sessions, pms] = await Promise.all([marksOf(gids), sessionsOf(gids), pointsMaps(prints.filter((p) => gs.some((g) => g.print_id === p.id)))]);
   const scans = gids.length ? await all(() => T("tt_scans").select("grading_id,created_at").in("grading_id", gids).eq("deleted", false)) : [];
   const out = [], books = [];
   for (const t of tg) {
@@ -216,7 +246,8 @@ async function studentDetail(sid) {
     const row = { id: p.id, code: p.code, code_fmt: fmtCode(p.code), title: p.title, n_items: p.n_items, issued_at: t.issued_at, grading: null };
     if (g) {
       row.grading = { id: g.id, status: g.status };
-      Object.assign(row, gradingStats(marks.filter((m) => m.grading_id === g.id), sessions.filter((s) => s.grading_id === g.id), p.n_items));
+      const gm = marks.filter((m) => m.grading_id === g.id), gss = sessions.filter((s) => s.grading_id === g.id);
+      Object.assign(row, gradingStats(gm, gss, p.n_items), scoreBrief(pms.get(p.id), gm, gss));
       row.n_scans = scans.filter((s) => s.grading_id === g.id).length;
     }
     out.push(row);
@@ -1174,13 +1205,14 @@ async function gradingsList(q) {
   const pm = new Map(prints.map((p) => [p.id, p]));
   const sm = await studentsMap(gs.map((g) => g.student_id));
   const gids = gs.map((g) => g.id);
-  const [marks, sessions] = await Promise.all([marksOf(gids), sessionsOf(gids)]);
+  const [marks, sessions, pms] = await Promise.all([marksOf(gids), sessionsOf(gids), pointsMaps(prints)]);
   // 교재는 늘 열려 있는 기록(스캔본 자리)이라 「이어서 채점할 것」에는 넣지 않는다
   return gs.filter((g) => pm.get(g.print_id)?.shelf === "active" && !(q.status === "unfinished" && bookOf(pm.get(g.print_id)))).map((g) => {
     const p = pm.get(g.print_id), bk = bookOf(p);
+    const gm = marks.filter((m) => m.grading_id === g.id), gss = sessions.filter((s) => s.grading_id === g.id);
     return { ...g, name: sm.get(g.student_id)?.name || "?", code: p.code, code_fmt: fmtCode(p.code), title: p.title, n_items: p.n_items,
              book: bk ? bk.master_code || p.code : null,
-             ...gradingStats(marks.filter((m) => m.grading_id === g.id), sessions.filter((s) => s.grading_id === g.id), p.n_items) };
+             ...gradingStats(gm, gss, p.n_items), ...scoreBrief(pms.get(p.id), gm, gss) };
   });
 }
 
@@ -1199,6 +1231,7 @@ async function classView(date, sids, days) {
     const gs = tg.length ? must(await T("tt_gradings").select("id,print_id,status").eq("student_id", sid).in("print_id", tg.map((t) => t.print_id))) : [];
     const marks = await marksOf(gs.map((g) => g.id));
     const sessions = await sessionsOf(gs.map((g) => g.id));
+    const pms = await pointsMaps([...pm.values()].filter((p) => gs.some((g) => g.print_id === p.id)));
     const issued = [];
     for (const t of tg) {
       const p = pm.get(t.print_id);
@@ -1209,7 +1242,9 @@ async function classView(date, sids, days) {
       const g = gs.find((x) => x.print_id === p.id);
       if (g) {
         row.grading = { id: g.id, status: g.status };
-        row.summary = summarize([...currentMarks(marks.filter((m) => m.grading_id === g.id), sessions.filter((s) => s.grading_id === g.id)).values()].map((m) => ({ mark: m })));
+        const gm = marks.filter((m) => m.grading_id === g.id), gss = sessions.filter((s) => s.grading_id === g.id);
+        row.summary = summarize([...currentMarks(gm, gss).values()].map((m) => ({ mark: m })));
+        Object.assign(row, scoreBrief(pms.get(p.id), gm, gss));
       }
       issued.push(row);
     }
@@ -1328,22 +1363,33 @@ export async function printData(code) {
     }),
   };
 }
+// 점수 요약(받기용) — { got, max } + 남음 · 부분점수 · 감점 · 어림이 있을 때만
+const scoreOut = (s) => (!s ? null : { got: s.got, max: s.max, ...(s.left ? { left: s.left } : {}), ...(s.partial ? { partial: s.partial } : {}),
+  ...(s.deduct ? { deduct: s.deduct } : {}), ...(s.est ? { est: true } : {}) });
 export async function gradingData(gid) {
   const d = await gradingDetail(gid);
   const p = d.print;
   const wrongKeys = d.items.filter((it) => ["X", "U"].includes(it.mark?.result)).map((it) => itemKey(p.code, it));
   const tr = await transcriptsOf(wrongKeys);
+  const pm = d.scoring ? pointsMap(d.items, partPointsOf(p.options)) : null;
   return {
     kind: "ashrain.grading", version: 1, made: nowIso(), student: d.student.name, code: p.code_fmt, title: p.title,
     status: d.grading.status, started: d.grading.created_at, updated: d.grading.updated_at,
-    rounds: d.rounds.map((r) => ({ round: r.round, kind: r.kind, targets: r.targets, sessions: r.sessions, started_at: r.started_at, ended_at: r.ended_at, summary: r.summary })),
+    rounds: d.rounds.map((r) => ({ round: r.round, kind: r.kind, targets: r.targets, sessions: r.sessions, started_at: r.started_at, ended_at: r.ended_at, summary: r.summary,
+      ...(r.score ? { score: scoreOut(r.score) } : {}) })),
     summary: d.summary, scans: d.scans.length, ...(d.scans.length ? { scans_when: scanRoundsCount(d.scans) } : {}),
+    // 배점 점수(문항 배점이 있는 시험): score = 지금(다시 풀기까지), score1 = 1차(처음 푼 점수)
+    ...(pm ? { score: scoreOut(d.score), score1: scoreOut(d.score1), ...(pm.est ? { points_note: "하위 문제 배점을 몰라 문제 배점을 고르게 나눈 문항이 있어요(points_est)" } : {}) } : {}),
     items: d.items.map((it) => {
       const m = it.mark || {};
       const key = itemKey(p.code, it), t = ["X", "U"].includes(m.result) ? tr.get(key) : null;
       const fin = m.result === "O" && m.taught ? "T" : m.result || "";
+      const ip = pm && pm.items.get(it.seq), got = ip ? itemScore(ip, it.mark) : null;
+      const pts = ip ? { points: roundPts(ip.pts), ...(ip.est ? { points_est: true } : {}), got: got === null ? null : roundPts(got),
+        ...(m.score != null ? { partial: m.score } : {}), ...(m.deduct ? { deduct: m.deduct } : {}) } : {};
+      const rounds = (it.rounds || []).map(({ score, deduct, ...x }) => ({ ...x, ...(score != null ? { partial: score } : {}), ...(deduct ? { deduct } : {}) }));
       return { no: it.seq, label: it.label || String(it.src_no || it.seq), choice: !!it.choice, answer: ansText(it), final: fin,
-        final_ko: RES_KO[fin], given: m.answer || "", rounds: it.rounds, repeat_wrong: !!it.repeat, wrong_before: it.wrong_before || 0,
+        final_ko: RES_KO[fin], given: m.answer || "", ...pts, rounds, repeat_wrong: !!it.repeat, wrong_before: it.wrong_before || 0,
         tag: it.tag || it.topic || "", rate: it.rate || "", key, ...(t ? { question: t.question, solution: t.solution } : {}) };
     }),
   };
@@ -1456,8 +1502,13 @@ export async function api(path, body) {
       const sm = await studentsMap(gs.map((g) => g.student_id));
       const marks = await marksOf(gs.map((g) => g.id)), sessions = await sessionsOf(gs.map((g) => g.id));
       const scans = gs.length ? await all(() => T("tt_scans").select("grading_id").in("grading_id", gs.map((g) => g.id)).eq("deleted", false)) : [];
-      d.gradings = gs.map((g) => ({ ...g, name: sm.get(g.student_id)?.name || "?", n_scans: scans.filter((s) => s.grading_id === g.id).length,
-        ...gradingStats(marks.filter((x) => x.grading_id === g.id), sessions.filter((x) => x.grading_id === g.id), d.n_items) }));
+      const ppm = pointsMap(d.items, partPointsOf(pr.options));
+      if (ppm) d.scoring = { max: ppm.max, est: ppm.est };
+      d.gradings = gs.map((g) => {
+        const gm = marks.filter((x) => x.grading_id === g.id), gss = sessions.filter((x) => x.grading_id === g.id);
+        return { ...g, name: sm.get(g.student_id)?.name || "?", n_scans: scans.filter((s) => s.grading_id === g.id).length,
+          ...gradingStats(gm, gss, d.n_items), ...scoreBrief(ppm, gm, gss) };
+      });
       d.answer_pages = d.answer_pdf ? await pagesOf(d.answer_pdf, pr.files?.answer_pages) : [];
       d.sheet_pages = d.items.some((it) => !it.png) && d.pdf ? await pagesOf(d.pdf, pr.pages) : [];
       return d;
@@ -1541,6 +1592,17 @@ export async function api(path, body) {
     catch (e) { if (result === "T" && /tt_marks_result_check|taught|check constraint/i.test(String(e.message || e))) throw new Error(TAUGHT_SQL); throw e; }
     if (body.mode) await T("tt_gradings").update({ mode: body.mode }).eq("id", gid);
     if (body.light) return { ok: true };            // 화면이 먼저 적어 두고 차례로 보내는 경우 — 다 보낸 뒤 한 번만 다시 읽는다
+    return gradingDetail(gid);
+  }
+  // 부분점수 · 감점 — round 차의 seq 문항 기록(맞음 · 틀림)에 (supabase/2026-12_tt_mark_points.sql 의 tt_mark_points). 빈칸 = 지우기
+  if ((m = /^gradings\/(\d+)\/points$/.exec(p)) && post) {
+    const gid = Number(m[1]);
+    const val = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
+    const sc = val(body.score), dd = val(body.deduct);
+    if ((sc !== null && !(sc >= 0)) || (dd !== null && !(dd >= 0))) throw new Error("부분점수 · 감점은 0 이상의 수로 적어요");
+    try { await rpc("tt_mark_points", { p_grading: gid, p_round: Number(body.round) || 1, p_seq: Number(body.seq), p_score: sc, p_deduct: dd }); }
+    catch (e) { if (/tt_mark_points|schema cache|\b(score|deduct)\b/i.test(String(e.message || e))) throw new Error(PTS_SQL); throw e; }
+    if (body.light) return { ok: true };
     return gradingDetail(gid);
   }
   // 앞 차(1차 …) 결과 고치기 — 다음 차를 시작한 뒤에도 (supabase/2026-11_tt_round_fix.sql 의 tt_mark_round · tt_retry_add)

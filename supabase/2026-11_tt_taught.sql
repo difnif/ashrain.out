@@ -2,9 +2,12 @@
 -- 결과는 맞음(O)으로 그대로 세고, 풀어 준 문제인지만 따로 적는다(tt_marks.taught). 풀어 준 수는 화면 · 보고서에 따로 보여 준다.
 -- 매기는 함수는 결과 'T'를 「O + 풀어 줌」으로 받는다(함수 모양은 그대로).
 -- ① tt_marks.taught ② tt_mark · tt_mark_round 가 'T'를 받음 ③ tt_relayout_items(하위 문제 나누기)가 풀어 줌도 옮김
+--   (부분점수 · 감점 칸 score · deduct 도 옮김 — supabase/2026-12_tt_mark_points.sql 과 어느 쪽을 먼저 돌려도 같게 칸을 함께 만듦)
 -- 함수는 부른 사람 권한(RLS 그대로 — 본인 것만). 여러 번 실행해도 안전.
 
 alter table public.tt_marks add column if not exists taught boolean not null default false;
+alter table public.tt_marks add column if not exists score numeric;
+alter table public.tt_marks add column if not exists deduct numeric;
 
 -- 매기기. p_result '' = 이번 회차에 그 문항을 매긴 기록 지우기(앞 기록이 다시 보임), 'T' = 풀어 줌(맞음으로 셈)
 create or replace function public.tt_mark(p_grading bigint, p_seq integer, p_result text, p_answer text default '')
@@ -106,7 +109,7 @@ begin
                             'status', v_status, 'blanks', public.tt_blank_count(p_grading));
 end $$;
 
--- 하위 문제 나누기(supabase/2026-11_tt_item_parts.sql 과 같고, 풀어 줌도 옮김)
+-- 하위 문제 나누기(supabase/2026-11_tt_item_parts.sql 과 같고, 풀어 줌 · 부분점수 · 감점도 옮김)
 create or replace function public.tt_relayout_items(p_print bigint, p_layout jsonb)
 returns jsonb language plpgsql security invoker set search_path = public as $$
 declare
@@ -147,8 +150,8 @@ begin
   if gids is not null then
     select coalesce(jsonb_agg(to_jsonb(m) order by m.id), '[]'::jsonb) into v_marks from public.tt_marks m where m.grading_id = any(gids);
     delete from public.tt_marks where grading_id = any(gids);
-    insert into public.tt_marks (owner, grading_id, session_no, seq, result, answer, at, taught)
-    select m.owner, m.grading_id, m.session_no, (e->>'seq')::int, m.result, m.answer, m.at, coalesce(m.taught, false)
+    insert into public.tt_marks (owner, grading_id, session_no, seq, result, answer, at, taught, score, deduct)
+    select m.owner, m.grading_id, m.session_no, (e->>'seq')::int, m.result, m.answer, m.at, coalesce(m.taught, false), m.score, m.deduct
       from jsonb_populate_recordset(null::public.tt_marks, v_marks) m
       join jsonb_array_elements(p_layout) e on (e->>'from')::int = m.seq
      order by m.id, (e->>'seq')::int;
