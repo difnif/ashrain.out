@@ -230,7 +230,8 @@ def report(data):
                 tot[k][ch] += 1
             fx = f" · **원래 단락 고침 {len(x['fix'])}곳**" if x.get("fix") else ""
             nfix += len(x.get("fix") or [])
-            lines.append(f"| {cid} | " + " | ".join(x["a"]) + f" | {x['note']}{fx} |")
+            note = x["note"].replace("|", "\\|")  # 절댓값 |x| 가 표 칸을 가르지 않게
+            lines.append(f"| {cid} | " + " | ".join(x["a"]) + f" | {note}{fx} |")
         lines.append("")
     n = sum(len(d) for d in data.values())
     done = [u for u in UNITS if data.get(u)]
