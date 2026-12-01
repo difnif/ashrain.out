@@ -9,6 +9,7 @@
   한 장짜리 HTML, 바깥 의존은 구글 폰트와 (있으면) /haeuso/ 의 그림 파일뿐 — 그림이 없으면 코드 그림으로 대신한다.
   앱에서는 시록고(강사앱) #/haeuso(src/apps/seirocco/pages/Haeuso.jsx)가 샌드박스 iframe 으로 띄운다.
   · 테마: <html data-theme> + postMessage({ type: "ash-theme" }) · 전체 화면: Fullscreen API, 막히면 { type: "ash-immersive", on }
+    전체 화면이 되면 가로로 본다 — 방향 잠금(안드로이드)은 앱이, 잠글 수 없는 폰(아이폰)은 앱이 iframe 을 돌려서(Haeuso.jsx)
   · 저장: 샌드박스라 localStorage 를 못 쓰면 부모에게 { type: "ash-store-get" | "ash-store-set", key: "seumyeodeum", data } 로 맡긴다(20KB 까지).
   · window.__seum() — 스모크 테스트가 읽는 상태 요약, window.__smDebug — 시험용 갈고리.
   흐름: 소리 표시를 누르면 '…들려요?' → 빈 섬 땅 → 씨앗 바구니 · 우물 · 블록 더미 · 공책 그루터기가 차례로 스며 나온다.
@@ -3280,6 +3281,18 @@ $('#btnFull').addEventListener('click', () => {
   if (req) Promise.resolve().then(() => req.call(root)).catch(() => { immersive = true; post({ type: 'ash-immersive', on: true }); });
   else { immersive = true; post({ type: 'ash-immersive', on: true }); }
 });
+// 전체 화면이 되면 가로로 — 앱(해우소) 안에서는 샌드박스가 막으므로 앱이 대신 화면 방향을 잠근다(Haeuso.jsx). 게임만 따로 연 때는 여기서 잠근다.
+// 잠금은 전체 화면인 안드로이드 브라우저에서만 된다 — 안 되는 기기에서는 조용히 넘어간다
+const landLock = () => {
+  try {
+    const so = screen.orientation, on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!so) return;
+    if (on) { const p = so.lock && so.lock('landscape'); if (p && p.catch) p.catch(() => {}); }
+    else if (so.unlock) so.unlock();
+  } catch (e) { /* 잠글 수 없는 기기 · 샌드박스 */ }
+};
+document.addEventListener('fullscreenchange', landLock);
+document.addEventListener('webkitfullscreenchange', landLock);
 $('#btnTune').addEventListener('click', () => { closeOverlays(); openTune(); });
 addEventListener('message', (e) => {
   const d = e.data; if (!d || typeof d !== 'object') return;

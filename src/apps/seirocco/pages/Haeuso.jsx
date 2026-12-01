@@ -5,6 +5,8 @@
 // 게임(Games.jsx) · 관리자 게임(AdminGames.jsx)과 같은 약속을 쓴다:
 //   테마 — 처음엔 문서에 data-theme 으로 심고, 앱 테마가 바뀌면 { type: "ash-theme", theme } 을 넘긴다(판이 새로 시작되지 않는다).
 //   전체 화면 — 게임이 Fullscreen API 를 먼저 쓰고, 막힌 기기에서는 { type: "ash-immersive", on } 을 보내면 iframe 을 화면 가득 띄운다.
+//     전체 화면이 되면 가로로 본다 — 게임 iframe 이 전체 화면이 되면 화면 방향을 가로로 잠그고(안드로이드 — 게임은 샌드박스 안이라 스스로 못 잠근다),
+//     방향을 잠글 수 없는 화면 가득 모드(아이폰)에서는 세로로 든 동안 iframe 을 90° 돌려 가로 화면으로 보여 준다(기기를 돌리면 풀린다).
 //   저장 — { type: "ash-store-get" | "ash-store-set", key, data } 를 받아 이 기기의 localStorage("ashrain.games.<key>")에 맡아 두고
 //          { type: "ash-store", key, data } 로 돌려준다(이 iframe 에서 온 것만, 20KB 까지).
 // 그림: 미드저니 그림을 public/haeuso/ 에 정해진 이름으로 두면 게임이 코드 그림 대신 쓴다(없으면 코드 그림).
@@ -54,6 +56,31 @@ export default function Haeuso() {
     return () => window.removeEventListener("message", on);
   }, []);
 
+  // 전체 화면이 되면 가로로 — 게임 iframe 이 전체 화면 요소가 되면 화면 방향을 가로로 잠그고, 나오면 푼다.
+  // 잠금은 전체 화면인 안드로이드 브라우저에서만 된다 — 안 되는 기기(아이폰 · 아이패드 · PC)에서는 조용히 넘어간다.
+  useEffect(() => {
+    let locked = false;
+    const so = () => (window.screen ? window.screen.orientation : null);
+    const onFs = () => {
+      const el = document.fullscreenElement || document.webkitFullscreenElement || null;
+      try {
+        const o = so();
+        if (el && el === frame.current) {
+          const p = o && o.lock ? o.lock("landscape") : null;
+          locked = !!p;
+          if (p && p.catch) p.catch(() => { locked = false; });
+        } else if (locked) { locked = false; if (o && o.unlock) o.unlock(); }
+      } catch { locked = false; /* 잠글 수 없는 기기 */ }
+    };
+    document.addEventListener("fullscreenchange", onFs);
+    document.addEventListener("webkitfullscreenchange", onFs);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFs);
+      document.removeEventListener("webkitfullscreenchange", onFs);
+      if (locked) { try { const o = so(); if (o && o.unlock) o.unlock(); } catch { /* */ } }
+    };
+  }, []);
+
   // 문서가 처음 올 때의 테마를 심는다 — 이후 테마가 바뀌어도 srcDoc 은 그대로(다시 읽히지 않게)
   const doc = useMemo(() => html && html.replace('<html lang="ko">', `<html lang="ko" data-theme="${themeOf(themeNow.current)}">`), [html]);
   const post = () => frame.current?.contentWindow?.postMessage({ type: "ash-theme", theme: themeOf(themeNow.current) }, "*");
@@ -83,5 +110,11 @@ const CSS = `
   border: 1px solid var(--bd); border-radius: 14px; display: block; background: #1B2040; }
 .hs-imm .hs-frame { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; min-height: 0;
   border: 0; border-radius: 0; z-index: 1000; }
+/* 화면 가득 모드에서 폰을 세로로 들고 있으면 — 게임을 90° 돌려 가로 화면으로(방향을 잠글 수 없는 기기의 대신). 기기를 가로로 돌리면 풀린다.
+   iframe 을 돌리는 것이라 게임 안에서는 그냥 가로 화면이고, 누른 자리도 브라우저가 맞춰 넘긴다 */
+@media (orientation: portrait) and (pointer: coarse) {
+  .hs-imm .hs-frame { inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw;
+    transform-origin: 0 0; transform: rotate(90deg); }
+}
 .hs-note { text-align: center; padding: 48px 16px; margin: 0; font-size: 14px; color: var(--mut); }
 `;

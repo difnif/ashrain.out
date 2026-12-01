@@ -1,5 +1,5 @@
 // 스며듦(가제 · 시록고 해우소 #/haeuso) 스모크 — 게임과 시록고의 해우소 자리를 실제 브라우저로 해 본다.
-//   node tests/smoke/seumyeodeum.smoke.mjs [--headed]     빌드 후(dist/ 필요): 강사 권한 · 더보기 → 해우소 · iframe · 테마 · 저장 · 전체 화면 + 게임 검사
+//   node tests/smoke/seumyeodeum.smoke.mjs [--headed]     빌드 후(dist/ 필요): 강사 권한 · 더보기 → 해우소 · iframe · 테마 · 저장 · 전체 화면(가로로) + 게임 검사
 //   node tests/smoke/seumyeodeum.smoke.mjs --game-only    빌드 없이 게임 HTML 한 장만 바로 열어 게임 검사(코드 그림)
 //   node tests/smoke/seumyeodeum.smoke.mjs --game-only --with-art    같은 검사를 public/haeuso/ 의 미드저니 그림으로
 // 준비: playwright + Chromium(없으면 설치된 Chrome). 1분 안팎. 걷기 · 고르기 · 심기 · 물 주기 · 쌓기 · 적기 · 세우기 · 길게 누르기 · 휠 · 끌기 ·
@@ -542,6 +542,17 @@ async function gameChecks(fr, shot, page, off) {
   await dbg("heroFace", -1, 0, 8); await fr.waitForTimeout(250); const hl = (await dbg("w3")).heroV;
   ok(hr.view === "s" && hl.view === "s" && !hr.mir && hl.mir && (!WITH_ART || (hr.w > 0 && hl.w < 0)), `O7 옆으로 서면 옆모습 — 오른쪽을 보면 그대로, 왼쪽이면 뒤집는다(${hr.w} · ${hl.w})`);
   if (WITH_ART) ok(hf.img && hr.img && hb.img && hf.h > 1.4 && hf.h < 1.7, `O8 3D 주인공은 고른 사람의 그림 — 키 ${hf.h}칸`);
+  // 전체 화면이 되면 가로로 — 게임만 따로 연 때는 게임이 화면 방향을 잠근다(앱 안에서는 샌드박스가 막아 앱이 대신한다 — FS1).
+  // 잠그는 것은 기기의 일이라 여기서는 부른 것만 본다
+  await fr.evaluate(() => { window.__lk = []; const so = screen.orientation; so.lock = (t) => { window.__lk.push("lock:" + t); return Promise.resolve(); }; so.unlock = () => { window.__lk.push("unlock"); }; });
+  await fr.locator("#btnFull").click();
+  await fr.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 4000 }).catch(() => {});
+  const zf1 = await fr.evaluate(() => ({ on: !!document.fullscreenElement, lk: window.__lk.slice() }));
+  await fr.locator("#btnFull").click();
+  await fr.waitForFunction(() => !document.fullscreenElement, null, { timeout: 4000 }).catch(() => {});
+  const zf2 = await fr.evaluate(() => ({ on: !!document.fullscreenElement, lk: window.__lk.slice() }));
+  ok(zf1.on && zf1.lk.join() === "lock:landscape" && !zf2.on && zf2.lk.join() === "lock:landscape,unlock", `Z8 전체 화면이 되면 가로로 잠그고, 나오면 푼다(${zf2.lk.join(" · ") || "부르지 않음"})`);
+  await fr.waitForTimeout(300);
   await dbg("heroFace", 0, -1, 1);
   await dbg("save");
 }
@@ -654,6 +665,50 @@ async function gameChecks(fr, shot, page, off) {
       await fr2.evaluate(() => window.parent.postMessage({ type: "ash-immersive", on: false }, "*"));
       await page.waitForFunction(() => !document.querySelector(".hs-imm"), null, { timeout: 3000 }).catch(() => {});
       ok(await page.locator(".hs-imm").count() === 0, "I2 다시 누르면 원래대로");
+
+      // FS. 전체 화면이 되면 가로로 — 게임 iframe 이 전체 화면이 되면 앱이 화면 방향을 가로로 잠그고, 나오면 푼다
+      //    (게임은 샌드박스 안이라 스스로 못 잠근다. 잠그는 것은 기기의 일 — 여기서는 부른 것만 본다)
+      await page.evaluate(() => { window.__lk = []; const so = screen.orientation; so.lock = (t) => { window.__lk.push("lock:" + t); return Promise.resolve(); }; so.unlock = () => { window.__lk.push("unlock"); }; });
+      await fr2.locator("#btnFull").click();
+      await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 4000 }).catch(() => {});
+      const fs1 = await page.evaluate(() => ({ frame: !!document.fullscreenElement && document.fullscreenElement.classList.contains("hs-frame"), lk: window.__lk.slice() }));
+      ok(fs1.frame && fs1.lk.join() === "lock:landscape", `FS1 전체 화면 — 게임 iframe 이 전체 화면이 되면 화면 방향을 가로로 잠근다(${fs1.lk.join(" · ") || "부르지 않음"})`);
+      await fr2.locator("#btnFull").click();
+      await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 4000 }).catch(() => {});
+      const fs2 = await page.evaluate(() => ({ off: !document.fullscreenElement, lk: window.__lk.slice() }));
+      ok(fs2.off && fs2.lk.join() === "lock:landscape,unlock" && await page.locator(".hs-imm").count() === 0, "FS2 다시 누르면 전체 화면을 나오고 잠금을 푼다");
+
+      // FS3. 방향을 잠글 수 없는 폰(화면 가득 모드 — 아이폰) — 세로로 들고 있으면 iframe 을 90° 돌려 가로 화면으로, 누른 자리도 그대로 맞는다
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 412, height: 880, deviceScaleFactor: 1, mobile: true });
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      await page.waitForFunction(() => matchMedia("(orientation: portrait) and (pointer: coarse)").matches && innerWidth === 412, null, { timeout: 4000 }).catch(() => {});
+      const el3 = page.locator("iframe.hs-frame");
+      await el3.waitFor({ timeout: 20000 });
+      const fr3 = await (await el3.elementHandle()).contentFrame();
+      await fr3.waitForFunction(() => window.__seum && window.__seum(), null, { timeout: 20000 });
+      await fr3.evaluate(() => window.parent.postMessage({ type: "ash-immersive", on: true }, "*"));
+      await page.waitForSelector(".hs-imm", { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      const rot = await page.evaluate(() => { const f = document.querySelector("iframe.hs-frame"), r = f.getBoundingClientRect(); return { r: [r.x, r.y, r.width, r.height].map(Math.round), t: getComputedStyle(f).transform.replace(/\s/g, ""), vw: innerWidth, vh: innerHeight }; });
+      const inn = await fr3.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+      ok(rot.t === "matrix(0,1,-1,0,0,0)" && rot.r.join() === [0, 0, rot.vw, rot.vh].join() && inn.w === rot.vh && inn.h === rot.vw, `FS3 세로로 든 폰의 화면 가득 모드 — iframe 을 돌려 화면을 채우고, 게임 안은 가로(${inn.w} × ${inn.h})`);
+      const c = await fr3.evaluate(() => {
+        window.__tap = null;
+        addEventListener("pointerdown", (e) => { const b = e.target.closest ? e.target.closest("button") : null; window.__tap = { x: Math.round(e.clientX), y: Math.round(e.clientY), id: (b && b.id) || "" }; }, { capture: true, once: true });
+        const r = document.querySelector("#btnSnd").getBoundingClientRect();
+        return { u: Math.round(r.x + r.width / 2), v: Math.round(r.y + r.height / 2) };
+      });
+      await page.mouse.click(rot.vw - c.v, c.u);
+      await page.waitForTimeout(200);
+      const tap = await fr3.evaluate(() => window.__tap);
+      ok(tap && tap.id === "btnSnd" && Math.abs(tap.x - c.u) <= 2 && Math.abs(tap.y - c.v) <= 2, `FS4 돌린 화면에서도 누른 자리가 맞는다(소리 단추 ${tap ? tap.x + "," + tap.y : "안 닿음"} ↔ ${c.u},${c.v})`);
+      try { const png = await cdp.send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(SHOTS, "sm-rot.png"), Buffer.from(png.data, "base64")); } catch { /* 플레이라이트의 화면 찍기는 화면 흉내를 되돌려서 CDP 로 직접 찍는다 */ }
+      await fr3.evaluate(() => window.parent.postMessage({ type: "ash-immersive", on: false }, "*"));
+      await page.waitForFunction(() => !document.querySelector(".hs-imm"), null, { timeout: 3000 }).catch(() => {});
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
+      await page.waitForFunction(() => innerWidth === 1180, null, { timeout: 4000 }).catch(() => {});
       await shot("sm-app");
     }
     ok(errors.length === 0, "X1 콘솔 오류 없음" + (errors.length ? " — " + errors.slice(0, 3).join(" | ") : ""));
