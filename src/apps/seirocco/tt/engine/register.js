@@ -177,11 +177,13 @@ export async function partsInSheet(bytes, items) {
   return out;
 }
 // 문항 하나의 하위 문제: 정답 글자 「(1) 12 (2) 5」 와 문항 자리 줄머리 표시 중 많은 쪽. 객관식은 나누지 않음
+// 등록 정보에 하위 문제 배점(part_points — 보관함 모의고사의 채점 요소 합)이 하위 문제 수만큼 있으면 하위 문제마다 배점
 export function partsOf(it) {
   if (it.choice) return null;
   const a = partsFromAnswer(it.answer);
   const n = Math.max(a ? a.length : 0, it.subs >= 2 ? it.subs : 0);
-  return n >= 2 ? Array.from({ length: n }, (_, k) => ({ label: partLabel(k + 1), answer: a && a[k] ? a[k].answer : "" })) : null;
+  const pp = Array.isArray(it.part_points) && it.part_points.length === n ? it.part_points : null;
+  return n >= 2 ? Array.from({ length: n }, (_, k) => ({ label: partLabel(k + 1), answer: a && a[k] ? a[k].answer : "", ...(pp ? { points: pp[k] } : {}) })) : null;
 }
 
 // ── 자르기 (150dpi) — 가장자리 긴 줄 지우기 · 여백 줄이기
@@ -451,6 +453,7 @@ async function analyze(D, A, manifest, draft, trust = false, T = D, TA = A, prev
     checkManifest(m);
     m.items.forEach((mi, i) => {
       const it = { label: String(mi.no || i + 1), answer: String(mi.answer ?? ""), choice: !!mi.choice, points: mi.points ?? null, topic: mi.topic || "", key: mi.key || "",
+        part_points: Array.isArray(mi.part_points) && mi.part_points.length >= 2 ? mi.part_points.map(Number) : null,
         sol: typeof mi.sol === "string" && /^sols\/[\w.-]+\.png$/.test(mi.sol) ? mi.sol : "",
         ans: typeof mi.ans === "string" && /^anss\/[\w.-]+\.png$/.test(mi.ans) ? mi.ans : "" };
       if (mi.page && mi.bbox) { it.page = Number(mi.page) - 1; it.rect = mi.bbox.map(Number); }
@@ -578,7 +581,7 @@ export async function registerCommit(b, ctx) {
       const src = bySeq.get(Number(e.seq));
       if (!src) continue;
       items.push({ label: String(e.label || src.label), answer: String(e.answer || "").trim(), choice: !!e.choice, png: src.png, hash: src.hash,
-        points: src.points, topic: src.topic || "", answer_png: src.answer_png, bbox: src.bbox, page: src.page, sol: src.sol || "", ans: src.ans || "",
+        points: src.points, part_points: src.part_points || null, topic: src.topic || "", answer_png: src.answer_png, bbox: src.bbox, page: src.page, sol: src.sol || "", ans: src.ans || "",
         subs: e.subs != null ? Number(e.subs) || 0 : src.subs || 0 });
     }
   }

@@ -74,3 +74,27 @@ test("이미 있는 프린트: 나누기 · 다시 나누기 · 다시 묶기 �
   // 바꾸지 않은 문제는 그대로
   assert.deepEqual(relayout(now, new Map()).map((r) => [r.from, r.label]), [[1, "1"], [2, "2 (1)"], [3, "2 (2)"], [4, "3"]]);
 });
+
+test("하위 문제 배점 — 펼칠 때 하위 문제마다 · 다시 나누기 · 다시 묶기에서 배점 합 지킴", () => {
+  // 등록 정보의 하위 문제 배점(채점 요소 합)이 있으면 줄마다
+  const rows = expandParts([
+    { row: row(1, { points: 3, choice: true }), no: "1", parts: null },
+    { row: row(2, { answer: "(1) 12 (2) 5", points: 7 }), no: "서2", parts: partsFromAnswer("(1) 12 (2) 5").map((p, k) => ({ ...p, points: [3, 4][k] })) },
+  ]);
+  assert.deepEqual(rows.map((r) => [r.label, r.points]), [["1", 3], ["서2 (1)", 3], ["서2 (2)", 4]]);
+  // 하나라도 비면 예전처럼 첫 줄에 문제 배점
+  const half = expandParts([{ row: row(2, { points: 7 }), no: "2", parts: [{ label: "(1)", answer: "", points: 3 }, { label: "(2)", answer: "" }] }]);
+  assert.deepEqual(half.map((r) => r.points), [7, null]);
+  // 이미 나뉜 프린트를 그대로 다시 저장하면 줄마다 배점 그대로
+  const now = rows.map((r) => ({ ...r }));
+  assert.deepEqual(relayout(now, new Map()).map((r) => [r.label, r.points]), [["1", undefined], ["서2 (1)", 3], ["서2 (2)", 4]]);
+  // 하위 문제 수를 바꾸면 문제 배점(합 7)을 첫 줄에
+  assert.deepEqual(relayout(now, new Map([[2, [{ answer: "a" }, { answer: "b" }, { answer: "c" }]]])).filter((r) => r.label.startsWith("서2")).map((r) => r.points), [7, null, null]);
+  // 하나로 묶으면 배점 합
+  assert.deepEqual(relayout(now, new Map([[2, null]])).map((r) => [r.label, r.points]), [["1", undefined], ["서2", 7]]);
+  // 첫 줄에만 문제 배점(예전 모양)을 묶어도 7
+  const old = [row(1, { label: "2 (1)", points: 7, png: "items/002.png" }), row(2, { label: "2 (2)", png: "items/002.png" })];
+  assert.deepEqual(relayout(old, new Map([[1, null]])).map((r) => r.points), [7]);
+  // 나누지 않은 문항을 처음 나누면 첫 줄에 그 문항 배점
+  assert.deepEqual(relayout([row(1, { points: 5 })], new Map([[1, [{ answer: "a" }, { answer: "b" }]]])).map((r) => r.points), [5, null]);
+});
