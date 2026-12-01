@@ -5,12 +5,14 @@
 import * as B from "./backend";
 import { importView, pcAutoSync } from "./importer";
 import { reportView } from "./report";
+import * as R from "./reportdata";
 import { testsView } from "./tests";
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
   gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee, ymOf, validYm, ymLabel as ymText, monthChoices, resCode, baseRes } from "./logic";
 import * as S from "./share";
 import { splitLabel, partLabel } from "./parts";
 import { pointsMap, partPointsOf, itemsScore, itemScore, canPoint, fmtPts, num } from "./score";
+import { GRADES, normGrade } from "./logic";          // 학생 학년 고르기
 
 const PH = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
@@ -297,6 +299,12 @@ let today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOS
 
 /* ───────────────────────── 라우터 (채점 중 이탈 확인 포함) */
 let stuQ = "";              // 학생 목록 찾기 (맨 위 칸에서 이름으로 찾았을 때도 여기에)
+// 학년 고르는 칸 — 초1 ~ 고3(「학년 모름」 = 비움). 지금 값이 그 밖(예비중1 …)이면 그대로 하나 더 둔다
+const gradeSel = (id, cur, attrs = "") => {
+  const k = normGrade(cur);
+  const opts = ["", ...GRADES, ...(k && !GRADES.includes(k) ? [k] : [])];
+  return `<select class="tin gsel"${id ? ` id="${id}"` : ""} ${attrs}>${opts.map((g) => `<option value="${esc(g)}"${g === k ? " selected" : ""}>${g ? esc(g) : "학년 모름"}</option>`).join("")}</select>`;
+};
 let focusAdd = false;       // 맨 위 칸에서 학생을 찾아 열면 그 학생 화면 「프린트 추가」 칸에 커서
 let lastAdded = null;       // 학생 화면에서 방금 낸 프린트 { sid, code, how, title, book }
 let pendingDraft = null;    // 학생 화면에서 넣은 보관함 코드가 문항 확인이 필요할 때의 초안 { code, sid, d } — 등록 화면이 다시 받지 않게
@@ -1929,7 +1937,9 @@ async function viewStudents(id, arg) {
       <span class="small">${need.length ? `<b class="warn-t">${monthLabel(curM)} 재원을 아직 안 적은 학생 ${need.length}명</b> <span class="sub">(노랑 · 빨강)</span>` : `${monthLabel(curM)} 재원을 다 적었어요`}</span></div></div>
     <div class="card"><div class="row"><input class="tin" id="sQ" placeholder="이름으로 찾기 — 한 명만 남으면 Enter로 열기" value="${esc(stuQ)}" autocomplete="off" style="flex:1;font-size:17px">
         <span class="sub small" id="sQn"></span><button class="btn ghost" id="sAddT">학생 추가</button></div>
-      <div class="row" id="sAddBox" hidden style="margin-top:10px"><textarea class="tin" id="sNew" placeholder="이름을 쭉 적어 주세요 (줄바꿈·쉼표로 구분)" style="min-height:44px;flex:1"></textarea><button class="btn" id="sAdd">추가</button></div></div>
+      <div class="row" id="sAddBox" hidden style="margin-top:10px"><textarea class="tin" id="sNew" placeholder="이름을 쭉 적어 주세요 (줄바꿈·쉼표로 구분)" style="min-height:44px;flex:1"></textarea>
+        <label class="small" title="적은 학생 모두에게 — 이미 있는 학생은 학년이 비어 있을 때만">학년 ${gradeSel("sNewGrade", "")}</label><button class="btn" id="sAdd">추가</button></div></div>
+    ${gradeFillCard(list)}
     <div class="card" id="sList"></div>`;
   const shown = () => (stuQ.trim() ? findStudents(list, stuQ) : list);
   const openAdd = (pre) => { $("#sAddBox").hidden = false; if (pre != null) $("#sNew").value = pre; $("#sNew").focus(); };
@@ -1956,8 +1966,40 @@ async function viewStudents(id, arg) {
   $("#sAdd").onclick = async () => {
     const names = splitNames($("#sNew").value);
     if (!names.length) return;
-    await api("students", { names });
-    toast(`${names.length}명 넣었어요`);
+    const grade = $("#sNewGrade").value;
+    await api("students", { names, grade });
+    toast(`${names.length}명 넣었어요${grade ? ` (${grade})` : ""}`);
+    route();
+  };
+  bindGradeFill(list);
+}
+
+// 학년이 빈 학생 한 번에 채우기 — 학년을 알아야 원비표 · 보고서(같은 이름 단원이 두 학기에 있을 때 가까운 쪽 고르기)가 맞게 돈다
+const noGrade = (list) => list.filter((s) => !String(s.grade || "").trim()).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "ko"));
+function gradeFillCard(list) {
+  const rows = noGrade(list);
+  if (!rows.length) return "";
+  return `<div class="card gfill" id="gFill"><div class="row"><b>학년이 비어 있는 학생 ${rows.length}명</b>
+      <span class="sub small">학년을 알아야 원비표와 보고서(학년 · 학기 찾기)가 맞게 돌아가요</span>
+      <button class="btn ghost small" id="gFillGo" type="button">한 번에 채우기</button></div>
+    <div id="gFillBox" hidden style="margin-top:10px"><table class="t"><tr><th>이름</th><th>학년</th></tr>
+      ${rows.map((s) => `<tr${s.active ? "" : ` style="opacity:.55"`}><td><b>${esc(s.name)}</b>${s.active ? "" : ` <span class="tag">쉬는 중</span>`}</td><td>${gradeSel(null, "", `data-gsid="${s.id}"`)}</td></tr>`).join("")}</table>
+      <div class="row" style="margin-top:8px"><button class="btn" id="gFillSave" type="button">고른 학년 저장</button><span class="sub small">고른 학생만 저장해요 · 「학년 모름」은 그대로 비워 둬요</span></div></div></div>`;
+}
+function bindGradeFill(list) {
+  if (!$("#gFill")) return;
+  $("#gFillGo").onclick = () => { const b = $("#gFillBox"); b.hidden = !b.hidden; if (!b.hidden) { const f = $("select", b); if (f) f.focus(); } };
+  $("#gFillSave").onclick = async () => {
+    const picks = $$("#gFillBox select[data-gsid]").map((x) => ({ id: +x.dataset.gsid, grade: x.value })).filter((x) => x.grade);
+    if (!picks.length) return toast("학년을 고른 학생이 없어요");
+    const btn = $("#gFillSave");
+    btn.disabled = true;
+    const done = [];
+    try { for (const x of picks) { await api("students/" + x.id, { grade: x.grade }); done.push(x); } }
+    catch (e) { toast(e.message, 4000); }
+    const nm = (id) => (list.find((s) => s.id === id) || {}).name || "";
+    if (done.length) toast(`${done.length}명 학년을 적었어요 — ${done.slice(0, 4).map((x) => `${nm(x.id)} ${x.grade}`).join(" · ")}${done.length > 4 ? " …" : ""}`, 5000,
+      { label: "되돌리기", fn: async () => { for (const x of done) await api("students/" + x.id, { grade: "" }); toast("학년을 다시 비웠어요"); route(); } });
     route();
   };
 }
@@ -2060,6 +2102,30 @@ function pickPrint(s) {
   } });
 }
 
+// 학생 화면 「학부모 보고서」 — 그 학생의 보고서(등록 · 임시 저장) · 새 보고서 · 등록본 열기
+async function drawStudentReports(s) {
+  const box = $("#rpList");
+  if (!box) return;
+  let reps;
+  try { reps = await R.reportList(s.id); } catch (e) { box.innerHTML = `<span class="small warn-t">${esc(e.message)}</span>`; return; }
+  if (!$("#rpList")) return;                     // 그새 다른 화면으로
+  if (reps === null) { box.innerHTML = `<span class="small" style="color:var(--warn)">${esc(R.REPORT_SQL)}</span>`; return; }
+  box.innerHTML = reps.length ? `<table class="t"><tr><th>보고서</th><th>기간</th><th>상태</th><th></th></tr>
+    ${reps.map((r) => `<tr class="click" data-href="#/tt/report/r/${r.id}"><td><b>${esc(r.title || "보고서")}</b></td><td class="sub small nowrap">${md(r.period_start)} ~ ${md(r.period_end)}</td>
+      <td>${r.status === "done" ? `<span class="tag done">등록</span>${r.options && r.options.changed ? ` <span class="small sub">등록 뒤 고친 것 있음</span>` : ""}` : `<span class="tag">임시 저장</span>`}
+        <div class="sub small">${r.status === "done" && r.done_at ? `등록 ${shortWhen(r.done_at)}` : `고친 때 ${shortWhen(r.updated_at)}`}</div></td>
+      <td class="row" style="gap:4px;flex-wrap:nowrap">${r.status === "done" && r.options && r.options.snapshot ? `<button class="btn ghost small" data-snap="${esc(r.options.snapshot)}" type="button">등록본 열기</button>` : ""}
+        <a class="btn ghost small" href="#/tt/report/r/${r.id}">${r.status === "done" ? "고치기" : "이어서"}</a></td></tr>`).join("")}</table>`
+    : `<div class="empty">아직 없어요 — 「새 보고서」로 만들어요</div>`;
+  bindRows(box);
+  $$("[data-snap]", box).forEach((b) => (b.onclick = async (ev) => {
+    ev.stopPropagation();
+    const w = window.open("", "_blank");             // 창을 먼저 열어 둠(받는 동안 막히지 않게)
+    try { const u = await R.snapshotOpen(b.dataset.snap); if (w) w.location.href = u; else window.open(u, "_blank"); }
+    catch (e) { if (w) w.close(); toast(e.message, 5000); }
+  }));
+}
+
 async function studentDetail(id) {
   const [d, allBooks] = await Promise.all([api("students/" + id), api("books").catch(() => [])]);
   const s = d.student;
@@ -2075,7 +2141,7 @@ async function studentDetail(id) {
     ${addPrintCard(s, d.prints, just)}
     <div class="card"><div class="opt">
       <label class="k">이름</label><input class="tin" id="eName" value="${esc(s.name)}">
-      <label class="k">학년</label><input class="tin" id="eGrade" value="${esc(s.grade)}" placeholder="예: 중2">
+      <label class="k">학년</label>${gradeSel("eGrade", s.grade)}
       <label class="k">메모</label><input class="tin" id="eMemo" value="${esc(s.memo)}">
     </div><div class="row" style="margin-top:10px"><button class="btn" id="eSave">저장</button><span class="sub small">다니는지는 아래 「재원 · 원비」에서 달마다 적어요</span></div></div>
     ${monthCard(d)}
@@ -2086,6 +2152,8 @@ async function studentDetail(id) {
         <span class="sub small">(비우면 전체)</span>
         <button class="btn ghost small" id="dPdf">학습 기록 PDF</button><button class="btn ghost small" id="dJson">학습 기록 JSON</button></div>
       <p class="sub small" style="margin:6px 0 0">JSON에는 프린트별·문항별 결과(1차·2차·3차), 틀린 적 있는 문항의 정답·유형·정답률·전사본(있으면)이 들어가요 — 유사 문항을 만들 때 Claude에게 같이 주세요.</p></div>
+    <div class="card" id="rpCard"><div class="row" style="justify-content:space-between"><h2 style="margin:0">학부모 보고서</h2>
+      <a class="btn" href="#/tt/report/s/${s.id}">새 보고서</a></div><div id="rpList" style="margin-top:8px"><span class="sub small">불러오는 중…</span></div></div>
     <div class="card"><h2>반복 오답 <span class="sub small">같은 문항을 두 번 이상 틀린 것</span></h2>${d.repeat_wrong.length ? `<div class="wrongs">${d.repeat_wrong.map((w) => `<div class="wrong">
       <span class="tag rep">${w.count}번 틀림</span> <span class="small sub">${w.where.map((x) => `${esc(x.title)} ${esc(x.label && !/^\d+$/.test(x.label) ? x.label : (x.label || x.seq) + "번")}`).join(" · ")}</span>
       ${w.png ? `<img src="${fileUrl(w.png)}" alt="">` : ""}</div>`).join("")}</div>` : `<div class="empty">아직 없어요</div>`}</div>
@@ -2114,6 +2182,7 @@ async function studentDetail(id) {
   bindMonthCard(d);
   bindAttCard(d);
   bindAddPrint(s, here);
+  drawStudentReports(s);
   $$("[data-unassign]").forEach((b) => (b.onclick = async () => {
     if (!confirmInline(b, "뺄까요?")) return;
     const code = b.dataset.unassign, p = d.prints.find((x) => x.code === code);
