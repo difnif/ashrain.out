@@ -111,12 +111,15 @@ export function unitGrade(name, o = {}) {
     hits = hits.filter((k) => !hits.some((x) => x.g === k.g && x.key.length > k.key.length && x.key.includes(k.key)));   // 「일차방정식」은 「일차방정식의 활용」에 들어 있으면 뺌
   }
   if (!hits.length) return null;
-  const val = (k) => k.key.length + (lv && k.g[0] === lv ? 2 : 0) + (gr && k.g.startsWith(gr) ? 5 : 0) + (anchor >= 0 ? -10 * Math.abs(gradeIndex(k.g) - anchor) : gradeIndex(k.g) * 0.01);
-  const best = [...hits].sort((a, b) => val(b) - val(a))[0];
+  // 학기마다 맞은 말의 길이를 더해 견준다 — 「덧셈표에서 규칙 찾기」는 「규칙 찾기」(1-2 · 2-2 · 4-1)만 맞은 학기보다 「덧셈표」도 맞은 2-2로
+  const sum = new Map();
+  for (const k of new Map(hits.map((h) => [h.g + "\u0001" + h.key, h])).values()) sum.set(k.g, (sum.get(k.g) || 0) + k.key.length);
+  const val = (k) => sum.get(k.g) + (lv && k.g[0] === lv ? 2 : 0) + (gr && k.g.startsWith(gr) ? 5 : 0) + (anchor >= 0 ? -10 * Math.abs(gradeIndex(k.g) - anchor) : gradeIndex(k.g) * 0.01);
+  const best = [...hits].sort((a, b) => val(b) - val(a) || b.key.length - a.key.length)[0];
   const inG = hits.filter((k) => k.g === best.g);
   // 같은 학기의 단원 여럿이 이름에 함께 있으면(「들이와 무게 그림그래프」 「표와 그래프·규칙 찾기」) 그 사이 전부
   const nos = exact ? [best.no] : [...new Set(inG.filter((k) => k.key.length >= 3 || k.no === best.no).map((k) => k.no))].sort((a, b) => a - b);
-  const out = { g: best.g, no: best.no, unit: best.unit, strong: exact, klen: best.key.length, far: anchor >= 0 ? Math.abs(gradeIndex(best.g) - anchor) : 0 };
+  const out = { g: best.g, no: best.no, unit: best.unit, strong: exact, klen: sum.get(best.g), far: anchor >= 0 ? Math.abs(gradeIndex(best.g) - anchor) : 0 };
   if (nos.length > 1) { out.span = [nos[0], nos[nos.length - 1]]; out.no = null; out.unit = null; }
   return out;
 }

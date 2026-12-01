@@ -206,6 +206,9 @@ test("학년 · 학기 — 이름 속 표시 · 단원표 · 가까운 학기", 
   assert.equal(unitGrade("분수의 나눗셈", { anchor: GRADES.indexOf("초6-1") }).g, "초6-1");
   assert.equal(unitGrade("일차방정식의 활용").unit, "일차방정식의 활용");                  // 「일차방정식」보다 긴 쪽
   assert.equal(unitGrade("이상한 이름"), null);
+  // 여러 학기에 있는 말(「규칙 찾기」)보다 한 학기에만 있는 말(「덧셈표」)이 함께 맞은 학기로
+  assert.equal(unitGrade("덧셈표에서 규칙 찾기").g, "초2-2"); assert.equal(unitGrade("계산식에서 규칙 찾기").g, "초4-1");
+  assert.equal(placeRow({ name: "유형별학습| 덧셈표와 곱셈표", title: "유형별학습| 덧셈표와 곱셈표", sub: "덧셈표에서 규칙 찾기 ~ 곱셈표에서 규칙 찾기", lv: "초", n: 18, wrong: 2 }).label, "초2-2 규칙 찾기");
   assert.equal(studentAnchor("중2"), GRADES.indexOf("중2-1")); assert.equal(studentAnchor(""), -1);
   // 프린트 한 장을 놓기 — 부제 · 제목 · 보관함 학년
   const a = placeRow({ name: "큰 수 읽고 쓰기 200", title: "큰 수 읽고 쓰기 200", sub: "4-1 큰 수", lv: "초", n: 200, wrong: 10 });
