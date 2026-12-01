@@ -26,7 +26,7 @@
 //   opts [{ key, label, options: [[값, 이름]], def, hot?, tag?(값) }] — 액자 설정(학교별 모의고사 해설의 「해설 1단 · 2단 · 3단」):
 //     단일 모드는 둘째 줄(보기 · 세트 · 빠르기 다음), 듀얼 모드는 판마다(빠르기 옆). 고른 값은 기기에 기억하고(단일 · 판마다)
 //     scenes(set, sp, st, o)의 넷째 인자로 { key: 값 } 을 넘긴다. 바꾸면 보던 문항을 처음부터 다시 튼다. hot — 누르면 차례로 바꾸는 키,
-//     tag(값) — 듀얼 판 머리 오른쪽(빠르기 옆)에 붙일 짧은 글자.
+//     tag(값) — 듀얼 판 머리 오른쪽(빠르기 옆)에 붙일 짧은 글자. 장면의 optNote 가 있으면 그 뒤에 붙인다(학교별 모의고사: 「해설 3단 = 2단」).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { W, H, SANS, mathWidth } from "../draw.jsx";
 import { PANE_W, PANE_H } from "../board.js";
@@ -415,7 +415,7 @@ function DualInner(props) {
           <svg key={side} x={k * (W / 2)} y={0} width={W / 2} height={H} viewBox={`0 0 ${PANE_W} ${PANE_H}`}>
             <text x={46} y={116} fontFamily={SANS} fontSize={30} fontWeight={800} fill={C.soft}>{paneHead(spec, S, s)}</text>
             <text x={PANE_W - 40} y={116} fontFamily={SANS} fontSize={28} fontWeight={800} fill={p.held != null ? C.gold : C.soft} textAnchor="end">
-              {`${spLab(p.sp)}${(spec.opts || []).map((op) => (op.tag ? op.tag(p.opt?.[op.key]) : "")).filter(Boolean).map((x) => ` · ${x}`).join("")}${p.rep ? " · 반복" : ""}${p.held != null ? " · 멈춤" : ""}`}
+              {`${spLab(p.sp)}${(spec.opts || []).map((op) => (op.tag ? op.tag(p.opt?.[op.key]) : "")).filter(Boolean).map((x) => ` · ${x}`).join("")}${s.optNote ? ` ${s.optNote}` : ""}${p.rep ? " · 반복" : ""}${p.held != null ? " · 멈춤" : ""}`}
             </text>
             <g key={s.key}>{s.pane(e, C, `d${side}`)}</g>
           </svg>

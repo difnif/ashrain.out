@@ -2,8 +2,9 @@
 //   node tests/mock-video.test.mjs
 // 시험 자료는 비공개 저장소(버킷)에만 있으므로 여기서는 지어낸 작은 시험(선택형 2 · 서답형 1)으로 시험한다.
 // ① spec(src/pages/mock/mockVideoSpec.js) — 목록 → 세트(학교 · 시기 · 판 · 회차 차례) · 단계(선택형 · 서답형) · 해설 단(opts) · 판 머리
-// ② 장면(src/pages/mock/mockScenes.jsx) — 해설 단마다 줄 거르기(1단 = 모두 + 설명 · 2단 = t ≥ 2 · 3단 = t = 3) · 빠르기 · 눈금 · 해설그림으로 대신하기
-// ③ 그리기(서버 렌더) — 장면 · 반쪽 판 · 두 테마에서 NaN · undefined 없음, 답 시각 뒤 선택형 동그라미
+// ② 장면(src/pages/mock/mockScenes.jsx) — 해설 단마다 줄 거르기(1단 = 모두 + 설명 · 2단 = t ≥ 2 · 3단 = t = 3) · 3단 요령(steps.tip) ·
+//    같은 단 표시(「해설 3단(2단과 같음)」 · 듀얼 「= 2단」) · 빠르기 · 눈금 · 해설그림으로 대신하기
+// ③ 그리기(서버 렌더) — 장면 · 반쪽 판 · 두 테마에서 NaN · undefined 없음, 답 시각 뒤 선택형 동그라미 · 판서가 문제 칸을 돌아 흐름(칸 옆 → 칸 아래)
 // ④ 틀(lesson.jsx) — 단일: 둘째 줄에 「해설 1단 · 2단 · 3단」 / 듀얼: 판마다 해설 단 · 판 머리 「해설 N단」 · paneLoad 가 설정을 기억
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -32,13 +33,13 @@ const mkExam = (id, ed, no) => ({
         { t: 3, k: "calc", e: "y = 3 × x = 3x" },
         { t: 1, k: "check", e: "x = 2 → y = 6", n: "넣어 보기" },
         { t: 3, k: "answer", e: "② y = 3x" },
-      ] } },
+      ], tip: { plan: "1분에 3 m → 바로 y = 3x", lines: [{ k: "calc", e: "y = 3x" }] } } },
     { i: 2, kind: "mc", no: 2, label: "2", pts: 4, ans: [5], unit: "경우의 수", box: { p: 0, x: 0.07, y: 0.4, w: 0.42, h: 0.1 }, sol: { img: "sol-02-bbbb.webp", w: 800, h: 300 } },
     { i: 3, kind: "sa", no: 1, label: "서답형 1", pts: 5, title: "일차함수의 활용", answer: "y = [[1/2]]x + 1, 4", box: { p: 0, x: 0.52, y: 0.2, w: 0.42, h: 0.3 },
       seg: [{ y: 0.2, h: 0.1 }, { y: 0.35, h: 0.05 }],
       steps: { plan: "두 점으로 식을 구한다", lines: [
         { t: 3, k: "given", e: "(0, 1), (2, 2)" },
-        { t: 2, k: "calc", e: "기울기 = (2 − 1) ÷ (2 − 0) = {1/2}", n: "증가량의 비" },
+        { t: 1, k: "calc", e: "기울기 = (2 − 1) ÷ (2 − 0) = {1/2}", n: "증가량의 비" },
         { t: 3, k: "define", e: "y = {1/2}x + 1" },
         { t: 1, k: "calc", e: "{1/2} × 6 + 1 = 4" },
         { t: 3, k: "answer", e: "y = {1/2}x + 1, 4" },
@@ -60,13 +61,13 @@ try {
   const P = (p) => JSON.stringify(path.join(ROOT, p));
   fs.writeFileSync(entry, `
 import { renderToStaticMarkup } from "react-dom/server";
-import { mockScenes, rowsOf, mathFix, regToStage, sceneNo, MOCK_LEVELS, cropOf, flatText } from ${P("src/pages/mock/mockScenes.jsx")};
+import { mockScenes, rowsOf, mathFix, regToStage, sceneNo, MOCK_LEVELS, cropOf, flatText, sameLevel, boardArea, ST, PN } from ${P("src/pages/mock/mockScenes.jsx")};
 import { mockVideoSpec, mockVideoSets, MOCK_VIDEO_LSK } from ${P("src/pages/mock/mockVideoSpec.js")};
 import { PALETTE } from ${P("src/features/display/draw.jsx")};
 import { Btn, Ic, FrameIc } from ${P("src/features/display/stage-ui.jsx")};
 import { LessonFrame, paneLoad, fixOpt } from ${P("src/features/display/frames/lesson.jsx")};
 import ${P("src/features/display/frames/allspec.jsx")};
-export { mockScenes, rowsOf, mathFix, regToStage, sceneNo, MOCK_LEVELS, cropOf, flatText, mockVideoSpec, mockVideoSets, MOCK_VIDEO_LSK, paneLoad, fixOpt };
+export { mockScenes, rowsOf, mathFix, regToStage, sceneNo, MOCK_LEVELS, cropOf, flatText, sameLevel, boardArea, ST, PN, mockVideoSpec, mockVideoSets, MOCK_VIDEO_LSK, paneLoad, fixOpt };
 export const single = (sc, t, th) => renderToStaticMarkup(<svg viewBox="0 0 1600 900">{sc.render("m", t, PALETTE[th])}</svg>);
 export const pane = (sc, t, th, uid = "dL") => renderToStaticMarkup(<svg viewBox="0 0 800 900">{sc.pane(t, PALETTE[th], uid)}</svg>);
 const props = (th) => ({ C: PALETTE[th], ui: { Btn, Ic, FrameIc }, ctl: true, poke: () => {}, inert: false, isFs: false, toggleFs: () => {},
@@ -113,13 +114,39 @@ export const frame = (spec, th, pick = null, pickNo = null) => renderToStaticMar
   console.log("장면 — 해설 단 · 빠르기 · 눈금");
   const ex = EX.get("testschool-2026-2f-f01");
   test("해설 1단 = 모든 줄 + 설명 · 2단 = 2 · 3단 줄 · 3단 = 3단 줄 — 답은 늘 마지막", () => {
-    const st = ex.items[0].steps;
+    const st = { ...ex.items[0].steps, tip: undefined };
     const r1 = m.rowsOf(st, 1), r2 = m.rowsOf(st, 2), r3 = m.rowsOf(st, 3);
     assert.equal(r1.lines.length, 5);
     assert.equal(r2.lines.length, 4);
     assert.equal(r3.lines.length, 3);
     assert.ok(r1.lines[0].n && !r2.lines[0].n, "설명은 1단에서만");
     for (const r of [r1, r2, r3]) assert.equal(r.lines.at(-1).k, "answer");
+    assert.ok(!r3.tip && r3.plan === "속력 × 시간으로 식을 세운다");
+  });
+  test("3단 요령(tip) — 3단에서만: 요령 방침 + 요령 줄 + 답 줄 · 1 · 2단은 그대로 · 눈금 「요령」 · 판에 「요령」 딱지", () => {
+    const st = ex.items[0].steps;
+    const r3 = m.rowsOf(st, 3);
+    assert.ok(r3.tip);
+    assert.equal(r3.plan, "1분에 3 `m` → 바로 y = 3x", "요령 방침도 판서 글자 다듬기(단위 세우기)");
+    assert.deepEqual(r3.lines.map((L) => [L.k, L.e]), [["calc", "y = 3x"], ["answer", "② y = 3x"]]);
+    assert.ok(!m.rowsOf(st, 2).tip && m.rowsOf(st, 2).lines.length === 4 && m.rowsOf(st, 1).lines.length === 5, "1 · 2단은 요령과 상관없다");
+    const sc = m.mockScenes(ex, 1, 0, 3)[0];
+    assert.deepEqual(sc.marks.map((x) => x.lab), ["문제", "요령", "1줄 · y = 3x", "답"]);
+    const svg = m.single(sc, sc.dur - 10, "dark");
+    assert.ok(svg.includes("요령") && !svg.includes(">방침<"), "판에 요령 딱지");
+    assert.ok(m.single(m.mockScenes(ex, 1, 0, 2)[0], sc.dur - 10, "dark").includes("방침"), "2단은 방침");
+  });
+  test("같은 단 — 바로 아래 단과 똑같으면 판 머리에 「해설 3단(2단과 같음)」 · 듀얼 판 머리 「= 2단」 · 요령이 있으면 다름", () => {
+    const sa = ex.items[2].steps;
+    assert.equal(m.sameLevel(sa, 3), 2, "2단 줄이 없는 서답형 — 3단 = 2단");
+    assert.equal(m.sameLevel(sa, 2), 0, "1단은 설명 · 1단 줄이 있어서 다름");
+    assert.equal(m.sameLevel(sa, 1), 0);
+    assert.equal(m.sameLevel(ex.items[0].steps, 3), 0, "요령이 있으면 다름");
+    assert.equal(m.sameLevel({ ...ex.items[0].steps, tip: undefined }, 3), 0, "2단 줄이 있으면 다름");
+    const L3 = m.mockScenes(ex, 1, 0, 3);
+    assert.ok(L3[2].sub.m.endsWith("해설 3단(2단과 같음)") && L3[2].optNote === "= 2단");
+    assert.ok(L3[0].sub.m.endsWith("해설 3단") && L3[0].optNote === "");
+    assert.ok(m.mockScenes(ex, 1, 0, 2)[2].sub.m.endsWith("해설 2단"));
   });
   test("장면 목록 — 문항마다 하나 · 번호(선택형 1 · 2, 서답형 서1) · 단계 거르기 · 같은 인자면 같은 목록 · 해설 단마다 길이가 다름", () => {
     const L1 = m.mockScenes(ex, 1, 0, 1), L3 = m.mockScenes(ex, 1, 0, 3);
@@ -190,6 +217,25 @@ export const frame = (spec, th, pick = null, pickNo = null) => renderToStaticMar
     assert.equal(m.regToStage("y = [[1/2]]x + 1, x^2"), "y = {1/2}x + 1, x^{2}");
   });
 
+  test("판서 배치 — 단일: 작은 문제 칸은 왼쪽 위 · 칸 옆 줄은 칸 오른쪽부터, 칸 아래로 내려간 줄은 판 왼쪽 끝부터 / 반쪽 판: 칸 옆이 좁으면 칸 아래부터", () => {
+    const sc = m.mockScenes(ex, 1, 0, 1)[0];
+    const a = sc.layout(), K = a.area.K;
+    assert.equal(a.small.x, m.ST.small.x, "작은 문제 칸은 왼쪽에 붙인다");
+    assert.ok(K && K.bx === Math.round(a.small.x + a.small.w + 14 + m.ST.board.gap) && K.y1 > a.small.y + a.small.h);
+    const firsts = new Map();
+    for (const r of a.B.rows) if (!r.note && !firsts.has(r.li)) firsts.set(r.li, r);
+    let beside = 0, below = 0;
+    for (const r of firsts.values()) {
+      if (r.y - r.size < K.y1) { assert.equal(r.x0, K.bx); beside++; } else { assert.equal(r.x0, m.ST.board.x0); below++; }
+    }
+    assert.ok(beside >= 1 && below >= 1, `칸 옆 ${beside}줄 · 칸 아래 ${below}줄`);
+    assert.ok(a.B.rows.every((r) => r.x0 === K.bx || r.x0 === m.ST.board.x0) && a.B.scroll === 0);
+    const b = sc.paneLayout();
+    assert.ok(!b.area.K && b.B.rows.every((r) => r.x0 === m.PN.board.x0 && r.y - r.size >= b.small.y + b.small.h), "반쪽 판 — 칸 아래부터");
+    // 좁은 칸(세로로 긴 그림)이면 반쪽 판도 칸 옆부터
+    const nar = m.boardArea(m.PN, { x: 48, y: 140, w: 200, h: 230 });
+    assert.ok(nar.K && nar.K.bx === 48 + 200 + 14 + m.PN.board.gap && nar.y === m.PN.board.y);
+  });
   console.log("틀(lesson.jsx) — 해설 단 설정");
   test("단일 — 둘째 줄: 보기 · 시험 목록 단추 · 빠르기 · 「해설 1단 · 2단 · 3단」(기억한 값) · pickNo 그 번호부터", () => {
     store[spec.lsk] = JSON.stringify({ set: "testschool-2026-2f-b01", sp: 1, st: 0, o: { lv: 2 } });
@@ -213,6 +259,16 @@ export const frame = (spec, th, pick = null, pickNo = null) => renderToStaticMar
     const h = m.frame(spec, "dark");
     assert.ok(h.includes("해설 3단") && h.includes("해설 2단"), "판 머리에 해설 단");
     assert.ok((h.match(/aria-label="왼쪽 해설 단계/g) || []).length === 1 && (h.match(/aria-label="오른쪽 해설 단계/g) || []).length === 1, "판마다 해설 단 칸");
+    assert.ok(!BAD.test(h));
+    delete store[spec.lsk + ".mode"];
+  });
+  test("듀얼 판 머리 — 그 문항의 해설 단이 아래 단과 같으면 「해설 3단 = 2단」(요령이 있는 문항은 붙지 않음)", () => {
+    const now = Date.now();
+    const P = (set, i) => ({ set, st: 0, sp: 1, opt: { lv: 3 }, i, t0: now - 1000, held: null, rep: false });
+    store[spec.lsk + ".mode"] = JSON.stringify("dual");
+    store[spec.lsk + ".dual"] = JSON.stringify({ L: P("testschool-2026-2f-f01", 2), R: P("testschool-2026-2f-b01", 0) });
+    const h = m.frame(spec, "dark");
+    assert.equal((h.match(/해설 3단 = 2단/g) || []).length, 1, "왼쪽(서답형 1)만");
     assert.ok(!BAD.test(h));
     delete store[spec.lsk + ".mode"];
   });
