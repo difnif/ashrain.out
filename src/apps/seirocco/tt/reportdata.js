@@ -5,6 +5,8 @@ import { itemsOf, marksOf, sessionsOf, scanList, bookOf } from "./backend";
 import { roundMarks, gradedDays, localDay, nowIso, newCode, daysBetween } from "./logic";
 import { parseExtText, summarize, keepRounds, itemStates, monthSeries, pickCandidates, sameSheet } from "./reportcore";
 import { mergeRules } from "./commentgen";
+import { trendFor } from "./tests";
+import { ownMonth } from "./reportcore";
 
 const engine = () => import("./engine/index.js");
 export const REPORT_SQL = "보고서 표가 DB에 아직 없어요 — supabase/2026-12_tt_reports.sql 을 넣어야 저장할 수 있어요";
@@ -228,7 +230,8 @@ export async function build(sid, period, picks, off = [], pool = 24) {
   for (const g of G) for (const s of scans.filter((x) => x.grading_id === g.id)) files.push({ scan: s, gid: g.id, print: g.print, states: itemStates(g), repeat });
   const cands = pickCandidates(files, bookFiles, pool);
   const detail = Object.assign({}, ...ext.map((e) => e.detail || {}));
-  return { summary, months, cands, detail, dup: G.filter((g) => g.dup).map((g) => g.id),
+  const tests = await trendFor(sid, ownMonth(period.start, period.end, ""), 6);     // 최근 6개월 테스트(표가 없으면 null)
+  return { summary, months, cands, detail, tests, dup: G.filter((g) => g.dup).map((g) => g.id),
     ext: ext.map((e) => ({ id: e.id, period_start: e.period_start, period_end: e.period_end, month: e.month, totals: e.totals, n_types: (e.types || []).length })),
     gradings: G.map((g) => ({ id: g.id, title: g.print.title, code: g.print.code })), n_scans: scans.length };
 }

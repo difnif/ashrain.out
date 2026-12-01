@@ -10,6 +10,7 @@ import { draftComment, findAvoid, mergeRules, PART_LABELS } from "./commentgen";
 import { RESEARCH, researchById } from "./research";
 import { reportHtml, REASON_C } from "./reportdoc";
 import { todayStr } from "./logic";
+import { trendFor, TEST_SQL } from "./tests";
 
 const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "");
 const fmtCode = (c) => (c && c.length === 6 ? c.slice(0, 3) + "-" + c.slice(3) : c || "");
@@ -33,6 +34,7 @@ export function defaultTitle(p) {
 const reportMonth = (p) => ownMonth(p.start, p.end, "");
 const extMonth = (e) => e.month || ownMonth(e.period_start, e.period_end, "");
 const monthKo = (m) => (m ? `${+m.slice(5, 7)}월` : "");
+const monthsAgo = (m, k) => { const [y, mm] = m.split("-").map(Number); return new Date(Date.UTC(y, mm - 1 - k, 1)).toISOString().slice(0, 7); };
 const overlaps = (e, p) => extMonth(e) === reportMonth(p);
 
 // 스캔 쪽 그림에서 자리(0~1)를 잘라 data URL로
@@ -94,6 +96,7 @@ async function editor(ctx, { sid, id }) {
   if (!stu) throw new Error("학생을 찾지 못했어요");
   let ext = null, src = null, scans = [], built = null, dirty = false, suggest = null;
   let rules = await D.rulesGet();
+  let trend;                                                // 최근 6개월 테스트(undefined = 읽는 중, null = 표 없음)
   const P = () => ({ start: st.period_start, end: st.period_end });
   const mark = () => { dirty = true; if (!st.id) lsSet(lsKey(st.student_id), { ...st, fresh: false }); };
 
@@ -110,6 +113,7 @@ async function editor(ctx, { sid, id }) {
     <div class="card" id="rpCands"></div>
     <div class="card" id="rpComment"></div>
     <div class="card" id="rpResearch"></div>
+    <div class="card" id="rpTests"></div>
     <div class="card" id="rpSelf"></div>
     <div class="card stickybar"><div class="row"><button class="btn" id="rpSave">저장</button><button class="btn big" id="rpOpen">문서 열기 · 인쇄</button>
       <button class="btn ghost" id="rpDone">${st.status === "done" ? "작성 중으로 되돌리기" : "보냄으로 표시"}</button>
@@ -438,9 +442,31 @@ async function editor(ctx, { sid, id }) {
     $("#rpRsGo", el).onclick = () => { suggest = matchResearch(st.comment, RESEARCH, 4); drawResearch(); };
     $$("[data-rs]", el).forEach((c) => (c.onchange = () => { st.research = c.checked ? [...new Set([...st.research, c.dataset.rs])] : st.research.filter((x) => x !== c.dataset.rs); mark(); drawResearch(); }));
   }
+  // ── 최근 6개월 테스트 — 넣기 · 이 보고서에서 석차 숨기기
+  async function loadTrend() {
+    try { trend = await trendFor(stu.id, reportMonth(P()), 6); } catch (e) { trend = []; toast(e.message, 4000); }
+    drawTests();
+  }
+  function drawTests() {
+    const el = $("#rpTests");
+    if (trend === undefined) { el.innerHTML = `<span class="busy"></span>테스트 점수를 읽는 중…`; return; }
+    const has = trend && trend.some((m) => m.items.length);
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">⑦ 최근 6개월 테스트</h3>
+      <a class="btn ghost small" href="#/tt/tests/${reportMonth(P())}">테스트 점수 넣기</a></div>
+      ${trend === null ? `<p class="small" style="color:var(--warn)">${esc(TEST_SQL)}</p>`
+        : has ? `<table class="rp-tbl"><tr class="small sub">${trend.map((m) => `<td>${monthKo(m.month)}</td>`).join("")}</tr><tr>${trend.map((m) => `<td>${m.items.map((it) =>
+            it.absent ? `<span class="small sub">${esc(it.name)} 결시</span>` : `<div class="small">${esc(it.name)}</div><b>${it.score ?? "–"}</b><span class="small sub">/${it.max}</span>${it.rank ? ` <span class="small ${it.hideRank || st.options.hideRank ? "sub" : ""}">${it.rank}/${it.total}등${it.hideRank || st.options.hideRank ? " 숨김" : ""}</span>` : ""}`).join("<hr>") || `<span class="small sub">·</span>`}</td>`).join("")}</tr></table>
+          <div class="row" style="margin-top:6px"><label><input type="checkbox" id="rpTsOn" ${st.options.tests !== false ? "checked" : ""}> 보고서에 넣기</label>
+            <label><input type="checkbox" id="rpTsHide" ${st.options.hideRank ? "checked" : ""}> 이 보고서에서 석차 숨기기</label></div>
+          <p class="small sub">달마다 첫 테스트를 그래프로 이어요. 테스트 · 학생마다 숨긴 석차는 여기서 켜도 나오지 않아요.</p>`
+        : `<div class="empty">${monthKo(monthsAgo(reportMonth(P()), 5))} ~ ${monthKo(reportMonth(P()))} 테스트 점수가 없어요 — 없으면 보고서에서 빠져요</div>`}`;
+    const on = $("#rpTsOn", el), hide = $("#rpTsHide", el);
+    if (on) on.onchange = () => { st.options.tests = on.checked; mark(); };
+    if (hide) hide.onchange = () => { st.options.hideRank = hide.checked; mark(); drawTests(); };
+  }
   function drawSelf() {
     const el = $("#rpSelf");
-    el.innerHTML = `<h3 style="margin-top:0">⑦ 자가진단 용지</h3>
+    el.innerHTML = `<h3 style="margin-top:0">⑧ 자가진단 용지</h3>
       <label><input type="checkbox" id="rpSc" ${st.options.selfcheck ? "checked" : ""}> 넣기 — 앞뒤 1장(앞면 학생용 · 뒷면 학부모용). 양면 인쇄하면 한 장이 되게 앞면을 홀수 쪽에 둬요.</label>
       <p class="small sub">처음이라 간단하게: 학생용은 이번 달 돌아보기 4문항 · 「어떤 질문이 더 좋을까?」 1문항 · 한 줄 쓰기. 학부모용은 교육관 5문항${rules.survey?.counsel === false ? "" : " · 상담 희망 여부와 가능한 요일(주말 포함) · 시간대 · 방법"} · 하고 싶은 말. 학원에 다시 내는 1장이고, 오른쪽 위 코드로 이 보고서와 묶어요.</p>`;
     $("#rpSc", el).onchange = (e) => { st.options.selfcheck = e.target.checked; mark(); };
@@ -493,7 +519,7 @@ async function editor(ctx, { sid, id }) {
       }
       const html = reportHtml({ title: st.title, code: st.code, student: { name: stu.name, grade: stu.grade || "" }, period: P(), summary: built.summary,
         months: built.months, mainPrints, excerpts, comment: st.comment, research: st.research.map(researchById).filter(Boolean), selfcheck: st.options.selfcheck,
-        survey: { counsel: rules.survey?.counsel !== false } });
+        survey: { counsel: rules.survey?.counsel !== false }, tests: st.options.tests === false ? null : built.tests, hideRank: !!st.options.hideRank });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       if (w) w.location.href = url; else window.open(url, "_blank");
     } catch (e) {
@@ -506,7 +532,7 @@ async function editor(ctx, { sid, id }) {
     drawSrc();
     ext = await D.extList(stu.id);
     if (st.fresh && ext) st.picks.ext = ext.filter((e) => overlaps(e, P())).map((e) => e.id);
-    drawExt(); drawComment();
+    drawExt(); drawComment(); loadTrend();
     try { src = await D.sources(stu.id, st.period_start, st.period_end); } catch (e) { src = { rounds: [], books: [], bookNote: e.message }; toast(e.message, 4000); }
     if (st.fresh) {
       st.picks.rounds = src.rounds.filter((r) => r.on).map((r) => r.key);
@@ -517,7 +543,7 @@ async function editor(ctx, { sid, id }) {
     await loadScans();
     drawCands();
   }
-  drawComment(); drawResearch(); drawSelf(); drawCands();
+  drawComment(); drawResearch(); drawTests(); drawSelf(); drawCands();
   await loadAll();
   void dirty;
 }
