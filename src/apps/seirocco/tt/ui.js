@@ -7,7 +7,7 @@ import { importView, pcAutoSync } from "./importer";
 import { reportView } from "./report";
 import { testsView } from "./tests";
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
-  gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee, ymOf, validYm, ymLabel as ymText, monthChoices } from "./logic";
+  gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee, ymOf, validYm, ymLabel as ymText, monthChoices, resCode, baseRes } from "./logic";
 import * as S from "./share";
 import { splitLabel, partLabel } from "./parts";
 import { pointsMap, partPointsOf, itemsScore, itemScore, canPoint, fmtPts, num } from "./score";
@@ -269,6 +269,7 @@ const STATUS = {
 const statusTag = (s) => { const [t, c] = STATUS[s] || [s, ""]; return `<span class="tag ${c}">${esc(t)}</span>`; };
 const sumText = (s) => !s ? "" : `<span class="tag o">O ${s.O}</span> <span class="tag x">X ${s.X}</span>` +
   (s.T ? ` <span class="tag taught" title="O 가운데 선생님이 풀어 준 문제(번호에 박스)">풀어 줌 ${s.T}</span>` : "") +
+  (s.S ? ` <span class="tag star" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${s.S}</span>` : "") +
   (s.U ? ` <span class="tag u">안 풂 ${s.U}</span>` : "") + (s.P ? ` <span class="tag pass" title="푼 만큼만 매기고 넘긴 문항">넘어감 ${s.P}</span>` : "") + (s.none ? ` <span class="tag">남음 ${s.none}</span>` : "");
 // 배점 점수(모의고사 · 시험) 딱지 — 1차 점수, 다시 풀어 달라졌으면 「1차 → 지금」
 const scoreTag = (g) => {
@@ -279,6 +280,8 @@ const scoreTag = (g) => {
   return ` <span class="tag score" title="${tip}">${t}<small> / ${fmtPts(s.max)}점</small></span>`;
 };
 const PTS_NOTE = "부분점수 · 감점은 DB에 supabase/2026-12_tt_mark_points.sql 을 넣어야 적을 수 있어요(관리자). 그 전에는 맞음 · 틀림으로만 점수를 셈해요.";
+// 풀어 줌 · 별표 칸이 DB에 아직 없을 때 그 단추가 하는 말
+const COL_NOTE = { T: "「풀어 줌」은 DB에 supabase/2026-11_tt_taught.sql 을 넣어야 써요(관리자)", S: "「별표」는 DB에 supabase/2026-12_tt_star.sql 을 넣어야 써요(관리자)" };
 const CIRC = { 1: "①", 2: "②", 3: "③", 4: "④", 5: "⑤" };
 // 목록용: 2차 이상이면 "1차 O 13 · X 8 → 최종" 한 줄을 덧붙임
 const roundNote = (g) => !g || !g.n_rounds || g.n_rounds < 2 || !g.summary1 ? "" :
@@ -940,7 +943,7 @@ async function gradeRun(p, sid, extra) {
   const edSet = () => { const ri = edInfo(); return ri && ri.kind === "retry" && ri.targets ? new Set(ri.targets) : null; };   // null = 모든 문항(1차)
 
   const roundMark = (it, r = cur.round) => (it.rounds || []).find((x) => x.round === r);
-  const rk = (m) => (!m || !m.result ? "" : m.result === "O" && m.taught ? "T" : m.result);           // 풀어 줌 = 맞음 + taught → "T"
+  const rk = resCode;                    // 풀어 줌 = 맞음 + taught → "T", 별표 = 틀림 + starred → "S"
   const resCur = (it) => (retry ? rk(roundMark(it)) : rk(it.mark));      // 이번 차 결과
   const res = (it) => (past() ? rk(roundMark(it, edRound)) : resCur(it));                 // 보고 있는 차 결과
   const isTarget = (it) => (past() ? !edSet() || edSet().has(it.seq) : !retry || tset.has(it.seq));
@@ -984,7 +987,7 @@ async function gradeRun(p, sid, extra) {
     <div class="items" id="items"></div>
     <div class="card gend" id="gEnd"><div class="row" style="justify-content:space-between;gap:10px">
       <span class="sub" id="gEndNote"></span><button class="btn big" id="finish2" type="button">채점 완료</button></div></div>
-    <p class="sub small" style="margin-top:14px">단축키: ↑↓ 문항 이동 · <b>O</b> 맞음 · <b>X</b> 틀림 · <b>U</b> 안 풂 · <b>B</b> 풀어 줌(번호에 박스 — 맞음으로 셈) (한글 입력 상태여도 됨) · 켜진 O/X 버튼을 한 번 더 누르면 이번에 매긴 것이 지워져요</p>`;
+    <p class="sub small" style="margin-top:14px">단축키: ↑↓ 문항 이동 · <b>O</b> 맞음 · <b>X</b> 틀림 · <b>U</b> 안 풂(깜빡하고 안 푼 것) · <b>S</b> ★ 별표(몰라서 스스로 별표 친 것 — 틀림으로 셈) · <b>B</b> 풀어 줌(번호에 박스 — 맞음으로 셈) (한글 입력 상태여도 됨) · 켜진 버튼을 한 번 더 누르면 이번에 매긴 것이 지워져요</p>`;
 
   seg($("#modeSeg"), [["ox", "O/X로 매기기"], ["input", "OMR 카드 → 자동 채점"]], mode, (v) => { mode = v; store.set("gradeMode", v); drawBar(); drawOmr(true); drawItems(); });
 
@@ -1028,22 +1031,25 @@ async function gradeRun(p, sid, extra) {
     setFocus(!past() && todo >= 0 ? todo : Math.max(0, d.items.findIndex(isTarget)));
   }
 
+  // 합계 줄의 「풀어 줌」(O 가운데) · 「★ 별표」(X 가운데)
+  const chipT = (n) => (n ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${n}</span>` : "");
+  const chipS = (n) => (n ? `<span class="n st" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${n}</span>` : "");
   function drawSum() {
     const s = d.summary;
     if (past()) {
       const tg = d.items.filter(isTarget);
-      const c = (r) => tg.filter((it) => res(it) === r).length;
+      const c = (r) => tg.filter((it) => baseRes(res(it)) === r).length, cx = (r) => tg.filter((it) => res(it) === r).length;
       const none = tg.filter((it) => !res(it)).length;
-      $("#gsum").innerHTML = `<span class="sub small" style="font-weight:700">${edRound}차 고치는 중</span>${scoreHtml()}<span class="n o">O ${c("O")}</span><span class="n x">X ${c("X")}</span><span class="n u">안 풂 ${c("U")}</span>${none ? `<span class="n">안 매김 ${none}</span>` : ""}
+      $("#gsum").innerHTML = `<span class="sub small" style="font-weight:700">${edRound}차 고치는 중</span>${scoreHtml()}<span class="n o">O ${c("O")}</span>${chipT(cx("T"))}<span class="n x">X ${c("X")}</span>${chipS(cx("S"))}<span class="n u">안 풂 ${c("U")}</span>${none ? `<span class="n">안 매김 ${none}</span>` : ""}
         <span class="sub small">/ ${edRound}차 ${tg.length}문항 · 최종 O ${s.O} · X ${s.X}${s.U ? " · 안 풂 " + s.U : ""} (전체 ${s.total}문항) · ${cur.round}차 다시 풀 ${tset.size}문항</span>`;
     } else if (retry) {
       const tg = d.items.filter(isTarget);
-      const c = (r) => tg.filter((it) => res(it) === r).length;
+      const c = (r) => tg.filter((it) => baseRes(res(it)) === r).length, cx = (r) => tg.filter((it) => res(it) === r).length;
       const left = tg.filter((it) => !res(it)).length;
-      $("#gsum").innerHTML = `<span class="sub small" style="font-weight:700">${cur.round}차</span>${scoreHtml()}<span class="n o">O ${c("O")}</span><span class="n x">X ${c("X")}</span><span class="n u">안 풂 ${c("U")}</span><span class="n">남음 ${left}</span>
+      $("#gsum").innerHTML = `<span class="sub small" style="font-weight:700">${cur.round}차</span>${scoreHtml()}<span class="n o">O ${c("O")}</span>${chipT(cx("T"))}<span class="n x">X ${c("X")}</span>${chipS(cx("S"))}<span class="n u">안 풂 ${c("U")}</span><span class="n">남음 ${left}</span>
         <span class="sub small">/ 다시 풀 ${tg.length}문항 · 최종 O ${s.O} · X ${s.X}${s.U ? " · 안 풂 " + s.U : ""} (전체 ${s.total}문항)</span>`;
     } else {
-      $("#gsum").innerHTML = `${scoreHtml()}<span class="n o">O ${s.O}</span>${s.T ? `<span class="n t" title="O 가운데 풀어 준 문제">풀어 줌 ${s.T}</span>` : ""}<span class="n x">X ${s.X}</span><span class="n u">안 풂 ${s.U}</span>${s.P ? `<span class="n p">넘어감 ${s.P}</span>` : ""}<span class="n">남음 ${s.none}</span>
+      $("#gsum").innerHTML = `${scoreHtml()}<span class="n o">O ${s.O}</span>${chipT(s.T)}<span class="n x">X ${s.X}</span>${chipS(s.S)}<span class="n u">안 풂 ${s.U}</span>${s.P ? `<span class="n p">넘어감 ${s.P}</span>` : ""}<span class="n">남음 ${s.none}</span>
         <span class="sub small">/ ${s.total}문항 · ${s.O + s.X ? Math.round((100 * s.O) / (s.O + s.X)) + "% 정답 (푼 것 기준)" : ""}</span>
         ${d.items.some((it) => it.repeat) ? `<span class="tag rep">반복 오답 ${d.items.filter((it) => it.repeat).length}</span>` : ""}`;
     }
@@ -1069,11 +1075,13 @@ async function gradeRun(p, sid, extra) {
       + (notes.length ? `<span class="sub small">${notes.join(" · ")}</span>` : "")
       + (!ptsOk() ? ` <span class="sub small" title="${esc(PTS_NOTE)}">· 부분점수 · 감점 입력은 DB 준비 뒤에</span>` : "");
   }
-  const RK = { O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌" };
+  const RK = { O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌", S: "별표" };
+  // 풀어 줌 · 별표 칸이 DB에 있는지(없으면 그 단추는 흐리게 — 누르면 무엇을 넣어야 하는지 알려 줌)
+  const colOk = (r) => !(d.mark_cols && d.mark_cols[r === "T" ? "taught" : "starred"] === false);
   function itemHtml(it, i, cont = false) {
     const r = res(it);
     const lastSess = it.mark && it.mark.session_no;
-    const hist = (it.rounds || []).filter((x) => (past() ? x.round !== edRound : x.round < cur.round)).map((x) => `<span class="tag ${x.result === "O" ? (x.taught ? "taught" : "o") : x.result === "X" ? "x" : x.result === "P" ? "pass" : "u"}">${x.round}차 ${RK[rk(x)] || x.result}</span>`).join("");
+    const hist = (it.rounds || []).filter((x) => (past() ? x.round !== edRound : x.round < cur.round)).map((x) => `<span class="tag ${x.result === "O" ? (x.taught ? "taught" : "o") : x.result === "X" ? (x.starred ? "star" : "x") : x.result === "P" ? "pass" : "u"}">${x.round}차 ${RK[rk(x)] || x.result}</span>`).join("");
     // 앞 차를 고칠 때: 다음 차 다시 풀 문항인데 그 차에 아직 안 매겼으면 「2차 남음」
     const nxt = past() ? (d.rounds || []).find((x) => x.round === edRound + 1) : null;
     const nextLeft = nxt && nxt.targets && nxt.targets.includes(it.seq) && !roundMark(it, nxt.round) ? `<span class="tag left">${nxt.round}차 남음</span>` : "";
@@ -1109,7 +1117,7 @@ async function gradeRun(p, sid, extra) {
       <div class="side">${key}
         <div class="badges">${badges}</div>
         ${inputUi}${given}${fin}
-        <div class="marks"><button class="mo ${r === "O" ? "on" : ""}" data-r="O">O</button><button class="mx ${r === "X" ? "on" : ""}" data-r="X">X</button><button class="mu ${r === "U" ? "on" : ""}" data-r="U">안 풂</button><button class="mt ${r === "T" ? "on" : ""}" data-r="T" title="선생님이 풀어 준 문제(번호에 박스) — 맞음으로 세고 따로도 셈 · 단축키 B">풀어 줌</button></div>
+        <div class="marks"><button class="mo ${r === "O" ? "on" : ""}" data-r="O">O</button><button class="mx ${r === "X" ? "on" : ""}" data-r="X">X</button><button class="mu ${r === "U" ? "on" : ""}" data-r="U" title="깜빡하고 안 푼 문제 · 단축키 U">안 풂</button><button class="ms ${r === "S" ? "on" : ""}${colOk("S") ? "" : " off"}" data-r="S" title="${colOk("S") ? "학생이 몰라서 스스로 별표 친 문제 — 틀림으로 세고(점수 0 · 다시 풀기 · 오답) 따로도 셈 · 단축키 S" : esc(COL_NOTE.S)}">★ 별표</button><button class="mt ${r === "T" ? "on" : ""}${colOk("T") ? "" : " off"}" data-r="T" title="${colOk("T") ? "선생님이 풀어 준 문제(번호에 박스) — 맞음으로 세고 따로도 셈 · 단축키 B" : esc(COL_NOTE.T)}">풀어 줌</button></div>
         ${ptsUi}
       </div></div>`;
   }
@@ -1308,8 +1316,8 @@ async function gradeRun(p, sid, extra) {
     for (const { i, result, answer } of list) {
       const it = d.items[i];
       const keep = keepPts(retry ? roundMark(it) : it.mark, result), SD = keep || { score: null, deduct: null };
-      it.mark = { ...(it.mark || {}), seq: it.seq, result, answer, taught: false, session_no: sessNo, round: cur.round, ...SD };
-      it.rounds = (it.rounds || []).filter((x) => x.round !== cur.round).concat([{ round: cur.round, result, answer, taught: false, ...SD }]).sort((a, b) => a.round - b.round);
+      it.mark = { ...(it.mark || {}), seq: it.seq, result, answer, taught: false, starred: false, session_no: sessNo, round: cur.round, ...SD };
+      it.rounds = (it.rounds || []).filter((x) => x.round !== cur.round).concat([{ round: cur.round, result, answer, taught: false, starred: false, ...SD }]).sort((a, b) => a.round - b.round);
       queue.push({ seq: it.seq, result, answer, mode });
       if (keep) queue.push({ pts: cur.round, seq: it.seq, ...keep });
     }
@@ -1319,8 +1327,13 @@ async function gradeRun(p, sid, extra) {
   }
 
   function sumLocal() {
-    const s = { O: 0, X: 0, U: 0, P: 0, T: 0, none: 0, total: d.items.length };
-    for (const it of d.items) { const r = (it.mark && it.mark.result) || ""; s[["O", "X", "U", "P"].includes(r) ? r : "none"]++; if (r === "O" && it.mark.taught) s.T++; }
+    const s = { O: 0, X: 0, U: 0, P: 0, T: 0, S: 0, none: 0, total: d.items.length };
+    for (const it of d.items) {
+      const r = (it.mark && it.mark.result) || "";
+      s[["O", "X", "U", "P"].includes(r) ? r : "none"]++;
+      if (r === "O" && it.mark.taught) s.T++;
+      if (r === "X" && it.mark.starred) s.S++;
+    }
     d.summary = s;
   }
   let sentMode = null;
@@ -1371,17 +1384,18 @@ async function gradeRun(p, sid, extra) {
   // 앞 차 고치기: 화면에 먼저 적고 차례로 보낸다(다 보낸 뒤 서버 기록으로 맞춤 — 이번 차 다시 풀 문항도)
   function fixMark(i, result) {
     const it = d.items[i];
-    if (!["O", "X", "U", "T"].includes(result)) return toast(`${edRound}차 결과는 지우지 않아요 — O · X · 안 풂 · 풀어 줌 중에서 골라 바꿔 주세요`);
+    if (!["O", "X", "U", "T", "S"].includes(result)) return toast(`${edRound}차 결과는 지우지 않아요 — O · X · 안 풂 · 별표 · 풀어 줌 중에서 골라 바꿔 주세요`);
+    if ((result === "T" || result === "S") && !colOk(result)) return toast(COL_NOTE[result], 5000);
     if (!isTarget(it)) return;
     const vis = visible().filter((k) => isTarget(d.items[k]));
     const goNext = () => { const at = vis.indexOf(i); setFocus(at >= 0 && at + 1 < vis.length ? vis[at + 1] : i); };
     const pm = roundMark(it, edRound);
     if (pm && rk(pm) === result) return goNext();
     const ans = (pm && pm.answer) || "";
-    const R0 = result === "T" ? "O" : result, tg = result === "T";
-    it.rounds = (it.rounds || []).filter((x) => x.round !== edRound).concat([{ round: edRound, result: R0, answer: ans, taught: tg, score: null, deduct: null }]).sort((a, b) => a.round - b.round);
+    const R0 = baseRes(result), tg = result === "T", sr = result === "S";          // 풀어 줌 = 맞음 + taught, 별표 = 틀림 + starred
+    it.rounds = (it.rounds || []).filter((x) => x.round !== edRound).concat([{ round: edRound, result: R0, answer: ans, taught: tg, starred: sr, score: null, deduct: null }]).sort((a, b) => a.round - b.round);
     const top = it.rounds[it.rounds.length - 1];          // 최종 = 기록이 있는 가장 늦은 차의 결과
-    if (top.round === edRound) it.mark = { ...(it.mark || {}), seq: it.seq, result: R0, answer: ans, taught: tg, round: edRound, session_no: null, score: null, deduct: null };
+    if (top.round === edRound) it.mark = { ...(it.mark || {}), seq: it.seq, result: R0, answer: ans, taught: tg, starred: sr, round: edRound, session_no: null, score: null, deduct: null };
     sumLocal();
     drawItems();
     goNext();
@@ -1402,10 +1416,11 @@ async function gradeRun(p, sid, extra) {
       await flushMarks();
       return;
     }
-    const R0 = result === "T" ? "O" : result, tg = result === "T";          // 풀어 줌 = 맞음 + taught
+    if ((result === "T" || result === "S") && !colOk(result)) { toast(COL_NOTE[result], 5000); return; }
+    const R0 = baseRes(result), tg = result === "T", sr = result === "S";          // 풀어 줌 = 맞음 + taught, 별표 = 틀림 + starred
     const keep = keepPts(rm, result), SD = keep || { score: null, deduct: null };
-    it.mark = { ...(it.mark || {}), seq: it.seq, result: R0, answer: ans, taught: tg, session_no: sessNo, round: cur.round, ...SD };
-    it.rounds = (it.rounds || []).filter((x) => x.round !== cur.round).concat([{ round: cur.round, result: R0, answer: ans, taught: tg, ...SD }]).sort((a, b) => a.round - b.round);
+    it.mark = { ...(it.mark || {}), seq: it.seq, result: R0, answer: ans, taught: tg, starred: sr, session_no: sessNo, round: cur.round, ...SD };
+    it.rounds = (it.rounds || []).filter((x) => x.round !== cur.round).concat([{ round: cur.round, result: R0, answer: ans, taught: tg, starred: sr, ...SD }]).sort((a, b) => a.round - b.round);
     sumLocal();
     drawItems();
     const next = d.items.findIndex((x, k) => k > i && isTodo(x));
@@ -1421,6 +1436,7 @@ async function gradeRun(p, sid, extra) {
     else if (k === "ArrowUp" || k === "KeyK") { e.preventDefault(); move(-1); }
     else if (focus >= 0 && ["KeyO", "KeyX", "KeyU"].includes(k)) { e.preventDefault(); mark(focus, k.slice(3)); }
     else if (focus >= 0 && k === "KeyB") { e.preventDefault(); mark(focus, "T"); }          // 풀어 줌(박스)
+    else if (focus >= 0 && k === "KeyS") { e.preventDefault(); mark(focus, "S"); }          // ★ 별표(몰라서 별표 친 문제)
   };
 
   // 아직 안 매긴 문항(모든 차) 한 줄 — 「2차 1문항 · 3차 2문항」
@@ -1610,7 +1626,8 @@ async function startRetry(code, sid, d) {
 // 채점한 날(매긴 날) — 프린트 차마다 「1차 11/20 · 2차 11/25~26」
 const dayRange = (a, b) => (!a ? "" : !b || b === a ? md(a) : `${md(a)}~${a.slice(0, 7) === b.slice(0, 7) ? String(+b.slice(8, 10)) : md(b)}`);
 const gdLine = (gd) => ((gd || []).length ? `<div class="sub small nowrap" title="채점한 날(매긴 날)">채점 ${gd.map((x) => `${(gd.length > 1 ? x.round + "차 " : "")}${dayRange(x.first, x.last)}`).join(" · ")}</div>` : "");
-const roundsLine = (it) => (it.rounds || []).map((x) => `${x.round}차 ${x.result === "O" && x.taught ? "풀어 줌" : { O: "O", X: "X", U: "안 풂", P: "넘어감" }[x.result] || x.result}`).join(" → ");
+const RES_LINE = { O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌", S: "별표" };
+const roundsLine = (it) => (it.rounds || []).map((x) => `${x.round}차 ${RES_LINE[resCode(x)] || x.result}`).join(" → ");
 
 // 배점 점수 — 선택형 · 서답형 나눠 보기와 부분점수 · 감점 · 어림 한 줄
 function scoreNote(PM, d, sNow) {
@@ -1627,11 +1644,10 @@ function scoreNote(PM, d, sNow) {
 }
 // 문항별 점수 표(접어 둠) — 지금 결과 기준
 function scoreTable(PM, d) {
-  const RES = { O: "O", X: "X", U: "안 풂", P: "넘어감" };
   const rows = d.items.map((it) => {
     const ip = PM.items.get(it.seq), m = it.mark;
     const v = ip ? itemScore(ip, m) : null;
-    const r = m && m.result ? (m.result === "O" && m.taught ? "풀어 줌" : RES[m.result] || m.result) : "-";
+    const r = m && m.result ? RES_LINE[resCode(m)] || m.result : "-";
     return `<tr><td><b>${esc(nob(it))}</b></td><td>${ip ? fmtPts(ip.pts) + (ip.est ? "≈" : "") : "-"}</td><td>${esc(r)}</td>
       <td>${m && num(m.score) !== null ? fmtPts(m.score) : ""}</td><td>${m && num(m.deduct) ? "−" + fmtPts(m.deduct) : ""}</td><td><b>${v === null ? "" : fmtPts(v)}</b></td></tr>`;
   }).join("");
@@ -1655,7 +1671,7 @@ viewGrade = async function (code, sid, extra) {
   const nextN = d.retry_candidates.length;
   const done = d.grading.status === "done";
   const hasP = d.summary.P > 0 || R.some((r) => r.summary && r.summary.P);
-  const sm = (s) => `<td>${s.O}${s.T ? ` <span class="sub small">(풀어 줌 ${s.T})</span>` : ""}</td><td>${s.X}</td><td>${s.U}</td>${hasP ? `<td>${s.P || 0}</td>` : ""}<td>${s.none}</td>`;
+  const sm = (s) => `<td>${s.O}${s.T ? ` <span class="sub small">(풀어 줌 ${s.T})</span>` : ""}</td><td>${s.X}${s.S ? ` <span class="sub small">(별표 ${s.S})</span>` : ""}</td><td>${s.U}</td>${hasP ? `<td>${s.P || 0}</td>` : ""}<td>${s.none}</td>`;
   const pz = d.pass && !d.pass.undone ? d.pass : null;            // 마지막 넘어가기(아직 되돌릴 수 있으면)
   // 배점 점수(문항 배점이 있는 시험) — 1차 · 지금 · 차마다 · 문항별
   const PM = d.scoring ? pointsMap(d.items, partPointsOf(d.print.options)) : null;
@@ -1664,7 +1680,7 @@ viewGrade = async function (code, sid, extra) {
   const scoreBig = !PM ? "" : `<span class="n s" title="문항 배점으로 환산한 점수 — 맞음 = 배점, 틀림 · 안 풂 = 0, 부분점수 · 감점 반영">${R.length > 1 && s1.got !== sNow.got
     ? `1차 <b>${fmtPts(s1.got)}</b> → 지금 <b>${fmtPts(sNow.got)}</b>` : `<b>${fmtPts(s1.got)}</b>`}<small> / ${fmtPts(PM.max)}점</small></span>`;
   view.innerHTML = `<h1>${esc(d.student.name)} · ${esc(d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span></h1>
-    <div class="card"><div class="gsum">${scoreBig}<span class="n o">O ${d.summary.O}</span>${d.summary.T ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${d.summary.T}</span>` : ""}<span class="n x">X ${d.summary.X}</span><span class="n u">안 풂 ${d.summary.U}</span>${d.summary.P ? `<span class="n p">넘어감 ${d.summary.P}</span>` : ""}${d.summary.none ? `<span class="n">남음 ${d.summary.none}</span>` : ""} ${statusTag(d.grading.status)}
+    <div class="card"><div class="gsum">${scoreBig}<span class="n o">O ${d.summary.O}</span>${d.summary.T ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${d.summary.T}</span>` : ""}<span class="n x">X ${d.summary.X}</span>${d.summary.S ? `<span class="n st" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${d.summary.S}</span>` : ""}<span class="n u">안 풂 ${d.summary.U}</span>${d.summary.P ? `<span class="n p">넘어감 ${d.summary.P}</span>` : ""}${d.summary.none ? `<span class="n">남음 ${d.summary.none}</span>` : ""} ${statusTag(d.grading.status)}
       ${R.length > 1 ? `<span class="tag ses">${last.round}차까지</span>` : ""}</div>
       ${d.summary.P ? `<p class="sub small" style="margin:6px 0 0">넘어감 ${d.summary.P}문항은 푼 만큼만 매기고 넘긴 문항이에요 — 다시 풀기 · 오답 · 정답률에 넣지 않아요. 나중에 풀어 오면 「1차 채점 수정」에서 매겨요.</p>` : ""}
       ${pz ? `<div class="row" style="margin-top:6px"><span class="sub small">${pz.kind === "retry" ? `${pz.round}차에서 ${pz.n}문항을 빼고 끝냈어요` : `${pz.n}문항을 넘어감으로 두고 끝냈어요`} (${shortWhen(pz.at)})</span>
@@ -1694,7 +1710,7 @@ viewGrade = async function (code, sid, extra) {
         ${R.length > 1 ? `<button class="btn ghost small" id="delRound" title="${last.round}차 기록만 지워요">${last.round}차 지우기</button>` : ""}
         <button class="btn ghost small warn-t" id="delAll">채점 기록 지우기</button></div></div>
     <div class="card"><h2>스캔본 <span class="sub small">학생이 푼 종이를 스캔해 올려 두면 언제든 받고, 분석용 내보내기에 같이 들어가요</span></h2><div id="scanBox"></div></div>
-    ${wrong.length ? `<div class="card"><h2>틀린 문항 ${wrong.length}개</h2><div class="wrongs">${wrong.map((it, k) => `<div class="wrong"><b>${esc(nob(it))}</b> ${it.repeat ? `<span class="tag rep">반복 오답</span>` : ""}${R.length > 1 ? ` <span class="small sub">${esc(roundsLine(it))}</span>` : ""}${it.mark.answer ? ` <span class="small sub">적은 답 ${esc(it.mark.answer)}</span>` : ""}
+    ${wrong.length ? `<div class="card"><h2>틀린 문항 ${wrong.length}개${d.summary.S ? ` <span class="sub small">(★ 몰라서 별표 친 문항 ${d.summary.S}개 포함)</span>` : ""}</h2><div class="wrongs">${wrong.map((it, k) => `<div class="wrong"><b>${esc(nob(it))}</b> ${it.mark.starred ? `<span class="tag star" title="학생이 몰라서 스스로 별표 친 문제">★ 별표</span> ` : ""}${it.repeat ? `<span class="tag rep">반복 오답</span>` : ""}${R.length > 1 ? ` <span class="small sub">${esc(roundsLine(it))}</span>` : ""}${it.mark.answer ? ` <span class="small sub">적은 답 ${esc(it.mark.answer)}</span>` : ""}
       ${it.png && !(k > 0 && wrong[k - 1].png === it.png) ? `<img src="${fileUrl(d.print.code + "/" + it.png)}" alt="">` : it.png ? `<div class="small sub">↑ 같은 문제</div>` : ""}</div>`).join("")}</div></div>` : ""}
     ${fixed.length ? `<div class="card"><h2>다시 풀어 고친 문항 ${fixed.length}개</h2>${fixed.map((it) => `<span class="tag o" title="${esc(roundsLine(it))}">${esc(nob(it))} · ${esc(roundsLine(it))}</span>`).join(" ")}</div>` : ""}
     ${uns.length ? `<div class="card"><h2>안 푼 문항</h2>${uns.map((it) => `<span class="tag u">${esc(nob(it))}</span>`).join(" ")}</div>` : ""}`;
@@ -2951,7 +2967,7 @@ async function viewWrong(kind, a, b) {
     const p = await api("prints/" + normCode(a));
     p.gradings.forEach((g) => st.sids.add(g.student_id));
   }
-  const RK = { O: "O", X: "X", U: "안 풂", P: "넘어감" };
+  const RK = { O: "O", X: "X", U: "안 풂", P: "넘어감", S: "별표" };
   view.innerHTML = `<h1>오답 모아 출제</h1>
     <p class="sub" style="margin-top:-6px">채점 기록에서 틀린 문항을 골라 <b>새 프린트</b>로 짜요. 새 프린트에도 코드가 붙어 그대로 채점할 수 있고, 또 틀리면 반복 오답으로 잡혀요.</p>
     <div class="card"><div class="opt">
@@ -2989,7 +3005,7 @@ async function viewWrong(kind, a, b) {
         <span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(/^\d+$/.test(x.label) ? x.label + "번" : x.label)}</b> · ${esc(x.title)} <span class="code">${esc(x.code_fmt)}</span></span></div>
       ${x.png ? `<img loading="lazy" src="${fileUrl(x.png)}" alt="">` : `<div class="noimg">그림 없이 등록한 문항이라 출제에 못 넣어요</div>`}
       <div class="small sub">${x.answer ? `정답 <b>${esc(x.choice && CIRC[x.answer] ? CIRC[x.answer] : x.answer)}</b>` : x.answer_png ? "정답(그림)" : "정답 없음"}${x.tag ? ` · ${esc(x.tag)}` : ""}${x.rate ? ` · 정답률 ${esc(String(x.rate).replace("%", ""))}%` : ""}${x.question ? ` · <span title="전사본 있음">전사본 ✓</span>` : ""}</div>
-      <div class="small" style="margin-top:4px">${x.students.map((s) => `<span class="tag ${s.final === "O" ? "o" : s.final === "X" ? "x" : "u"}" title="${esc(s.when)}">${esc(s.name)} ${esc(s.rounds.map((r) => r.round + "차 " + (RK[r.result] || r.result)).join(" → "))}</span>`).join(" ")}</div></div>`;
+      <div class="small" style="margin-top:4px">${x.students.map((s) => `<span class="tag ${s.final === "O" ? "o" : s.final === "X" ? "x" : "u"}" title="${esc(s.when)}">${esc(s.name)} ${esc(s.rounds.map((r) => r.round + "차 " + (RK[r.starred ? "S" : r.result] || r.result)).join(" → "))}</span>`).join(" ")}</div></div>`;
   const draw = () => {
     const n = st.items.filter((x) => st.sel.has(x.key)).length;
     $("#wHead").innerHTML = `문항 ${st.items.length}개 <span class="sub small">고른 ${n}개</span>`;

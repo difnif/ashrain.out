@@ -18,17 +18,23 @@ export const normName = (s) => String(s || "").replace(/\s+/g, " ").trim();
 
 // 결과: O 맞음 · X 틀림 · U 안 풂 · P 넘어감(푼 만큼만 매기고 넘긴 문항 — 다시 풀기 · 오답 · 정답률에 넣지 않음) · none 안 매김
 // T = 맞음 중 선생님이 풀어 준 문제(종이에는 번호에 박스, 기록은 O + taught) — O에 들어 있고 따로도 셈
+// S = 틀림 중 학생이 몰라서 스스로 별표 친 문제(기록은 X + starred) — X에 들어 있고 따로도 셈(깜빡하고 안 푼 것은 U)
 export function summarize(marksOrItems) {
-  const s = { O: 0, X: 0, U: 0, P: 0, T: 0, none: 0 };
+  const s = { O: 0, X: 0, U: 0, P: 0, T: 0, S: 0, none: 0 };
   for (const it of marksOrItems) {
     const mk = it && it.mark ? it.mark : it;
     const r = (mk && mk.result) || "";
     s[["O", "X", "U", "P"].includes(r) ? r : "none"]++;
     if (r === "O" && mk.taught) s.T++;
+    if (r === "X" && mk.starred) s.S++;
   }
   s.total = marksOrItems.length;
   return s;
 }
+// 결과 코드 — 풀어 줌 = 맞음 + taught → "T", 별표 = 틀림 + starred → "S", 그 밖은 기록 그대로("" = 안 매김)
+export const resCode = (m) => (!m || !m.result ? "" : m.result === "O" && m.taught ? "T" : m.result === "X" && m.starred ? "S" : m.result);
+// 결과 코드 → 셈하는 결과(풀어 줌은 맞음, 별표는 틀림)
+export const baseRes = (r) => (r === "T" ? "O" : r === "S" ? "X" : r || "");
 
 // marks: [{id, seq, result, answer, session_no, at}] (id 오름차순), sessions: [{no, round, kind, targets, …}]
 export function roundOfSession(sessions) {

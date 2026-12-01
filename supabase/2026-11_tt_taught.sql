@@ -3,13 +3,16 @@
 -- 매기는 함수는 결과 'T'를 「O + 풀어 줌」으로 받는다(함수 모양은 그대로).
 -- ① tt_marks.taught ② tt_mark · tt_mark_round 가 'T'를 받음 ③ tt_relayout_items(하위 문제 나누기)가 풀어 줌도 옮김
 --   (부분점수 · 감점 칸 score · deduct 도 옮김 — supabase/2026-12_tt_mark_points.sql 과 어느 쪽을 먼저 돌려도 같게 칸을 함께 만듦)
+-- (2026-12) 별표 'S'(몰라서 별표 친 문항 = 틀림 + starred)도 받는다 — 세 함수는 supabase/2026-12_tt_star.sql 의 것과 글자 하나까지 똑같다.
 -- 함수는 부른 사람 권한(RLS 그대로 — 본인 것만). 여러 번 실행해도 안전.
 
 alter table public.tt_marks add column if not exists taught boolean not null default false;
+alter table public.tt_marks add column if not exists starred boolean not null default false;
 alter table public.tt_marks add column if not exists score numeric;
 alter table public.tt_marks add column if not exists deduct numeric;
 
--- 매기기. p_result '' = 이번 회차에 그 문항을 매긴 기록 지우기(앞 기록이 다시 보임), 'T' = 풀어 줌(맞음으로 셈)
+-- 매기기. p_result '' = 이번 회차에 그 문항을 매긴 기록 지우기(앞 기록이 다시 보임),
+-- 'T' = 풀어 줌(맞음으로 셈), 'S' = 별표(몰라서 별표 친 문항 — 틀림으로 셈)
 create or replace function public.tt_mark(p_grading bigint, p_seq integer, p_result text, p_answer text default '')
 returns void language plpgsql security invoker set search_path = public as $$
 declare s public.tt_sessions;
@@ -22,27 +25,29 @@ begin
   if coalesce(p_result, '') = '' then
     delete from public.tt_marks where grading_id = p_grading and session_no = s.no and seq = p_seq;
   else
-    insert into public.tt_marks(grading_id, session_no, seq, result, answer, taught)
-      values (p_grading, s.no, p_seq, case when p_result = 'T' then 'O' else p_result end, coalesce(p_answer, ''), p_result = 'T');
+    insert into public.tt_marks(grading_id, session_no, seq, result, answer, taught, starred)
+      values (p_grading, s.no, p_seq, case p_result when 'T' then 'O' when 'S' then 'X' else p_result end, coalesce(p_answer, ''),
+              p_result = 'T', p_result = 'S');
   end if;
   update public.tt_gradings set status = 'open', updated_at = now() where id = p_grading;
 end $$;
 
--- 앞 차 고치기(supabase/2026-11_tt_round_follow.sql 과 같고, 'T' = 풀어 줌을 받음)
+-- 앞 차 고치기(supabase/2026-11_tt_round_follow.sql 과 같고, 'T' = 풀어 줌 · 'S' = 별표를 받음)
 create or replace function public.tt_mark_round(p_grading bigint, p_round integer, p_seq integer, p_result text, p_answer text default null)
 returns jsonb language plpgsql security invoker set search_path = public as $$
 declare
   g public.tt_gradings; last public.tt_sessions; rs public.tt_sessions; rk public.tt_sessions; v_prev public.tt_marks;
   v_before text; v_changed boolean := false; k integer; v_added integer; v_removed integer[] := '{}'::integer[]; v_status text;
-  v_res text; v_taught boolean;
+  v_res text; v_taught boolean; v_starred boolean;
 begin
   select * into g from public.tt_gradings where id = p_grading;
   if not found then raise exception '채점 기록이 없어요' using errcode = 'P0001'; end if;
-  if coalesce(p_result, '') not in ('O', 'X', 'U', 'T') then
-    raise exception '앞 차 결과는 O · X · 안 풂 · 풀어 줌 중 하나로 고쳐요' using errcode = 'P0001';
+  if coalesce(p_result, '') not in ('O', 'X', 'U', 'T', 'S') then
+    raise exception '앞 차 결과는 O · X · 안 풂 · 별표 · 풀어 줌 중 하나로 고쳐요' using errcode = 'P0001';
   end if;
-  v_res := case when p_result = 'T' then 'O' else p_result end;        -- 풀어 줌 = 맞음 + taught
+  v_res := case p_result when 'T' then 'O' when 'S' then 'X' else p_result end;   -- 풀어 줌 = 맞음 + taught, 별표 = 틀림 + starred
   v_taught := p_result = 'T';
+  v_starred := p_result = 'S';
   if not exists (select 1 from public.tt_print_items i where i.print_id = g.print_id and i.seq = p_seq) then
     raise exception '그런 문항이 없어요' using errcode = 'P0001';
   end if;
@@ -61,12 +66,14 @@ begin
    where m.grading_id = p_grading and m.seq = p_seq and x.round = p_round
    order by m.id desc limit 1;
   if v_prev.id is null or v_prev.result is distinct from v_res or coalesce(v_prev.taught, false) is distinct from v_taught
+     or coalesce(v_prev.starred, false) is distinct from v_starred
      or (p_answer is not null and v_prev.answer is distinct from p_answer) then
-    insert into public.tt_marks(grading_id, session_no, seq, result, answer, taught)
-      values (p_grading, rs.no, p_seq, v_res, coalesce(p_answer, v_prev.answer, ''), v_taught);
+    insert into public.tt_marks(grading_id, session_no, seq, result, answer, taught, starred)
+      values (p_grading, rs.no, p_seq, v_res, coalesce(p_answer, v_prev.answer, ''), v_taught, v_starred);
     v_changed := true;
     perform public.tt_log('mark_fix', g.student_id, g.print_id,
-      jsonb_build_object('grading', p_grading, 'round', p_round, 'seq', p_seq, 'from', v_prev.result, 'to', p_result));
+      jsonb_build_object('grading', p_grading, 'round', p_round, 'seq', p_seq,
+        'from', case when coalesce(v_prev.taught, false) then 'T' when coalesce(v_prev.starred, false) then 'S' else v_prev.result end, 'to', p_result));
   end if;
 
   -- 다음 차는 앞 차를 따른다
@@ -109,7 +116,7 @@ begin
                             'status', v_status, 'blanks', public.tt_blank_count(p_grading));
 end $$;
 
--- 하위 문제 나누기(supabase/2026-11_tt_item_parts.sql 과 같고, 풀어 줌 · 부분점수 · 감점도 옮김)
+-- 하위 문제 나누기(supabase/2026-11_tt_item_parts.sql 과 같고, 풀어 줌 · 별표 · 부분점수 · 감점도 옮김)
 create or replace function public.tt_relayout_items(p_print bigint, p_layout jsonb)
 returns jsonb language plpgsql security invoker set search_path = public as $$
 declare
@@ -150,8 +157,8 @@ begin
   if gids is not null then
     select coalesce(jsonb_agg(to_jsonb(m) order by m.id), '[]'::jsonb) into v_marks from public.tt_marks m where m.grading_id = any(gids);
     delete from public.tt_marks where grading_id = any(gids);
-    insert into public.tt_marks (owner, grading_id, session_no, seq, result, answer, at, taught, score, deduct)
-    select m.owner, m.grading_id, m.session_no, (e->>'seq')::int, m.result, m.answer, m.at, coalesce(m.taught, false), m.score, m.deduct
+    insert into public.tt_marks (owner, grading_id, session_no, seq, result, answer, at, taught, starred, score, deduct)
+    select m.owner, m.grading_id, m.session_no, (e->>'seq')::int, m.result, m.answer, m.at, coalesce(m.taught, false), coalesce(m.starred, false), m.score, m.deduct
       from jsonb_populate_recordset(null::public.tt_marks, v_marks) m
       join jsonb_array_elements(p_layout) e on (e->>'from')::int = m.seq
      order by m.id, (e->>'seq')::int;

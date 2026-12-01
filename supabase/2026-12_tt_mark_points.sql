@@ -5,10 +5,12 @@
 --   deduct = 감점(비면 0). 점수에서 빼고 0 아래로는 내려가지 않는다(화면 계산).
 -- 결과를 바꿔 다시 매기면(새 기록 줄) 부분점수 · 감점은 비어 다시 적는다.
 -- ① tt_marks.score · deduct ② tt_mark_points: 한 차의 그 문항 기록(마지막 것)에 부분점수 · 감점을 적음
--- ③ tt_relayout_items(하위 문제 나누기)가 부분점수 · 감점도 옮김(풀어 줌 칸도 함께 — supabase/2026-11_tt_taught.sql 과 순서 상관없음)
+-- ③ tt_relayout_items(하위 문제 나누기)가 부분점수 · 감점도 옮김(풀어 줌 · 별표 칸도 함께 — supabase/2026-11_tt_taught.sql ·
+--   2026-12_tt_star.sql 과 함수가 똑같아 순서 상관없음)
 -- 함수는 부른 사람 권한(RLS 그대로 — 본인 것만). 여러 번 실행해도 안전.
 
 alter table public.tt_marks add column if not exists taught boolean not null default false;
+alter table public.tt_marks add column if not exists starred boolean not null default false;
 alter table public.tt_marks add column if not exists score numeric;
 alter table public.tt_marks add column if not exists deduct numeric;
 alter table public.tt_marks drop constraint if exists tt_marks_score_check;
@@ -37,7 +39,7 @@ begin
   return jsonb_build_object('ok', true, 'mark', v_id);
 end $$;
 
--- 하위 문제 나누기 — 풀어 줌 · 부분점수 · 감점도 옮김(supabase/2026-11_tt_taught.sql 의 것과 똑같음)
+-- 하위 문제 나누기 — 풀어 줌 · 별표 · 부분점수 · 감점도 옮김(supabase/2026-11_tt_taught.sql · 2026-12_tt_star.sql 의 것과 똑같음)
 create or replace function public.tt_relayout_items(p_print bigint, p_layout jsonb)
 returns jsonb language plpgsql security invoker set search_path = public as $$
 declare
@@ -78,8 +80,8 @@ begin
   if gids is not null then
     select coalesce(jsonb_agg(to_jsonb(m) order by m.id), '[]'::jsonb) into v_marks from public.tt_marks m where m.grading_id = any(gids);
     delete from public.tt_marks where grading_id = any(gids);
-    insert into public.tt_marks (owner, grading_id, session_no, seq, result, answer, at, taught, score, deduct)
-    select m.owner, m.grading_id, m.session_no, (e->>'seq')::int, m.result, m.answer, m.at, coalesce(m.taught, false), m.score, m.deduct
+    insert into public.tt_marks (owner, grading_id, session_no, seq, result, answer, at, taught, starred, score, deduct)
+    select m.owner, m.grading_id, m.session_no, (e->>'seq')::int, m.result, m.answer, m.at, coalesce(m.taught, false), coalesce(m.starred, false), m.score, m.deduct
       from jsonb_populate_recordset(null::public.tt_marks, v_marks) m
       join jsonb_array_elements(p_layout) e on (e->>'from')::int = m.seq
      order by m.id, (e->>'seq')::int;

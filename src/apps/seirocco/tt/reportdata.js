@@ -250,7 +250,7 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
     const byRound = new Map();
     for (const [r, m] of keepRounds(rm, g.id, chosen)) {
       const mm = new Map();
-      for (const [seq, x] of m) mm.set(seq, { result: x.result, taught: !!x.taught, day: localDay(x.at) });
+      for (const [seq, x] of m) mm.set(seq, { result: x.result, taught: !!x.taught, starred: !!x.starred, day: localDay(x.at) });
       byRound.set(r, mm);
     }
     // 매쓰플랫에서도 채점해 외부 보고서에 이미 들어간 프린트 — 학습량에서는 뺀다
