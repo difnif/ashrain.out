@@ -1,5 +1,5 @@
 // 개념 화면 레이아웃 점검 — 휴대폰 세로·가로, 태블릿, 데스크톱에서 오른쪽이 잘리거나 튀어나오는 곳을 찾는다.
-//   node tests/smoke/concept-layout.smoke.mjs [--quick] [--shots] [--only=stress|elem|list|practice|majors|theme]
+//   node tests/smoke/concept-layout.smoke.mjs [--quick] [--shots] [--only=stress|elem|defs|list|practice|majors|theme]
 // 준비: `npx vite build` (dist/ 필요) · playwright(전역) + Chromium. Supabase 는 모의 응답으로 바꾼다.
 // 재는 것
 //   page   문서 가로 넘침(document.scrollWidth > clientWidth) — 화면이 옆으로 밀리는 것
@@ -33,8 +33,18 @@ const ELEM = fs.readdirSync(path.join(ROOT, "public/concepts/elem")).filter((f) 
   .flatMap((f) => JSON.parse(fs.readFileSync(path.join(ROOT, "public/concepts/elem", f), "utf8")))
   .map((c) => ({ id: c.id, unit_id: c.unitId, title: c.title, subtitle: c.subtitle || "", sort_order: c.order, blocks: c.blocks,
     cover: null, ext_panels: null, ext_figure: null }));
-const ROWS = new Map([[STRESS.id, STRESS], ...ELEM.map((c) => [c.id, c])]);
-const LIST = [STRESS, ...FX.siblings, ...ELEM].map(({ id, unit_id, title, subtitle, sort_order }) => ({ id, unit_id, title, subtitle, sort_order }));
+// 「📘 교과서 정의」 단락(public/concept-defs/*.json · defgen/) — 개념마다 가짜 본문(왜 필요할까? · 핵심 정의 · 이렇게 해요)에 끼워 그린다(--only=defs)
+const DEF_DIR = path.join(ROOT, "public/concept-defs");
+const DEFS = (fs.existsSync(DEF_DIR) ? fs.readdirSync(DEF_DIR).filter((f) => f.endsWith(".json")).sort() : [])
+  .flatMap((f) => Object.keys(JSON.parse(fs.readFileSync(path.join(DEF_DIR, f), "utf8")).items).map((id, i) => ({
+    id, unit_id: f.replace(/\.json$/, ""), title: `정의 점검 ${id}`, subtitle: "", sort_order: 900 + i, cover: null, ext_panels: null, ext_figure: null,
+    blocks: [
+      { id: "b1", type: "text", label: "왜 필요할까?", icon: { kind: "emoji", value: "🤔" }, style: { size: "md", tone: "amber", width: "full" }, lines: ["교과서 정의 단락이 들어갈 자리를 점검해요."] },
+      { id: "b2", type: "definition", term: "낱말", text: "뜻", style: { size: "md", tone: "teal", width: "full" } },
+      { id: "b3", type: "text", label: "이렇게 해요", style: { size: "md", tone: "slate", width: "full" }, lines: ["본문"] },
+    ] })));
+const ROWS = new Map([[STRESS.id, STRESS], ...ELEM.map((c) => [c.id, c]), ...DEFS.map((c) => [c.id, c])]);
+const LIST = [STRESS, ...FX.siblings, ...ELEM, ...DEFS].map(({ id, unit_id, title, subtitle, sort_order }) => ({ id, unit_id, title, subtitle, sort_order }));
 
 // 예제·유제 — 긴 낱말 · 긴 보기
 const PSET = {
@@ -302,6 +312,31 @@ async function shot(page, name) {
         }
         await ctx.close();
       }
+    }
+
+    // 2-1) 「📘 교과서 정의」 단락 — 개념마다(접기 칸 · 표를 모두 펼쳐) 좁은 세로 · 가로 · 태블릿, 두 테마
+    if (want("defs") && DEFS.length) {
+      const dv = (QUICK ? [[280, 653], [667, 375]] : [[280, 653], [320, 568], [375, 667], [667, 375], [768, 1024]]).map(([w, h]) => ({ w, h, mobile: true }));
+      let missing = 0;
+      for (const theme of ["dark", "light"]) for (const view of dv) {
+        const { ctx, page } = await newPage(view, theme);
+        await page.goto(`${base}/walking#/c/${DEFS[0].id}`);
+        for (const c of DEFS) {
+          await page.evaluate((id) => { location.hash = `#/c/${id}`; }, c.id);
+          await page.waitForFunction((t) => document.querySelector(".cv-title")?.textContent === t, c.title, { timeout: 10000 }).catch(() => {});
+          const got = await page.waitForFunction(() => [...document.querySelectorAll(".cv-label")].some((h) => /^교과서 정(의|리)$/.test(h.textContent)), null, { timeout: 8000 }).then(() => true).catch(() => false);
+          if (!got) { missing++; findings.push({ scope: "defs:" + c.id, view: `${view.w}x${view.h}`, theme, state: "단락", bad: ["교과서 정의 단락이 안 보임"], n: 1 }); continue; }
+          await openAll(page);
+          record("defs:" + c.id, view, theme, "펼침", await audit(page));
+          if (SHOTS) {   // 단락 사진(첫 개념)과, 표가 있는 개념은 표만 따로
+            if (c === DEFS[0]) await shot(page, `defs-${c.id}-${theme}-${view.w}x${view.h}`);
+            const tb = page.locator("section", { has: page.locator(".cv-label", { hasText: /^교과서 정(의|리)$/ }) }).locator(".cv-table");
+            if (await tb.count()) { fs.mkdirSync(SHOT_DIR, { recursive: true }); await tb.first().screenshot({ path: path.join(SHOT_DIR, `defs-table-${c.id}-${theme}-${view.w}x${view.h}.png`) }).catch(() => {}); }
+          }
+        }
+        await ctx.close();
+      }
+      console.log(`교과서 정의 단락 ${DEFS.length}개 × ${dv.length}화면 × 2테마 — 안 보임 ${missing}`);
     }
 
     // 3) 개념 목록 · 4) 예제·유제

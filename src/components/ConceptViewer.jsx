@@ -9,6 +9,7 @@ import ReviewMode from "./ReviewMode";
 import FeatureBar, { FbAct } from "./FeatureBar";
 import { getRecentConcepts, recentIds, pushRecentConcept } from "../lib/review";
 import { avForBlock, avMarker } from "../lib/conceptAv";
+import { defBlockFor, withDefBlock } from "../lib/conceptDefs";
 import { CONCEPT_UNIT_NAMES } from "../lib/items";
 
 // 움직이는 예시(해설 액자와 같은 판서 재생기) — 예시가 붙은 단락이 있을 때만 그림 엔진을 받는다
@@ -468,8 +469,9 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
 
   const load = useCallback(async () => {
     try {
-      const [c, q] = await Promise.all([getConcept(conceptId), getAdoptedQna(conceptId)]);
-      setConcept(c); setQna(q);
+      const [c, q, def] = await Promise.all([getConcept(conceptId), getAdoptedQna(conceptId), defBlockFor(conceptId)]);
+      // 「📘 교과서 정의」 단락(public/concept-defs/<학기>.json — defgen 생성기)을 핵심 정의 뒤에 끼운다(lib/conceptDefs.js)
+      setConcept(c && def ? { ...c, blocks: withDefBlock(c.blocks, def) } : c); setQna(q);
       if (c) {
         // 홈 "이어서" 카드용 — 마지막으로 본 개념
         try { localStorage.setItem("ash.lastConcept", JSON.stringify({ id: c.id, title: c.title, at: Date.now() })); } catch { /* 무시 */ }
