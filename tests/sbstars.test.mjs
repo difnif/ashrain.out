@@ -14,6 +14,7 @@
 //      걸을 수 있는 곳이고 두 팀에 공평(원점 대칭), 도로 밖 빈터는 못 걷는다.
 //  10) 스터디룸 연산 문제: 초1 ~ 중3 아홉 학년 × 난이도 — 정답이 정수이고, 따로 적은 식(e)을 계산하면 정답과 같다. 학년 범위 표시.
 //  10b) 도서관 활용 문제(문장제): 열두 학년 × 난이도 — 정답이 정수이고 식(e)과 같다, 물음표로 끝나는 문장, 숫자 뒤 조사(3으로 · 2로).
+//  12) 빈터 채우기: 광장 넷 · 쉼터 열둘 · 변 위 발사대 열둘 · 격납고 여덟 · 장치 28 · 풍경 — 좌우 대칭, 셔틀 짝, 도로에서 걸어 닿음, 정글 · 통제 구역과 떨어짐, 풍경은 못 걷는 땅.
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -170,8 +171,8 @@ for (const key of ["std", "mega"]) {
   ok(kinds.v5 === 6 && kinds.c6 === 1 && kinds.i4 === 6 && kinds.m4 === 6, "9 꼭짓점 차수 5(대각선 3 + 변 2) · 가운데 6 · 별 안쪽 꼭짓점 4 · 별 안쪽 변 가운데 4");
   const E = H.segs.filter((s0) => s0.edge);
   ok(E.length === 6 && E.every((s0) => Math.abs(s0.len - R) < 1e-9 && H.nodes[s0.a].kind === "v" && H.nodes[s0.b].kind === "v" && Math.abs(((s0.b - s0.a + 6) % 6) - 1) < 1e-9) && E.every((s0) => W[s0.id] === H.W0E), `9 육각형의 변 여섯도 도로 — 이웃 꼭짓점끼리, 길이 ${R}, 처음 폭 ${H.W0E}`);
-  let eOk = true; for (const s0 of E) for (let t = 0.1; t <= 0.9; t += 0.02) { const x = s0.x0 + (s0.x1 - s0.x0) * t, y = s0.y0 + (s0.y1 - s0.y0) * t, nx = -s0.uy, ny = s0.ux; if (!SB.hexWalk(x, y, 0.45, W, null) || SB.hexWalk(x + nx * 1.7, y + ny * 1.7, 0.45, W, null) || SB.hexWalk(x - nx * 1.7, y - ny * 1.7, 0.45, W, null)) eOk = false; }
-  ok(eOk, "9 변 도로 — 가운데 줄은 끝까지 걷고, 폭(2.6칸) 밖은 안쪽 · 바깥쪽 모두 막힌다");
+  let eOk = true; for (const s0 of E) for (let t = 0.1; t <= 0.9; t += 0.02) { const x = s0.x0 + (s0.x1 - s0.x0) * t, y = s0.y0 + (s0.y1 - s0.y0) * t, nx = -s0.uy, ny = s0.ux; const off = (d) => SB.hexWalk(x + nx * d, y + ny * d, 0.45, W, null) && !SB.fillAt(x + nx * d, y + ny * d, 0); if (!SB.hexWalk(x, y, 0.45, W, null) || off(1.7) || off(-1.7)) eOk = false; }
+  ok(eOk, "9 변 도로 — 가운데 줄은 끝까지 걷고, 폭(2.6칸) 밖은 안쪽 · 바깥쪽 모두 막힌다(발사대 · 격납고 자리 · 광장 길은 빼고)");
   ok(H.OUT > H.WMAX / 2 && Math.abs(H.ap2 - (H.ap + H.OUT)) < 1e-9 && SB.MAPS.hex.y1 === H.ap2 && SB.MAPS.hex.x1 === H.R2 && SB.hexWalk(0, H.ap + 1, 0.45, W.map(() => H.WMAX), null) && !SB.hexWalk(0, H.ap2 + 0.2, 0.45, W.map(() => H.WMAX), null), `9 변 도로는 반쯤 육각형 밖 — 바깥 테두리 ${H.OUT.toFixed(2)}칸까지 걷고(넓힌 도로 위) 그 밖은 막힌다`);
   ok(H.segs.every((s0) => s0.len > 1e-6 && Math.abs(Math.hypot(s0.ux, s0.uy) - 1) < 1e-9), "9 도로 조각 길이 > 0, 방향 단위벡터");
   const mirror = (id) => { const n0 = H.nodes[id]; return H.nodeAt(-n0.x, -n0.y); };
@@ -265,6 +266,39 @@ for (const key of ["std", "mega"]) {
     const tr = T.W.find((w) => w.kind === "trunk"), c1 = cen(tr.P); ok(SB.terLos(c1[0] - 3, c1[1], c1[0] + 3, c1[1]) && !SB.shotSolid(c1[0], c1[1]), "11 나무줄기는 시야 · 탄을 막지 않는다");
     const f = T.FO[0], fc = cen(f.P); ok(SB.forestAt(fc[0], fc[1]) === f && !SB.forestAt(fc[0] + 30, fc[1] + 30 > 100 ? 0 : fc[1] + 30), "11 벨만의 숲 찾기"); }
   ok(SB.curAt(0, -20) && SB.curAt(0, -20).vy > 0 && SB.waterAt(0, -42 + 7) && SB.waterAt(0, -42 + 7).slow < 1 && SB.terWalk(0, -42, .2) === 0, "11 릴라바티 연못 — 얕은 물은 느리고 가운데 깊은 곳은 못 들어가며, 베르누이 물살은 가운데(위) 쪽으로 민다");
+}
+// 12) 빈터 채우기 — 광장 넷 · 쉼터 열둘 · 변 위 발사대 열둘 · 격납고 여덟 · 둘레 풍경
+{
+  const H = SB.HEX, F = SB.FILL, W0 = SB.hexWidths(), Wm = W0.map(() => H.WMAX), wk = (x, y, W) => SB.hexWalk(x, y, .45, W || W0, null);
+  const clear = F.Z.filter((z) => z.k === "clear"), nook = F.Z.filter((z) => z.k === "nook"), pad = F.Z.filter((z) => z.k === "pad");
+  ok(clear.length === 4 && nook.length === 12 && pad.length === 20 && F.LN.length === 12 && F.HG.length === 8 && F.SP.length === 28, `12 광장 ${clear.length} · 쉼터 ${nook.length} · 발사대 ${F.LN.length} · 격납고 ${F.HG.length} · 장치 ${F.SP.length}`);
+  const cnt = {}; for (const sp of F.SP) cnt[sp.k] = (cnt[sp.k] || 0) + 1;
+  ok(cnt.heal === 8 && cnt.ult === 8 && cnt.bike === 4 && cnt.shut === 4 && cnt.buffA === 2 && cnt.buffP === 2, `12 회복 샘 ${cnt.heal} · 필살기 충전소 ${cnt.ult} · 자전거 ${cnt.bike} · 셔틀 정류장 ${cnt.shut} · 방패 ${cnt.buffA} · 지렛대 ${cnt.buffP}`);
+  ok(new Set(clear.map((z) => z.name)).size === 4 && clear.every((z) => ["데카르트 광장", "파스칼 광장", "라이프니츠 광장", "페르마 광장"].includes(z.name)), "12 광장 이름 — 데카르트 · 파스칼(우리 쪽) · 라이프니츠 · 페르마(상대 쪽)");
+  // 좌우 대칭(양 팀 공평)
+  const mz = F.Z.every((z) => F.Z.some((o) => Math.abs(o.cx + z.cx) < .01 && Math.abs(o.cy - z.cy) < .01 && o.k === z.k && o.r === z.r && (o.pk || "") === (z.pk || "") && o.ent.length === z.ent.length));
+  const ms = F.SP.every((a) => F.SP.some((b) => Math.abs(a.x + b.x) < .01 && Math.abs(a.y - b.y) < .01 && a.k === b.k));
+  const md = (L) => L.every((a) => L.some((b) => Math.abs(a.x + b.x) < .01 && Math.abs(a.y - b.y) < .01));
+  ok(mz && ms && md(F.LN) && md(F.HG) && md(F.DEC), "12 광장 · 쉼터 · 장치 · 발사대 · 격납고 · 풍경 모두 좌우 대칭");
+  const sh = F.SP.filter((p) => p.k === "shut");
+  ok(sh.every((a) => { const b = F.SP[a.pair]; return b && b.k === "shut" && b.pair === a.id && Math.abs(a.x + b.x) < .01 && Math.abs(a.y - b.y) < .01; }), "12 셔틀 노선 — 위(데카르트 ↔ 라이프니츠) · 아래(파스칼 ↔ 페르마), 서로 짝");
+  // 변마다 장치 셋 이상(위 · 아래 변은 넷), 자리는 변 안쪽
+  const bySeg = {}; for (const o of F.LN.concat(F.HG)) bySeg[o.seg] = (bySeg[o.seg] || 0) + 1;
+  const eSeg = H.segs.filter((s0) => s0.edge);
+  ok(eSeg.every((s0) => bySeg[s0.id] >= 3) && eSeg.filter((s0) => bySeg[s0.id] === 4).length === 2 && pad.every((z) => SB.inHex(z.cx, z.cy, z.r - .01)), "12 육각형 변 여섯마다 발사대 · 격납고 3개 이상(위 · 아래 변 4개), 모두 변 안쪽");
+  // 도로에서 들어가 가운데 · 장치까지 걸어 닿는다(처음 폭)
+  let entOk = true, seg0 = true; for (const z of F.Z) for (const e of z.ent) { if (SB.segDist(e.ox, e.oy, H.segs[e.seg]) > 1e-6) seg0 = false; for (let t = 0; t <= 1; t += .02) { if (!wk(e.ox + (e.ix - e.ox) * t, e.oy + (e.iy - e.oy) * t)) entOk = false; if (!wk(e.ix + (z.cx - e.ix) * t, e.iy + (z.cy - e.iy) * t)) entOk = false; } }
+  ok(seg0 && entOk, "12 광장 · 쉼터 · 발사대 자리 — 입구는 도로 한가운데, 도로 → 안쪽 → 가운데까지 곧게 걷는다");
+  ok(F.SP.every((p) => wk(p.x, p.y) && SB.fillAt(p.x, p.y) && SB.fillAt(p.x, p.y).id === p.z) && F.LN.concat(F.HG).every((o) => wk(o.x, o.y) && SB.fillAt(o.x, o.y).id === o.z && SB.fillAt(o.x, o.y).k === "pad"), "12 장치 자리는 모두 걸을 수 있고, 그 구역을 찾는다");
+  // 정글 · 스터디룸 · 포탑 자리 · 수학자 광장과 겹치지 않는다
+  let apart = true; for (const z of F.Z) for (const p of z.parts) { const pts = p.c ? Array.from({ length: 24 }, (_, i) => [p.x + Math.cos(i * Math.PI / 12) * p.r, p.y + Math.sin(i * Math.PI / 12) * p.r]) : Array.from({ length: 11 }, (_, i) => [p.x0 + (p.x1 - p.x0) * i / 10, p.y0 + (p.y1 - p.y0) * i / 10]);
+    for (const [x, y] of pts) { if (SB.quadAt(x, y)) apart = false; for (const q of H.rooms) if (Math.hypot(x - q.x, y - q.y) < H.ZONE_R) apart = false; for (const q of H.sites) if (Math.hypot(x - q.x, y - q.y) < H.PAD_R + 1) apart = false; for (const pk of H.pockets) if (Math.hypot(x - pk.plaza.x, y - pk.plaza.y) < pk.plaza.r + 2) apart = false; } }
+  ok(apart, "12 광장 · 쉼터 · 발사대 자리는 정글 칸 · 스터디룸 통제 구역 · 포탑 자리 · 수학자 광장에서 떨어져 있다");
+  // 풍경(나무 · 덤불 · 바위 · 꽃)은 걸을 수 없는 빈 땅에만 — 도로를 끝까지 넓히고 수학자 광장을 열어도
+  const decOk = F.DEC.every((d) => SB.inHex(d.x, d.y, 0) && !SB.hexWalk(d.x, d.y, .45, Wm, { top: true, bot: true }) && !SB.quadAt(d.x, d.y));
+  ok(F.DEC.length > 200 && decOk, `12 둘레 풍경 ${F.DEC.length}개 — 모두 걸을 수 없는 빈 땅(도로 최대 폭 · 열린 광장과도 떨어짐)`);
+  const big = clear[0], tri = big.tri.map((i) => H.nodes[i]), inTri = SB.inTri(big.cx, big.cy, tri.map((n0) => [n0.x, n0.y]));
+  ok(inTri && Math.abs(big.ent.find((e) => e.edge).ox - (tri[0].x + tri[1].x) / 2) < .01, "12 광장은 옆 삼각형의 내심 — 변 쪽 길은 변의 한가운데(격납고)로 나간다");
 }
 // 10) 스터디룸 연산 문제
 {
