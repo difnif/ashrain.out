@@ -365,3 +365,9 @@
 .tt-root .rp-rules label{display:flex;flex-direction:column;gap:4px;font-size:14px}
 .tt-root .rp-rules .row label{flex-direction:row;align-items:center;gap:4px}
 .tt-root .rp-rules textarea,.tt-root .rp-rules input:not([type]){width:100%;border:1.5px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px}
+/* 월별 테스트 (tests.js) */
+.tt-root .ts-head{gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.tt-root .ts-head input[type=number],.tt-root .ts-head input[type=date],.tt-root .ts-tbl input:not([type=checkbox]){padding:4px 6px;border:1.5px solid var(--line);border-radius:7px}
+.tt-root .ts-tbl input::placeholder{color:#94a3b8}
+.tt-root .ts-trend td{text-align:center;min-width:72px}.tt-root .ts-trend td:first-child{text-align:left}
+.tt-root .ts-trend hr,.tt-root #rpTests hr{border:0;border-top:1px dashed var(--line);margin:3px 0}

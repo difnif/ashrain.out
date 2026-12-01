@@ -93,6 +93,35 @@ function pageOverview(d, n) {
   ${foot(n)}</section>`;
 }
 
+// 최근 6개월 테스트 — 달마다 대표 테스트(그달 첫 테스트) 점수를 백분율로 잇고, 아래에 이름 · 점수 · 석차(숨김이 아니면)
+export function testChart(trend, hideRank = false, w = 640, h = 150) {
+  const pts = trend.map((m, i) => ({ i, m, it: m.items[0] || null }));
+  const X = (i) => 30 + (i + 0.5) * ((w - 40) / trend.length), Y = (p) => 18 + (1 - p / 100) * (h - 48);
+  let g = "";
+  for (const p of [0, 50, 100]) g += `<line x1="26" x2="${w - 6}" y1="${Y(p)}" y2="${Y(p)}" stroke="${C.line}" ${p === 50 ? 'stroke-dasharray="3 3"' : ""}/><text x="22" y="${Y(p) + 3}" font-size="8" text-anchor="end" fill="${C.mute}">${p}</text>`;
+  const ok = pts.filter((p) => p.it && p.it.pct != null);
+  if (ok.length > 1) g += `<polyline points="${ok.map((p) => `${X(p.i).toFixed(1)},${Y(p.it.pct).toFixed(1)}`).join(" ")}" fill="none" stroke="${C.prints}" stroke-width="2"/>`;
+  for (const p of pts) {
+    const x = X(p.i);
+    g += `<text x="${x}" y="${h - 14}" font-size="9.5" text-anchor="middle" fill="${C.ink}">${+p.m.month.slice(5, 7)}월</text>`;
+    if (!p.it) { g += `<text x="${x}" y="${h - 3}" font-size="7.5" text-anchor="middle" fill="${C.mute}">테스트 없음</text>`; continue; }
+    if (p.it.absent) { g += `<text x="${x}" y="${Y(50)}" font-size="8.5" text-anchor="middle" fill="${C.mute}">결시</text>`; continue; }
+    if (p.it.pct == null) continue;
+    g += `<circle cx="${x}" cy="${Y(p.it.pct)}" r="3.6" fill="#fff" stroke="${C.prints}" stroke-width="2"/>`;
+    g += `<text x="${x}" y="${Y(p.it.pct) - 7}" font-size="9.5" font-weight="700" text-anchor="middle" fill="${C.ink}">${p.it.score}${p.it.max !== 100 ? `/${p.it.max}` : "점"}</text>`;
+    const r = !hideRank && !p.it.hideRank && p.it.rank ? `${p.it.rank}/${p.it.total}등` : "";
+    if (r) g += `<text x="${x}" y="${h - 3}" font-size="8" text-anchor="middle" fill="${C.mute}">${r}</text>`;
+  }
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="최근 6개월 테스트 점수">${g}</svg>`;
+}
+function testBox(d) {
+  const tr = d.tests;
+  if (!tr || !tr.some((m) => m.items.length)) return "";
+  const names = tr.flatMap((m) => m.items.map((it) => ({ m: m.month, it })));
+  return `<div class="box"><h3>최근 6개월 테스트</h3>${testChart(tr, d.hideRank)}
+    <p class="note">${names.map(({ m, it }) => (it.name.includes(`${+m.slice(5, 7)}월`) ? esc(it.name) : `${+m.slice(5, 7)}월 ${esc(it.name)}`)).join(" · ")}. 점수 높이는 만점에 대한 비율로 맞췄어요.</p></div>`;
+}
+
 // 수업 흐름: 풀기 → 채점 · 다시 풀기 → 고침 → 오답 모아 다시 내기
 function flowBox(s) {
   const sh = s.sheets || { n: 0, wrong: 0, retried: 0 }, r = s.rates;
@@ -107,7 +136,8 @@ function flowBox(s) {
 function pageClass(d, n) {
   const s = d.summary;
   const mp = d.mainPrints || [];
-  return `<section class="page">${head(d, true)}
+  return `<section class="page${testBox(d) ? " tight" : ""}">${head(d, true)}
+  ${testBox(d)}
   <div class="box"><h3>집중 학습</h3><div class="focus">
     ${s.focus.length ? s.focus.map((f) => `<div class="fc"><b>${esc(f.name)}</b><span>${f.n}문항 연습</span>
       <div class="arrow"><em>${pct(f.first)}</em><small>처음</small>${f.final != null ? `<span>→</span><em class="up">${pct(f.final)}</em><small>마지막</small>` : ""}</div></div>`).join("")
@@ -189,7 +219,7 @@ function pageSelfParent(d, n) {
 const blankPage = (d, n) => `<section class="page">${head(d, true)}<div class="blank">메모 — 다음 장(자가진단 용지)이 앞뒤 한 장이 되도록 비워 둔 쪽이에요.</div>${foot(n)}</section>`;
 
 // d = {title, code, student:{name, grade}, period:{start, end}, summary, months, mainPrints, excerpts:[{img, title, label, reason, reason_ko, cap}],
-//      comment, research:[…], selfcheck, method}
+//      comment, research:[…], selfcheck, method, tests(최근 6개월, testcore.studentTrend), hideRank}
 export function reportPages(d) {
   const pages = [];
   const add = (fn) => pages.push(fn(pages.length + 1));
@@ -248,6 +278,7 @@ table{border-collapse:collapse}
 .cmp .nm{max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cmp small{color:${C.mute};font-size:7pt}
 .mps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .mp{display:flex;flex-direction:column;gap:2px;font-size:8pt}.mp img,.mp .noth{width:100%;height:64mm;object-fit:cover;object-position:top;border:1px solid ${C.line};border-radius:6px;background:${C.soft}}
+.tight .mp img,.tight .mp .noth{height:50mm}
 .mp .noth{display:flex;align-items:center;justify-content:center;color:${C.mute}}.mp b{font-size:8.5pt;line-height:1.3}.mp span{color:${C.mute}}
 .exs{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:79mm;gap:7px}
 .ex{margin:0;border:1px solid ${C.line};border-radius:9px;padding:6px 8px;display:flex;flex-direction:column;overflow:hidden}
