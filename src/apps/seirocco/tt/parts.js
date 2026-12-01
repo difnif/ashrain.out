@@ -119,3 +119,50 @@ export function relayout(rows, plan) {
   }
   return out.map((r, i) => ({ seq: i + 1, ...r }));
 }
+
+// ── 예전 프린트 다시 읽기(보고서 인계 ② · ⑤) — PC에서 옮겨 온 변환 프린트처럼 문항 자리 · 유형 이름이 빈 것을 채운다
+// 문항 자리: 시험지에서 찾은 번호와 칸(found: [{label, n, kind, page, bbox}]) → 줄마다 {seq, page, bbox}. 하위 문제 줄(「3 (1)」)은 문제 3의 자리.
+// 시험지에서 찾은 번호가 그 프린트 문제 수의 80%가 안 되면(번호를 잘못 읽었을 수 있음) 아무것도 채우지 않는다(ok: false).
+export function matchBoxes(rows, found) {
+  const key = (s) => String(s || "").replace(/\s+/g, "");
+  const byLab = new Map(), byNum = new Map();
+  for (const f of found || []) {
+    if (!byLab.has(key(f.label))) byLab.set(key(f.label), f);
+    if (f.kind === "num" && f.n != null && !byNum.has(f.n)) byNum.set(f.n, f);
+  }
+  const hits = [], missing = [], bases = new Set();
+  for (const r of rows || []) {
+    const base = splitLabel(r.label || String(r.seq)).base;
+    bases.add(key(base));
+    const f = byLab.get(key(base)) || (/^\d+$/.test(base) ? byNum.get(Number(base)) : null);
+    if (f) hits.push({ seq: r.seq, page: f.page, bbox: f.bbox });
+    else missing.push(r.label || String(r.seq));
+  }
+  const hitBases = new Set((rows || []).filter((r) => hits.some((h) => h.seq === r.seq)).map((r) => key(splitLabel(r.label || String(r.seq)).base)));
+  const ok = bases.size > 0 && hitBases.size >= Math.ceil(bases.size * 0.8);
+  return ok ? { ok, hits, missing } : { ok, hits: [], missing: (rows || []).map((r) => r.label || String(r.seq)) };
+}
+// 유형 이름: 매쓰플랫 원본에서 읽은 문항(parsed: [{no, tag, rate, hash}]) → 유형 이름이 빈 줄마다 {seq, tag, rate}.
+// 문항 그림 지문(hash)이 같은 것으로 맞추고, 원본 문항 수가 그 프린트의 원본 번호(src_no) 수와 같으면(원본이 하나인 프린트) 번호로도 맞춘다.
+// 그 프린트의 원본인지: 지문이 반 넘게 같거나, 문항 수가 같고 지문이 4분의 1 넘게 같을 때(PC가 만든 지문은 그림을 읽는 방법이 달라 일부만 같을 수 있음).
+// 지문이 없으면 문항 수가 같을 때만 — 다른 파일을 올리면 채우지 않는다.
+export function matchTags(rows, parsed, { single = true } = {}) {
+  const P = parsed || [], R = rows || [];
+  const byHash = new Map(), byNo = new Map();
+  for (const p of P) { if (p.hash && !byHash.has(p.hash)) byHash.set(p.hash, p); if (p.no != null && !byNo.has(Number(p.no))) byNo.set(Number(p.no), p); }
+  const nos = new Set(R.map((r) => String(r.src_no ?? "").trim()).filter(Boolean));
+  const countMatch = single && nos.size > 0 && nos.size === P.length;
+  let same = 0, cmp = 0;
+  const hasHash = P.some((p) => p.hash);
+  for (const r of R) { const h = baseHash(r.hash); if (h && hasHash) { cmp++; if (byHash.has(h)) same++; } }
+  const rate = cmp ? same / cmp : 0;
+  const ok = cmp ? rate >= 0.5 || (rate >= 0.25 && countMatch) : countMatch;
+  const hits = [];
+  if (ok) for (const r of R) {
+    const h = baseHash(r.hash);
+    const p = (h && byHash.get(h)) || (countMatch && r.src_no != null && r.src_no !== "" ? byNo.get(Number(r.src_no)) : null);
+    if (!p || !p.tag || String(r.tag || "").trim()) continue;
+    hits.push({ seq: r.seq, tag: p.tag, rate: String(p.rate || "").replace("정답률", "").trim() });
+  }
+  return { ok, hits, same, cmp, countMatch };
+}

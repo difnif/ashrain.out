@@ -10,6 +10,7 @@ import {
 import { groupProblems, relayout, partsFromAnswer, splitLabel, partLabel, baseHash } from "./parts";
 import { pointsMap, partPointsOf, gradingScores, scoreBrief, itemScore, roundPts } from "./score";
 
+import { matchBoxes, matchTags } from "./parts";             // 예전 프린트 다시 읽기(문항 자리 · 유형 이름)
 const engine = () => import("./engine/index.js");
 const CLASS_KINDS = ["used", "graded", "reviewed", "homework"];
 
@@ -1598,6 +1599,11 @@ export async function api(path, body) {
     return printBriefs(prints);
   }
   if ((m = /^prints\/([A-Za-z0-9-]+)\/parts$/.exec(p))) return printParts(m[1], post ? body : null);
+  // 예전 프린트 다시 읽기(보고서 인계 ② · ⑤) — 채울 것 목록 · 문항 자리(시험지에서) · 유형 이름(매쓰플랫 원본에서, 한 프린트 · 맞는 프린트 찾아서)
+  if (p === "prints/fix" && !post) return fixList();
+  if ((m = /^prints\/([A-Za-z0-9-]+)\/boxes$/.exec(p)) && post) return fillBoxes(m[1]);
+  if ((m = /^prints\/([A-Za-z0-9-]+)\/tags$/.exec(p)) && post) return fillTags(m[1], body.upload);
+  if (p === "prints/tags" && post) return fillTagsAny(body.upload);
   if ((m = /^prints\/([A-Za-z0-9-]+)\/(restore|purge|unshelve)$/.exec(p))) {
     const pr = await printRow(m[1]);
     if (!pr) throw new Error("그런 코드의 프린트가 없어요");
@@ -1909,6 +1915,74 @@ async function pagesOf(pdfRel, n) {
 }
 
 // 엔진에 넘기는 손잡이
+// ── 예전 프린트 다시 읽기 ─────────────────────────────────────────────
+// 채울 것: 문항 자리(page · bbox)가 빈 문항이 있는 프린트(시험지 PDF가 있는 것) · 유형 이름(tag)이 빈 매쓰플랫 변환 프린트
+async function fixList() {
+  const prints = must(await T("tt_prints").select("id,code,title,kind,files,sources").eq("shelf", "active").order("id", { ascending: false }).limit(500));
+  const ids = prints.map((x) => x.id);
+  const items = ids.length ? await all(() => T("tt_print_items").select("print_id,tag,bbox").in("print_id", ids)) : [];
+  const by = new Map(ids.map((id) => [id, { n: 0, nobox: 0, notag: 0 }]));
+  for (const it of items) { const o = by.get(it.print_id); o.n++; if (!it.bbox) o.nobox++; if (!String(it.tag || "").trim()) o.notag++; }
+  const row = (x) => ({ code: x.code, code_fmt: fmtCode(x.code), title: x.title, kind: x.kind, n: by.get(x.id).n });
+  return {
+    boxes: prints.filter((x) => x.files && x.files.sheet && by.get(x.id).nobox > 0).map((x) => ({ ...row(x), missing: by.get(x.id).nobox })),
+    tags: prints.filter((x) => x.kind === "mathflat" && by.get(x.id).notag > 0).map((x) => ({ ...row(x), missing: by.get(x.id).notag, sources: (x.sources || []).length })),
+  };
+}
+// 문항 자리 — 시험지 PDF에서 번호와 칸을 찾아 자리가 빈 문항에. 번호를 80% 넘게 못 찾으면 채우지 않음
+async function fillBoxes(code) {
+  const pr = await printRow(code);
+  if (!pr || pr.shelf === "deleted") throw new Error("그런 코드의 프린트가 없어요");
+  if (!(pr.files && pr.files.sheet)) throw new Error("시험지 PDF가 없어 문항 자리를 찾을 수 없어요");
+  const items = await itemsOf(pr.id);
+  const want = items.filter((it) => !it.bbox || !it.page);
+  if (!want.length) return { ok: true, code: pr.code, n: items.length, filled: 0, found: 0, missing: [] };
+  const found = await (await engine()).itemBoxes(await bytes(pr.files.sheet));
+  const r = matchBoxes(want, found);
+  for (const h of r.hits) must(await T("tt_print_items").update({ page: h.page, bbox: h.bbox }).eq("print_id", pr.id).eq("seq", h.seq));
+  log("items_reread", null, pr.id, { what: "boxes", code: pr.code, filled: r.hits.length, found: found.length, missing: r.missing.slice(0, 40) });
+  return { ok: r.ok, code: pr.code, n: items.length, want: want.length, filled: r.hits.length, found: found.length, missing: r.missing };
+}
+// 유형 이름 — 올린 매쓰플랫 원본 PDF에서 읽어, 그 프린트의 원본이 맞으면(문항 그림 지문) 유형 이름이 빈 문항에. 정답률도 비었으면 함께
+async function tagsInto(pr, items, got, file) {
+  const r = matchTags(items, got.items, { single: (pr.sources || []).length <= 1 });
+  if (!r.ok) return { ok: false, code: pr.code, same: r.same, cmp: r.cmp, filled: 0 };
+  for (const h of r.hits) {
+    const it = items.find((x) => x.seq === h.seq);
+    must(await T("tt_print_items").update({ tag: h.tag, ...(String(it.rate || "").trim() || !h.rate ? {} : { rate: h.rate }) }).eq("print_id", pr.id).eq("seq", h.seq));
+  }
+  log("items_reread", null, pr.id, { what: "tags", code: pr.code, filled: r.hits.length, same: r.same, cmp: r.cmp, file });
+  return { ok: true, code: pr.code, title: pr.title, same: r.same, cmp: r.cmp, filled: r.hits.length, n: items.length };
+}
+async function fillTags(code, upId) {
+  const pr = await printRow(code);
+  if (!pr || pr.shelf === "deleted") throw new Error("그런 코드의 프린트가 없어요");
+  const up = await takeUpload(upId);
+  const got = await (await engine()).readTags(up.bytes);
+  if (!got.items.length) throw new Error("이 PDF에서 매쓰플랫 문항을 못 찾았어요 — 매쓰플랫에서 받은 원본(문제지) PDF인지 봐 주세요");
+  const r = await tagsInto(pr, await itemsOf(pr.id), got, up.name);
+  if (!r.ok) throw new Error(`이 프린트의 원본이 아닌 것 같아요 — 문항 그림이 ${r.cmp}개 중 ${r.same}개만 같아요`);
+  return r;
+}
+// 여러 원본을 한꺼번에 — 파일마다 문항 그림이 가장 많이 같은 프린트(유형 이름이 빈 매쓰플랫 변환 프린트 가운데)를 찾아 채움
+async function fillTagsAny(upId) {
+  const up = await takeUpload(upId);
+  const got = await (await engine()).readTags(up.bytes);
+  if (!got.items.length) return { ok: false, file: up.name, why: "매쓰플랫 문항을 못 찾았어요" };
+  const hs = new Set(got.items.map((x) => x.hash).filter(Boolean));
+  const cands = (await fixList()).tags;
+  let best = null;
+  for (const c of cands) {
+    const pr = await printRow(c.code);
+    const items = await itemsOf(pr.id);
+    const same = items.filter((it) => it.hash && hs.has(baseHash(it.hash))).length;
+    if (!best || same > best.same) best = { pr, items, same };
+  }
+  if (!best || !best.same) return { ok: false, file: up.name, why: "문항 그림이 같은 프린트가 없어요(유형 이름이 빈 매쓰플랫 변환 프린트 가운데)" };
+  const r = await tagsInto(best.pr, best.items, got, up.name);
+  return r.ok ? { ...r, file: up.name } : { ok: false, file: up.name, code: best.pr.code, title: best.pr.title, why: `문항 그림이 ${r.cmp}개 중 ${r.same}개만 같아요` };
+}
+
 function ctx() {
   return { T, all, must, rpc, put, get, bytes, sign, remove, log, uid, takeUpload, ensureStudents, knownNames, printBrief, printRow, itemsOf, gradingDetail,
     wrongCandidates, printData, gradingData, studentData, newCode, normCode, fmtCode, guessLevel, safeName, cleanName, stripNames, nowIso, todayStr };
