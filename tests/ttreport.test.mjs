@@ -1,13 +1,14 @@
 // 강사도구 — 학부모 보고서: 외부 보고서 읽기 · 합산 · 발췌 후보 · 연구자료 · 문서 쪽수 (node --test tests/ttreport.test.mjs)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nameFromFile, parsePeriod, parseTypeLine, parseExtText, parseTypeTable, summarize, itemStates, keepRounds, monthSeries,
+import { nameFromFile, parsePeriod, parseTypeLine, parseExtText, parseTypeTable, summarize, itemStates, keepRounds, monthSeries, monthPlan, monthLine,
   pickCandidates, normBox, matchResearch, RATE_BAND, DIFF_BAND } from "../src/apps/seirocco/tt/reportcore.js";
 import { RESEARCH } from "../src/apps/seirocco/tt/research.js";
 import { parseMathflat, ownMonth } from "../src/apps/seirocco/tt/mfparse.js";
-import { draftComment, findAvoid, callName, DEFAULT_RULES } from "../src/apps/seirocco/tt/commentgen.js";
+import { draftComment, findAvoid, callName, DEFAULT_RULES, scopeSentence, putScope } from "../src/apps/seirocco/tt/commentgen.js";
 import { autoChoose, EXCERPT_PLANS, planOf, sameSheet } from "../src/apps/seirocco/tt/reportcore.js";
-import { reportPages, reportHtml, monthChart } from "../src/apps/seirocco/tt/reportdoc.js";
+import { reportBlocks, reportHtml, monthChart, SECTIONS, sectionOrder, emptySections, unitRows, bandUnits, corrOf } from "../src/apps/seirocco/tt/reportdoc.js";
+import { gradeToken, gradeOnly, gradeWords, unitGrade, placeRow, gradeBand, studyRange, studentAnchor, GRADES } from "../src/apps/seirocco/tt/curriculum.js";
 
 test("파일 이름 · 기간 읽기", () => {
   assert.equal(nameFromFile("2025년 7-8월 보고서_김희윤_김희윤.pdf"), "김희윤");
@@ -96,6 +97,23 @@ test("달마다 학습량", () => {
   assert.match(monthChart(ms), /<svg/);
 });
 
+test("달마다 푼 문항(꺾은선) — 한 달짜리 보고서는 한 점, 지난달은 등록한 보고서 · 기록에서", () => {
+  // 「지난달 1일 ~ 오늘」: 12월 초 이틀이 걸쳐도 11월 보고서 한 점(위 숫자 칸과 같은 수)
+  const p1 = { start: "2026-11-01", end: "2026-12-02" };
+  assert.deepEqual(monthPlan(p1), { oneMonth: true, own: "2026-11", first: "2026-11", months: ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"], past: ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10"] });
+  const rows = [{ day: "2026-11-07", src: "ext", n: 400 }, { day: "2026-12-01", src: "prints", n: 30 }, { day: "2026-10-28", src: "prints", n: 20 }];
+  const hist = new Map([["2026-09", { n: 380, from: "report" }], ["2026-10", { n: 410, from: "data" }]]);
+  const a = monthLine(rows, p1, { ext: 400, prints: 50, books: 0, total: 450 }, hist);
+  assert.deepEqual(a.map((m) => [m.month, m.n, m.cur, m.from]), [["2026-09", 380, false, "report"], ["2026-10", 410, false, "data"], ["2026-11", 450, true, "picks"]]);   // 앞쪽 빈 달은 뺌
+  assert.deepEqual(monthLine(rows, p1, { ext: 400, prints: 50, books: 0 }).map((m) => [m.month, m.n]), [["2026-11", 450]]);                                                      // 지난 기록이 없으면 한 점(섹션은 빠짐)
+  // 여러 달짜리 보고서는 기간의 달마다
+  const p3 = { start: "2026-09-01", end: "2026-11-30" };
+  assert.equal(monthPlan(p3).oneMonth, false); assert.deepEqual(monthPlan(p3).past, ["2026-06", "2026-07", "2026-08"]);
+  const b = monthLine([...rows, { day: "2026-09-10", src: "books", n: 15 }], p3, { ext: 400, prints: 50, books: 15 }, new Map([["2026-08", { n: 300, from: "report" }], ["2026-10", { n: 999, from: "data" }]]));
+  assert.deepEqual(b.map((m) => [m.month, m.n, m.cur]), [["2026-08", 300, false], ["2026-09", 15, true], ["2026-10", 20, true], ["2026-11", 400, true]]);     // 기간 안의 달은 고른 것으로
+  assert.equal(monthPlan({ start: "2026-12-20", end: "2027-01-25" }).own, "2027-01");                                                                          // 해 넘김
+});
+
 test("발췌 후보 — 고친 풀이가 먼저, 자리 없는 문항은 뒤로, 같은 문항은 한 번", () => {
   assert.deepEqual(normBox([0, 0, 595.28, 841.89], 0), [0, 0, 1, 1]);
   assert.equal(normBox(null), null);
@@ -136,28 +154,127 @@ test("연구자료 — 코멘트 낱말로 제안, 없으면 빈 목록", () => 
   for (const x of RESEARCH) { assert.ok(x.cite && x.gist && x.apply && x.cues.length, x.id); }
 });
 
-test("문서 — 자가진단 앞면은 홀수 쪽, 뒤에 학부모용 · 원천 이름은 안 나옴", () => {
+// 쪽 나누기(넘치면 다음 쪽 · 자가진단 학생용이 홀수 쪽)는 문서 안 스크립트가 브라우저에서 한다 — 여기서는 덩어리 · 차례 · 글자만 본다
+test("문서 — 섹션 덩어리 · 자가진단은 맨 뒤 고정 쪽 · 원천 이름은 안 나옴", () => {
   const s = summarize([{ totals: { n_items: 100, n_wrong: 20 }, types: [{ name: "기울기", n: 100, wrong: 20 }], sheets: [{ tag: "연산", name: "일차함수 연산", day: "2026-11-05", n: 60, rate: 80 }] }], [G()], []);
   const base = { title: "11월 학습 보고서", code: "7KQ3MP", student: { name: "김지민", grade: "중2" }, period: { start: "2026-11-01", end: "2026-12-01" },
-    summary: s, months: monthSeries([], "2026-12-01", 2), mainPrints: s.mainPrints, comment: "잘했어요", research: [RESEARCH[0]], selfcheck: true };
+    summary: s, months: monthSeries([], "2026-12-01", 2), mainPrints: s.mainPrints, comment: "잘했어요\n\n다음 달에도 이어 갑니다", research: [RESEARCH[0]] };
   const ex = (n) => Array.from({ length: n }, (_, i) => ({ img: "data:image/jpeg;base64,", title: "프린트", label: String(i + 1), reason: "fixed", reason_ko: "고친 풀이", cap: "설명" }));
-  for (const n of [0, 6, 10, 12, 18]) {
-    const pages = reportPages({ ...base, excerpts: ex(n) });
-    const sIdx = pages.findIndex((p) => p.includes("학생용"));
-    assert.equal(sIdx % 2, 0, `발췌 ${n}개: 학생용이 ${sIdx + 1}쪽`);
-    assert.ok(pages[sIdx + 1].includes("학부모님께 여쭙니다"));
-    assert.equal(sIdx + 2, pages.length);
-  }
+  const b = reportBlocks({ ...base, excerpts: ex(5) });
+  assert.equal(b.fixed.length, 2);                                 // 학생용 · 학부모용
+  assert.ok(b.fixed[0].includes("학생용") && b.fixed[1].includes("학부모님께 여쭙니다"));
+  const secs = [...new Set(b.flow.map((x) => x.sec))];
+  assert.deepEqual(secs, ["kpi", "grade", "focus", "flow", "prints", "excerpts", "comment", "research"]);   // 기본 차례, 자료 없는 것(달 · 관계 · 띠 · 테스트)은 빠짐
+  assert.equal(b.flow.filter((x) => x.sec === "excerpts").length, 1 + 3);                                     // 머리 + 두 개씩 세 줄
+  assert.equal(b.flow.find((x) => x.sec === "excerpts").keep, true);                                          // 머리는 첫 줄과 같은 쪽
+  assert.equal(b.flow.filter((x) => x.sec === "comment").length, 2);                                          // 문단마다
   const html = reportHtml({ ...base, excerpts: ex(10) });
   assert.match(html, /7KQ-3MP/);
   assert.match(html, /@ashrain\.out/);
   assert.match(html, /성적표가 아닙니다/);
   assert.match(html, /토요일/);                                   // 상담 가능 요일(주말 포함)
   assert.ok(!/매쓰플랫|강사도구/.test(html), "원천 이름이 문서에 나오면 안 돼요");
-  assert.ok(!/<script/.test(html.replace(/onclick="print\(\)"/, "")));
+  assert.equal((html.match(/<script/g) || []).length, 1);          // 쪽 나누는 스크립트 하나뿐
+  assert.ok(!/<script[^>]*\bsrc=/.test(html) && !/https?:\/\/(?!doi\.org)/.test(html), "밖에서 불러오는 것이 없어야 해요");
+  assert.ok(!/class="pv"/.test(html) && /class="pv"/.test(reportHtml({ ...base, excerpts: [], preview: true })));   // 미리 보기에서만 「빼기」
   assert.ok(!reportHtml({ ...base, excerpts: ex(2), survey: { counsel: false } }).includes("토요일"));
-  const noSelf = reportPages({ ...base, excerpts: ex(10), selfcheck: false });
-  assert.ok(!noSelf.some((p) => p.includes("학생용")));
+  // 빼기 · 더하기 · 차례
+  const off = reportBlocks({ ...base, excerpts: ex(4), sections: [{ id: "comment", on: true }, { id: "kpi", on: true }, { id: "excerpts", on: false }, { id: "selfcheck", on: false }, { id: "table", on: true }] });
+  const so = [...new Set(off.flow.map((x) => x.sec))];
+  assert.deepEqual(so.slice(0, 2), ["comment", "kpi"]);
+  assert.ok(!so.includes("excerpts") && so.includes("table") && so.includes("grade"));                       // 적지 않은 섹션은 기본대로 뒤에
+  assert.equal(off.fixed.length, 0);
+  assert.deepEqual(sectionOrder(null).map((x) => x.id), SECTIONS.map((x) => x.id));
+  assert.deepEqual(sectionOrder([{ id: "없는것", on: true }, { id: "corr", on: false }]).slice(0, 2).map((x) => [x.id, x.on]), [["corr", false], ["kpi", true]]);
+  const em = emptySections({ ...base, excerpts: [] });
+  assert.ok(em.includes("months") && em.includes("tests") && em.includes("excerpts") && !em.includes("kpi") && !em.includes("comment"));
+});
+
+// ───────────── 학년 · 학기 찾기 (curriculum.js)
+test("학년 · 학기 — 이름 속 표시 · 단원표 · 가까운 학기", () => {
+  assert.equal(gradeToken("[중1-1] 20.곱셈과 나눗셈 기호의 생략"), "중1-1");
+  assert.equal(gradeToken("초6-2 (5)원의 넓이"), "초6-2");
+  assert.equal(gradeToken("최상위수학S - 초등수학6-2"), "초6-2");
+  assert.equal(gradeToken("4-1 큰 수", { lv: "초" }), "초4-1");
+  assert.equal(gradeToken("2-2 기말 대비"), "중2-2");              // 중간 · 기말이면 중등
+  assert.equal(gradeToken("10/24 쪽지시험"), null);                // 날짜는 학년이 아님
+  assert.equal(gradeOnly("초2 학력평가"), "초2");
+  assert.equal(gradeWords("초6-2"), "초등 6학년 2학기"); assert.equal(gradeWords("중1-1", true), "중학교 1학년 1학기"); assert.equal(gradeWords("초3"), "초등 3학년");
+  assert.equal(unitGrade("원의 넓이").g, "초6-2"); assert.equal(unitGrade("원의 넓이").no, 5);
+  // 같은 이름이 두 학기에 — 기준(학생의 다른 단원 · 학생 학년)에 가까운 쪽
+  assert.equal(unitGrade("분수의 나눗셈", { anchor: GRADES.indexOf("초6-2") }).g, "초6-2");
+  assert.equal(unitGrade("분수의 나눗셈", { anchor: GRADES.indexOf("초6-1") }).g, "초6-1");
+  assert.equal(unitGrade("일차방정식의 활용").unit, "일차방정식의 활용");                  // 「일차방정식」보다 긴 쪽
+  assert.equal(unitGrade("이상한 이름"), null);
+  assert.equal(studentAnchor("중2"), GRADES.indexOf("중2-1")); assert.equal(studentAnchor(""), -1);
+  // 프린트 한 장을 놓기 — 부제 · 제목 · 보관함 학년
+  const a = placeRow({ name: "큰 수 읽고 쓰기 200", title: "큰 수 읽고 쓰기 200", sub: "4-1 큰 수", lv: "초", n: 200, wrong: 10 });
+  assert.equal(a.g, "초4-1"); assert.equal(a.label, "초4-1 큰 수"); assert.equal(a.key, "초4-1#1");
+  const b = placeRow({ name: "6-2 전범위 테스트", title: "6-2 전범위 테스트", lv: "초", n: 25, wrong: 5 });
+  assert.equal(b.label, "초6-2 1~6단원"); assert.deepEqual(b.span, [1, 6]);
+  const c = placeRow({ name: "11월 테스트", title: "11월 테스트", n: 20, wrong: 3 });
+  assert.equal(c.g, "");                                           // 못 찾음 → 강사가 정함
+  const c2 = placeRow({ name: "11월 테스트", title: "11월 테스트", n: 20, wrong: 3 }, -1, { "11월테스트": "중2-2" });
+  assert.equal(c2.g, "중2-2"); assert.equal(c2.set, true);
+  const d = placeRow({ name: "기울기", title: "일차함수 프린트", n: 2, wrong: 1 });          // 문항 유형 이름(tag)이 있으면 그것으로
+  assert.equal(d.g, "중2-1"); assert.equal(d.unit, "일차함수와 그 그래프");
+});
+
+test("학년 · 학기 — 비중 띠 · 단원 줄 · 몇 단원부터 몇 단원까지", () => {
+  const rows = [{ name: "원의 넓이", n: 120, wrong: 36 }, { name: "비례식과 비례배분", n: 60, wrong: 6 }, { name: "원기둥, 원뿔, 구", n: 20, wrong: 2 },
+    { name: "소인수분해", n: 50, wrong: 20 }, { name: "정수와 유리수", n: 40, wrong: 4 }, { name: "분수의 나눗셈", n: 4, wrong: 0 }, { name: "11월 테스트", title: "11월 테스트", n: 6, wrong: 3 }];
+  const g = gradeBand(rows, studentAnchor("초6"));
+  assert.deepEqual(g.band.map((x) => [x.label, x.n]), [["초6-2", 204], ["중1-1", 90], ["모름", 6]]);
+  assert.equal(Math.round(g.band.reduce((a, x) => a + x.pct, 0)), 100);
+  assert.equal(g.units.find((u) => u.label === "초6-2 원의 넓이").rate, 30);
+  assert.equal(g.units.find((u) => u.label === "초6-2 분수의 나눗셈").n, 4);              // 6-1에도 있지만 다른 단원(6-2)에 가까운 쪽
+  assert.ok(g.units.some((u) => u.g === "" && u.label === "11월 테스트" && u.wrong === 3)); // 못 찾은 것도 단원 줄에는 제 이름으로
+  assert.deepEqual(g.unknown, [{ name: "11월 테스트", n: 6 }]);
+  assert.equal(g.names[0].g, ""); assert.equal(g.names[0].who, "11월테스트");               // 못 찾은 이름이 맨 위
+  assert.equal(g.names.find((x) => x.name === "원의 넓이").where, "초6-2 원의 넓이");
+  const r = studyRange(g.units);
+  assert.deepEqual(r.map((x) => [x.g, x.from.no, x.to.no]), [["초6-2", 4, 6], ["중1-1", 1, 3]]);   // 4문항뿐인 1단원은 범위에서 뺌
+  assert.equal(scopeSentence({ month: "11월", grade: "초6", summary: { range: r } }),
+    "11월에는 6학년 2학기 4단원 비례식과 비례배분부터 6단원 원기둥, 원뿔, 구까지 공부했고, 중학교 1학년 1학기 소인수분해부터 정수와 유리수까지도 함께 공부했습니다.");
+  assert.match(scopeSentence({ month: "11월", grade: "", summary: { range: r.slice(0, 1) } }, "soft"), /^11월에는 초등학교 6학년 2학기 4단원 .*까지 공부했어요\.$/);
+  assert.equal(scopeSentence({ month: "11월", grade: "초6", summary: { range: studyRange(gradeBand([{ name: "원의 넓이", n: 30, wrong: 3 }]).units) } }), "11월에는 6학년 2학기 5단원 원의 넓이를 공부했습니다.");
+  // 단원을 모르는 학기(프린트 제목으로만 맞춘 것 · 학기를 모르는 것)는 「… 과정」
+  const loose = studyRange(gradeBand([{ name: "큰 수 읽고 쓰기 200", title: "큰 수 읽고 쓰기 200", sub: "4-1 큰 수", lv: "초", n: 200, wrong: 10 }, { name: "3학년 복습 테스트", title: "3학년 복습 테스트", lv: "초", n: 60, wrong: 5 }], studentAnchor("초4")).units);
+  assert.deepEqual(loose.map((x) => [x.g, x.from?.no ?? null]), [["초3", null], ["초4-1", 1]]);
+  assert.equal(scopeSentence({ month: "11월", grade: "초4", summary: { range: loose } }), "11월에는 4학년 1학기 1단원 큰 수를 공부했고, 3학년 과정도 함께 공부했습니다.");
+  // 전범위 테스트 하나가 범위를 넓히지 않음(단원마다 3%가 안 되면 뺌)
+  assert.deepEqual(studyRange(gradeBand([{ name: "원의 넓이", n: 120, wrong: 30 }, { name: "6-2 전범위 테스트", title: "6-2 전범위 테스트", lv: "초", n: 25, wrong: 5 }]).units).map((x) => [x.from.no, x.to.no]), [[5, 5]]);
+  // 강사가 정해 주면 그대로
+  const g2 = gradeBand(rows, studentAnchor("초6"), { "11월테스트": "초6-2" });
+  assert.deepEqual(g2.band.map((x) => x.label), ["초6-2", "중1-1"]);
+  // 합산에도 실림(프린트는 문항 유형 이름 · 프린트 표시로)
+  const s = summarize([{ totals: { n_items: 100, n_wrong: 20 }, types: [{ name: "원의 넓이", n: 100, wrong: 20 }] }], [G()], [], { anchor: studentAnchor("초6") });
+  assert.deepEqual(s.grades.band.map((x) => x.label), ["초6-2", "중2-1"]);
+  assert.equal(s.range[0].g, "초6-2");
+});
+
+test("그림 자료 — 오답률과 출제 비중의 관계 · 띠그래프 단원", () => {
+  const mk = (xs) => xs.map(([label, n, wrong, single = true], i) => ({ key: "k" + i, g: "초6-2", label, single, n, wrong, rate: Math.round((1000 * wrong) / n) / 10 }));
+  // 많이 틀린 단원을 많이 냄 → 양의 상관
+  const up = corrOf(mk([["가", 60, 24], ["나", 30, 6], ["다", 10, 1], ["라", 40, 12]]));
+  assert.ok(up.r > 0.5); assert.match(up.verdict, /오답률이 높은 단원을 더 많이 냈어요/);
+  assert.deepEqual(up.pts[0], { x: 40, y: 42.9, n: 60 });           // 가로 = 오답률, 세로 = 출제 비중
+  const down = corrOf(mk([["가", 60, 3], ["나", 30, 9], ["다", 10, 5], ["라", 40, 4]]));
+  assert.ok(down.r < -0.2); assert.match(down.verdict, /오답률이 낮은 단원을 더 많이/);
+  // 범위 프린트 · 문항 2개짜리는 점으로 안 찍음, 단원이 셋보다 적으면 관계를 말하지 않음
+  const few = corrOf(mk([["가", 60, 24], ["나", 30, 6], ["전범위", 50, 10, false], ["라", 2, 1]]));
+  assert.equal(few.pts.length, 2); assert.equal(few.r, null);
+  const many = bandUnits(mk(Array.from({ length: 14 }, (_, i) => ["단원" + i, 30 - i, i % 3])), 10);
+  assert.equal(many.length, 10); assert.equal(many[9].label, "그 밖 5개"); assert.equal(many.reduce((a, u) => a + u.n, 0), 14 * 30 - 91);
+  const s = summarize([{ totals: { n_items: 200, n_wrong: 46 }, types: [{ name: "원의 넓이", n: 120, wrong: 36 }, { name: "비례식과 비례배분", n: 60, wrong: 6 }, { name: "원기둥, 원뿔, 구", n: 20, wrong: 4 }] }], [], []);
+  assert.deepEqual(unitRows(s).map((u) => [u.label, u.single, u.rate]), [["초6-2 비례식과 비례배분", true, 10], ["초6-2 원의 넓이", true, 30], ["초6-2 원기둥, 원뿔, 구", true, 20]]);
+  const html = reportHtml({ title: "11월 학습 보고서", code: "7KQ3MP", student: { name: "김지민" }, period: { start: "2026-11-01", end: "2026-11-30" }, summary: s, mainPrints: [], excerpts: [],
+    months: [{ month: "2026-09", n: 150, cur: false }, { month: "2026-10", n: 180, cur: false }, { month: "2026-11", n: 200, cur: true }] });
+  assert.match(html, /data-sec="grade"[\s\S]*초등 6학년 2학기 <b>100%<\/b>/);
+  assert.match(html, /data-sec="months"[\s\S]*<polyline/);          // 달마다 푼 문항은 꺾은선
+  assert.match(html, /data-sec="corr"[\s\S]*오답률이 높은 단원을 더 많이 냈을까/);
+  assert.match(html, /data-sec="bands"[\s\S]*출제 비중[\s\S]*오답 비중/);
+  assert.ok(!/data-sec="months"/.test(reportHtml({ title: "t", code: "", student: { name: "김" }, period: { start: "2026-11-01", end: "2026-11-30" }, summary: s, mainPrints: [], excerpts: [], months: [{ month: "2026-11", n: 200, cur: true }] })));
 });
 
 // ───────────── 매쓰플랫 양식 — 실제 보고서의 줄 모양을 본뜬 가짜 글(이름 · 숫자는 지어낸 것)
@@ -243,11 +360,16 @@ test("코멘트 초안 — 규칙(인사말 · 어조 · 부르는 말 · 쓰지
   const a = draftComment(d, DEFAULT_RULES);
   assert.ok(a.startsWith(DEFAULT_RULES.greeting));
   assert.ok(a.trim().endsWith("감사합니다."));
-  assert.match(a, /11월에는 원과 부채꼴, 다면체/);
+  assert.match(a, /11월에는 중학교 1학년 2학기 원과 부채꼴부터 다면체와 회전체까지 공부했습니다\./);     // 공부한 범위 — 몇 단원부터 몇 단원까지
+  assert.equal(putScope("안녕하세요.\n\n이번 달도 잘했습니다.\n\n감사합니다.", "11월에는 원의 넓이를 공부했습니다."), "안녕하세요.\n\n11월에는 원의 넓이를 공부했습니다. 이번 달도 잘했습니다.\n\n감사합니다.");
+  assert.equal(putScope(a, "11월에는 원의 넓이를 공부했습니다.").split("\n\n")[1].startsWith("11월에는 원의 넓이를 공부했습니다. 이번 기간 동안"), true);   // 있던 범위 문장은 바꿈
+  assert.equal(putScope("", "가"), "가");
   assert.match(a, /원과 부채꼴 단원은 실수가 적어/);
   assert.match(a, /다면체 단원은 아직 다지는 중/);
   assert.match(a, /「회전체의 단면」/);
-  assert.match(a, /도원이와 함께/);
+  assert.match(a, /풀이 발췌를 도원이와 함께/);
+  const noEx = draftComment({ ...d, excerpts: false }, DEFAULT_RULES);                 // 발췌가 없는 보고서 — 발췌 이야기를 하지 않음
+  assert.ok(!/풀이 발췌/.test(noEx)); assert.match(noEx, /도원이가 어떻게 풀었는지 설명해 보게/);
   assert.match(a, /습니다/);
   const b = draftComment(d, { ...DEFAULT_RULES, tone: "soft", call: "full", greeting: "{달} {학생}의 공부를 정리했어요.", avoid: ["다지는 중"], parts: { ...DEFAULT_RULES.parts, home: true } });
   assert.ok(b.startsWith("11월 김도원 학생의 공부를 정리했어요."));

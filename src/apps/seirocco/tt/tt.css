@@ -365,6 +365,15 @@
 .tt-root .rp-rules label{display:flex;flex-direction:column;gap:4px;font-size:14px}
 .tt-root .rp-rules .row label{flex-direction:row;align-items:center;gap:4px}
 .tt-root .rp-rules textarea,.tt-root .rp-rules input:not([type]){width:100%;border:1.5px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px}
+/* 보고서 1차 생성 — 섹션 목록 + 미리 보기 (report.js) */
+.tt-root .rp-prev{display:grid;grid-template-columns:250px minmax(0,1fr);gap:12px;align-items:start}
+.tt-root .rp-secs{position:sticky;top:64px;max-height:calc(100vh - 150px);overflow:auto}
+.tt-root .rp-sec{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:3px 0;border-top:1px solid var(--line);font-size:13px;color:var(--sub)}
+.tt-root .rp-sec.on{color:var(--ink);font-weight:600}
+.tt-root .rp-sec label{display:flex;gap:5px;align-items:flex-start;cursor:pointer;min-width:0}
+.tt-root .rp-sec .btn.small{padding:1px 6px;min-width:0}
+.tt-root .rp-frame iframe{display:block;width:100%;height:min(82vh,1180px);border:1px solid var(--line);border-radius:10px;background:#e5e7eb}
+@media (max-width:900px){.tt-root .rp-prev{grid-template-columns:1fr}.tt-root .rp-secs{position:static;max-height:none}}
 /* 월별 테스트 (tests.js) */
 .tt-root .ts-head{gap:10px;flex-wrap:wrap;margin-bottom:6px}
 .tt-root .ts-head input[type=number],.tt-root .ts-head input[type=date],.tt-root .ts-tbl input:not([type=checkbox]){padding:4px 6px;border:1.5px solid var(--line);border-radius:7px}

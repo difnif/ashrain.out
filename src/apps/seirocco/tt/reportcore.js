@@ -4,6 +4,7 @@
 
 // ───────────────────────────── ① 외부 보고서 글자 읽기 (매쓰플랫 두 양식은 mfparse.js, 그 밖은 아래 느슨한 읽기)
 import { isMathflat, parseMathflat, ownMonth } from "./mfparse.js";
+import { gradeBand, studyRange } from "./curriculum.js";
 export { ownMonth };
 const DAY = (y, m, d) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 const num = (s) => Number(String(s).replace(/,/g, ""));
@@ -145,7 +146,8 @@ export function keepRounds(byRound, gid, chosen) {
 
 // 합산: ext = [{totals, types, period_start, period_end}], prints = [g (byRound는 고른 차만)], books = [{title, items:[{id, topic, first, final}]}]
 // g.dup = 외부 보고서에 이미 들어간 프린트(매쓰플랫에서도 채점) — 학습량 · 유형 비중에서는 빼고, 처음 정답률 · 고친 비율 · 발췌에는 쓴다
-export function summarize(ext, prints, books) {
+// opts = {anchor: 학생 학년 기준 번호(curriculum.studentAnchor), gradeMap: 강사가 정해 둔 단원 → 학년 · 학기}
+export function summarize(ext, prints, books, opts = {}) {
   const P = prints.map((g) => ({ g, st: itemStates(g).filter((s) => s.first) }));
   const PV = P.filter((x) => !x.g.dup);
   const vol = {
@@ -220,7 +222,19 @@ export function summarize(ext, prints, books) {
   const eSheets = ext.flatMap((e) => e.sheets || []);
   const sheets = { n: used.length + eSheets.length, wrong: used.filter((x) => x.g.print.kind === "wrong").length + eSheets.filter((x) => /오답/.test(x.tag + x.name)).length,
     retried: used.filter((x) => x.st.some((st) => st.finalRound > st.firstRound)).length };
-  return { vol, rates, types, focus, mainPrints, sheets };
+  // 학년 · 학기 비중 — 외부 보고서는 단원별 문항, 강사도구는 문항의 유형 이름(tag; 없으면 프린트 제목)과 프린트 표시(부제 · 초등/중등 · 보관함 학년), 교재는 문항 주제
+  // (문항 topic은 「2단계」 같은 프린트 안 구분이라 학년 찾기에는 쓰지 않는다)
+  const GR = new Map();
+  const addG = (row) => { const k = `${row.name}\u0001${row.title || ""}`; const o = GR.get(k) || { ...row, n: 0, wrong: 0 }; o.n += row.n; o.wrong += row.wrong; GR.set(k, o); };
+  for (const e of ext) {
+    if ((e.types || []).length) for (const t of e.types) addG({ name: t.name, n: t.n || 0, wrong: t.wrong || 0 });
+    else for (const x of e.sheets || []) addG({ name: x.name, title: x.name, n: x.n || 0, wrong: Math.round((x.n || 0) * (1 - (x.rate ?? 100) / 100)) });
+  }
+  for (const { g, st } of PV) for (const s of st) addG({ name: s.tag || g.print.title, title: g.print.title, sub: g.print.sub || "", lv: g.print.lv || "", gr: g.print.gr || "", n: 1, wrong: s.first === "X" ? 1 : 0 });
+  for (const b of books) for (const it of b.items) if (it.first) addG({ name: it.topic || b.title, title: b.title, gr: b.gr || "", n: 1, wrong: it.first === "X" ? 1 : 0 });
+  const grades = gradeBand([...GR.values()], opts.anchor ?? -1, opts.gradeMap || null);
+  const range = studyRange(grades.units);
+  return { vol, rates, types, focus, mainPrints, sheets, grades, range };
 }
 // 프린트 이름 비교용(띄어쓰기 · 기호 빼고)
 export const titleKey = (s) => String(s || "").replace(/[^0-9A-Za-z가-힣]/g, "").toLowerCase();
@@ -231,6 +245,33 @@ export function sameSheet(a, b) {
   return x === y || (Math.min(x.length, y.length) >= 6 && (x.includes(y) || y.includes(x)));
 }
 export const DIFF_BAND = (d) => { const v = Number(d); return !isFinite(v) ? null : v < 2.4 ? "하" : v < 2.8 ? "중" : "상"; };
+
+// 「달마다 푼 문항」 여섯 달을 어떻게 채울지
+// 한 달짜리 보고서(기간이 한 달이거나 앞뒤 달에 며칠 걸친 것 — 「지난달 1일 ~ 오늘」)는 고른 것 전부를 그 보고서의 달(ownMonth) 한 점으로:
+//   위 숫자 칸의 「푼 문항」과 같은 숫자가 되고, 며칠 걸친 달이 0에 가까운 점으로 따로 찍히지 않는다. 여러 달짜리는 기간의 달마다 나눈다.
+// → {oneMonth, own: 마지막 달, first: 이 보고서가 맡는 첫 달, months: 여섯 달, past: 그 앞의 달들(등록한 보고서 · 기록에서 읽을 달)}
+export function monthPlan(period) {
+  const ymA = period.start.slice(0, 7), ymZ = period.end.slice(0, 7);
+  const nextYm = (m) => { const [y, k] = m.split("-").map(Number); return k === 12 ? `${y + 1}-01` : `${y}-${String(k + 1).padStart(2, "0")}`; };
+  const oneMonth = ymA === ymZ || nextYm(ymA) === ymZ;
+  const own = oneMonth ? ownMonth(period.start, period.end, "") || ymZ : ymZ;
+  const first = oneMonth ? own : ymA;
+  const months = monthSeries([], own + "-15", 6).map((m) => m.month);
+  return { oneMonth, own, first, months, past: months.filter((m) => m < first) };
+}
+// rows = [{day, src, n}] 고른 것 · vol = 합산의 학습량 · hist = Map(달 → {n, from: "report" | "data"}) 지난달들
+// → [{month, ext, prints, books, n, cur: 이 보고서의 달, from: "picks" | "report" | "data"}] (앞쪽의 빈 달은 뺌)
+export function monthLine(rows, period, vol, hist = new Map()) {
+  const pl = monthPlan(period);
+  const cur = monthSeries(pl.oneMonth ? [] : rows, pl.own + "-15", 6);
+  if (pl.oneMonth) Object.assign(cur[cur.length - 1], { ext: vol.ext || 0, prints: vol.prints || 0, books: vol.books || 0 });
+  const out = cur.map((m) => {
+    const mine = m.ext + m.prints + m.books, inP = m.month >= pl.first, h = hist.get(m.month);
+    return { ...m, n: inP || !h ? mine : h.n, cur: inP, from: inP ? "picks" : h ? h.from : "picks" };
+  });
+  const i0 = out.findIndex((m) => m.n > 0 || m.cur);
+  return out.slice(Math.max(0, i0));
+}
 
 // 달마다 학습량(지난 6달): rows = [{day, src}] → [{month, ext, prints, books}]
 export function monthSeries(rows, endDay, n = 6) {
