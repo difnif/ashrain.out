@@ -342,6 +342,33 @@ export function addMonths(m, k) {
   return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }
 export const monthLabel = (m) => `${+String(m).slice(5, 7)}월`;
+
+// ── 채점 데이터의 달(「몇 월 데이터」) — 프린트 채점의 차마다 "YYYY-MM". 채점한 날과 따로 선생님이 정한다
+export const ymOf = (d) => (d ? String(d).slice(0, 7) : "");
+export const validYm = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m || ""));
+export const addYm = (m, k) => addMonths(m + "-01", k).slice(0, 7);
+// 「11월」 — 올해가 아니면 「2025년 12월」
+export const ymLabel = (m, today = todayStr()) => (!validYm(m) ? "" : m.slice(0, 4) === String(today).slice(0, 4) ? `${+m.slice(5, 7)}월` : `${m.slice(0, 4)}년 ${+m.slice(5, 7)}월`);
+// 채점 완료 때 고를 달 — 지난달 · 이번 달 + 더 줄 달(채점한 날 · 이미 정한 달). 앞선 달부터
+export function monthChoices(today, ...more) {
+  const cur = ymOf(today), set = new Set([addYm(cur, -1), cur]);
+  for (const m of more) if (validYm(m)) set.add(m);
+  return [...set].sort();
+}
+// 채점 데이터(채점의 차마다) — sessions [{grading_id, no, round, kind, targets, started_at, ended_at}] →
+// [{grading_id, round, kind, targets, sessions, started, at}] · at = 그 차에 마지막으로 손댄 때(회차를 끝낸 때, 안 끝냈으면 연 때) — 최신순에 씀
+export function roundsOfSessions(sessions) {
+  const m = new Map();
+  for (const s of [...(sessions || [])].sort((a, b) => a.no - b.no)) {
+    const r = s.round || 1, k = `${s.grading_id}:${r}`;
+    if (!m.has(k)) m.set(k, { grading_id: s.grading_id, round: r, kind: s.kind || "solve", targets: s.targets || null, sessions: 0, started: null, at: null });
+    const o = m.get(k), t = s.ended_at || s.started_at || null;
+    o.sessions++;
+    if (s.started_at && (!o.started || s.started_at < o.started)) o.started = s.started_at;
+    if (t && (!o.at || t > o.at)) o.at = t;
+  }
+  return [...m.values()].sort((a, b) => a.grading_id - b.grading_id || a.round - b.round);
+}
 // 원비 칸: 「300000」 · 「300,000」 · 「30만」 · 「35.5만」 · 「30만 5천」 → 원. 비면 null, 못 읽으면 NaN
 export function parseFee(s) {
   const t = String(s ?? "").replace(/[\s,원₩]/g, "");

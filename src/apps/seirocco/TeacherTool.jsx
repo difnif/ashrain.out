@@ -1,7 +1,7 @@
 // 시록고 「강사도구」 — PC 강사도구를 웹으로 옮긴 것 (2026-11-23)
 // 화면은 tt/ui.js(PC 화면 그대로), 자료는 Supabase(tt_* 표 · teacher-tool 저장 공간의 <uid>/tt/), PDF 일은 tt/engine (브라우저 안).
 // 해시: #/tt/today[/날짜] · #/tt/grade[/코드[/학생]] · #/tt/convert[/for/학생] · #/tt/register[/lib/코드[/학생] | /for/학생] · #/tt/class · #/tt/students[/학생] · #/tt/prints · #/tt/print/코드 · #/tt/tests[/YYYY-MM] · #/tt/report[/s/학생 | /r/보고서] · #/tt/export · #/tt/log · #/tt/import
-//       #/tt/inbox (vFlat 등에서 「공유 → 강사도구」로 받은 스캔본 — public/tt-sw.js 가 연다)
+//       #/tt/inbox (vFlat 등에서 「공유 → 강사도구」로 받은 스캔본 — public/tt-sw.js 가 연다) · #/tt/gradedata (채점 데이터 정리 — 차마다 몇 월 데이터)
 import { useEffect, useRef } from "react";
 import "./tt/tt.css";
 
@@ -31,7 +31,8 @@ const SKELETON = `
 </header>
 <main id="tt-view"></main>
 <div id="tt-modal" class="modal" hidden><div class="modal-box" id="tt-modalBox"></div></div>
-<div id="tt-toast" class="toast" hidden></div>`;
+<div id="tt-toast" class="toast" hidden></div>
+<button type="button" id="tt-top" class="tt-top" hidden aria-label="맨 위로" title="맨 위로">↑</button>`;
 
 export default function TeacherTool() {
   const ref = useRef(null);

@@ -9,7 +9,7 @@ import { REASONS, matchResearch, parseTypeTable, EXCERPT_PLANS, planOf, autoChoo
 import { draftComment, findAvoid, mergeRules, PART_LABELS } from "./commentgen";
 import { RESEARCH, researchById } from "./research";
 import { reportHtml, REASON_C } from "./reportdoc";
-import { todayStr } from "./logic";
+import { todayStr, ymLabel } from "./logic";
 import { trendFor, TEST_SQL } from "./tests";
 
 const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "");
@@ -212,21 +212,24 @@ async function editor(ctx, { sid, id }) {
     for (const r of src.rounds) { if (!byG.has(r.gid)) byG.set(r.gid, []); byG.get(r.gid).push(r); }
     const rows = [...byG.values()].sort((a, b) => a[a.length - 1].last.localeCompare(b[b.length - 1].last));
     const on = (k) => st.picks.rounds.includes(k);
+    // 기간 밖 — 넣은 달(「몇 월 데이터」)을 정했으면 그 달로, 안 정했으면 마지막 채점일로
+    const outR = (r) => (r.month ? !(r.month >= st.period_start.slice(0, 7) && r.month <= st.period_end.slice(0, 7)) : r.last < st.period_start || r.last > st.period_end);
     const nOn = src.rounds.filter((r) => on(r.key)).reduce((a, r) => a + r.n, 0);
     const extSheets = (ext || []).filter((e) => st.picks.ext.includes(e.id)).flatMap((e) => e.sheets || []);
     const dupOf = (t) => extSheets.some((x) => sameSheet(x.name, t));
-    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">② 채점 기록 고르기 <span class="small sub">채점한 날을 보고 · 이 칸들은 강사만 보고 문서에는 나오지 않아요</span></h3>
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">② 채점 기록 고르기 <span class="small sub">넣은 달(안 정했으면 채점한 날)을 보고 · 이 칸들은 강사만 보고 문서에는 나오지 않아요</span></h3>
       <span class="small">프린트 ${nOn}문항 골랐어요 <button class="btn ghost small" id="rpInside">기간 안 것만</button></span></div>
       ${rows.length ? `<table class="rp-tbl rp-src">${rows.map((rs) => `<tr><td><b>${esc(rs[0].title)}</b> <span class="small sub code">${esc(fmtCode(rs[0].code))}</span>${rs[0].kind === "wrong" ? ` <span class="tag">오답</span>` : ""}${dupOf(rs[0].title) ? ` <span class="tag" title="고른 외부 보고서의 학습지 목록에 같은 이름이 있어요">매쓰플랫과 겹침 · 학습량에서 뺌</span>` : ""}</td>
-        <td>${rs.map((r) => `<label class="rp-rd ${on(r.key) ? "on" : ""} ${r.last < st.period_start || r.last > st.period_end ? "out" : ""}" title="${r.first === r.last ? r.first : r.first + " ~ " + r.last}에 채점">
-          <input type="checkbox" data-rd="${r.key}" ${on(r.key) ? "checked" : ""}>${r.round}차 ${md(r.first)}${r.last !== r.first ? "~" + md(r.last) : ""} · ${r.n}</label>`).join("")}</td></tr>`).join("")}</table>`
+        <td>${rs.map((r) => `<label class="rp-rd ${on(r.key) ? "on" : ""} ${outR(r) ? "out" : ""}" title="${r.first === r.last ? r.first : r.first + " ~ " + r.last}에 채점${r.month ? ` · ${ymLabel(r.month)} 데이터로 넣음` : " · 넣은 달 안 정함"}">
+          <input type="checkbox" data-rd="${r.key}" ${on(r.key) ? "checked" : ""}>${r.round}차 ${md(r.first)}${r.last !== r.first ? "~" + md(r.last) : ""} · ${r.n}${r.month ? ` · <b>${ymLabel(r.month)}</b>` : ""}</label>`).join("")}</td></tr>`).join("")}</table>`
         : `<div class="empty">이 기간 앞뒤로 채점한 프린트가 없어요</div>`}
       <h4 style="margin:14px 0 6px">교재 채점</h4>
       ${src.books === null ? `<p class="small" style="color:var(--warn)">${esc(src.bookNote)}</p>`
         : src.books.length ? `<div class="chips">${src.books.map((b) => `<label class="rp-rd ${st.picks.books.includes(b.key) ? "on" : ""} ${b.day < st.period_start || b.day > st.period_end ? "out" : ""}">
           <input type="checkbox" data-bk="${esc(b.key)}" ${st.picks.books.includes(b.key) ? "checked" : ""}>${esc(b.title)} ${md(b.day)} ${b.round}차 · ${b.n}문항${b.x ? ` (틀림 ${b.x})` : ""}</label>`).join("")}</div>`
         : `<div class="empty">이 기간 앞뒤로 교재 채점 결과가 없어요</div>`}
-      <p class="small sub">흐린 칸은 기간 밖에서 채점한 것이에요. 지난달 숙제를 이번 달 초에 채점했다면 넣으세요.</p>`;
+      <p class="small sub">흐린 칸은 기간 밖의 채점 데이터예요 — 넣은 달을 정했으면 그 달로, 안 정했으면 채점한 날로 봐요.
+        넣은 달은 채점 완료 때나 <a href="#/tt/gradedata">채점 데이터 정리</a>에서 정해요.</p>`;
     $$("[data-rd]", el).forEach((c) => (c.onchange = () => { toggle("rounds", c.dataset.rd, c.checked); drawSrc(); loadScans(); }));
     $$("[data-bk]", el).forEach((c) => (c.onchange = () => { toggle("books", c.dataset.bk, c.checked); drawSrc(); }));
     $("#rpInside", el).onclick = () => {
