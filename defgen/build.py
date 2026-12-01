@@ -53,7 +53,7 @@ def block(d):
     b = dict(BASE, label=d.get("label", LABEL), lines=list(d["defs"]), panels=[])
     for pid, title, tone, key in PANELS:
         p = {"id": pid, "title": title, "tone": tone, "lines": list(d[key])}
-        if key == "prior":
+        if key == "prior" and d.get("links"):
             p["links"] = [{"id": i, "label": lab} for i, lab in d["links"]]
         if key == "confuse" and d.get("table"):
             hd, rows = d["table"]
@@ -98,7 +98,8 @@ def problems(u, data):
         if not re.fullmatch(r"[OX△]{6}", d.get("a", "")): out.append(f"{t}: a 는 O · △ · X 6칸")
         if not d.get("note"): out.append(f"{t}: note(감사 메모) 없음")
         links = d.get("links") or []
-        if not 1 <= len(links) <= 4: out.append(f"{t}: links {len(links)}개(1 ~ 4)")
+        lo = 0 if u == "e1-1" else 1  # 초1-1 첫 개념들은 앞서 배운 개념이 없어 단추 0개도 된다
+        if not lo <= len(links) <= 4: out.append(f"{t}: links {len(links)}개({lo} ~ 4)")
         for i, lab in links:
             if not re.fullmatch(ID_RE, i): out.append(f"{t}: 링크 id 꼴 {i}")
             if i == cid: out.append(f"{t}: 자기 자신 링크")

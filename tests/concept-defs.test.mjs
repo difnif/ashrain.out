@@ -75,7 +75,7 @@ for (const f of FILES) {
       }
       for (const s of b.lines || []) { const e = lineBad(u, s); if (e) bad.push(`${id}: ${e} «${String(s).slice(0, 24)}»`); }
       const links = ps.find((p) => p.id === "dprior")?.links || [];
-      if (links.length < 1 || links.length > 4) bad.push(`${id}: 단추 ${links.length}개`);
+      if (links.length < (id.startsWith("e1-1-") ? 0 : 1) || links.length > 4) bad.push(`${id}: 단추 ${links.length}개`); // 초1-1 첫 개념은 앞선 개념이 없어 0개도 된다
       for (const l of links) if (!ID_RE.test(l.id) || l.id === id || !l.label) bad.push(`${id}: 단추 ${l.id}`);
     }
     assert.deepEqual(bad, []);
