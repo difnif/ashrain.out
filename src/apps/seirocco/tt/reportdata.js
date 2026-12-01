@@ -1,9 +1,9 @@
 // 강사도구 학부모 보고서 — 자료 읽기 · 쓰기 (Supabase). 계산은 reportcore.js, 화면은 report.js, 문서는 reportdoc.js
 // 표: tt_ext_reports(외부 보고서) · tt_reports(보고서) — supabase/2026-12_tt_reports.sql. 없으면 알려 주고 할 수 있는 것만 한다.
-import { T, all, must, put, uid } from "./sb";
+import { T, all, must, put, get, uid, remove } from "./sb";
 import { itemsOf, marksOf, sessionsOf, scanList, bookOf, roundMonthsOf } from "./backend";
-import { roundMarks, gradedDays, localDay, nowIso, newCode, daysBetween } from "./logic";
-import { parseExtText, summarize, keepRounds, itemStates, monthSeries, pickCandidates, sameSheet } from "./reportcore";
+import { roundMarks, gradedDays, localDay, nowIso, newCode } from "./logic";
+import { parseExtText, summarize, keepRounds, itemStates, monthPlan, monthLine, pickCandidates, sameSheet } from "./reportcore";
 import { mergeRules } from "./commentgen";
 import { trendFor } from "./tests";
 import { ownMonth } from "./reportcore";
@@ -32,7 +32,7 @@ export async function students() {
 export async function reportList(sid = null) {
   try {
     return await rq("tt_reports", () => {
-      let q = T("tt_reports").select("id,student_id,title,period_start,period_end,status,updated_at,done_at").order("updated_at", { ascending: false }).limit(200);
+      let q = T("tt_reports").select("id,student_id,title,period_start,period_end,status,updated_at,done_at,options").order("updated_at", { ascending: false }).limit(200);
       if (sid) q = q.eq("student_id", sid);
       return q;
     });
@@ -50,6 +50,22 @@ export async function reportSave(r) {
 }
 export async function reportDelete(id) {
   return rq("tt_reports", () => T("tt_reports").delete().eq("id", id));
+}
+
+// ───────────────────────────── 등록본(최종 생성한 문서) — 저장 공간에 HTML 그대로. 다시 최종 생성하면 새 것을 넣고, 보고서에 적은 뒤 예전 것을 지운다
+export async function snapshotSave(sid, id, html) {
+  const path = `reports/out/${sid}/${id}_${Date.now().toString(36)}.html`;
+  await put(path, new Blob([html], { type: "text/html" }), "text/html");
+  return path;
+}
+// 예전 등록본 지우기(새 등록본을 보고서에 적은 뒤에 부른다)
+export async function snapshotDrop(path) {
+  if (!path || !/^reports\/out\//.test(path)) return;
+  try { await remove([path]); } catch { /* 예전 것이 남아도 됨 */ }
+}
+export async function snapshotOpen(path) {
+  const b = await get(path);
+  return URL.createObjectURL(new Blob([await b.arrayBuffer()], { type: "text/html" }));
 }
 
 // ───────────────────────────── 코멘트 규칙 (강사마다 하나) — 표가 없으면 이 브라우저에
@@ -107,14 +123,23 @@ export async function extDelete(id) {
 // 기간 앞뒤로 조금 넓게 보여 주고(늦게 채점한 것 · 미리 채점한 것), 넣은 달이 기간 안이거나(정한 것) 마지막 채점일이 기간 안이면(안 정한 것) 미리 골라 둔다.
 const inside = (d, a, b) => !!d && d >= a && d <= b;
 const inMonths = (m, a, b) => !!m && m >= String(a).slice(0, 7) && m <= String(b).slice(0, 7);
-export async function sources(sid, from, to) {
-  const lo = shift(from, -45), hi = shift(to, 20);
+// 학생의 프린트 채점 전부(교재 말고) — 원천 고르기와 「달마다 푼 문항」이 함께 쓴다. 원천을 볼 때마다 새로 읽고, 2분 안에는 그것을 다시 쓴다
+let smCache = null;
+async function studentMarks(sid, fresh = false) {
+  if (!fresh && smCache && smCache.sid === sid && Date.now() - smCache.at < 120000) return smCache.v;
   const gs = must(await T("tt_gradings").select("id,print_id,status,created_at,updated_at").eq("student_id", sid));
   const pids = [...new Set(gs.map((g) => g.print_id))];
   const prints = pids.length ? must(await T("tt_prints").select("id,code,title,kind,pages,shelf,options").in("id", pids)) : [];
   const pm = new Map(prints.map((p) => [p.id, p]));
   const gids = gs.filter((g) => pm.has(g.print_id) && !bookOf(pm.get(g.print_id))).map((g) => g.id);
   const [marks, sessions, months] = await Promise.all([marksOf(gids), sessionsOf(gids), roundMonthsOf(gids)]);
+  const v = { gs, pm, gids, marks, sessions, months };
+  smCache = { sid, at: Date.now(), v };
+  return v;
+}
+export async function sources(sid, from, to) {
+  const lo = shift(from, -45), hi = shift(to, 20);
+  const { gs, pm, gids, marks, sessions, months } = await studentMarks(sid, true);
   const rounds = [];
   for (const gid of gids) {
     const g = gs.find((x) => x.id === gid), p = pm.get(g.print_id);
@@ -150,6 +175,53 @@ export async function sources(sid, from, to) {
 }
 const shift = (d, k) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
 
+// ───────────────────────────── 달마다 푼 문항 — 지난달들(이 보고서 기간 앞)
+// 그달로 등록한 보고서가 있으면 그 숫자(등록할 때 적어 둔 options.total), 없으면 기록에서:
+//   그달 몫 외부 보고서의 푼 문항 + 강사도구에서 처음 채점한 문항(넣은 달, 안 정했으면 채점한 날; 외부 보고서 학습지와 같은 프린트는 뺌) + 교재 채점
+// → Map(month → {n, from: "report" | "data"})
+export async function monthHistory(sid, months, skipId = null) {
+  const out = new Map();
+  if (!months.length) return out;
+  let reps = [];
+  try { reps = await rq("tt_reports", () => T("tt_reports").select("id,status,options,period_start,period_end,done_at").eq("student_id", sid).eq("status", "done")); }
+  catch (e) { if (e.message !== REPORT_SQL) throw e; }
+  for (const r of [...reps].sort((a, b) => String(a.done_at || "").localeCompare(String(b.done_at || "")))) {
+    if (r.id === skipId) continue;
+    const m = r.options?.month || ownMonth(r.period_start, r.period_end, "");
+    if (months.includes(m) && Number.isFinite(r.options?.total)) out.set(m, { n: r.options.total, from: "report" });
+  }
+  const need = months.filter((m) => !out.has(m)).sort();
+  if (!need.length) return out;
+  const cnt = new Map(need.map((m) => [m, 0]));
+  const add = (m, n) => { if (cnt.has(m)) cnt.set(m, cnt.get(m) + n); };
+  const exts = (await extList(sid)) || [];
+  for (const e of exts) add(e.month || ownMonth(e.period_start, e.period_end, ""), e.totals?.n_items || 0);
+  const sheets = exts.flatMap((e) => e.sheets || []);
+  const { gs, pm, marks, sessions, months: rms } = await studentMarks(sid);
+  const mBy = new Map(), sBy = new Map();
+  for (const m of marks) { if (!mBy.has(m.grading_id)) mBy.set(m.grading_id, []); mBy.get(m.grading_id).push(m); }
+  for (const x of sessions) { if (!sBy.has(x.grading_id)) sBy.set(x.grading_id, []); sBy.get(x.grading_id).push(x); }
+  for (const g of gs) {
+    const p = pm.get(g.print_id);
+    if (!p || bookOf(p) || !mBy.has(g.id) || sheets.some((x) => sameSheet(x.name, p.title))) continue;
+    const rm = roundMarks(mBy.get(g.id), sBy.get(g.id) || []);
+    const seen = new Set();
+    for (const r of [...rm.keys()].sort((a, b) => a - b)) for (const [seq, x] of rm.get(r)) {
+      if (seen.has(seq)) continue;
+      seen.add(seq);
+      add(rms.get(`${g.id}:${r}`)?.month || String(localDay(x.at) || "").slice(0, 7), 1);
+    }
+  }
+  const bm = await bq(() => T("tt_book_marks").select("print_id,item_id,round,day,report_day").eq("student_id", sid).gte("day", need[0] + "-01").lte("day", need[need.length - 1] + "-31"));
+  if (bm) {
+    const firstOf = new Map();
+    for (const m of bm) { const k = `${m.print_id}:${m.item_id}`, o = firstOf.get(k); if (!o || m.round < o.round) firstOf.set(k, m); }
+    for (const m of firstOf.values()) add(String(m.report_day || m.day).slice(0, 7), 1);
+  }
+  for (const [m, n] of cnt) out.set(m, { n, from: "data" });
+  return out;
+}
+
 // 고른 채점들의 스캔본
 export async function scansOf(gids) {
   const out = [];
@@ -159,13 +231,14 @@ export async function scansOf(gids) {
 
 // ───────────────────────────── 짜기: 합산 · 달마다 · 발췌 후보 15
 // picks = {ext:[id], rounds:["gid:r"], books:["pid:day:r"]}, off = 뺀 스캔 id
-export async function build(sid, period, picks, off = [], pool = 24) {
+// opts = {anchor, gradeMap} — 학년 · 학기 비중용(curriculum.js) · reportId — 지난달 숫자에서 이 보고서 자신은 빼려고
+export async function build(sid, period, picks, off = [], pool = 24, opts = {}) {
   const extAll = (await extList(sid)) || [];
   const ext = extAll.filter((e) => (picks.ext || []).includes(e.id));
   const chosen = new Set(picks.rounds || []);
   const gids = [...new Set([...chosen].map((k) => Number(k.split(":")[0])))];
   const gs = gids.length ? must(await T("tt_gradings").select("id,print_id,student_id").in("id", gids)) : [];
-  const prints = gs.length ? must(await T("tt_prints").select("id,code,title,kind,pages,files").in("id", [...new Set(gs.map((g) => g.print_id))])) : [];
+  const prints = gs.length ? must(await T("tt_prints").select("id,code,title,sub,level,options,kind,pages,files").in("id", [...new Set(gs.map((g) => g.print_id))])) : [];
   const pm = new Map(prints.map((p) => [p.id, p]));
   const [marks, sessions, rmonths] = await Promise.all([marksOf(gids), sessionsOf(gids), roundMonthsOf(gids)]);
   const itemCache = new Map();
@@ -183,7 +256,9 @@ export async function build(sid, period, picks, off = [], pool = 24) {
     // 매쓰플랫에서도 채점해 외부 보고서에 이미 들어간 프린트 — 학습량에서는 뺀다
     const dup = ext.some((e) => (e.sheets || []).some((x) => sameSheet(x.name, p.title)));
     const mo = new Map([...byRound.keys()].map((r) => [r, rmonths.get(`${g.id}:${r}`)?.month || null]));     // 차마다 넣은 달
-    G.push({ id: g.id, dup, print: { title: p.title, code: p.code, kind: p.kind, pages: p.pages || 1 }, items: itemCache.get(p.id), byRound, months: mo });
+    // 프린트 표시 — 학년 · 학기 찾기에 씀(부제 「4-1 큰 수」 · 초등/중등 · 보관함 학년)
+    const lv = p.level === "중등" ? "중" : p.level === "초등" ? "초" : "", gr = /^(초|중)[1-6]$/.test(p.options?.library?.grade || "") ? p.options.library.grade : "";
+    G.push({ id: g.id, dup, print: { title: p.title, sub: p.sub || "", lv, gr, code: p.code, kind: p.kind, pages: p.pages || 1 }, items: itemCache.get(p.id), byRound, months: mo });
   }
   // 교재 채점
   const books = [], bookFiles = [];
@@ -218,8 +293,13 @@ export async function build(sid, period, picks, off = [], pool = 24) {
       for (const [scanId, its] of byScan) bookFiles.push({ scan: { id: scanId, round: null }, title: p.title, items: its });
     }
   }
-  const summary = summarize(ext, G, books);
-  for (const m of summary.mainPrints) m.sheet = prints.find((p) => p.code === m.code)?.files?.sheet || null;     // 첫 쪽 그림으로 보여 줄 시험지
+  // 다시 읽지 않고 합산만 다시(학년 · 학기를 정해 줄 때) — resum(opts)
+  const resum = (o = opts) => {
+    const sm = summarize(ext, G, books, o);
+    for (const m of sm.mainPrints) m.sheet = prints.find((p) => p.code === m.code)?.files?.sheet || null;         // 첫 쪽 그림으로 보여 줄 시험지
+    return sm;
+  };
+  const summary = resum(opts);
   // 달마다 학습량 — 외부 보고서는 기간 끝 달에, 강사도구 기록은 문항마다 처음 매긴 차의 넣은 달(「몇 월 데이터」), 안 정했으면 처음 채점한 날
   const rows = [];
   for (const e of ext) rows.push({ day: (e.month ? e.month + "-15" : e.period_end), src: "ext", n: e.totals?.n_items || 0 });   // 외부 보고서는 한 달 몫
@@ -228,7 +308,10 @@ export async function build(sid, period, picks, off = [], pool = 24) {
     if (s.first && (mo || s.firstDay)) rows.push({ day: mo ? mo + "-15" : s.firstDay, src: "prints", n: 1 });
   }
   for (const b of books) for (const it of b.items) if (it.first) rows.push({ day: it.day, src: "books", n: 1 });
-  const months = monthSeries(rows, period.end, Math.min(6, Math.max(2, Math.ceil(daysBetween(period.start, period.end) / 30) + 1)));
+  // 여섯 달(꺾은선) — 이 보고서의 달은 고른 것으로, 그 앞의 달은 등록한 보고서(없으면 기록)로 (reportcore.monthPlan · monthLine)
+  let hist = new Map();
+  try { hist = await monthHistory(sid, monthPlan(period).past, opts.reportId || null); } catch { hist = new Map(); }
+  const months = monthLine(rows, period, summary.vol, hist);
   // 발췌 후보 — 고른 채점의 스캔본(뺀 것 말고)
   const scans = (await scansOf(gids)).filter((s) => !off.includes(s.id));
   const repeat = await repeatMap(sid, gids);
@@ -237,7 +320,7 @@ export async function build(sid, period, picks, off = [], pool = 24) {
   const cands = pickCandidates(files, bookFiles, pool);
   const detail = Object.assign({}, ...ext.map((e) => e.detail || {}));
   const tests = await trendFor(sid, ownMonth(period.start, period.end, ""), 6);     // 최근 6개월 테스트(표가 없으면 null)
-  return { summary, months, cands, detail, tests, dup: G.filter((g) => g.dup).map((g) => g.id),
+  return { summary, resum, months, cands, detail, tests, dup: G.filter((g) => g.dup).map((g) => g.id),
     ext: ext.map((e) => ({ id: e.id, period_start: e.period_start, period_end: e.period_end, month: e.month, totals: e.totals, n_types: (e.types || []).length })),
     gradings: G.map((g) => ({ id: g.id, title: g.print.title, code: g.print.code })), n_scans: scans.length };
 }

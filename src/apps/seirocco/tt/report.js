@@ -1,15 +1,18 @@
 /* 강사도구 「보고서」 탭 — 학부모 학습 보고서 만들기 (2026-12-01)
    #/tt/report            학생 고르기 · 지난 보고서
    #/tt/report/s/<학생id>   새 보고서      #/tt/report/r/<보고서id>  저장한 보고서 이어서
-   흐름: 기간 → 외부 보고서(매쓰플랫 PDF 등록 · 고르기) → 원천 고르기(프린트 · 교재 채점을 채점 일자로) → 스캔본 넣기/빼기
-        → 발췌 후보 15개 → 학부모에게 보낼 10개 → 강사 코멘트 → 연구자료 검토 · 첨부 결정 → 자가진단 용지(앞 학생 · 뒤 학부모) → 문서 열기 */
+   흐름: 기간 → ① 외부 보고서(매쓰플랫 PDF 등록 · 고르기) → ② 원천 고르기(프린트 · 교재 채점을 넣은 달 · 채점 일자로) → ③ 스캔본 넣기/빼기
+        → ④ 발췌 후보 → 보낼 것 → ⑤ 테스트 → ⑥ 학년 · 학기 확인 → ⑦ 1차 생성(미리 보기에서 섹션 빼고 더하기 · 차례; 코멘트가 비었으면 초안을 넣어 둠)
+        → ⑧ 강사 코멘트(1차 생성본을 보고 고침) → ⑨ 연구자료 → 최종 생성 = 학생 보고서로 등록(그 전까지는 임시 저장).
+        등록한 보고서도 같은 화면에서 고치고 다시 최종 생성하면 등록본이 바뀐다. */
 import * as B from "./backend";
 import * as D from "./reportdata";
 import { REASONS, matchResearch, parseTypeTable, EXCERPT_PLANS, planOf, autoChoose, sameSheet, ownMonth } from "./reportcore";
-import { draftComment, findAvoid, mergeRules, PART_LABELS } from "./commentgen";
+import { draftComment, findAvoid, mergeRules, PART_LABELS, scopeSentence, putScope } from "./commentgen";
 import { RESEARCH, researchById } from "./research";
-import { reportHtml, REASON_C } from "./reportdoc";
-import { todayStr, ymLabel } from "./logic";
+import { reportHtml, REASON_C, sectionOrder, emptySections } from "./reportdoc";
+import { GRADES, gradeWords, studentAnchor } from "./curriculum";
+import { todayStr, ymLabel, localDay } from "./logic";
 import { trendFor, TEST_SQL } from "./tests";
 
 const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "");
@@ -70,9 +73,17 @@ export async function reportView(ctx, ...parts) {
     <div class="card"><h3 style="margin-top:0">지난 보고서</h3>
     ${reps === null ? `<p class="small" style="color:var(--warn)">${esc(D.REPORT_SQL)}</p>`
       : reps.length ? `<table class="rp-tbl">${reps.map((r) => `<tr class="click" data-href="#/tt/report/r/${r.id}"><td><b>${esc(name.get(r.student_id) || "?")}</b></td><td>${esc(r.title)}</td>
-        <td class="small sub">${md(r.period_start)} ~ ${md(r.period_end)}</td><td>${r.status === "done" ? `<span class="tag done">보냄</span>` : `<span class="tag">작성 중</span>`}</td></tr>`).join("")}</table>`
+        <td class="small sub">${md(r.period_start)} ~ ${md(r.period_end)}</td>
+        <td>${r.status === "done" ? `<span class="tag done">등록</span>${r.options?.changed ? ` <span class="small sub">고치는 중</span>` : ""}` : `<span class="tag">임시 저장</span>`}</td>
+        <td class="nowrap">${r.status === "done" && r.options?.snapshot ? `<button class="btn ghost small" data-snap="${esc(r.options.snapshot)}">등록본 열기</button>` : ""}</td></tr>`).join("")}</table>
+        <p class="small sub" style="margin:8px 0 0">줄을 누르면 같은 화면에서 고칠 수 있어요. 「등록」은 최종 생성한 보고서, 「임시 저장」은 아직 만드는 중인 보고서예요.</p>`
       : `<div class="empty">아직 없어요</div>`}</div>`;
   view.querySelectorAll("tr[data-href]").forEach((tr) => (tr.onclick = () => (location.hash = tr.dataset.href)));
+  view.querySelectorAll("[data-snap]").forEach((b) => (b.onclick = async (ev) => {
+    ev.stopPropagation();
+    const w = window.open("", "_blank");                               // 창을 먼저 열어 둠(받는 동안 막히지 않게)
+    try { const u = await D.snapshotOpen(b.dataset.snap); if (w) w.location.href = u; else window.open(u, "_blank"); } catch (e) { if (w) w.close(); ctx.toast(e.message, 5000); }
+  }));
 }
 
 /* ───────────────────────── 보고서 만들기 */
@@ -91,14 +102,29 @@ async function editor(ctx, { sid, id }) {
   }
   st.picks = { ext: [], rounds: [], books: [], ...(st.picks || {}) };
   st.scans = { off: [], cands: [], chosen: [], edits: {}, ...(st.scans || {}) };
-  st.options = { selfcheck: true, ...(st.options || {}) };
+  st.options = { ...(st.options || {}) };
+  // 섹션 차례 · 넣기(예전 저장본의 자가진단 · 테스트 끄기도 옮겨 옴)
+  if (!Array.isArray(st.options.sections)) {
+    st.options.sections = sectionOrder(null).map((x) => ({ id: x.id, on: x.id === "selfcheck" ? st.options.selfcheck !== false : x.id === "tests" ? st.options.tests !== false : x.on }));
+  }
   const stu = (await D.students()).find((s) => s.id === st.student_id);
   if (!stu) throw new Error("학생을 찾지 못했어요");
   let ext = null, src = null, scans = [], built = null, dirty = false, suggest = null;
   let rules = await D.rulesGet();
   let trend;                                                // 최근 6개월 테스트(undefined = 읽는 중, null = 표 없음)
   const P = () => ({ start: st.period_start, end: st.period_end });
-  const mark = () => { dirty = true; if (!st.id) lsSet(lsKey(st.student_id), { ...st, fresh: false }); };
+  let prep = null, stale = false;                           // 1차 생성 자료(발췌 그림 · 프린트 그림까지) — 원천이 바뀌면 stale
+  const mark = (data = true) => {
+    dirty = true; if (data && prep) { stale = true; drawPreviewNote(); }
+    if (st.status === "done" && !st.options.changed) { st.options.changed = true; drawState(); }     // 등록한 뒤 고친 것이 있음
+    if (!st.id) lsSet(lsKey(st.student_id), { ...st, fresh: false });
+  };
+  const sumOpts = () => ({ anchor: studentAnchor(stu.grade), gradeMap: rules.gradeMap || null, reportId: st.id || null });
+  const buildNow = () => D.build(st.student_id, P(), st.picks, st.scans.off, planOf(st.options.plan).pool, sumOpts());
+  const monthOfTitle = () => { const mm = /(\d{1,2})\s*월/.exec(st.title || ""); return mm ? `${+mm[1]}월` : monthKo(reportMonth(P())); };
+  const secOn = (id) => !!sectionOrder(st.options.sections).find((x) => x.id === id)?.on;
+  const hasExcerpts = () => secOn("excerpts") && st.scans.chosen.length > 0;
+  const draftNow = () => draftComment({ name: stu.name, grade: stu.grade || "", month: monthOfTitle(), summary: built.summary, extDetail: built.detail, excerpts: hasExcerpts() }, rules);
 
   view.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(stu.name)} · 학부모 보고서</h2>
       <a class="btn ghost small" href="#/tt/report">← 보고서 목록</a></div>
@@ -106,20 +132,25 @@ async function editor(ctx, { sid, id }) {
       <label>제목 <input id="rpTitle" class="tin" style="width:180px"></label>
       <label>기간 <input type="date" id="rpFrom"> ~ <input type="date" id="rpTo"></label>
       <button class="btn ghost small" id="rpReload">이 기간으로 다시 보기</button></div>
-    <p class="small sub" style="margin:6px 0 0">채점한 날이 기간 안인 것을 미리 골라 둡니다. 늦게 채점한 지난달 숙제 · 미리 채점한 것은 아래에서 직접 넣고 빼세요.</p></div>
+    <p class="small sub" style="margin:6px 0 0">채점한 날이 기간 안인 것을 미리 골라 둡니다. 늦게 채점한 지난달 숙제 · 미리 채점한 것은 아래에서 직접 넣고 빼세요.</p>
+    <p class="small" id="rpOthers" style="margin:6px 0 0"></p></div>
     <div class="card" id="rpExt"></div>
     <div class="card" id="rpSrc"></div>
     <div class="card" id="rpScans"></div>
     <div class="card" id="rpCands"></div>
+    <div class="card" id="rpTests"></div>
+    <div class="card" id="rpGrades"></div>
+    <div class="card" id="rpPreview"></div>
     <div class="card" id="rpComment"></div>
     <div class="card" id="rpResearch"></div>
-    <div class="card" id="rpTests"></div>
-    <div class="card" id="rpSelf"></div>
-    <div class="card stickybar"><div class="row"><button class="btn" id="rpSave">저장</button><button class="btn big" id="rpOpen">문서 열기 · 인쇄</button>
-      <button class="btn ghost" id="rpDone">${st.status === "done" ? "작성 중으로 되돌리기" : "보냄으로 표시"}</button>
+    <div class="stickybar bottom"><div class="card row" style="margin:0">
+      <span id="rpState" class="small"></span>
+      <button class="btn ghost" id="rpSave">임시 저장</button>
+      <button class="btn big" id="rpFinal">최종 생성 · 학생 보고서로 등록</button>
+      <button class="btn ghost" id="rpSnap" hidden>등록본 열기</button>
       ${st.id ? `<button class="btn ghost small" id="rpDel" style="margin-left:auto">이 보고서 지우기</button>` : ""}</div></div>`;
   $("#rpTitle").value = st.title; $("#rpFrom").value = st.period_start; $("#rpTo").value = st.period_end;
-  $("#rpTitle").oninput = (e) => { st.title = e.target.value; mark(); };
+  $("#rpTitle").oninput = (e) => { st.title = e.target.value; mark(false); rerender(); };
   $("#rpReload").onclick = async () => {
     const a = $("#rpFrom").value, b = $("#rpTo").value;
     if (!a || !b || a > b) return toast("기간을 바르게 넣어 주세요");
@@ -351,29 +382,30 @@ async function editor(ctx, { sid, id }) {
     const btn = $("#rpBuild");
     if (btn) { btn.disabled = true; btn.innerHTML = `<span class="busy"></span>짜는 중…`; }
     try {
-      const plan = planOf(st.options.plan);
-      built = await D.build(st.student_id, P(), st.picks, st.scans.off, plan.pool);
-      if (fresh || !st.scans.cands.length) {
-        const keep = new Set(built.cands.map((c) => c.key));
-        st.scans.cands = built.cands.map(({ key, scan_id, scan_round, page, box, gid, seq, label, title, code, reason, score }) => ({ key, scan_id, scan_round, page, box, gid, seq, label, title, code, reason, score }));
-        // 앞에서 고른 것은 남기고, 모자라면 이유가 섞이도록 채움
-        const boxOf = (c) => !!((st.scans.edits[c.key] || {}).box || c.box);
-        const keep2 = st.scans.chosen.filter((k) => keep.has(k)).slice(0, plan.send);
-        const rest = autoChoose(st.scans.cands.filter((c) => !keep2.includes(c.key)), plan.send - keep2.length, boxOf);
-        st.scans.chosen = st.scans.cands.map((c) => c.key).filter((k) => keep2.includes(k) || rest.includes(k));
-        mark();
-      }
+      built = await buildNow(); drawGrades();
+      if (fresh || !st.scans.cands.length) { adoptCands(built); mark(); }
     } catch (e) { toast(e.message, 5000); }
     drawCands();
   }
+  // 뽑힌 후보를 받아 두고 보낼 것을 미리 고름 — 앞에서 고른 것은 남기고, 모자라면 이유가 섞이도록 채움
+  function adoptCands(b) {
+    const plan = planOf(st.options.plan);
+    const keep = new Set(b.cands.map((c) => c.key));
+    st.scans.cands = b.cands.map(({ key, scan_id, scan_round, page, box, gid, seq, label, title, code, reason, score }) => ({ key, scan_id, scan_round, page, box, gid, seq, label, title, code, reason, score }));
+    const boxOf = (c) => !!((st.scans.edits[c.key] || {}).box || c.box);
+    const keep2 = st.scans.chosen.filter((k) => keep.has(k)).slice(0, plan.send);
+    const rest = autoChoose(st.scans.cands.filter((c) => !keep2.includes(c.key)), plan.send - keep2.length, boxOf);
+    st.scans.chosen = st.scans.cands.map((c) => c.key).filter((k) => keep2.includes(k) || rest.includes(k));
+  }
 
-  // ── ⑥ 코멘트 · ⑦ 연구자료 · ⑧ 자가진단
+  // ── ⑧ 코멘트 — 1차 생성 때 비어 있으면 규칙대로 지은 초안(공부한 범위 「몇 단원부터 몇 단원까지」 포함)을 넣어 두고, 강사가 미리 보기를 보며 고친다
   function drawComment() {
     const el = $("#rpComment");
     const refs = (ext || []).filter((e) => st.picks.ext.includes(e.id) && (e.comment || "").trim());
-    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">⑤ 강사 코멘트 <span class="small sub">규칙대로 초안을 지은 뒤 직접 고쳐요</span></h3>
-      <span><button class="btn ghost" id="rpCmRules">코멘트 규칙</button> <button class="btn" id="rpCmGen">규칙대로 초안 짓기</button></span></div>
-      <textarea id="rpCm" rows="12" style="width:100%;font-size:15px;line-height:1.6;margin-top:8px" placeholder="「규칙대로 초안 짓기」를 누르거나 직접 쓰세요">${esc(st.comment)}</textarea>
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">⑧ 강사 코멘트 <span class="small sub">1차 생성본을 보고 고쳐요 · 고치면 미리 보기에 바로 반영돼요</span></h3>
+      <span><button class="btn ghost" id="rpCmRules">코멘트 규칙</button> <button class="btn ghost" id="rpCmScope" title="「몇 단원부터 몇 단원까지 공부했는지」 한 문장만 넣거나 바꿔요">공부한 범위 넣기</button> <button class="btn" id="rpCmGen">규칙대로 초안 짓기</button></span></div>
+      ${st.options.cmAuto && st.comment.trim() ? `<p class="small" id="rpCmAuto" style="color:var(--warn);margin:6px 0 0">자동으로 지은 초안이에요 — 읽어 보고 고쳐 주세요.</p>` : ""}
+      <textarea id="rpCm" rows="12" style="width:100%;font-size:15px;line-height:1.6;margin-top:8px" placeholder="「1차 생성」을 하면 규칙대로 지은 초안이 들어와요. 직접 써도 돼요">${esc(st.comment)}</textarea>
       <p class="small" id="rpCmN"></p>
       ${refs.length ? `<details><summary class="small sub">매쓰플랫 보고서에 적었던 코멘트 보기(참고)</summary>${refs.map((e) => `<div class="small" style="white-space:pre-wrap;border-left:3px solid var(--line);padding:4px 10px;margin:6px 0">${esc(e.comment)}</div>`).join("")}</details>` : ""}`;
     const n = () => {
@@ -381,16 +413,25 @@ async function editor(ctx, { sid, id }) {
       $("#rpCmN").innerHTML = `${t.length}자${bad.length ? ` · <b style="color:var(--x)">쓰지 않기로 한 말이 있어요: ${bad.map(esc).join(", ")}</b>` : ""}`;
     };
     n();
-    $("#rpCm").oninput = (e) => { st.comment = e.target.value; n(); mark(); };
-    $("#rpCmRules").onclick = async () => { if (await rulesModal()) { drawComment(); drawSelf(); } };
+    $("#rpCm").oninput = (e) => { st.comment = e.target.value; st.options.cmAuto = false; $("#rpCmAuto")?.remove(); n(); mark(false); rerender(); };
+    $("#rpCmRules").onclick = async () => { if (await rulesModal()) { drawComment(); rerender(); } };
+    $("#rpCmScope").onclick = async () => {
+      const b = $("#rpCmScope"); b.disabled = true;
+      try {
+        if (!built) { built = await buildNow(); drawGrades(); }
+        const sc = scopeSentence({ month: monthOfTitle(), grade: stu.grade || "", summary: built.summary }, rules.tone === "soft" ? "soft" : "formal");
+        if (!sc) toast("공부한 범위를 찾지 못했어요 — 원천을 고르고 「학년 · 학기 확인」에서 단원을 정해 주세요", 5000);
+        else { st.comment = putScope(st.comment, sc); mark(false); drawComment(); rerender(); }
+      } catch (e) { toast(e.message, 5000); }
+      if ($("#rpCmScope")) $("#rpCmScope").disabled = false;
+    };
     $("#rpCmGen").onclick = async () => {
       if (st.comment.trim() && !(await ctx.modal(`<h2>초안을 새로 지을까요?</h2><p>지금 적힌 코멘트를 새 초안으로 바꿔요.</p>`, [{ label: "그만두기", value: false, cls: "ghost" }, { label: "새로 짓기", value: true }]))) return;
       const b = $("#rpCmGen"); b.disabled = true; b.innerHTML = `<span class="busy"></span>숫자를 모으는 중…`;
       try {
-        if (!built) built = await D.build(st.student_id, P(), st.picks, st.scans.off, planOf(st.options.plan).pool);
-        const mm = /(\d{1,2})\s*월/.exec(st.title || "");
-        st.comment = draftComment({ name: stu.name, month: mm ? `${+mm[1]}월` : monthKo(reportMonth(P())), summary: built.summary, extDetail: built.detail }, rules);
-        mark(); drawComment();
+        if (!built) { built = await buildNow(); drawGrades(); }
+        st.comment = draftNow(); st.options.cmAuto = true;
+        mark(false); drawComment(); rerender();
       } catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = "규칙대로 초안 짓기"; }
     };
   }
@@ -425,7 +466,7 @@ async function editor(ctx, { sid, id }) {
       },
     });
     if (!v) return false;
-    rules = mergeRules(v); rules.survey = v.survey;
+    rules = mergeRules({ ...rules, ...v });                              // 정해 둔 학년 · 학기(gradeMap)는 그대로 둠
     try { await D.rulesSave(rules); toast("규칙을 저장했어요"); } catch (e) { toast(e.message + " (이 브라우저에는 적어 뒀어요)", 6000); }
     return true;
   }
@@ -437,13 +478,13 @@ async function editor(ctx, { sid, id }) {
     const card = (r, hit) => `<label class="rp-rs ${on.has(r.id) ? "on" : ""}"><input type="checkbox" data-rs="${r.id}" ${on.has(r.id) ? "checked" : ""}>
       <div><b>${esc(r.title)}</b>${hit ? ` <span class="small sub">코멘트의 「${esc(hit.join(" · "))}」</span>` : ""}<div class="small">${esc(r.gist)}</div>
       <div class="small" style="color:var(--acc)">수업에서는 — ${esc(r.apply)}</div><div class="small sub">${esc(r.cite)}</div></div></label>`;
-    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">⑥ 연구자료 첨부 <span class="small sub">코멘트를 보고 제안 → 붙일지는 직접 정해요</span></h3>
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">⑨ 연구자료 첨부 <span class="small sub">코멘트를 보고 제안 → 붙일지는 직접 정해요</span></h3>
       <button class="btn ghost" id="rpRsGo">코멘트로 검토</button></div>
       <p class="small">${on.size ? `<b>${on.size}개</b> 붙여요` : "지금은 붙이지 않아요"}</p>
       ${suggest === null ? "" : sug.length ? `<div class="rp-rss">${sug.map((r) => card(r, r.hit)).join("")}</div>` : `<p class="small sub">코멘트와 이어지는 자료를 찾지 못했어요. 붙이지 않아도 돼요.</p>`}
       <details ${suggest === null && on.size ? "open" : ""}><summary class="small sub">다른 자료 ${rest.length}개 보기</summary><div class="rp-rss">${rest.map((r) => card(r, null)).join("")}</div></details>`;
     $("#rpRsGo", el).onclick = () => { suggest = matchResearch(st.comment, RESEARCH, 4); drawResearch(); };
-    $$("[data-rs]", el).forEach((c) => (c.onchange = () => { st.research = c.checked ? [...new Set([...st.research, c.dataset.rs])] : st.research.filter((x) => x !== c.dataset.rs); mark(); drawResearch(); }));
+    $$("[data-rs]", el).forEach((c) => (c.onchange = () => { st.research = c.checked ? [...new Set([...st.research, c.dataset.rs])] : st.research.filter((x) => x !== c.dataset.rs); mark(false); drawResearch(); rerender(); }));
   }
   // ── 최근 6개월 테스트 — 넣기 · 이 보고서에서 석차 숨기기
   async function loadTrend() {
@@ -454,81 +495,231 @@ async function editor(ctx, { sid, id }) {
     const el = $("#rpTests");
     if (trend === undefined) { el.innerHTML = `<span class="busy"></span>테스트 점수를 읽는 중…`; return; }
     const has = trend && trend.some((m) => m.items.length);
-    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">⑦ 최근 6개월 테스트</h3>
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">⑤ 최근 6개월 테스트 <span class="small sub">넣고 빼기는 ⑦ 미리 보기의 섹션에서</span></h3>
       <a class="btn ghost small" href="#/tt/tests/${reportMonth(P())}">테스트 점수 넣기</a></div>
       ${trend === null ? `<p class="small" style="color:var(--warn)">${esc(TEST_SQL)}</p>`
         : has ? `<table class="rp-tbl"><tr class="small sub">${trend.map((m) => `<td>${monthKo(m.month)}</td>`).join("")}</tr><tr>${trend.map((m) => `<td>${m.items.map((it) =>
             it.absent ? `<span class="small sub">${esc(it.name)} 결시</span>` : `<div class="small">${esc(it.name)}</div><b>${it.score ?? "–"}</b><span class="small sub">/${it.max}</span>${it.rank ? ` <span class="small ${it.hideRank || st.options.hideRank ? "sub" : ""}">${it.rank}/${it.total}등${it.hideRank || st.options.hideRank ? " 숨김" : ""}</span>` : ""}`).join("<hr>") || `<span class="small sub">·</span>`}</td>`).join("")}</tr></table>
-          <div class="row" style="margin-top:6px"><label><input type="checkbox" id="rpTsOn" ${st.options.tests !== false ? "checked" : ""}> 보고서에 넣기</label>
-            <label><input type="checkbox" id="rpTsHide" ${st.options.hideRank ? "checked" : ""}> 이 보고서에서 석차 숨기기</label></div>
+          <div class="row" style="margin-top:6px"><label><input type="checkbox" id="rpTsHide" ${st.options.hideRank ? "checked" : ""}> 이 보고서에서 석차 숨기기</label></div>
           <p class="small sub">달마다 첫 테스트를 그래프로 이어요. 테스트 · 학생마다 숨긴 석차는 여기서 켜도 나오지 않아요.</p>`
         : `<div class="empty">${monthKo(monthsAgo(reportMonth(P()), 5))} ~ ${monthKo(reportMonth(P()))} 테스트 점수가 없어요 — 없으면 보고서에서 빠져요</div>`}`;
-    const on = $("#rpTsOn", el), hide = $("#rpTsHide", el);
-    if (on) on.onchange = () => { st.options.tests = on.checked; mark(); };
-    if (hide) hide.onchange = () => { st.options.hideRank = hide.checked; mark(); drawTests(); };
+    const hide = $("#rpTsHide", el);
+    if (hide) hide.onchange = () => { st.options.hideRank = hide.checked; mark(false); drawTests(); const h2 = $("#rpTsHide2"); if (h2) h2.checked = hide.checked; rerender(); };
   }
-  function drawSelf() {
-    const el = $("#rpSelf");
-    el.innerHTML = `<h3 style="margin-top:0">⑧ 자가진단 용지</h3>
-      <label><input type="checkbox" id="rpSc" ${st.options.selfcheck ? "checked" : ""}> 넣기 — 앞뒤 1장(앞면 학생용 · 뒷면 학부모용). 양면 인쇄하면 한 장이 되게 앞면을 홀수 쪽에 둬요.</label>
-      <p class="small sub">처음이라 간단하게: 학생용은 이번 달 돌아보기 4문항 · 「어떤 질문이 더 좋을까?」 1문항 · 한 줄 쓰기. 학부모용은 교육관 5문항${rules.survey?.counsel === false ? "" : " · 상담 희망 여부와 가능한 요일(주말 포함) · 시간대 · 방법"} · 하고 싶은 말. 학원에 다시 내는 1장이고, 오른쪽 위 코드로 이 보고서와 묶어요.</p>`;
-    $("#rpSc", el).onchange = (e) => { st.options.selfcheck = e.target.checked; mark(); };
+  // ── ⑥ 학년 · 학기 확인 — 단원표로 못 찾았거나 잘못 찾은 이름을 정해 두면(강사 규칙에 남음) 다음부터 그대로
+  function drawGrades() {
+    const el = $("#rpGrades");
+    const g = built?.summary?.grades;
+    if (!g) { el.innerHTML = `<h3 style="margin-top:0">⑥ 학년 · 학기 확인</h3><div class="empty">「자료 짜기」나 「1차 생성」을 하면 보여요</div>`; return; }
+    const opt = (x) => {
+      const cur = x.un && !x.set ? "" : x.g;                             // 일부만 찾은 프린트는 비워 둠(같은 학기를 골라도 정해지게)
+      const extra = cur && !GRADES.includes(cur) ? `<option value="${esc(cur)}" selected>${esc(cur)} (학기 모름)</option>` : "";
+      return `<select data-gm="${esc(x.who)}"><option value="">${x.set ? "정한 것 지우기" : x.un && x.g ? "일부 모름" : "모름"}</option>${extra}${GRADES.map((k) => `<option value="${k}" ${cur === k ? "selected" : ""}>${k}</option>`).join("")}</select>`;
+    };
+    const row = (x) => `<tr><td>${esc(x.name)}</td><td class="small sub nowrap">${x.n}문항${x.un && x.g ? ` 중 ${x.un}문항 못 찾음` : ""}</td><td class="small sub">${esc(x.where || "")}</td><td class="nowrap">${opt(x)}${x.set ? ` <span class="small sub">정해 둠</span>` : ""}</td></tr>`;
+    const unk = g.names.filter((x) => x.un), known = g.names.filter((x) => !x.un);
+    el.innerHTML = `<h3 style="margin-top:0">⑥ 학년 · 학기 확인 <span class="small sub">단원 이름 · 프린트 제목 · 부제를 교과서 단원표에 맞춰 나눠요 · 강사만 보는 칸</span></h3>
+      <p class="small">${g.band.map((b) => `<b>${esc(b.g ? gradeWords(b.g) || b.g : "모름")}</b> ${b.pct}%`).join(" · ") || "–"}${stu.grade ? "" : ` <span style="color:var(--warn)">· 학생 학년이 비어 있어요 — 학생 화면에서 넣으면 더 잘 맞춰요</span>`}</p>
+      ${unk.length ? `<p class="small" style="color:var(--warn);margin-bottom:4px">학년 · 학기를 못 찾은 이름 ${unk.length}개 — 정해 주면 다음 보고서부터 그대로 써요</p><table class="rp-tbl">${unk.slice(0, 40).map(row).join("")}</table>` : ""}
+      <details><summary class="small sub">찾은 것 ${known.length}개 보기 · 고치기</summary><table class="rp-tbl">${known.map(row).join("")}</table></details>`;
+    $$("[data-gm]", el).forEach((c) => (c.onchange = async () => {
+      rules.gradeMap = { ...(rules.gradeMap || {}) };
+      if (c.value) rules.gradeMap[c.dataset.gm] = c.value; else delete rules.gradeMap[c.dataset.gm];
+      const open = !!$("details", el)?.open;
+      built.summary = built.resum(sumOpts());                            // 다시 읽지 않고 합산만
+      if (prep && prep.built !== built) prep.built.summary = prep.built.resum(sumOpts());
+      drawGrades();
+      if (open && $("details", el)) $("details", el).open = true;
+      rerender();
+      try { await D.rulesSave(rules); } catch (e) { toast(e.message + " (이 브라우저에는 적어 뒀어요)", 5000); }
+    }));
   }
 
-  // ── 저장 · 문서
+  // ── ⑦ 1차 생성 — 미리 보기 + 섹션 빼고 더하기 · 차례 바꾸기. 여기까지는 임시 저장이고, 맨 아래 「최종 생성」을 눌러야 등록된다
+  function docData(p, preview = false) {
+    return { title: st.title, code: st.code || "", student: { name: stu.name, grade: stu.grade || "" }, period: P(), summary: p.built.summary, months: p.built.months,
+      mainPrints: p.mainPrints, excerpts: p.excerpts, comment: st.comment, research: st.research.map(researchById).filter(Boolean),
+      survey: { counsel: rules.survey?.counsel !== false }, tests: p.built.tests, hideRank: !!st.options.hideRank, sections: st.options.sections, preview };
+  }
+  async function prepare(autoComment = true) {
+    if (!st.picks.ext.length && !st.picks.rounds.length && !st.picks.books.length) throw new Error("원천을 하나 이상 골라 주세요(① 외부 보고서 · ② 채점 기록)");
+    if (!st.code) await save(true);                                      // 오른쪽 위 코드를 받으려고 먼저 임시 저장(표가 없으면 코드 없이)
+    const b = await buildNow();
+    built = b; drawGrades();
+    if (!st.scans.cands.length && b.cands.length) { adoptCands(b); mark(false); drawCands(); }     // 발췌 후보를 아직 안 뽑았으면 여기서 뽑아 미리 골라 둠(④에서 바꿈)
+    const chosen = st.scans.cands.filter((c) => st.scans.chosen.includes(c.key));
+    const excerpts = [];
+    for (const c of chosen) {
+      const ed = st.scans.edits[c.key] || {};
+      try { excerpts.push({ img: await cropData(c.scan_id, c.page, ed.box || c.box), title: c.title, label: c.label, reason: c.reason, reason_ko: REASONS[c.reason][0], cap: ed.cap ?? REASONS[c.reason][1] }); }
+      catch { /* 그림을 못 읽은 발췌는 뺌 */ }
+    }
+    const mainPrints = [];
+    for (const m of b.summary.mainPrints) {
+      let thumb = null;
+      if (m.sheet) { try { const k = `@page:${m.sheet}:1`; const u = (await B.resolve([k]))[k]; if (u) thumb = await urlToData(u); } catch { thumb = null; } }
+      mainPrints.push({ ...m, thumb });
+    }
+    prep = { built: b, excerpts, mainPrints }; stale = false;
+    if (autoComment && !st.comment.trim()) {                             // 코멘트가 비었으면 초안(공부한 범위 포함)을 넣어 둠
+      st.comment = draftNow(); st.options.cmAuto = true; mark(false); drawComment();
+      toast("코멘트 초안을 넣어 뒀어요 — 미리 보기를 본 뒤 ⑧에서 고쳐 주세요", 5000);
+    }
+  }
+  function drawPreviewNote() {
+    const n = $("#rpPrevNote");
+    if (n) n.innerHTML = stale ? `<b style="color:var(--warn)">원천 · 발췌가 바뀌었어요 — 「1차 생성 다시」를 누르면 반영돼요(최종 생성 때도 다시 짜요)</b>` : "";
+  }
+  let keepY = 0;
+  function setFrame() {
+    const f = $("#rpFrame");
+    if (!f || !prep) return;
+    try { keepY = f.contentWindow?.scrollY || 0; } catch { keepY = 0; }
+    f.srcdoc = reportHtml(docData(prep, true));
+  }
+  // 섹션 목록 — 넣기/빼기 · 차례. 이 자료로 내용이 없는 섹션은 「자료 없음」
+  function drawSecs() {
+    const el = $("#rpSecs");
+    if (!el) return;
+    const all = sectionOrder(st.options.sections);
+    const mv = all.filter((x) => x.id !== "selfcheck"), sc = all.find((x) => x.id === "selfcheck");
+    const empty = prep ? new Set(emptySections(docData(prep))) : new Set();
+    const FROM = { picks: "이번 보고서", report: "등록한 보고서", data: "기록" };
+    const ms = prep?.built?.months || [];
+    el.innerHTML = `<b class="small">섹션 — 빼기 · 더하기 · 차례</b>
+      ${mv.map((x, i) => `<div class="rp-sec ${x.on ? "on" : ""}"><label><input type="checkbox" data-sec="${x.id}" ${x.on ? "checked" : ""}> ${esc(x.label)}${empty.has(x.id) ? ` <span class="tag u" title="이 자료로는 내용이 없어 문서에서 빠져요">자료 없음</span>` : ""}</label>
+        <span class="nowrap"><button class="btn ghost small" data-up="${i}" ${i ? "" : "disabled"} title="위로">▲</button><button class="btn ghost small" data-dn="${i}" ${i < mv.length - 1 ? "" : "disabled"} title="아래로">▼</button></span></div>`).join("")}
+      <div class="rp-sec ${sc.on ? "on" : ""}"><label><input type="checkbox" data-sec="selfcheck" ${sc.on ? "checked" : ""}> ${esc(sc.label)}</label><span class="small sub nowrap">늘 맨 뒤</span></div>
+      <div class="row" style="margin-top:8px;gap:10px"><button class="btn ghost small" id="rpSecReset">처음대로</button>
+        <label class="small"><input type="checkbox" id="rpTsHide2" ${st.options.hideRank ? "checked" : ""}> 석차 숨기기</label></div>
+      ${ms.length ? `<p class="small sub" style="margin:8px 0 0">달마다 푼 문항 — ${ms.map((m) => `${monthKo(m.month)} ${m.n}(${FROM[m.from] || ""})`).join(" · ")}. 지난달 숫자는 그달에 등록한 보고서에서, 없으면 그달 몫 외부 보고서와 채점 기록에서 가져와요.</p>` : ""}
+      <p class="small sub" style="margin:6px 0 0">미리 보기 안의 「빼기 ✕」로도 뺄 수 있어요. 자가진단 용지의 상담 칸은 「코멘트 규칙」에서 끄고 켜요.</p>`;
+    const again = () => { mark(false); drawSecs(); setFrame(); };
+    const setOn = (id, on) => { st.options.sections = sectionOrder(st.options.sections).map((y) => ({ id: y.id, on: y.id === id ? on : y.on })); again(); };
+    $$("[data-sec]", el).forEach((c) => (c.onchange = () => setOn(c.dataset.sec, c.checked)));
+    const move = (i, k) => { const arr = mv.map((x) => ({ id: x.id, on: x.on })); const [x] = arr.splice(i, 1); arr.splice(i + k, 0, x); st.options.sections = [...arr, { id: "selfcheck", on: sc.on }]; again(); };
+    $$("[data-up]", el).forEach((b) => (b.onclick = () => move(Number(b.dataset.up), -1)));
+    $$("[data-dn]", el).forEach((b) => (b.onclick = () => move(Number(b.dataset.dn), 1)));
+    $("#rpSecReset", el).onclick = () => { st.options.sections = sectionOrder(null).map((x) => ({ id: x.id, on: x.on })); again(); };
+    $("#rpTsHide2", el).onchange = (e) => { st.options.hideRank = e.target.checked; drawTests(); again(); };
+  }
+  function drawPreview() {
+    const el = $("#rpPreview");
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">⑦ 1차 생성 · 미리 보기 <span class="small sub">보고 나서 섹션을 빼거나 더하고, 코멘트를 고친 뒤 최종 생성해요</span></h3>
+        <span><span class="small sub" id="rpPages"></span> <button class="btn" id="rpGen">${prep ? "1차 생성 다시" : "1차 생성"}</button></span></div>
+      <p class="small" id="rpPrevNote" style="margin:4px 0"></p>
+      <div class="rp-prev"><div class="rp-secs" id="rpSecs"></div>
+        <div class="rp-frame">${prep ? `<iframe id="rpFrame" title="보고서 미리 보기"></iframe>`
+          : `<div class="empty">「1차 생성」을 누르면 여기에 보고서가 나와요.<br>${st.status === "done" ? "등록한 보고서예요 — 등록본은 맨 아래 「등록본 열기」로 보고, 고치려면 「1차 생성」으로 지금 자료를 다시 짜요." : "최종 생성 전까지는 임시 저장이에요."}</div>`}</div></div>`;
+    drawPreviewNote(); drawSecs();
+    $("#rpGen", el).onclick = async () => {
+      const b = $("#rpGen", el); b.disabled = true; b.innerHTML = `<span class="busy"></span>짜는 중…`;
+      try { await prepare(); drawPreview(); } catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = prep ? "1차 생성 다시" : "1차 생성"; }
+    };
+    const f = $("#rpFrame", el);
+    if (!f) return;
+    // 미리 보기 문서가 알려 주는 것 — 「빼기 ✕」 · 쪽 수(쪽을 다 나눈 뒤)
+    f.addEventListener("ttsec", (e) => {
+      const x = sectionOrder(st.options.sections).find((y) => y.id === e.detail);
+      if (!x) return;
+      st.options.sections = sectionOrder(st.options.sections).map((y) => ({ id: y.id, on: y.id === x.id ? false : y.on }));
+      mark(false); drawSecs(); setFrame();
+      toast(`뺐어요: ${x.label} — 섹션 목록에서 다시 넣을 수 있어요`, 3500);
+    });
+    f.addEventListener("ttpages", (e) => {
+      const pg = $("#rpPages"); if (pg) pg.textContent = `${e.detail}쪽`;
+      try { if (keepY) f.contentWindow.scrollTo(0, keepY); } catch { /* */ }
+    });
+    keepY = 0; setFrame();
+  }
+  let rrT = 0;
+  function rerender() { clearTimeout(rrT); rrT = setTimeout(() => { drawSecs(); setFrame(); }, 600); }
+
+  // ── 임시 저장 · 최종 생성(등록)
+  function drawState() {
+    const el = $("#rpState");
+    if (!el) return;
+    el.innerHTML = st.status === "done"
+      ? `<span class="tag done">등록됨</span> ${st.done_at ? md(localDay(st.done_at)) : ""}${st.options.changed ? ` · <b style="color:var(--warn)">등록 뒤 고친 것이 있어요 — 최종 생성을 다시 하면 등록본이 바뀌어요</b>` : ""}`
+      : `<span class="tag">임시 저장</span> <span class="sub">최종 생성을 해야 학생 보고서로 등록돼요</span>`;
+    const sn = $("#rpSnap"); if (sn) sn.hidden = !st.options.snapshot;
+    const fb = $("#rpFinal"); if (fb && !fb.disabled) fb.textContent = st.status === "done" ? "다시 최종 생성 · 등록본 바꾸기" : "최종 생성 · 학생 보고서로 등록";
+  }
+  async function drawOthers() {
+    const el = $("#rpOthers");
+    if (!el) return;
+    let reps = null;
+    try { reps = await D.reportList(stu.id); } catch { reps = null; }
+    const rs = (reps || []).filter((r) => r.id !== st.id);
+    const same = rs.filter((r) => ownMonth(r.period_start, r.period_end, "") === reportMonth(P()));
+    el.innerHTML = rs.length ? `${same.length ? `<b style="color:var(--warn)">${monthKo(reportMonth(P()))} 보고서가 이미 있어요.</b> ` : ""}이 학생의 다른 보고서: ${rs.slice(0, 8).map((r) =>
+      `<a href="#/tt/report/r/${r.id}">${esc(r.title || "보고서")}</a> <span class="tag ${r.status === "done" ? "done" : ""}">${r.status === "done" ? "등록" : "임시 저장"}</span>`).join(" · ")}` : "";
+  }
   async function save(silent = false) {
     try {
       const r = await D.reportSave(st);
       const first = !st.id;
-      Object.assign(st, { id: r.id, code: r.code });
+      Object.assign(st, { id: r.id, code: r.code, done_at: r.done_at });
       dirty = false;
       if (first) { try { localStorage.removeItem(lsKey(st.student_id)); } catch { /* */ } history.replaceState(null, "", "#/tt/report/r/" + r.id); }
-      if (!silent) toast("저장했어요");
+      if (!silent) toast(st.status === "done" ? "저장했어요(등록본은 최종 생성 때 바뀌어요)" : "임시 저장했어요");
+      drawState();
       return true;
     } catch (e) {
       lsSet(lsKey(st.student_id), { ...st, fresh: false });
-      toast(e.message + " (이 브라우저에만 임시로 적어 뒀어요)", 6000);
+      if (!silent || e.message !== D.REPORT_SQL) toast(e.message + " (이 브라우저에만 임시로 적어 뒀어요)", 6000);
       return false;
     }
   }
   $("#rpSave").onclick = () => save();
-  $("#rpDone").onclick = async () => { st.status = st.status === "done" ? "draft" : "done"; if (await save(true)) { toast(st.status === "done" ? "보냄으로 표시했어요" : "작성 중으로 되돌렸어요"); $("#rpDone").textContent = st.status === "done" ? "작성 중으로 되돌리기" : "보냄으로 표시"; } };
-  if ($("#rpDel")) $("#rpDel").onclick = async () => {
-    if (!(await ctx.modal(`<h2>보고서 지우기</h2><p>고른 것 · 코멘트가 모두 지워져요. 채점 기록과 스캔본은 그대로예요.</p>`, [{ label: "그만두기", value: false, cls: "ghost" }, { label: "지우기", value: true, cls: "warn" }]))) return;
-    try { await D.reportDelete(st.id); location.hash = "#/tt/report"; } catch (e) { toast(e.message, 4000); }
+  $("#rpSnap").onclick = async () => {
+    const w = window.open("", "_blank");
+    try { const u = await D.snapshotOpen(st.options.snapshot); if (w) w.location.href = u; else window.open(u, "_blank"); } catch (e) { if (w) w.close(); toast(e.message, 5000); }
   };
-  $("#rpOpen").onclick = async () => {
-    const chosen = st.scans.cands.filter((c) => st.scans.chosen.includes(c.key));
-    if (!st.picks.ext.length && !st.picks.rounds.length && !st.picks.books.length) return toast("원천을 하나 이상 골라 주세요");
+  if ($("#rpDel")) $("#rpDel").onclick = async () => {
+    if (!(await ctx.modal(`<h2>보고서 지우기</h2><p>고른 것 · 코멘트${st.status === "done" ? " · 등록본" : ""}이 모두 지워져요. 채점 기록과 스캔본은 그대로예요.</p>`, [{ label: "그만두기", value: false, cls: "ghost" }, { label: "지우기", value: true, cls: "warn" }]))) return;
+    try { await D.reportDelete(st.id); await D.snapshotDrop(st.options.snapshot); location.hash = "#/tt/report"; } catch (e) { toast(e.message, 4000); }
+  };
+  $("#rpFinal").onclick = async () => {
     const SEND = planOf(st.options.plan).send;
-    if (chosen.length < SEND && !(await ctx.modal(`<h2>발췌가 ${chosen.length}개예요</h2><p>${SEND}개를 다 고르지 않았어요. 이대로 열까요?</p>`, [{ label: "돌아가기", value: false, cls: "ghost" }, { label: "이대로 열기", value: true }]))) return;
+    const nEx = st.scans.chosen.length;
+    const warn = [];
+    if (!st.comment.trim()) warn.push("강사 코멘트가 비어 있어요 — 코멘트 없이 등록돼요");
+    else if (st.options.cmAuto) warn.push("강사 코멘트가 자동 초안 그대로예요");
+    const badW = findAvoid(st.comment, rules.avoid);
+    if (badW.length) warn.push(`코멘트에 쓰지 않기로 한 말이 있어요: ${badW.join(", ")}`);
+    if (secOn("excerpts") && nEx < SEND) warn.push(`풀이 발췌가 ${nEx}개예요(분량 ${SEND}개)`);
+    if (!hasExcerpts() && /풀이 발췌/.test(st.comment)) warn.push("코멘트에 「풀이 발췌」 이야기가 있는데 보고서에는 발췌가 없어요");
+    if (stale || !prep) warn.push(prep ? "1차 생성 뒤 바뀐 것이 있어 지금 다시 짜서 등록해요" : "1차 생성을 아직 안 봤어요 — 지금 짜서 바로 등록해요");
+    if (!(await ctx.modal(`<h2>${st.status === "done" ? "등록본을 바꿀까요?" : "최종 생성할까요?"}</h2>
+      <p>「${esc(st.title)}」 — <b>${esc(stu.name)}</b> 학생의 보고서로 등록해요.${st.status === "done" ? " 앞서 등록한 문서는 새 문서로 바뀌어요." : ""}</p>
+      ${warn.length ? `<ul style="color:var(--warn)">${warn.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+      <p class="small sub">등록한 뒤에도 같은 화면에서 고쳐 다시 최종 생성할 수 있어요.</p>`,
+      [{ label: "돌아가기", value: false, cls: "ghost" }, { label: st.status === "done" ? "다시 최종 생성" : "최종 생성", value: true }]))) return;
+    const btn = $("#rpFinal"); btn.disabled = true; btn.innerHTML = `<span class="busy"></span>최종 생성 중…`;
     const w = window.open("", "_blank");
     if (w) w.document.write(`<p style="font-family:sans-serif;padding:20px">보고서를 짜는 중…</p>`);
     try {
-      if (!st.code) await save(true);
-      if (!st.code) st.code = "";
-      built = await D.build(st.student_id, P(), st.picks, st.scans.off, planOf(st.options.plan).pool);
-      const excerpts = [];
-      for (const c of chosen) {
-        const ed = st.scans.edits[c.key] || {};
-        excerpts.push({ img: await cropData(c.scan_id, c.page, ed.box || c.box), title: c.title, label: c.label, reason: c.reason,
-          reason_ko: REASONS[c.reason][0], cap: ed.cap ?? REASONS[c.reason][1] });
+      if (!prep || stale) await prepare(false);
+      if ((!st.id || !st.code) && !(await save(true))) throw new Error(D.REPORT_SQL);
+      const before = { status: st.status, done_at: st.done_at, options: { ...st.options } };
+      st.options.month = reportMonth(P()); st.options.total = prep.built.summary.vol.total;       // 다음 달 보고서의 「달마다 푼 문항」이 읽음
+      const html = reportHtml(docData(prep));
+      const path = await D.snapshotSave(st.student_id, st.id, html);
+      st.status = "done"; st.done_at = null; st.options.snapshot = path; st.options.changed = false;
+      if (!(await save(true))) {                                          // 보고서에 못 적었으면 되돌림
+        Object.assign(st, { status: before.status, done_at: before.done_at, options: before.options });
+        await D.snapshotDrop(path);
+        throw new Error("저장하지 못해 등록하지 못했어요 — 잠시 뒤 다시 해 주세요");
       }
-      const mainPrints = [];
-      for (const m of built.summary.mainPrints) {
-        let thumb = null;
-        if (m.sheet) { try { const k = `@page:${m.sheet}:1`; const u = (await B.resolve([k]))[k]; if (u) thumb = await urlToData(u); } catch { thumb = null; } }
-        mainPrints.push({ ...m, thumb });
-      }
-      const html = reportHtml({ title: st.title, code: st.code, student: { name: stu.name, grade: stu.grade || "" }, period: P(), summary: built.summary,
-        months: built.months, mainPrints, excerpts, comment: st.comment, research: st.research.map(researchById).filter(Boolean), selfcheck: st.options.selfcheck,
-        survey: { counsel: rules.survey?.counsel !== false }, tests: st.options.tests === false ? null : built.tests, hideRank: !!st.options.hideRank });
+      if (before.options.snapshot && before.options.snapshot !== path) D.snapshotDrop(before.options.snapshot);
+      toast("최종 생성했어요 — 학생 보고서로 등록됐어요");
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       if (w) w.location.href = url; else window.open(url, "_blank");
-    } catch (e) {
-      if (w) w.close();
-      toast(e.message, 5000);
-    }
+      drawPreview(); drawOthers();
+    } catch (e) { if (w) w.close(); toast(e.message, 6000); }
+    btn.disabled = false;
+    drawState();
   };
 
   async function loadAll() {
@@ -546,7 +737,7 @@ async function editor(ctx, { sid, id }) {
     await loadScans();
     drawCands();
   }
-  drawComment(); drawResearch(); drawTests(); drawSelf(); drawCands();
+  drawComment(); drawResearch(); drawTests(); drawCands(); drawGrades(); drawPreview(); drawState(); drawOthers();
   await loadAll();
   void dirty;
 }
