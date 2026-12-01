@@ -3,7 +3,7 @@
 // 단락: id "def" · type text · src "def" · 이름 「교과서 정의」 또는 「교과서 정리」 · 정의 문장 1 ~ 6줄 · 접기 칸 5개(차례 · id 고정) ·
 //       🔗 칸의 단추는 개념 id 꼴이고 자기 자신이 아님 · 표가 있으면 칸 수가 머리와 같고 머리에 ** · == 가 없다(머리는 꾸밈 없이 그려진다).
 // 글자: 빈 줄 없음 · ** · == 짝 · ASCII 빼기 · * 곱하기 없음 · 초등 · 중1 · 중2 에 √ 없음 · 한 줄 260자(표 칸 120자) 안 · [[ ]] 없음.
-// 자리: withDefBlock 이 앞 네 단락 안의 정의 단락들 바로 뒤 → 「왜 필요할까?」 바로 뒤 → 첫 단락 뒤에 끼우고, 이미 있으면 그대로 둔다.
+// 자리: withDefBlock 이 앞 네 단락 안의 정의 단락들(이름이 「핵심 정의」인 글 단락 포함) 바로 뒤 → 「왜 필요할까?」 바로 뒤 → 첫 단락 뒤에 끼우고, 이미 있으면 그대로 둔다.
 // 생성기와 같은지: python3 이 있으면 defgen/build.py check-data 가 통과하고, 자료로 다시 만든 단락이 파일과 같다.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -90,6 +90,8 @@ test("자리 — 정의 단락들 뒤 · 「왜 필요할까?」 뒤 · 첫 단�
   assert.deepEqual(withDefBlock(b, D).map((x) => x.id), ["b1", "def", "b2", "b7"]);
   const c = [{ id: "b1", type: "text", label: "왜 필요할까?" }, { id: "b2", type: "text", label: "📖 낱말 풀이" }, { id: "b3", type: "definition" }, { id: "b4", type: "text" }];
   assert.deepEqual(withDefBlock(c, D).map((x) => x.id), ["b1", "b2", "b3", "def", "b4"]);
+  const d = [{ id: "b1", type: "text", label: "왜 필요할까?" }, { id: "b2", type: "text", label: "핵심 정의" }, { id: "b3", type: "text", label: "근호로 나타내기" }];
+  assert.deepEqual(withDefBlock(d, D).map((x) => x.id), ["b1", "b2", "def", "b3"], "이름이 「핵심 정의」인 글 단락도 정의 단락으로 본다");
   assert.equal(defPosition([{ id: "b1", type: "text" }, { id: "b2", type: "text" }]), 1);
   assert.equal(defPosition([]), 0);
   const has = [{ id: "b1", type: "text" }, { id: "b9", type: "text", src: "def" }];

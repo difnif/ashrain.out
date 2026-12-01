@@ -4,9 +4,10 @@
 #   python3 defgen/build.py fix-sql apply|rollback|check [학기|all]
 #                                                     원래 DB 단락 고침(fix) SQL — MCP 로 돌린다. apply: 지금 값이 old 일 때만 new 로(이미 new 면 그대로, 둘 다 아니면 알림만)
 #                                                     rollback: new → old · check: 안 들어간 것만 나온다(total 한 줄만 = 모두 맞음)
+#   python3 defgen/build.py links-sql [학기|all]      🔗 단추가 가리키는 개념이 DB 에 있는지 · 단추 이름 = 개념 제목인지 확인하는 SQL(MCP 로 돌린다)
 #   python3 defgen/build.py report                    점검표 — defgen/AUDIT.md 를 다시 쓴다(자료의 a · note = 보완 전 감사 결과)
 # 어디에 보이나: src/lib/conceptDefs.js 가 개념을 열 때 그 학기 파일을 한 번 받아(public/concept-defs/<학기>.json),
-#   그 개념의 단락을 「핵심 정의」(definition) 단락들 바로 뒤(앞 네 단락 안에 없으면 「왜 필요할까?」 바로 뒤)에 끼운다.
+#   그 개념의 단락을 「핵심 정의」 단락들(정의 단락 또는 이름이 「핵심 정의」인 글 단락) 바로 뒤(앞 네 단락 안에 없으면 「왜 필요할까?」 바로 뒤)에 끼운다.
 #   DB(concepts.blocks)에는 넣지 않는다 — 글이 저장소에 있으니 PR 로 고치고 머지하면 바로 반영된다(관리자 개념 편집에는 안 보인다).
 #   DB 단락에 src "def" 단락이 생기면 그쪽을 쓴다(파일 단락은 끼우지 않는다).
 # 단락 = { id "def", icon 📘, type text, label 「교과서 정의」(활용 단원은 「교과서 정리」), src "def",
@@ -196,6 +197,20 @@ end $$;
 """
 
 
+def links_sql(units, data):
+    pairs = sorted({(i, lab) for u in units for d in data[u].values() for i, lab in d["links"]})
+    vals = ",\n".join(f"({q(i)}, {q(lab)})" for i, lab in pairs)
+    return f"""-- 🔗 단추가 가리키는 개념이 DB 에 있는지 · 이름이 제목과 같은지 (defgen/build.py links-sql) — 문제만 나온다(total 한 줄만 = 모두 맞음)
+with v(id, label) as (values
+{vals}
+)
+select case when c.id is null then 'missing' else 'title' end as problem, v.id, v.label, c.title from v left join concepts c on c.id = v.id
+where c.id is null or c.title <> v.label
+union all select 'total', null, count(*)::text, null from v
+order by 1, 2;
+"""
+
+
 def report(data):
     lines = ["# 개념 「교과서 정의」 전수조사 · 보완 점검표", "",
              "`python3 defgen/build.py report` 가 자료(defgen/d_<학기>.py)에서 다시 쓴다 — 손으로 고치지 말 것.", "",
@@ -253,6 +268,8 @@ if __name__ == "__main__":
     elif what == "fix-sql":
         if sub not in ("apply", "rollback", "check"): sys.exit("fix-sql apply|rollback|check")
         sys.stdout.write(fix_sql(sub, units, data))
+    elif what == "links-sql":
+        sys.stdout.write(links_sql(units, data))
     elif what == "report":
         with open(os.path.join(HERE, "AUDIT.md"), "w", encoding="utf-8") as fp:
             fp.write(report(data))

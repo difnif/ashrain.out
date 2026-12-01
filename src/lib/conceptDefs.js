@@ -1,7 +1,7 @@
 // ashrain.out — 개념 카드 「📘 교과서 정의」 단락 (lib/conceptDefs.js)
 //   글은 저장소의 defgen/ 생성기가 학기마다 public/concept-defs/<학기>.json 으로 만든다(DB 에는 넣지 않는다 — PR 로 고치고 머지하면 반영).
 //   개념 화면(ConceptViewer)이 개념을 열 때 그 학기 파일을 한 번 받아 두고, 그 개념의 단락을 본문에 끼운다.
-//   자리: 앞 네 단락 안의 「핵심 정의」(definition) 단락들 바로 뒤 → 없으면 「왜 필요할까?」 바로 뒤 → 그것도 없으면 첫 단락 뒤.
+//   자리: 앞 네 단락 안의 「핵심 정의」 단락들(정의 단락 또는 이름이 「핵심 정의」인 글 단락) 바로 뒤 → 없으면 「왜 필요할까?」 바로 뒤 → 그것도 없으면 첫 단락 뒤.
 //   DB 단락에 src "def" 단락이 이미 있으면 그쪽을 쓴다(파일 단락은 끼우지 않는다).
 const WAIT = new Map();
 const UNIT_RE = /^([emh][1-6]-[1-3])-\d{2}$/;
@@ -28,12 +28,15 @@ export async function defBlockFor(conceptId) {
   return b && b.type === "text" && Array.isArray(b.lines) ? b : null;
 }
 
+// 「핵심 정의」 단락 — 정의 단락(type definition)이거나, 글 단락이라도 이름이 「핵심 정의」인 것(중3 · 고등 개념에 많다)
+const isCoreDef = (b) => b?.type === "definition" || /^핵심 정의/.test(String(b?.label || "").trim());
+
 /** 단락을 끼울 자리(0부터 센 끼울 위치) */
 export function defPosition(blocks) {
-  const d0 = blocks.findIndex((b, i) => i < 4 && b?.type === "definition");
+  const d0 = blocks.findIndex((b, i) => i < 4 && isCoreDef(b));
   if (d0 >= 0) {
     let i = d0;
-    while (blocks[i + 1]?.type === "definition") i++;
+    while (isCoreDef(blocks[i + 1])) i++;
     return i + 1;
   }
   const w = blocks.findIndex((b) => /왜 필요/.test(b?.label || ""));
