@@ -55,7 +55,7 @@ async function report(blocks, footer) {
         let x = L;
         for (let i = 0; i < n; i++) {
           const raw = cells[i];
-          const isX = raw === "X";
+          const isX = raw === "X" || raw === "별표";           // 별표 = 몰라서 별표 친 문제(틀림으로 셈)
           const t = clipText(bold ? B : R, s, raw ?? "", ws[i] - 6);
           const tw = W(bold ? B : R, s, t);
           const tx = left.includes(i) ? x + 4 : x + (ws[i] - tw) / 2;
@@ -82,7 +82,9 @@ async function report(blocks, footer) {
   return doc.save();
   });
 }
-const res = (r) => ({ O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌" }[r || ""] || "·");
+const res = (r) => ({ O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌", S: "별표" }[r || ""] || "·");
+// 차 결과 코드 — 풀어 줌 = 맞음 + taught → T, 별표 = 틀림 + starred → S
+const rcode = (x) => (x.result === "O" && x.taught ? "T" : x.result === "X" && x.starred ? "S" : x.result);
 
 // 배점 점수 — 「72 / 100점」 · 「72.5점」
 const pt = (x) => String(Math.round((Number(x) || 0) * 100) / 100);
@@ -92,7 +94,7 @@ export async function gradingPdf(d) {
   const sc = !!d.score;                     // 배점 점수(문항 배점이 있는 시험)
   const head = ["번호", "정답", ...(sc ? ["배점"] : []), ...Array.from({ length: nr }, (_, k) => `${k + 1}차`), "최종", ...(sc ? ["점수"] : []), "학생 답", "유형", "정답률"];
   const rows = d.items.map((it) => {
-    const by = Object.fromEntries((it.rounds || []).map((x) => [x.round, x.result === "O" && x.taught ? "T" : x.result]));
+    const by = Object.fromEntries((it.rounds || []).map((x) => [x.round, rcode(x)]));
     const got = sc ? [it.got === null || it.got === undefined ? "" : `${pt(it.got)}${it.partial !== undefined ? " (부분)" : ""}${it.deduct ? ` (−${pt(it.deduct)})` : ""}`] : [];
     return [it.label, it.answer, ...(sc ? [it.points === undefined ? "" : `${pt(it.points)}${it.points_est ? "≈" : ""}`] : []),
       ...Array.from({ length: nr }, (_, k) => res(by[k + 1])), res(it.final), ...got, it.given, it.tag, it.rate];
@@ -108,8 +110,9 @@ export async function gradingPdf(d) {
     ...(sc ? [{ box: many ? `점수: 1차 ${ptsLine(d.score1)} → 다시 풀어 지금 ${ptsLine(d.score)}` : `점수: ${ptsLine(d.score)}` }] : []),
     ...(sc && (d.score.partial || d.score.deduct) ? [{ meta: `부분점수 ${d.score.partial || 0}문항 · 감점 합 ${pt(d.score.deduct || 0)}점` }] : []),
     ...(sc && d.points_note ? [{ meta: "배점 끝의 ≈ = 하위 문제 배점을 몰라 문제 배점을 고르게 나눈 것" }] : []),
-    { box: `최종: 맞음 ${s.O}${s.T ? `(풀어 줌 ${s.T})` : ""} · 틀림 ${s.X} · 안 풂 ${s.U}${s.P ? ` · 넘어감 ${s.P}` : ""} · 안 매김 ${s.none} / ${s.total}문항` },
+    { box: `최종: 맞음 ${s.O}${s.T ? `(풀어 줌 ${s.T})` : ""} · 틀림 ${s.X}${s.S ? `(별표 ${s.S})` : ""} · 안 풂 ${s.U}${s.P ? ` · 넘어감 ${s.P}` : ""} · 안 매김 ${s.none} / ${s.total}문항` },
     ...(s.T ? [{ meta: "풀어 줌 = 선생님이 풀어 준 문제(번호에 박스) — 맞음으로 셈" }] : []),
+    ...(s.S ? [{ meta: "별표 = 학생이 몰라서 스스로 별표 친 문제 — 틀림으로 셈(깜빡하고 안 푼 문제는 안 풂)" }] : []),
     ...(s.P ? [{ meta: "넘어감 = 푼 만큼만 매기고 넘긴 문항(학습 계획상 풀지 않음 — 틀림 · 안 풂으로 세지 않음)" }] : []),
     { h2: "차수별" }, { table: { head: ["차", "종류", "문항", "맞음", "틀림", "안 풂", ...(hasP ? ["넘어감"] : []), "안 매김", ...(sc ? ["점수(그 차까지)"] : []), "날짜"], rows: rs } },
     { h2: "문항별" }, { table: { head, rows, left: [head.length - 2] } },
@@ -123,7 +126,7 @@ export async function studentPdf(d) {
     const scc = anyScore ? [g.score ? (g.score1 && g.rounds.length > 1 && g.score1.got !== g.score.got ? `${pt(g.score1.got)} → ${pt(g.score.got)}` : pt((g.score1 || g.score).got)) + ` / ${pt(g.score.max)}` : ""] : [];
     return [String(g.started || "").slice(0, 10), g.title, g.code, `${s1.O}/${tot(s1)}`, g.rounds.length, `${s.O}/${tot(s)}${s.P ? ` (넘어감 ${s.P})` : ""}`, s.X, s.U, ...scc];
   });
-  const wr = d.wrong_items.map((w) => [`${w.title || ""} ${w.code_fmt || ""}`, w.label, w.answer, (w.rounds || []).map((x) => `${x.round}차 ${x.result}`).join(" → "), res(w.final), w.tag]);
+  const wr = d.wrong_items.map((w) => [`${w.title || ""} ${w.code_fmt || ""}`, w.label, w.answer, (w.rounds || []).map((x) => `${x.round}차 ${x.starred ? "별표" : x.result}`).join(" → "), res(w.final), w.tag]);
   const per = `${d.period.from || "처음"} ~ ${d.period.to || "오늘"}`;
   return report([
     { h1: `${d.student} 학습 기록` },

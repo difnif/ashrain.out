@@ -5,7 +5,7 @@ import {
   fmtCode, normCode, newCode, nowIso, todayStr, normName, summarize, currentMarks, roundMarks, roundsInfo, gradingStats,
   everWrong, autoJudge, guessLevel, safeName, cleanName, stripNames,
   localDay, daysBetween, parsePages, fmtPages, mergeRanges, parseProgress, uncheckedPages,
-  monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions,
+  monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions, resCode,
 } from "./logic";
 import { groupProblems, relayout, partsFromAnswer, splitLabel, partLabel, baseHash } from "./parts";
 import { pointsMap, partPointsOf, gradingScores, scoreBrief, itemScore, roundPts } from "./score";
@@ -74,19 +74,29 @@ const ITEM_COLS = "seq,src,src_no,choice,hash,png,answer,label,points,topic,answ
 export async function itemsOf(pid) {
   return all(() => T("tt_print_items").select(ITEM_COLS).eq("print_id", pid).order("seq"));
 }
-// taught = 풀어 줌(맞음으로 셈), score · deduct = 부분점수 · 감점 — 칸이 아직 없으면(supabase/2026-11_tt_taught.sql ·
-// 2026-12_tt_mark_points.sql 전) 그 칸 없이(배점 점수는 맞음 · 틀림으로만 셈)
-let taughtCol = true, ptsCol = true;
+// taught = 풀어 줌(맞음으로 셈), starred = 별표(몰라서 별표 친 문항 — 틀림으로 셈), score · deduct = 부분점수 · 감점
+// — 칸이 아직 없으면(supabase/2026-11_tt_taught.sql · 2026-12_tt_star.sql · 2026-12_tt_mark_points.sql 전) 그 칸 없이
+// (배점 점수는 맞음 · 틀림으로만 셈)
+let taughtCol = true, starCol = true, ptsCol = true;
 const TAUGHT_SQL = "「풀어 줌」은 DB에 supabase/2026-11_tt_taught.sql 을 넣어야 써요";
+const STAR_SQL = "「별표」는 DB에 supabase/2026-12_tt_star.sql 을 넣어야 써요";
 const PTS_SQL = "부분점수 · 감점은 DB에 supabase/2026-12_tt_mark_points.sql 을 넣어야 써요";
+// 매기는 함수가 'T' · 'S'를 아직 못 받을 때(옛 함수 · 칸 없음)의 오류 → 무엇을 넣어야 하는지
+const colSqlErr = (result, e) => {
+  const msg = String((e && e.message) || e);
+  if (result === "T" && /tt_marks_result_check|taught|check constraint|중 하나로 고쳐요/i.test(msg)) return new Error(TAUGHT_SQL);
+  if (result === "S" && /tt_marks_result_check|starred|check constraint|중 하나로 고쳐요/i.test(msg)) return new Error(STAR_SQL);
+  return e;
+};
 export async function marksOf(gids) {
   if (!gids.length) return [];
   for (;;) {
-    const cols = "id,grading_id,session_no,seq,result,answer,at" + (taughtCol ? ",taught" : "") + (ptsCol ? ",score,deduct" : "");
+    const cols = "id,grading_id,session_no,seq,result,answer,at" + (taughtCol ? ",taught" : "") + (starCol ? ",starred" : "") + (ptsCol ? ",score,deduct" : "");
     try { return await all(() => T("tt_marks").select(cols).in("grading_id", gids).order("id")); }
     catch (e) {
       const msg = String(e.message || e);
       if (taughtCol && /taught/.test(msg)) { taughtCol = false; continue; }
+      if (starCol && /starred/.test(msg)) { starCol = false; continue; }
       if (ptsCol && /\b(score|deduct)\b/.test(msg)) { ptsCol = false; continue; }
       throw e;
     }
@@ -282,7 +292,7 @@ export async function gradingDetail(gid) {
   for (const it of items) {
     it.mark = cur.get(it.seq) || null;
     it.rounds = [...rm.keys()].sort((a, b) => a - b).filter((r) => rm.get(r).has(it.seq))
-      .map((r) => { const x = rm.get(r).get(it.seq); return { round: r, result: x.result, answer: x.answer, taught: !!x.taught, score: x.score ?? null, deduct: x.deduct ?? null }; });
+      .map((r) => { const x = rm.get(r).get(it.seq); return { round: r, result: x.result, answer: x.answer, taught: !!x.taught, starred: !!x.starred, score: x.score ?? null, deduct: x.deduct ?? null }; });
     it.wrong_before = hist.get(it.hash) || 0;
     it.repeat = it.wrong_before + (it.rounds.some((x) => x.result === "X") ? 1 : 0) >= 2;
   }
@@ -303,6 +313,7 @@ export async function gradingDetail(gid) {
     rounds: roundsInfo(sessions, marks, items.map((i) => i.seq)).map((r) => ({ ...r, ...(sc ? { score: sc.rounds.find((x) => x.round === r.round) || null } : {}),
       month: rmm.get(`${gid}:${r.round}`)?.month || null })),
     months_ok: rmTable,
+    mark_cols: { taught: taughtCol, starred: starCol },          // 풀어 줌 · 별표 칸이 DB에 있는지(없으면 그 단추는 안내만)
     cur: { round: last.round || 1, kind: last.kind || "solve", targets: last.targets || null, no: last.no || 1 },
     summary: summarize(items), scans,
     retry_candidates: items.filter((i) => ["X", "U"].includes(i.mark?.result)).map((i) => i.seq),
@@ -1419,7 +1430,8 @@ export async function wrongCandidates(f) {
     for (const it of items.filter((i) => i.print_id === g.print_id)) {
       const m = cur.get(it.seq) || {};
       const fin = m.result || "";
-      const seqR = [...rm.keys()].sort((a, b) => a - b).filter((r) => rm.get(r).has(it.seq)).map((r) => ({ round: r, result: rm.get(r).get(it.seq).result }));
+      const seqR = [...rm.keys()].sort((a, b) => a - b).filter((r) => rm.get(r).has(it.seq))
+        .map((r) => { const x = rm.get(r).get(it.seq); return { round: r, result: x.result, ...(x.starred ? { starred: true } : {}) }; });
       const ever = seqR.some((x) => x.result === "X");
       const hit = which === "final" ? fin === "X" || (withU && fin === "U")
         : which === "ever" ? ever || (withU && fin === "U")
@@ -1450,7 +1462,7 @@ export async function wrongCandidates(f) {
 
 // ── 받기용 JSON (PC print_data · grading_data · student_data)
 const CIRC_ANS = { 1: "①", 2: "②", 3: "③", 4: "④", 5: "⑤" };
-const RES_KO = { O: "맞음", X: "틀림", U: "안 풂", P: "넘어감", T: "풀어 줌(맞음)", "": "안 매김" };
+const RES_KO = { O: "맞음", X: "틀림", U: "안 풂", P: "넘어감", T: "풀어 줌(맞음)", S: "별표(틀림)", "": "안 매김" };      // resCode → 말
 const ansText = (it) => { const a = String(it.answer || ""); return (it.choice ? CIRC_ANS[a] || a : a) || (it.answer_png ? "(그림)" : ""); };
 
 export async function printData(code) {
@@ -1497,7 +1509,7 @@ export async function gradingData(gid) {
     items: d.items.map((it) => {
       const m = it.mark || {};
       const key = itemKey(p.code, it), t = ["X", "U"].includes(m.result) ? tr.get(key) : null;
-      const fin = m.result === "O" && m.taught ? "T" : m.result || "";
+      const fin = resCode(m);
       const ip = pm && pm.items.get(it.seq), got = ip ? itemScore(ip, it.mark) : null;
       const pts = ip ? { points: roundPts(ip.pts), ...(ip.est ? { points_est: true } : {}), got: got === null ? null : roundPts(got),
         ...(m.score != null ? { partial: m.score } : {}), ...(m.deduct ? { deduct: m.deduct } : {}) } : {};
@@ -1531,7 +1543,9 @@ export async function studentData(sid, f = {}) {
     wrong_items: wr.map((w) => {
       const o = {};
       for (const k of ["code_fmt", "title", "seq", "label", "answer", "choice", "tag", "rate", "key", "question", "solution", "n_wrong"]) if (w[k] !== undefined && w[k] !== "" && w[k] !== null) o[k] = w[k];
-      o.final = w.students[0].final; o.rounds = w.students[0].rounds;
+      const rr = w.students[0].rounds || [];
+      o.final = w.students[0].final === "X" && rr.length && rr[rr.length - 1].starred ? "S" : w.students[0].final;     // 별표(틀림) = S
+      o.rounds = rr;
       return o;
     }),
   };
@@ -1702,9 +1716,9 @@ export async function api(path, body) {
       result = autoJudge(it.answer, body.answer);
       if (!result) return gradingDetail(gid);
     }
-    if (!["O", "X", "U", "T", ""].includes(result)) throw new Error("result");
+    if (!["O", "X", "U", "T", "S", ""].includes(result)) throw new Error("result");
     try { await rpc("tt_mark", { p_grading: gid, p_seq: Number(body.seq), p_result: result, p_answer: body.answer || "" }); }
-    catch (e) { if (result === "T" && /tt_marks_result_check|taught|check constraint/i.test(String(e.message || e))) throw new Error(TAUGHT_SQL); throw e; }
+    catch (e) { throw colSqlErr(result, e); }
     if (body.mode) await T("tt_gradings").update({ mode: body.mode }).eq("id", gid);
     if (body.light) return { ok: true };            // 화면이 먼저 적어 두고 차례로 보내는 경우 — 다 보낸 뒤 한 번만 다시 읽는다
     return gradingDetail(gid);
@@ -1738,9 +1752,9 @@ export async function api(path, body) {
   if ((m = /^gradings\/(\d+)\/fix$/.exec(p))) {
     const gid = Number(m[1]);
     const result = String(body.result || "");
-    if (!["O", "X", "U", "T"].includes(result)) throw new Error("앞 차 결과는 O · X · 안 풂 · 풀어 줌 중에서 골라 바꿔요");
+    if (!["O", "X", "U", "T", "S"].includes(result)) throw new Error("앞 차 결과는 O · X · 안 풂 · 별표 · 풀어 줌 중에서 골라 바꿔요");
     const r = await roundFn(() => rpc("tt_mark_round", { p_grading: gid, p_round: Number(body.round), p_seq: Number(body.seq), p_result: result, p_answer: body.answer ?? null }))
-      .catch((e) => { if (result === "T" && /O · X · 안 풂 중|taught|check constraint/i.test(String(e.message || e))) throw new Error(TAUGHT_SQL); throw e; });
+      .catch((e) => { throw colSqlErr(result, e); });
     if (body.light) return r;
     return { ...(await gradingDetail(gid)), fix: r };
   }

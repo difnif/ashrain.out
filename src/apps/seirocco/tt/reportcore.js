@@ -124,7 +124,8 @@ export const RATE_BAND = (rate) => {            // 매쓰플랫 문항 정답률
 const typeKey = (s) => String(s || "").replace(/\s+/g, " ").replace(/^[\d.\s·\-]+/, "").trim();
 
 // 프린트 채점 한 건 → 문항마다 차별 결과
-// g = {id, print:{title, code, kind}, items:[{seq,label,tag,topic,rate,hash,png,page,bbox}], byRound: Map(round → Map(seq → {result, taught, at}))}
+// g = {id, print:{title, code, kind}, items:[{seq,label,tag,topic,rate,hash,png,page,bbox}], byRound: Map(round → Map(seq → {result, taught, starred, at}))}
+// taught = 풀어 줌(맞음으로 셈), starred = 별표(몰라서 스스로 별표 친 문제 — 틀림으로 셈). firstStarred = 처음 풀 때 별표
 export function itemStates(g) {
   const rounds = [...g.byRound.keys()].sort((a, b) => a - b);
   return g.items.map((it) => {
@@ -133,6 +134,7 @@ export function itemStates(g) {
     const last = per.length ? per[per.length - 1] : null;
     return { ...it, gid: g.id, first: first ? first.m.result : null, firstRound: first ? first.round : null,
       final: last ? last.m.result : null, finalRound: last ? last.round : null, taught: per.some((x) => x.m.taught),
+      starred: per.some((x) => x.m.starred), firstStarred: !!(first && first.m.starred),
       everX: per.some((x) => x.m.result === "X"), firstDay: first ? first.m.day || null : null };
   });
 }
@@ -157,13 +159,14 @@ export function summarize(ext, prints, books, opts = {}) {
   };
   vol.total = vol.ext + vol.prints + vol.books;
   // 첫 풀이 정답률(외부 보고서는 보고서 정답률 그대로, 강사도구 기록은 1차)
-  let o1 = 0, n1 = 0, fixedN = 0, wrong1 = 0, taught = 0, finalX = 0;
+  let o1 = 0, n1 = 0, fixedN = 0, wrong1 = 0, taught = 0, finalX = 0, starred1 = 0;
   let o1v = 0, n1v = 0;                                     // 학습량에 넣는 것만(외부 보고서와 겹치는 프린트 빼고)
   for (const { g, st } of P) for (const s of st) {
     if (s.first === "U") continue;
     n1++; if (s.first === "O") o1++;
     if (!g.dup) { n1v++; if (s.first === "O") o1v++; }
     if (s.first === "X") { wrong1++; if (s.final === "O") fixedN++; else finalX++; }
+    if (s.firstStarred) starred1++;                     // 처음 틀린 것 가운데 몰라서 별표 친 것
     if (s.taught) taught++;
   }
   for (const b of books) for (const s of b.items) {
@@ -176,7 +179,7 @@ export function summarize(ext, prints, books, opts = {}) {
   const rates = {
     first: n1 ? Math.round((100 * o1) / n1) : null, first_n: n1,
     ext: extN && ext.every((e) => e.totals?.n_wrong != null) ? Math.round((100 * (extN - extW)) / extN) : null, ext_n: extN,
-    fixed: wrong1 ? Math.round((100 * fixedN) / wrong1) : null, wrong1, fixedN, finalX, taught,
+    fixed: wrong1 ? Math.round((100 * fixedN) / wrong1) : null, wrong1, fixedN, finalX, taught, starred1,
   };
   // 전체 처음 정답률 — 외부 보고서 정답 + 강사도구 처음 맞힘(겹치는 것 빼고)
   const extOk = ext.every((e) => e.totals?.n_wrong != null);
