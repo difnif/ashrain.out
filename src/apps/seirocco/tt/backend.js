@@ -5,7 +5,7 @@ import {
   fmtCode, normCode, newCode, nowIso, todayStr, normName, summarize, currentMarks, roundMarks, roundsInfo, gradingStats,
   everWrong, autoJudge, guessLevel, safeName, cleanName, stripNames,
   localDay, daysBetween, parsePages, fmtPages, mergeRanges, parseProgress, uncheckedPages,
-  monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions,
+  monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions, normGrade,
 } from "./logic";
 import { groupProblems, relayout, partsFromAnswer, splitLabel, partLabel, baseHash } from "./parts";
 import { pointsMap, partPointsOf, gradingScores, scoreBrief, itemScore, roundPts } from "./score";
@@ -310,21 +310,27 @@ export async function gradingDetail(gid) {
   };
 }
 
-async function ensureStudents(names) {
+// 이름으로 학생 찾기 · 없으면 만들기. grade = 함께 적을 학년(새 학생 · 학년이 빈 학생에게만 — 있는 학년은 그대로)
+async function ensureStudents(names, grade = "") {
   const ids = [];
   const want = [...new Set(names.map(normName).filter(Boolean))];
   if (!want.length) return ids;
-  const have = must(await T("tt_students").select("id,name,active").in("name", want));
+  const gr = normGrade(grade);
+  const have = must(await T("tt_students").select("id,name,active,grade").in("name", want));
   const hm = new Map(have.map((r) => [r.name, r]));
   for (const n of want) {
     const r = hm.get(n);
     if (r) {
       ids.push(r.id);
-      if (!r.active) await T("tt_students").update({ active: true }).eq("id", r.id);
+      const f = { ...(!r.active ? { active: true } : {}), ...(gr && !String(r.grade || "").trim() ? { grade: gr } : {}) };
+      if (Object.keys(f).length) {
+        await T("tt_students").update({ ...f, updated_at: nowIso() }).eq("id", r.id);
+        if (f.grade) log("student_edit", r.id, null, { grade: gr });
+      }
     } else {
-      const row = must(await T("tt_students").insert({ name: n }).select("id").single());
+      const row = must(await T("tt_students").insert({ name: n, ...(gr ? { grade: gr } : {}) }).select("id").single());
       ids.push(row.id);
-      log("student_add", row.id, null, { name: n });
+      log("student_add", row.id, null, { name: n, ...(gr ? { grade: gr } : {}) });
     }
   }
   return ids;
@@ -1558,7 +1564,7 @@ export async function api(path, body) {
     return { defaults: d, today: todayStr() };
   }
   if (p === "students") {
-    if (post) return { ids: await ensureStudents(body.names || []) };
+    if (post) return { ids: await ensureStudents(body.names || [], body.grade || "") };
     const sts = must(await T("tt_students").select("*").order("active", { ascending: false }).order("name"));
     const [tg, bk] = await Promise.all([all(() => T("tt_targets").select("student_id,print_id,issued_at")), bookPrints()]);
     const bids = new Set(bk.map((x) => x.id));
@@ -1575,7 +1581,7 @@ export async function api(path, body) {
     const sid = Number(m[1]);
     if (!post) return studentDetail(sid);
     const f = {};
-    for (const k of ["name", "grade", "memo", "active"]) if (k in body) f[k] = k === "name" ? normName(body[k]) : body[k];
+    for (const k of ["name", "grade", "memo", "active"]) if (k in body) f[k] = k === "name" ? normName(body[k]) : k === "grade" ? normGrade(body[k]) : body[k];
     if (Object.keys(f).length) {
       must(await T("tt_students").update({ ...f, updated_at: nowIso() }).eq("id", sid));
       log("student_edit", sid, null, f);

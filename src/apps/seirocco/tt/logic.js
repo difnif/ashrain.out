@@ -415,6 +415,10 @@ export function gradeKey(g) {
   if (!m) return null;
   return `${m[1][0]}${m[2]}`;
 }
+// 학생 학년 — 고르는 칸(초1 ~ 고3). 저장은 「중2」 꼴(원비표 · 보고서의 학년 · 학기 찾기가 같은 꼴로 읽음)
+export const GRADES = ["초1", "초2", "초3", "초4", "초5", "초6", "중1", "중2", "중3", "고1", "고2", "고3"];
+// 학년 칸에 넣을 값: 읽을 수 있으면 「중2」 꼴로, 아니면 적은 그대로(예비중1 · 재수 …), 비면 ""
+export const normGrade = (s) => gradeKey(s) || String(s || "").replace(/\s+/g, " ").trim();
 // 그달에 쓰는 원비표 = 그달까지 시작한 원비표 중 가장 늦은 것(그 원비표 안에서만 찾음 — 없는 학년은 그때 받지 않은 것)
 export function planStart(plans, month) {
   const starts = [...new Set((plans || []).map((p) => p.start_month))].filter((s) => s <= month).sort();
