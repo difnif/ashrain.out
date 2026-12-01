@@ -5,6 +5,7 @@
 import * as B from "./backend";
 import { importView, pcAutoSync } from "./importer";
 import { reportView } from "./report";
+import { testsView } from "./tests";
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
   gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee } from "./logic";
 import * as S from "./share";
@@ -302,6 +303,7 @@ function route() {
     export: viewExport, account: viewAccount, wrong: viewWrong, inbox: viewInbox, parts: viewParts, books: viewBooks, today: viewToday,
     bookcopy: viewBookCopy, ask: viewAsk,
     report: (...a) => reportView({ view, $, $$, esc, toast, modal }, ...a),
+    tests: (...a) => testsView({ view, $, $$, esc, toast, modal }, ...a),
     import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a) }[parts[0]];
   view.innerHTML = `<div class="card"><span class="busy"></span>불러오는 중…</div>`;
   refreshInboxTab();

@@ -256,3 +256,38 @@ test("코멘트 초안 — 규칙(인사말 · 어조 · 부르는 말 · 쓰지
   assert.ok(!/습니다\./.test(b.replace(/감사합니다\./, "")));
   assert.deepEqual(findAvoid("반에서 1등이고 등급이 좋아요", ["등급", "1등", "석차"]), ["등급", "1등"]);
 });
+
+// ───────────── 월별 테스트
+import { autoRanks, rankOf, monthsBack, studentTrend } from "../src/apps/seirocco/tt/testcore.js";
+import { testChart } from "../src/apps/seirocco/tt/reportdoc.js";
+
+test("월별 테스트 — 자동 석차(같은 점수 같은 등수, 결시 · 빈 점수 뺌), 직접 넣은 석차 우선", () => {
+  const sc = [{ student_id: 1, score: 90 }, { student_id: 2, score: 85 }, { student_id: 3, score: 90 }, { student_id: 4, score: 70 }, { student_id: 5, absent: true, score: null }, { student_id: 6, score: "" }];
+  const a = autoRanks(sc);
+  assert.deepEqual([1, 2, 3, 4].map((id) => a.get(id).rank), [1, 3, 1, 4]);
+  assert.equal(a.get(1).total, 4);
+  assert.ok(!a.has(5) && !a.has(6));
+  assert.deepEqual(rankOf({ student_id: 2, rank: 5, total: 30 }, a), { rank: 5, total: 30, manual: true });
+  assert.deepEqual(rankOf({ student_id: 2 }, a), { rank: 3, total: 4, manual: false });
+  assert.deepEqual(monthsBack("2026-02", 6), ["2025-09", "2025-10", "2025-11", "2025-12", "2026-01", "2026-02"]);
+});
+
+test("월별 테스트 — 학생 6개월 추이 · 석차 숨김 · 보고서 그림", () => {
+  const tests = [{ id: 1, month: "2026-09-01", name: "9월 현행평가", max_score: 100, hide_rank: false }, { id: 2, month: "2026-11-01", name: "2학기 중간 대비", max_score: 50, hide_rank: true },
+    { id: 3, month: "2026-11-01", name: "다른 반 시험", max_score: 100 }];
+  const scores = [{ test_id: 1, student_id: 7, score: 84 }, { test_id: 1, student_id: 8, score: 92 }, { test_id: 2, student_id: 7, score: 40 }, { test_id: 2, student_id: 8, score: 45 }, { test_id: 3, student_id: 8, score: 60 }];
+  const tr = studentTrend(tests, scores, 7, "2026-11", 6);
+  assert.deepEqual(tr.map((m) => m.month), ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]);
+  assert.deepEqual(tr[3].items[0], { test_id: 1, name: "9월 현행평가", max: 100, score: 84, absent: false, pct: 84, rank: 2, total: 2, hideRank: false });
+  assert.equal(tr[5].items.length, 1);                               // 안 본 시험은 빼고
+  assert.equal(tr[5].items[0].pct, 80); assert.equal(tr[5].items[0].hideRank, true);
+  const svg = testChart(tr);
+  assert.match(svg, /2\/2등/); assert.ok(!/1\/2등|2\/2등.*2\/2등/.test(svg.replace(/2\/2등/, "")));   // 숨긴 11월 석차는 안 나옴
+  assert.match(svg, /40\/50/);
+  assert.ok(!/등/.test(testChart(tr, true)));                         // 보고서에서 석차 숨기기
+  const s = summarize([], [G()], []);
+  const base = { title: "11월 학습 보고서", code: "7KQ3MP", student: { name: "김지민" }, period: { start: "2026-11-01", end: "2026-12-01" }, summary: s, months: [], mainPrints: [], excerpts: [] };
+  assert.match(reportHtml({ ...base, tests: tr }), /최근 6개월 테스트/);
+  assert.ok(!/최근 6개월 테스트/.test(reportHtml({ ...base, tests: null })));
+  assert.ok(!/최근 6개월 테스트/.test(reportHtml({ ...base, tests: studentTrend([], [], 7, "2026-11") })));
+});
