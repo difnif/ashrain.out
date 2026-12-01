@@ -385,3 +385,19 @@
 .tt-root .ptsrow .pin:focus{outline:none;border-color:var(--acc)}
 .tt-root .ptsrow .pin::placeholder{color:#94a3b8;font-weight:500}
 .tt-root .linkbtn{border:0;background:none;color:var(--acc);font-weight:700;padding:0;cursor:pointer;font-size:12.5px;text-decoration:underline}
+/* 몇 월 데이터 · 채점 데이터 정리 · 맨 아래 채점 완료 · 맨 위로 (2026-12) */
+.tt-root .tag.mo{background:#ede9fe;color:#5b21b6}
+.tt-root .gmonth{gap:6px;align-items:center}
+.tt-root .gend{margin-top:14px}
+.tt-root .gend #gEndNote b{color:var(--ink)}
+.tt-root .mchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.tt-root .mchips .btn{font-size:16px;padding:10px 16px}
+.tt-root .gdbar{gap:6px;align-items:center;position:sticky;top:57px;z-index:5;background:#fff;padding:6px 0}
+.tt-root .gdbar .btn[disabled]{opacity:.45;cursor:default}
+.tt-root table.gd tr.sel td{background:#f5f3ff}
+.tt-root table.gd td:first-child,.tt-root table.gd th:first-child{width:28px}
+.tt-root .tt-top{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(84px,calc(env(safe-area-inset-bottom) + 68px));z-index:40;width:48px;height:48px;border-radius:50%;
+  border:1.5px solid var(--line);background:#fff;color:var(--ink);font-size:22px;font-weight:900;line-height:1;box-shadow:0 6px 18px rgba(15,23,42,.18);cursor:pointer}
+.tt-root .tt-top[hidden]{display:none}
+.tt-root .tt-top:hover{border-color:var(--acc);color:var(--acc)}
+@media (max-width:760px){.tt-root table.gd{font-size:13px}.tt-root table.gd td,.tt-root table.gd th{padding:6px 5px}}

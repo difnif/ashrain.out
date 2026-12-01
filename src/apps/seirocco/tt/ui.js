@@ -7,7 +7,7 @@ import { importView, pcAutoSync } from "./importer";
 import { reportView } from "./report";
 import { testsView } from "./tests";
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
-  gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee } from "./logic";
+  gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee, ymOf, validYm, ymLabel as ymText, monthChoices } from "./logic";
 import * as S from "./share";
 import { splitLabel, partLabel } from "./parts";
 import { pointsMap, partPointsOf, itemsScore, itemScore, canPoint, fmtPts, num } from "./score";
@@ -241,6 +241,26 @@ function modal(html, actions = [{ label: "닫기", value: null, cls: "ghost" }],
   });
 }
 const zoom = (src) => modal(`<img src="${esc(src)}" alt="">`, [], { cls: "zoom" });
+// 몇 월 데이터로 넣을지 고르기(채점 완료 때 · 결과 화면) — 지난달 · 이번 달 + 채점한 달 · 정한 달, 다른 달은 칸에.
+// 돌려주는 것: "YYYY-MM" · "later"(나중에 정함) · ""(정한 달 지우기) · null(그만두기)
+function pickMonth({ head, sub = "", current = null, guess = null, later = true, clear = false }) {
+  const opts = monthChoices(today, guess, current);
+  const sug = current || guess || ymOf(today);
+  return modal(`<h2>${head}</h2>${sub ? `<p class="small" style="margin:0 0 6px"><b>${sub}</b></p>` : ""}
+    <p class="sub small" style="margin-top:0">보고서에 이 달의 학습으로 들어가요. 채점한 날과 달라도 돼요 — 지난달에 푼 것을 이번 달에 채점했다면 지난달로.</p>
+    <div class="mchips">${opts.map((m) => `<button type="button" class="btn ${m === sug ? "" : "ghost"}" data-m="${m}">${esc(ymText(m, today))} 데이터${m === current ? " (지금)" : ""}</button>`).join("")}</div>
+    <div class="row" style="margin-top:10px"><span class="sub small">다른 달</span><input type="month" class="tin" id="pmOther" value="${sug}" style="min-width:0;width:170px"><button type="button" class="btn ghost small" id="pmGo">이 달로</button></div>`,
+    [{ label: "그만두기", value: null, cls: "ghost" }, ...(clear && current ? [{ label: "정한 달 지우기", value: "", cls: "ghost" }] : []),
+      ...(later ? [{ label: "나중에 정하기", value: "later", cls: "ghost" }] : [])],
+    { cls: "pmodal", onOpen: (box, done) => {
+      $$("[data-m]", box).forEach((b) => (b.onclick = () => done(b.dataset.m)));
+      const go = () => { const v = $("#pmOther", box).value; if (!validYm(v)) return toast("달을 골라 주세요"); done(v); };
+      $("#pmGo", box).onclick = go;
+      $("#pmOther", box).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+      const first = $(`[data-m="${sug}"]`, box);
+      if (first) first.focus();
+    } });
+}
 
 const STATUS = {
   open: ["채점 중", "open"], done: ["채점 완료", "done"],
@@ -304,14 +324,14 @@ function route() {
   routeSeq++;
   curHash = location.hash;
   const parts = (location.hash.replace(/^#\/?(tt\/?)?/, "") || "today").split("/").map(decodeURIComponent);      // 처음 열면 「오늘」
-  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today" }[parts[0]] || parts[0];
+  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade" }[parts[0]] || parts[0];
   $$("#tt-tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
   window.scrollTo(0, 0);
   document.onkeydown = null;
   if (!location.hash.startsWith("#/tt")) return;
   const R = { convert: viewConvert, register: viewRegister, grade: viewGrade, class: viewClass, students: viewStudents, prints: viewPrints, print: viewPrint, log: viewLog,
     export: viewExport, account: viewAccount, wrong: viewWrong, inbox: viewInbox, parts: viewParts, books: viewBooks, today: viewToday,
-    bookcopy: viewBookCopy, ask: viewAsk,
+    bookcopy: viewBookCopy, ask: viewAsk, gradedata: viewGradeData,
     report: (...a) => reportView({ view, $, $$, esc, toast, modal }, ...a),
     tests: (...a) => testsView({ view, $, $$, esc, toast, modal }, ...a),
     import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a) }[parts[0]];
@@ -832,7 +852,8 @@ async function gradeHome() {
   const [unf, prints] = await Promise.all([api("gradings?status=unfinished"), api("prints")]);
   view.innerHTML = `<h1>채점</h1>
     <div class="card"><form class="row" id="gForm" autocomplete="off"><input class="tin" id="gCode" placeholder="프린트 코드 (예: 7KQ-3MP)" style="font-size:20px;font-weight:800;letter-spacing:2px;width:260px;text-transform:uppercase">
-      <button class="btn big">채점 열기</button><span class="sub small">시험지 오른쪽 위·아래에 적힌 6글자</span></form></div>
+      <button class="btn big">채점 열기</button><span class="sub small">시험지 오른쪽 위·아래에 적힌 6글자</span></form>
+      <div class="row" style="margin-top:10px"><a class="btn ghost small" href="#/tt/gradedata">채점 데이터 정리</a><span class="sub small">채점 기록을 차마다 몇 월 데이터로 넣을지 최신순 · 검색으로 골라 한 번에 정해요</span></div></div>
     <div class="card"><h2>이어서 채점할 것</h2>${unf.length ? `<table class="t"><tr><th>학생</th><th>프린트</th><th>코드</th><th>상태</th><th>지금까지</th><th>마지막</th><th></th></tr>
       ${unf.map((g) => `<tr class="click" data-href="#/tt/grade/${g.code}/${g.student_id}"><td><b>${esc(g.name)}</b></td><td>${esc(g.title)}</td><td class="code">${esc(g.code_fmt)}</td>
         <td>${statusTag(g.status)}${g.n_rounds > 1 ? ` <span class="tag ses">${g.n_rounds}차</span>` : ""}</td><td>${sumText(g.summary)}${scoreTag(g)}</td><td class="sub small">${shortWhen(g.updated_at)}</td>
@@ -950,7 +971,7 @@ async function gradeRun(p, sid, extra) {
           <a class="btn ghost small" href="#/tt/grade/${p.code}/pick">다른 학생</a>
           <button class="btn ghost small warn-t" id="cancelG" title="이번에 연 채점을 없던 일로 — 이어서 채점할 것에 남지 않아요">채점 취소</button>
           <button class="btn ghost" id="passG" hidden title="아이가 푼 만큼만 매기고, 남은 문항은 넘어감으로 두고 끝내요(다시 풀기 · 오답 · 정답률에 넣지 않음)">푼 만큼만 · 넘어가기</button>
-          <button class="btn" id="finish">채점 끝내기</button></div>
+          <button class="btn" id="finish">채점 완료</button></div>
       </div>
       ${retry ? `<div class="row rbtns" id="roundBtns"></div>` : ""}
       <div class="gsum" style="margin-top:8px" id="gsum"></div>
@@ -961,6 +982,8 @@ async function gradeRun(p, sid, extra) {
     ${!p.n_answers ? `<div class="card" style="background:#fffbeb;border-color:#fde68a">정답이 아직 없어요. O/X로 바로 매기거나, <a href="#/tt/print/${p.code}">정답 입력</a>에서 빠른정답을 넣으면 답 입력 자동 채점을 쓸 수 있어요.</div>` : ""}
     <div id="omr" hidden></div>
     <div class="items" id="items"></div>
+    <div class="card gend" id="gEnd"><div class="row" style="justify-content:space-between;gap:10px">
+      <span class="sub" id="gEndNote"></span><button class="btn big" id="finish2" type="button">채점 완료</button></div></div>
     <p class="sub small" style="margin-top:14px">단축키: ↑↓ 문항 이동 · <b>O</b> 맞음 · <b>X</b> 틀림 · <b>U</b> 안 풂 · <b>B</b> 풀어 줌(번호에 박스 — 맞음으로 셈) (한글 입력 상태여도 됨) · 켜진 O/X 버튼을 한 번 더 누르면 이번에 매긴 것이 지워져요</p>`;
 
   seg($("#modeSeg"), [["ox", "O/X로 매기기"], ["input", "OMR 카드 → 자동 채점"]], mode, (v) => { mode = v; store.set("gradeMode", v); drawBar(); drawOmr(true); drawItems(); });
@@ -1026,6 +1049,11 @@ async function gradeRun(p, sid, extra) {
     }
     $("#stTag").innerHTML = statusTag(d.grading.status);
     if ($("#passG")) $("#passG").hidden = past() || blanks() === 0 || d.grading.status === "done";
+    // 맨 아래 「채점 완료」 옆 한 줄
+    if ($("#gEndNote")) {
+      const left = leftText(), sc = PM ? itemsScore(PM, d.items) : null;
+      $("#gEndNote").innerHTML = `${left ? `아직 안 매긴 문항 <b>${left}</b>` : "다 매겼어요 — 「채점 완료」를 눌러 마쳐요"}${sc ? ` · 점수 <b>${fmtPts(sc.got)}</b> / ${fmtPts(PM.max)}점` : ""}`;
+    }
   }
   // 배점 점수 — 위 합계 줄의 점수(지금 · 1차 · 고치는 차까지)
   function scoreHtml() {
@@ -1398,15 +1426,33 @@ async function gradeRun(p, sid, extra) {
   // 아직 안 매긴 문항(모든 차) 한 줄 — 「2차 1문항 · 3차 2문항」
   const leftText = () => (d.rounds || []).map((r) => [r.round, r.round === cur.round ? blanks() : (r.summary && r.summary.none) || 0])
     .filter(([, n]) => n > 0).map(([r, n]) => `${r}차 ${n}문항`).join(" · ");
+  // 몇 월 데이터로 넣을지 — 「채점 완료」 · 「넘어가기」 단추로 이번 차를 마칠 때마다. "YYYY-MM" · "later"(나중에) · null(그대로 있기)
+  async function askRoundMonth() {
+    if (!d.months_ok) return "later";             // 표가 아직 없으면 묻지 않음
+    const ri = (d.rounds || []).find((x) => x.round === cur.round) || {};
+    return pickMonth({ head: `${cur.round > 1 ? `${cur.round}차를 ` : ""}몇 월 데이터로 넣을까요?`,
+      sub: `${esc(d.student.name)} · ${esc(p.title)}${cur.round > 1 ? ` · ${cur.round}차(다시 풀기)` : ""}${ri.graded_first ? ` · 채점 ${dayRange(ri.graded_first, ri.graded_last)}` : ""}`,
+      current: ri.month || null, guess: ymOf(ri.graded_first) || null });
+  }
+  async function saveRoundMonth(mo) {
+    if (!mo || mo === "later") return "";
+    try { await api(`gradings/${gid}/month`, { round: cur.round, month: mo }); return ` · ${ymText(mo, today)} 데이터`; }
+    catch (e) { toast(e.message, 5000); return ""; }
+  }
   // 닫을 때: 다 매겼으면 완료, 덜 매겼으면 이유를 묻는다. 돌려주는 것: false(그대로 있음) · true · "deleted"(처음 연 채점을 열어 보기만 함)
-  async function askClose() {
+  // byButton = 「채점 완료」 단추로 마칠 때 — 몇 월 데이터인지 묻는다(다른 화면으로 나갈 때는 묻지 않음)
+  async function askClose(byButton = false) {
     await flushMarks();
     const b = blanks();
     if (d.grading.status !== "open") return true;
     if (marked() === 0) {     // 열어 보기만 했으면(앞 차만 고쳤어도) 원래 상태로 되돌려 닫음 — 빈 회차는 서버가 없앰
+      const mo = byButton && b === 0 ? await askRoundMonth() : "later";
+      if (mo === null) return false;
       const r = await api(`gradings/${gid}/close`, { reason: b === 0 ? "done" : (prevSess && prevSess.end_reason) || "ungraded", untouched: true });
       if (r && r.status === "deleted") { toast("열어 보기만 해서 채점 기록을 남기지 않았어요"); return "deleted"; }
+      const ml = await saveRoundMonth(mo);
       if (r && r.status === "paused_ungraded" && leftText()) toast(`아직 안 매긴 문항(${leftText()})이 있어 '채점 덜 함'(미완성)으로 두었어요`, 5000);
+      else if (ml) toast(`${d.student.name} · ${cur.round > 1 ? cur.round + "차 " : ""}채점 완료${ml}`);
       return true;
     }
     if (b === 0) {
@@ -1418,11 +1464,14 @@ async function gradeRun(p, sid, extra) {
         if (v === "go") { setRound(pl[0].round); return false; }
         if (!v) return false;
       }
+      const mo = byButton ? await askRoundMonth() : "later";
+      if (mo === null) return false;
       const r = await api(`gradings/${gid}/close`, { reason: "done" });
+      const ml = await saveRoundMonth(mo);
       if (r && r.status !== "done") toast(`아직 안 매긴 문항(${leftText()})이 있어 '채점 덜 함'(미완성)으로 두었어요`, 5000);
       else {
         const sc = PM ? ` · ${fmtPts(itemsScore(PM, d.items).got)} / ${fmtPts(PM.max)}점` : "";          // 배점 점수(지금)
-        toast(retry ? `${d.student.name} · ${cur.round}차 채점 완료 (최종 O ${d.summary.O} / X ${d.summary.X}${sc})` : `${d.student.name} · 채점 완료 (O ${d.summary.O} / X ${d.summary.X}${sc})`);
+        toast(retry ? `${d.student.name} · ${cur.round}차 채점 완료 (최종 O ${d.summary.O} / X ${d.summary.X}${sc})${ml}` : `${d.student.name} · 채점 완료 (O ${d.summary.O} / X ${d.summary.X}${sc})${ml}`);
       }
       return true;
     }
@@ -1440,7 +1489,7 @@ async function gradeRun(p, sid, extra) {
         <li><b>푼 만큼만 · 넘어가기</b> → 문항이 많거나 학습 계획상 일부만 풀게 했을 때. 남은 ${b}문항을 '넘어감'으로 두고 채점을 끝내요(다시 풀기 · 오답 · 정답률에 넣지 않음).</li></ul>`,
         [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "푼 만큼만 · 넘어가기", value: "pass", cls: "ghost" }, { label: "아이가 덜 풀었어요", value: "unsolved", cls: "warn" }]);
     if (!v) return false;
-    if (v === "pass") return doPass(false);
+    if (v === "pass") return doPass(false, byButton);
     await api(`gradings/${gid}/close`, { reason: v });
     toast(v === "unsolved" ? (retry ? `멈춰 두었어요. 다음에 ${cur.round}차를 이어서 매기세요.` : `안 푼 ${b}문항을 기록했어요. 다음에 이어서 채점하세요.`) : "멈춰 두었어요. 이어서 채점할 수 있어요.");
     return true;
@@ -1453,10 +1502,10 @@ async function gradeRun(p, sid, extra) {
     if (d.grading.status === "open" && marked() === 0) await api(`gradings/${gid}/close`, { reason: blanks() === 0 ? "done" : (prevSess && prevSess.end_reason) || "ungraded", untouched: true });
   };
   // 푼 만큼만 매기고 넘어가기 — 1차: 남은 문항(안 매김 · 지난번 안 풂)을 넘어감으로, 2차부터: 남은 다시 풀 문항을 이번 차에서 뺌. 채점은 끝남
-  async function doPass(ask) {
+  async function doPass(ask, byButton = false) {
     await flushMarks();
     const todo = d.items.filter(isTodo);
-    if (!todo.length) { toast("남은 문항이 없어요 — 「채점 끝내기」를 눌러 주세요"); return false; }
+    if (!todo.length) { toast("남은 문항이 없어요 — 「채점 완료」를 눌러 주세요"); return false; }
     const labs = todo.slice(0, 12).map((it) => esc(nolab(it))).join(", ") + (todo.length > 12 ? " …" : "");
     if (ask) {
       const none = !retry && !d.items.some((it) => it.mark && ["O", "X"].includes(it.mark.result));
@@ -1473,9 +1522,12 @@ async function gradeRun(p, sid, extra) {
         [{ label: "그대로 있기", value: null, cls: "ghost" }, { label: "넘어가기", value: 1 }]);
       if (!v) return false;
     }
+    const mo = byButton ? await askRoundMonth() : "later";
+    if (mo === null) return false;
     try {
       const r = await api(`gradings/${gid}/pass`, { seqs: todo.map((it) => it.seq) });
-      undoToast(retry ? `${cur.round}차에서 안 매긴 ${r.n}문항을 빼고 끝냈어요` : `남은 ${r.n}문항을 넘어감으로 두고 채점을 끝냈어요`, r.event ? [r.event] : []);
+      const ml = await saveRoundMonth(mo);
+      undoToast((retry ? `${cur.round}차에서 안 매긴 ${r.n}문항을 빼고 끝냈어요` : `남은 ${r.n}문항을 넘어감으로 두고 채점을 끝냈어요`) + ml, r.event ? [r.event] : []);
       return true;
     } catch (e) { toast(e.message, 6000); return false; }
   }
@@ -1483,17 +1535,20 @@ async function gradeRun(p, sid, extra) {
     const guard = leaveGuard;
     leaveGuard = null;
     let ok = false;
-    try { ok = await doPass(true); } finally { if (!ok) leaveGuard = guard; }
+    try { ok = await doPass(true, true); } finally { if (!ok) leaveGuard = guard; }
     if (ok) location.hash = "#/tt/grade/" + p.code + "/" + sid + "/done";
   };
-  $("#finish").onclick = async () => {
+  // 「채점 완료」 — 맨 위 띠 · 맨 아래 같은 단추
+  const finishGo = async () => {
     const guard = leaveGuard;
     leaveGuard = null;
     let ok = false;
-    try { ok = await askClose(); } finally { if (!ok) leaveGuard = guard; }
+    try { ok = await askClose(true); } finally { if (!ok) leaveGuard = guard; }
     if (ok === "deleted") location.hash = "#/tt/grade";
     else if (ok) location.hash = "#/tt/grade/" + p.code + "/" + sid + "/done";
   };
+  $("#finish").onclick = finishGo;
+  $("#finish2").onclick = finishGo;
   // 채점 취소: 이번에 연 회차와 그 뒤 매긴 것을 되돌려 연 전 상태로(처음 연 채점이면 기록째 없앰) — 이어서 채점할 것에 남지 않음
   $("#cancelG").onclick = async () => {
     const guard = leaveGuard;
@@ -1620,6 +1675,10 @@ viewGrade = async function (code, sid, extra) {
         ${R.map((r) => `<tr><td><b>${r.round}차</b></td><td class="small">${r.kind === "retry" ? "다시 풀기" : "처음 풀기"}</td><td>${r.summary.total}</td>${sm(r.summary)}${scCell(r.round)}<td class="sub small">${r.graded_first ? dayRange(r.graded_first, r.graded_last) : "-"}</td></tr>`).join("")}
         <tr style="font-weight:800"><td>최종</td><td></td><td>${d.summary.total}</td>${sm(d.summary)}${PM ? `<td>${fmtPts(sNow.got)}</td>` : ""}<td></td></tr></table>` : ""}
       ${PM ? scoreTable(PM, d) : ""}
+      <div class="row gmonth" style="margin-top:8px"><span class="sub small" title="보고서에 이 달의 학습으로 들어가요(채점한 날과 따로)">넣은 달</span>
+        ${(R.length ? R : [last]).map((r) => `<span class="tag ${r.month ? "mo" : ""}">${R.length > 1 ? r.round + "차 " : ""}${r.month ? esc(ymText(r.month, today)) + " 데이터" : "안 정함"}</span>
+          ${d.months_ok ? `<button class="btn ghost small" data-setmo="${r.round}">${r.month ? "바꾸기" : "정하기"}</button>` : ""}`).join(" ")}
+        ${d.months_ok ? `<a class="small" href="#/tt/gradedata">채점 데이터 정리</a>` : `<span class="sub small">(DB 준비 뒤에 정할 수 있어요)</span>`}</div>
       <div class="row" style="margin-top:12px">
         ${!done ? `<a class="btn" href="#/tt/grade/${d.print.code}/${sid}">${last.round > 1 ? last.round + "차 " : ""}이어서 채점</a>` : ""}
         ${done && nextN ? `<button class="btn" id="retryGo" title="틀리거나 안 푼 문항만 다시 풀게 한 뒤 매겨요">${last.round + 1}차 채점 시작 — 틀린·안 푼 ${nextN}문항</button>` : ""}
@@ -1642,6 +1701,17 @@ viewGrade = async function (code, sid, extra) {
   $$(".wrong img").forEach((im) => (im.onclick = () => zoom(im.src)));
   scanPanel($("#scanBox"), g.id, d.scans || [], (sc) => { d.scans = sc; }, { rounds: last.round || 1, meta: { title: d.print.title, student: d.student.name } });
   if ($("#retryGo")) $("#retryGo").onclick = () => startRetry(d.print.code, sid, d);
+  $$("[data-setmo]").forEach((b) => (b.onclick = async () => {
+    const rd = +b.dataset.setmo, ri = R.find((x) => x.round === rd) || {};
+    const mo = await pickMonth({ head: `${R.length > 1 ? `${rd}차를 ` : ""}몇 월 데이터로 넣을까요?`, sub: `${esc(d.student.name)} · ${esc(d.print.title)}${ri.graded_first ? ` · 채점 ${dayRange(ri.graded_first, ri.graded_last)}` : ""}`,
+      current: ri.month || null, guess: ymOf(ri.graded_first) || null, later: false, clear: true });
+    if (mo === null) return;
+    try {
+      const r = await api(`gradings/${g.id}/month`, { round: rd, month: mo });
+      undoToast(mo ? `${R.length > 1 ? rd + "차를 " : ""}${ymText(mo, today)} 데이터로 넣었어요` : "정한 달을 지웠어요", r.events || []);
+      route();
+    } catch (e) { toast(e.message, 5000); }
+  }));
   if ($("#unpassGo")) $("#unpassGo").onclick = async () => {
     try { await api("undo", { events: [pz.id] }); toast("넘어가기를 되돌렸어요 — 넘기기 전 상태로"); route(); } catch (e) { toast(e.message, 6000); }
   };
@@ -1659,6 +1729,94 @@ viewGrade = async function (code, sid, extra) {
     try { await api(`gradings/${g.id}/delete`, { scope: "all" }); toast("채점 기록을 지웠어요"); location.hash = "#/tt/students/" + sid; } catch (e) { toast(e.message); }
   };
 };
+
+/* 채점 데이터 정리 (#/tt/gradedata) — 프린트 채점의 차마다 몇 월 데이터로 넣을지. 최신순 · 프린트(제목 · 코드) · 학생 이름으로 찾고
+   여럿 골라 한 번에. 한 프린트여도 1차 풀이는 11월, 2차 고친 것은 12월일 수 있어 차마다 정한다. 보고서는 이 달로 채점 기록을 고른다 */
+const whenLocal = (iso) => {
+  const t = iso ? new Date(iso) : null;
+  if (!t || isNaN(t)) return "";
+  return `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+};
+async function viewGradeData() {
+  const st = { q: store.get("gdQ", "") || "", unset: !!store.get("gdUnset", false), rows: [], total: 0, ok: true, sel: new Set(), last: -1 };
+  view.innerHTML = `<h1>채점 데이터 정리</h1>
+    <div class="card"><p class="sub" style="margin-top:0">프린트 채점을 <b>차마다</b> 몇 월 데이터로 넣을지 정해요. 한 프린트여도 1차 풀이는 11월, 2차 고친 것은 12월일 수 있어요.
+      보고서는 이 달로 채점 기록을 고르고, 안 정한 것은 채점한 날로 봐요. 채점 완료 때마다 묻는 것도 여기서 한 번에 고칠 수 있어요.</p>
+      <form class="row" id="gdForm" autocomplete="off"><input class="tin" id="gdQ" placeholder="프린트 제목 · 코드 · 학생 이름" value="${esc(st.q)}" style="min-width:240px">
+        <button class="btn">찾기</button><label class="small"><input type="checkbox" id="gdUnset"${st.unset ? " checked" : ""}> 안 정한 것만</label></form>
+      <div id="gdNote"></div></div>
+    <div class="card"><div class="row gdbar" id="gdBar"></div><div id="gdList" style="margin-top:8px"><span class="busy"></span>불러오는 중…</div></div>`;
+  const drawBar = () => {
+    const n = st.sel.size, dis = !n || !st.ok ? " disabled" : "";
+    $("#gdBar").innerHTML = `<span>고른 <b>${n}</b>개를</span>
+      ${monthChoices(today).map((m) => `<button type="button" class="btn small" data-gm="${m}"${dis}>${esc(ymText(m, today))} 데이터로</button>`).join("")}
+      <input type="month" class="tin" id="gdMonth" value="${ymOf(today)}" style="min-width:0;width:160px"${!st.ok ? " disabled" : ""}><button type="button" class="btn ghost small" id="gdApply"${dis}>이 달로</button>
+      <button type="button" class="btn ghost small" id="gdClear"${dis}>정한 달 지우기</button>
+      ${n ? `<button type="button" class="btn ghost small" id="gdNone">고른 것 풀기</button>` : ""}`;
+    $$("[data-gm]", $("#gdBar")).forEach((b) => (b.onclick = () => apply(b.dataset.gm)));
+    $("#gdApply").onclick = () => { const v = $("#gdMonth").value; if (!validYm(v)) return toast("달을 골라 주세요"); apply(v); };
+    $("#gdClear").onclick = () => apply("");
+    if ($("#gdNone")) $("#gdNone").onclick = () => { st.sel.clear(); drawList(); };
+  };
+  const rowHtml = (r, i) => `<tr class="click ${st.sel.has(r.key) ? "sel" : ""}" data-k="${esc(r.key)}" data-i="${i}">
+      <td><input type="checkbox" data-k="${esc(r.key)}" ${st.sel.has(r.key) ? "checked" : ""} aria-label="고르기"></td>
+      <td class="sub small nowrap">${whenLocal(r.at)}</td><td class="nowrap"><b>${esc(r.student.name)}</b></td>
+      <td><a href="#/tt/grade/${r.code}/${r.student.id}/done" title="채점 결과 보기">${esc(r.title)}</a> <span class="code sub small">${esc(r.code_fmt)}</span></td>
+      <td class="nowrap">${r.round}차${r.kind === "retry" ? ` <span class="sub small">다시 풀기</span>` : ""}</td>
+      <td class="sub small nowrap">${r.first ? dayRange(r.first, r.last) : "-"}</td><td>${sumText(r.summary)}</td>
+      <td class="nowrap">${r.month ? `<span class="tag mo">${esc(ymText(r.month, today))}</span>` : `<span class="muted small">안 정함</span>${r.guess ? ` <span class="sub small">(채점 ${esc(ymText(r.guess, today))})</span>` : ""}`}</td></tr>`;
+  const drawList = () => {
+    const box = $("#gdList");
+    const all = st.rows.length > 0 && st.rows.every((r) => st.sel.has(r.key));
+    box.innerHTML = st.rows.length ? `<table class="t gd"><tr><th><input type="checkbox" id="gdAll" ${all ? "checked" : ""} title="불러온 것 모두 고르기"></th><th>마지막</th><th>학생</th><th>프린트</th><th>차</th><th>채점한 날</th><th>결과</th><th>넣은 달</th></tr>
+      ${st.rows.map(rowHtml).join("")}</table>
+      <div class="row" style="margin-top:8px"><span class="sub small">${st.rows.length} / ${st.total}개 · 최신순 · Shift를 누른 채 고르면 사이를 한 번에</span>
+        ${st.rows.length < st.total ? `<button type="button" class="btn ghost small" id="gdMore">더 보기</button>` : ""}</div>`
+      : `<div class="empty">${st.q || st.unset ? "찾는 채점 데이터가 없어요" : "아직 채점 기록이 없어요"}</div>`;
+    const pick = (k, on) => { if (on) st.sel.add(k); else st.sel.delete(k); };
+    $$("tr[data-k]", box).forEach((tr) => (tr.onclick = (e) => {
+      if (e.target.closest("a")) return;
+      const k = tr.dataset.k, i = +tr.dataset.i, cb = $("input[type=checkbox]", tr);
+      const on = e.target === cb ? cb.checked : !st.sel.has(k);
+      if (e.shiftKey && st.last >= 0) { const [a, b] = [Math.min(st.last, i), Math.max(st.last, i)]; for (let j = a; j <= b; j++) pick(st.rows[j].key, on); }
+      else pick(k, on);
+      st.last = i;
+      drawList();
+    }));
+    if ($("#gdAll")) $("#gdAll").onchange = (e) => { for (const r of st.rows) pick(r.key, e.target.checked); drawList(); };
+    if ($("#gdMore")) $("#gdMore").onclick = () => load(st.rows.length);
+    drawBar();
+  };
+  const load = async (offset = 0, keep = 0) => {
+    const qs = new URLSearchParams({ q: st.q, unset: st.unset ? "1" : "", offset: String(offset), limit: String(Math.max(100, keep)) });
+    let r;
+    try { r = await api("gradedata?" + qs.toString()); } catch (e) { $("#gdList").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    st.ok = r.ok; st.total = r.total;
+    st.rows = offset ? st.rows.concat(r.rows) : r.rows;
+    const have = new Set(st.rows.map((x) => x.key));
+    for (const k of [...st.sel]) if (!have.has(k)) st.sel.delete(k);
+    $("#gdNote").innerHTML = r.ok ? "" : `<p class="small" style="color:var(--warn);margin:8px 0 0">「몇 월 데이터」 표가 DB에 아직 없어 보기만 돼요 — supabase/2026-12_tt_round_months.sql 을 넣으면 정할 수 있어요.</p>`;
+    drawList();
+  };
+  const apply = async (month) => {
+    if (!st.sel.size) return toast("채점 데이터를 골라 주세요");
+    const keys = [...st.sel];
+    if (!month) {
+      const v = await modal(`<h2>고른 ${keys.length}개의 정한 달을 지울까요?</h2><p class="sub small">지우면 보고서는 채점한 날로 봐요. 업무 기록에서 되돌릴 수 있어요.</p>`,
+        [{ label: "그만두기", value: null, cls: "ghost" }, { label: "정한 달 지우기", value: 1, cls: "warn" }]);
+      if (!v) return;
+    }
+    try {
+      const r = await api("gradedata", { keys, month });
+      undoToast(!r.n ? "바뀐 것이 없어요(이미 그 달이에요)" : month ? `${r.n}개를 ${ymText(month, today)} 데이터로 넣었어요` : `${r.n}개의 정한 달을 지웠어요`, r.events || []);
+      st.sel.clear(); st.last = -1;
+      await load(0, st.rows.length);
+    } catch (e) { toast(e.message, 5000); }
+  };
+  $("#gdForm").onsubmit = (e) => { e.preventDefault(); st.q = $("#gdQ").value.trim(); store.set("gdQ", st.q); st.sel.clear(); st.last = -1; load(0); };
+  $("#gdUnset").onchange = (e) => { st.unset = e.target.checked; store.set("gdUnset", st.unset); st.sel.clear(); st.last = -1; load(0); };
+  await load(0);
+}
 
 /* ───────────────────────── 3. 수업 기록 */
 async function viewClass() {
@@ -3300,7 +3458,7 @@ const EV = {
   grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
   print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
-  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림",
+  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", round_month: "채점 데이터 달",
   book_add: "교재 등록", book_edit: "교재 고침", book_assign: "교재 붙임", book_unassign: "교재 뺌", book_delete: "교재 지움", book_log: "교재 기록", student_month: "재원 · 원비", fee_plan: "원비표", attendance: "결석부", book_import: "교재 분석 넣음", book_mark: "교재 채점", question: "물어볼 것", export_book: "교재 분석 맡기기",
 };
 function evDetail(e) {
@@ -3312,6 +3470,10 @@ function evDetail(e) {
     case "grading_resume": return `이전 상태: ${(STATUS[d.was] || [d.was])[0]}`;
     case "grading_pass": return `${d.kind === "retry" ? `${d.round}차에서 안 매긴 ${d.n}문항 뺌` : `남은 ${d.n}문항 넘어감`} · ${(STATUS[d.status] || [d.status || ""])[0]}${d.undone_by ? " · 되돌림" : ""}`;
     case "grading_unpass": return `${d.n || 0}문항 되돌림 · 넘기기 전 상태로`;
+    case "round_month": {
+      const what = d.table === "multi" ? `채점 데이터 ${(d.rows || []).length}개` : `${esc(d.name || "")} · ${esc(d.title || "")} ${d.round || ""}차`;
+      return d.undo_of ? `<b>되돌림</b> · ${what} — 전 달로` : `${what} → ${d.month ? esc(ymText(d.month, today)) + " 데이터" : "정한 달 지움"}`;
+    }
     case "answers_edit": return `${d.n}칸`;
     case "scan_upload": case "scan_round": case "scan_delete":
       return [esc(d.name || ""), "round" in d ? esc(whenText(d.round)) : "", d.pages ? `${d.pages}쪽` : ""].filter(Boolean).join(" · ");
@@ -3355,7 +3517,7 @@ async function viewLog() {
   const ev = await api("events?limit=1000");
   let f = store.get("logFilter", "all");
   const groups = { all: "전체", convert: "변환·등록", grading: "채점", class: "수업 기록", book: "교재", student: "학생 · 재원", att: "결석부", etc: "기타" };
-  const grp = (k) => (k === "convert" || k === "register" ? "convert" : k.startsWith("grading") ? "grading" : k.startsWith("class") ? "class" : k.startsWith("book") || k === "question" || k === "export_book" ? "book" : k.startsWith("student") || k === "fee_plan" ? "student" : k === "attendance" ? "att" : "etc");
+  const grp = (k) => (k === "convert" || k === "register" ? "convert" : k.startsWith("grading") || k === "round_month" ? "grading" : k.startsWith("class") ? "class" : k.startsWith("book") || k === "question" || k === "export_book" ? "book" : k.startsWith("student") || k === "fee_plan" ? "student" : k === "attendance" ? "att" : "etc");
   const week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   const recent = ev.filter((e) => day(e.at) >= week);
   const cnt = (pred) => recent.filter(pred).length;
@@ -3385,6 +3547,12 @@ async function viewLog() {
 }
 
 route();
+// 언제든 맨 위로 — 아래로 내려가면 오른쪽 아래에 떠 있는 단추
+const topBtn = $("#tt-top");
+const onScrollTop = () => { if (topBtn) topBtn.hidden = window.scrollY < 400; };
+if (topBtn) topBtn.onclick = () => { window.scrollTo({ top: 0, behavior: "smooth" }); topBtn.blur(); };
+window.addEventListener("scroll", onScrollTop, { passive: true });
+onScrollTop();
 // PC 강사도구 자료 폴더를 기억해 두었으면(옮겨 오기), 열 때 · 창으로 돌아올 때 PC에서 새로 등록한 것을 더한다
 const pcAuto = () => { pcAutoSync({ view, toast, esc }).catch(() => {}); };
 const onVis = () => { if (document.visibilityState === "visible") pcAuto(); };
@@ -3394,6 +3562,7 @@ S.registerShareWorker();
 const onVisInbox = () => { if (document.visibilityState === "visible") refreshInboxTab(); };
 document.addEventListener("visibilitychange", onVisInbox);
 return () => {
+  window.removeEventListener("scroll", onScrollTop);
   document.removeEventListener("visibilitychange", onVis);
   document.removeEventListener("visibilitychange", onVisInbox);
   window.removeEventListener("hashchange", onHash);

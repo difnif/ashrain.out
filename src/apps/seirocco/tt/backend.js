@@ -5,7 +5,7 @@ import {
   fmtCode, normCode, newCode, nowIso, todayStr, normName, summarize, currentMarks, roundMarks, roundsInfo, gradingStats,
   everWrong, autoJudge, guessLevel, safeName, cleanName, stripNames,
   localDay, daysBetween, parsePages, fmtPages, mergeRanges, parseProgress, uncheckedPages,
-  monthStart, addMonths, parseFee, monthFlag, monthTotals,
+  monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions,
 } from "./logic";
 import { groupProblems, relayout, partsFromAnswer, splitLabel, partLabel, baseHash } from "./parts";
 import { pointsMap, partPointsOf, gradingScores, scoreBrief, itemScore, roundPts } from "./score";
@@ -109,6 +109,116 @@ async function pointsMaps(prints) {
   }
   return out;
 }
+// 많은 id 로 읽기 — 주소가 너무 길지 않게 나눠서
+async function chunkIn(table, cols, col, ids, order = "id") {
+  const out = [], list = [...new Set(ids)];
+  for (let k = 0; k < list.length; k += 150) out.push(...await all(() => T(table).select(cols).in(col, list.slice(k, k + 150)).order(order)));
+  return out;
+}
+const sessionsOfMany = (gids) => chunkIn("tt_sessions", "*", "grading_id", gids, "no");
+
+// ── 채점 데이터의 달(「몇 월 데이터」 — supabase/2026-12_tt_round_months.sql). 프린트 채점의 차마다 YYYY-MM 을 선생님이 정한다.
+//    한 프린트여도 1차 풀이는 11월, 2차 고친 것은 12월일 수 있어서. 표가 아직 없으면 모두 「안 정함」으로 보고 정하기만 막는다.
+let rmTable = true;
+const RM_SQL = "「몇 월 데이터」 표가 DB에 아직 없어요 — supabase/2026-12_tt_round_months.sql 을 넣어야 정할 수 있어요";
+const noRMTable = (e) => { const t = String((e && e.message) || e || ""); return /tt_round_months/.test(t) && /does not exist|schema cache|Could not find/i.test(t); };
+const snapRM = (r) => (r ? { id: r.id, grading_id: r.grading_id, round: r.round, month: r.month } : null);
+const sameRM = (a, b) => !!a && !!b && a.month === b.month;
+// Map("채점id:차" → {id, grading_id, round, month})
+export async function roundMonthsOf(gids) {
+  const out = new Map();
+  if (!rmTable || !gids.length) return out;
+  try { for (const r of await chunkIn("tt_round_months", "id,grading_id,round,month", "grading_id", gids)) out.set(`${r.grading_id}:${r.round}`, r); }
+  catch (e) { if (noRMTable(e)) { rmTable = false; return new Map(); } throw e; }
+  return out;
+}
+export const roundMonthsOk = () => rmTable;
+// 달 정하기 — pairs [{gid, round}] 를 month("" = 정한 달 지우기)로. 있는 차만, 바뀐 것만 쓰고 업무 기록 하나(되돌리기)
+async function setRoundMonths(pairs, month, info = {}) {
+  if (!rmTable) throw new Error(RM_SQL);
+  month = String(month || "");
+  if (month && !validYm(month)) throw new Error("달을 골라 주세요");
+  const want = new Map();
+  for (const x of pairs || []) {
+    const g = Number(x.gid), r = Number(x.round);
+    if (Number.isInteger(g) && Number.isInteger(r) && r >= 1) want.set(`${g}:${r}`, { gid: g, round: r });
+  }
+  if (!want.size) throw new Error("채점 데이터를 골라 주세요");
+  const gids = [...new Set([...want.values()].map((x) => x.gid))];
+  const have = new Set((await sessionsOfMany(gids)).map((x) => `${x.grading_id}:${x.round || 1}`));
+  const list = [...want.values()].filter((x) => have.has(`${x.gid}:${x.round}`));
+  if (!list.length) throw new Error("고른 채점 데이터가 없어요 (지웠을 수 있어요)");
+  try {
+    const old = await roundMonthsOf(gids);
+    if (!rmTable) throw new Error(RM_SQL);
+    const rows = [];
+    if (!month) {
+      const del = list.map((x) => old.get(`${x.gid}:${x.round}`)).filter(Boolean);
+      for (let k = 0; k < del.length; k += 150) must(await T("tt_round_months").delete().in("id", del.slice(k, k + 150).map((r) => r.id)));
+      for (const r of del) rows.push({ table: "tt_round_months", row_id: r.id, before: snapRM(r), after: null });
+    } else {
+      const up = list.filter((x) => (old.get(`${x.gid}:${x.round}`) || {}).month !== month);
+      for (let k = 0; k < up.length; k += 150) {
+        const saved = must(await T("tt_round_months").upsert(up.slice(k, k + 150).map((x) => ({ grading_id: x.gid, round: x.round, month, updated_at: nowIso() })),
+          { onConflict: "grading_id,round" }).select("id,grading_id,round,month"));
+        for (const r of saved) rows.push({ table: "tt_round_months", row_id: r.id, before: snapRM(old.get(`${r.grading_id}:${r.round}`) || null), after: snapRM(r) });
+      }
+    }
+    if (!rows.length) return { ok: true, n: 0, events: [] };
+    const detail = rows.length === 1 && info.single ? { ...rows[0], ...info.single, month } : { table: "multi", rows, month, summary: { n: rows.length } };
+    const eid = await logRow("round_month", info.sid ?? null, info.pid ?? null, detail);
+    return { ok: true, n: rows.length, events: eid ? [eid] : [] };
+  } catch (e) { if (noRMTable(e)) { rmTable = false; throw new Error(RM_SQL); } throw e; }
+}
+// 차를 지우거나(마지막 차 지우기) 채점을 취소해 없어진 차의 달은 지운다(다음에 같은 차를 새로 열 때 옛 달이 붙지 않게)
+async function pruneRoundMonths(gid) {
+  if (!rmTable) return;
+  try {
+    const rounds = new Set((await sessionsOf([gid])).map((x) => x.round || 1));
+    const stale = [...(await roundMonthsOf([gid])).values()].filter((r) => !rounds.has(r.round));
+    if (stale.length) must(await T("tt_round_months").delete().in("id", stale.map((r) => r.id)));
+  } catch { /* 다음에 */ }
+}
+// 채점 데이터 정리 — 프린트 채점의 차마다, 최신순(그 차에 마지막으로 손댄 때). q.q = 프린트 제목 · 코드 · 학생 이름, q.unset = 안 정한 것만
+async function gradeDataList(q) {
+  const lim = Math.min(300, Math.max(10, Number(q.limit) || 100)), off = Math.max(0, Number(q.offset) || 0);
+  const s = String(q.q || "").replace(/[%,()]/g, " ").replace(/\s+/g, " ").trim();
+  const GC = "id,print_id,student_id,status";
+  let gs;
+  if (s) {
+    const c = normCode(s);
+    const [ps, sts] = await Promise.all([
+      all(() => T("tt_prints").select("id").or(`title.ilike.%${s}%${c.length >= 3 ? `,code.ilike.%${c}%` : ""}`).order("id")),
+      all(() => T("tt_students").select("id").ilike("name", `%${s}%`).order("id"))]);
+    const found = [...(ps.length ? await chunkIn("tt_gradings", GC, "print_id", ps.map((x) => x.id)) : []),
+      ...(sts.length ? await chunkIn("tt_gradings", GC, "student_id", sts.map((x) => x.id)) : [])];
+    gs = [...new Map(found.map((g) => [g.id, g])).values()];
+  } else gs = await all(() => T("tt_gradings").select(GC).order("id"));
+  // 프린트함의 프린트만(교재 — 스캔본 자리 · 지운 프린트는 빼고)
+  const prints = gs.length ? await chunkIn("tt_prints", "id,code,title,n_items,shelf,label", "id", gs.map((g) => g.print_id)) : [];
+  const pm = new Map(prints.filter((p) => p.shelf === "active" && p.label !== "교재").map((p) => [p.id, p]));
+  gs = gs.filter((g) => pm.has(g.print_id));
+  const gm = new Map(gs.map((g) => [g.id, g]));
+  const ss = gs.length ? await sessionsOfMany(gs.map((g) => g.id)) : [];
+  const months = await roundMonthsOf(gs.map((g) => g.id));
+  let rounds = roundsOfSessions(ss).map((r) => ({ ...r, month: months.get(`${r.grading_id}:${r.round}`)?.month || null }));
+  if (q.unset === "1") rounds = rounds.filter((r) => !r.month);
+  rounds.sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")) || b.grading_id - a.grading_id || b.round - a.round);
+  const page = rounds.slice(off, off + lim);
+  const pg = [...new Set(page.map((r) => r.grading_id))];
+  const [marks, sm] = await Promise.all([marksOf(pg), studentsMap(pg.map((id) => gm.get(id).student_id))]);
+  const rows = page.map((r) => {
+    const g = gm.get(r.grading_id), p = pm.get(g.print_id);
+    const gss = ss.filter((x) => x.grading_id === r.grading_id), gms = marks.filter((m) => m.grading_id === r.grading_id);
+    const rm = roundMarks(gms, gss).get(r.round) || new Map();
+    const days = gradedDays(gms, gss).find((x) => x.round === r.round) || null;
+    return { key: `${r.grading_id}:${r.round}`, gid: r.grading_id, round: r.round, kind: r.kind, status: g.status,
+      student: { id: g.student_id, name: sm.get(g.student_id)?.name || "?" }, code: p.code, code_fmt: fmtCode(p.code), title: p.title,
+      n_items: r.kind === "retry" && r.targets ? r.targets.length : p.n_items, summary: summarize([...rm.values()].map((m) => ({ mark: m }))),
+      first: days?.first || null, last: days?.last || null, at: r.at, month: r.month, guess: ymOf(days?.first || localDay(r.started)) || null };
+  });
+  return { ok: rmTable, total: rounds.length, offset: off, limit: lim, rows, today: todayStr() };
+}
 export async function sessionsOf(gids) {
   if (!gids.length) return [];
   return all(() => T("tt_sessions").select("*").in("grading_id", gids).order("no"));
@@ -186,10 +296,13 @@ export async function gradingDetail(gid) {
   // 배점 점수(문항 배점이 있는 시험) — 1차 · 차마다 · 지금. ok = 부분점수 · 감점을 적을 수 있음(DB 칸이 있음)
   const pm = pointsMap(items, partPointsOf(p.options));
   const sc = gradingScores(pm, marks, sessions);
+  const rmm = await roundMonthsOf([gid]);         // 차마다 넣은 달(「몇 월 데이터」)
   return {
     pass,
     grading: g, print: p, student: st, items, sessions,
-    rounds: roundsInfo(sessions, marks, items.map((i) => i.seq)).map((r) => (sc ? { ...r, score: sc.rounds.find((x) => x.round === r.round) || null } : r)),
+    rounds: roundsInfo(sessions, marks, items.map((i) => i.seq)).map((r) => ({ ...r, ...(sc ? { score: sc.rounds.find((x) => x.round === r.round) || null } : {}),
+      month: rmm.get(`${gid}:${r.round}`)?.month || null })),
+    months_ok: rmTable,
     cur: { round: last.round || 1, kind: last.kind || "solve", targets: last.targets || null, no: last.no || 1 },
     summary: summarize(items), scans,
     retry_candidates: items.filter((i) => ["X", "U"].includes(i.mark?.result)).map((i) => i.seq),
@@ -977,6 +1090,7 @@ const UNDO = {
   tt_book_items: { fields: (x) => pick(x, ITEM_F), keys: (ev, x) => ({ print_id: x.print_id }), same: sameBy(ITEM_F), snap: snapItem, missing: noAnaTable, sql: ANA_SQL, where: "교재 문항 화면" },
   tt_book_marks: { fields: (x) => pick(x, MARK_F), keys: (ev, x) => pick(x, ["print_id", "student_id", "item_id"]), same: sameBy(MARK_F), snap: snapMark, missing: noAnaTable, sql: ANA_SQL, where: "교재 문항 화면" },
   tt_questions: { fields: (x) => pick(x, Q_F), keys: (ev, x) => pick(x, Q_K), same: sameBy(Q_F), snap: snapQ, missing: noAnaTable, sql: ANA_SQL, where: "물어볼 것 화면" },
+  tt_round_months: { fields: (x) => ({ month: x.month }), keys: (ev, x) => ({ grading_id: x.grading_id, round: x.round }), same: sameRM, snap: snapRM, missing: noRMTable, sql: RM_SQL, where: "채점 데이터 정리" },
 };
 // 한 줄 되돌리기 — 지금 모습이 그 줄의 「후」와 같은지 본 뒤 「전」으로 돌린다
 async function undoCheck(r) {
@@ -1376,7 +1490,7 @@ export async function gradingData(gid) {
     kind: "ashrain.grading", version: 1, made: nowIso(), student: d.student.name, code: p.code_fmt, title: p.title,
     status: d.grading.status, started: d.grading.created_at, updated: d.grading.updated_at,
     rounds: d.rounds.map((r) => ({ round: r.round, kind: r.kind, targets: r.targets, sessions: r.sessions, started_at: r.started_at, ended_at: r.ended_at, summary: r.summary,
-      ...(r.score ? { score: scoreOut(r.score) } : {}) })),
+      ...(r.month ? { month: r.month } : {}), ...(r.score ? { score: scoreOut(r.score) } : {}) })),
     summary: d.summary, scans: d.scans.length, ...(d.scans.length ? { scans_when: scanRoundsCount(d.scans) } : {}),
     // 배점 점수(문항 배점이 있는 시험): score = 지금(다시 풀기까지), score1 = 1차(처음 푼 점수)
     ...(pm ? { score: scoreOut(d.score), score1: scoreOut(d.score1), ...(pm.est ? { points_note: "하위 문제 배점을 몰라 문제 배점을 고르게 나눈 문항이 있어요(points_est)" } : {}) } : {}),
@@ -1576,6 +1690,7 @@ export async function api(path, body) {
   if ((m = /^gradings\/(\d+)\/delete$/.exec(p))) {
     const r = await rpc("tt_delete_grading", { p_grading: Number(m[1]), p_scope: body.scope || "all" });
     if (r.paths?.length) { try { await remove(r.paths); } catch { /* 다음에 */ } }
+    if ((body.scope || "all") !== "all") await pruneRoundMonths(Number(m[1]));
     return r;
   }
   if ((m = /^gradings\/(\d+)\/mark$/.exec(p))) {
@@ -1593,6 +1708,20 @@ export async function api(path, body) {
     if (body.mode) await T("tt_gradings").update({ mode: body.mode }).eq("id", gid);
     if (body.light) return { ok: true };            // 화면이 먼저 적어 두고 차례로 보내는 경우 — 다 보낸 뒤 한 번만 다시 읽는다
     return gradingDetail(gid);
+  }
+  // 그 채점의 한 차를 몇 월 데이터로 — 채점 완료 때 · 결과 화면 (supabase/2026-12_tt_round_months.sql). month "" = 정한 달 지우기
+  if ((m = /^gradings\/(\d+)\/month$/.exec(p)) && post) {
+    const gid = Number(m[1]);
+    const g = must(await T("tt_gradings").select("id,print_id,student_id").eq("id", gid).maybeSingle());
+    if (!g) throw new Error("채점 기록이 없어요 (지웠을 수 있어요)");
+    const [pr, st] = await Promise.all([T("tt_prints").select("title").eq("id", g.print_id).maybeSingle().then(must), studentsMap([g.student_id])]);
+    return setRoundMonths([{ gid, round: Number(body.round) || 1 }], body.month, { sid: g.student_id, pid: g.print_id,
+      single: { title: pr ? pr.title : "", name: st.get(g.student_id)?.name || "", round: Number(body.round) || 1 } });
+  }
+  // 채점 데이터 정리 — 읽기: 차마다 최신순(검색 · 안 정한 것만), 보내기: 고른 것들을 한 달로 {keys:["채점id:차"], month}
+  if (p === "gradedata") {
+    if (!post) return gradeDataList(q);
+    return setRoundMonths((body.keys || []).map((k) => { const [gid, round] = String(k).split(":"); return { gid, round }; }), body.month);
   }
   // 부분점수 · 감점 — round 차의 seq 문항 기록(맞음 · 틀림)에 (supabase/2026-12_tt_mark_points.sql 의 tt_mark_points). 빈칸 = 지우기
   if ((m = /^gradings\/(\d+)\/points$/.exec(p)) && post) {
@@ -1620,6 +1749,7 @@ export async function api(path, body) {
   if ((m = /^gradings\/(\d+)\/cancel$/.exec(p))) {
     const r = await roundFn(() => rpc("tt_cancel_grading", { p_grading: Number(m[1]), p_dry: !post }));
     if (post && r && r.paths?.length) { try { await remove(r.paths); } catch { /* 다음에 */ } }
+    if (post && r && r.result !== "deleted") await pruneRoundMonths(Number(m[1]));
     return r;
   }
   // 푼 만큼만 매기고 넘어가기(패스) — 남은 문항을 넘어감(1차) · 이번 차에서 뺌(2차부터)으로 두고 끝냄 (supabase/2026-11_tt_pass.sql)
