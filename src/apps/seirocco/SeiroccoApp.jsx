@@ -5,6 +5,7 @@
 //           #/games 게임(강사가 해 보며 다듬는 게임 — 무제(예전 굴뚝새) 1막 베타, 더보기에서)
 //           #/haeuso 해우소(근심을 푸는 곳 — 스며듦(가제) v0.1, 상담용 보이스가 있는 건축 · 재배 게임, 더보기에서)
 //           #/gyeok 격언 도우미(PRZ-1 코드 → 그달 격언 · 보고서 문장, 격언 1,009개 찾아보기 — 더보기에서)
+//           #/jbh(/:단원) 정반합(질문으로 배우기 — 정 · 반 · 합 질문을 인지 → 이해 → 응용 → 풀이 단계로, 과학 30단원 — 더보기에서)
 import { lazy, Suspense, useEffect, useState } from "react";
 import { supabase } from "../../supabaseClient";
 import RoleSwitch from "../../shared/RoleSwitch";
@@ -25,9 +26,10 @@ const TeacherTool = lazy(() => import("./TeacherTool"));
 const Games = lazy(() => import("./pages/Games"));
 const Haeuso = lazy(() => import("./pages/Haeuso"));
 const Gyeokeon = lazy(() => import("./pages/Gyeokeon"));
+const Jeongbanhap = lazy(() => import("./pages/Jeongbanhap"));
 
 const NAV = [["", "홈"], ["seogo", "서고"], ["samu", "사무"], ["seomu", "서무"], ["tt", "강사도구"], ["more", "더보기"]];
-const MORE_SET = ["haso", "bang", "my", "support", "fonts", "games", "haeuso", "gyeok", "more"];
+const MORE_SET = ["haso", "bang", "my", "support", "fonts", "games", "haeuso", "gyeok", "jbh", "more"];
 
 export default function SeiroccoApp() {
   const [ms, setMs] = useState(null);
@@ -56,7 +58,7 @@ export default function SeiroccoApp() {
   const allowed = isInstructor || isAssistant;
 
   const PAGES = { "": Home, seogo: Seogo, samu: Samu, seomu: Seomu,
-    haso: Haso, bang: Bang, my: My, support: Support, fonts: Fonts, more: More, tt: TeacherTool, games: Games, haeuso: Haeuso, gyeok: Gyeokeon };
+    haso: Haso, bang: Bang, my: My, support: Support, fonts: Fonts, more: More, tt: TeacherTool, games: Games, haeuso: Haeuso, gyeok: Gyeokeon, jbh: Jeongbanhap };
   // 조교 제한 모드: 광장과 문의만
   const AST = { "": Home, haso: Haso, bang: Bang, support: Support };
   const Cmp = (isAssistant ? AST[page] : PAGES[page]) || Home;
