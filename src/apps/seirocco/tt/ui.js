@@ -1039,7 +1039,7 @@ async function gradeRun(p, sid, extra) {
       <div class="gsum" id="gfSum"></div>
       <div class="gf-act">
         <button type="button" class="gf-ico" id="gfSave" title="채점 저장 — 지금까지 매긴 것을 서버에 다 보내요(매긴 것은 늘 저절로 저장돼요)" aria-label="채점 저장">${ICO_SAVE}</button>
-        <button type="button" class="gf-ico ok" id="gfFinish" title="채점 완료" aria-label="채점 완료">${ICO_DONE}</button>
+        <button type="button" class="gf-ico" id="gfFinish" title="채점 완료" aria-label="채점 완료">${ICO_DONE}</button>
       </div>
     </div>
     ${retry ? `<div class="card roundbar" id="roundbar"></div>` : ""}
@@ -1144,6 +1144,12 @@ async function gradeRun(p, sid, extra) {
     $("#gsum").innerHTML = html;
     // PC 오른쪽 여백에 뜨는 가는 띠 — 같은 칸을 세로 한 줄로
     if ($("#gfSum")) $("#gfSum").innerHTML = fl;
+    // ✔ 채점 완료 — 다 매기기 전에는 💾처럼 흰 단추, 다 매기면 채운 단추
+    if ($("#gfFinish")) {
+      const all = past() ? d.items.filter(isTarget).every((it) => res(it)) : blanks() === 0;
+      $("#gfFinish").classList.toggle("ok", all);
+      $("#gfFinish").title = all ? "채점 완료 — 다 매겼어요" : `채점 완료 — 아직 안 매긴 문항이 있어요`;
+    }
     $("#stTag").innerHTML = statusTag(d.grading.status);
     if ($("#passG")) $("#passG").hidden = past() || blanks() === 0 || d.grading.status === "done";
     // 맨 아래 「채점 완료」 옆 한 줄
