@@ -321,6 +321,13 @@ const HELD = [ // 용어를 바꿔 쓴 것 — 용어 사전을 다 쓴 뒤에 �
   ok(idx.units.some((u) => u.id === "test-seed") && !idx.pending["test-seed"], "색인에 들어가고 준비 중에서 빠진다");
   const again = execFileSync("node", [root + "/scripts/qa-build.mjs", "--check"], { encoding: "utf8" });
   ok(/검증 통과 · 색인 최신/.test(again), "받아들인 뒤에도 전체 검증 통과");
+  writeFileSync(inc + "/_rejected/test-seed.txt", "// 옛 반려\n");
+  const sd = root + "/src/shared/qa/sci/seeds/zz-test.txt";
+  writeFileSync(sd, rf(sd, "utf8") + "\n@ test-seed-2 | 둘째 시험 시드\n분야: sci.basic.matter\n수준: 초\n사실: 가\n사실: 나\n사실: 다\n시각: 표 — 시험\n갈래: heat-temp, bond\n");
+  writeFileSync(inc + "/_rejected/test-seed-2.txt", "// 옛 반려\n");
+  writeFileSync(inc + "/fix.txt", unit.replace("=== test-seed |", "=== test-seed-2 |"));
+  execFileSync("node", [root + "/scripts/qa-intake.mjs"], { encoding: "utf8" });
+  ok(!existsSync(inc + "/_rejected/test-seed-2.txt"), "고쳐 낸 것이 통과하면 반려 기록을 지운다");
   writeFileSync(inc + "/gemini-2.txt", unit);
   ok(/이미 쓴 단원/.test(execFileSync("node", [root + "/scripts/qa-intake.mjs"], { encoding: "utf8" })), "같은 단원을 두 번 받지 않는다");
 }
