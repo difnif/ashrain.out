@@ -73,6 +73,7 @@ for (const f of files) {
     const fp = join(PACKS, `${pack}.txt`);
     appendFileSync(fp, (existsSync(fp) ? "\n" : `// 과학 · 대량 생성 (${br}) — scripts/qa-intake.mjs 가 받아들인 단원\n\n`) + text);
     units.push(fresh); have.add(u.id);
+    if (existsSync(join(REJ, `${u.id}.txt`))) unlinkSync(join(REJ, `${u.id}.txt`));   // 고쳐서 다시 낸 것이 통과하면 반려 기록은 지운다
     passed.push([u.id, pack, fresh.qs.length, fresh.qs.reduce((k, q) => k + q.vars.length, 0), [...new Set(dropped)]]);
   }
   unlinkSync(join(IN, f));
