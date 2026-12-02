@@ -4,6 +4,7 @@ import os, sys, json, importlib, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lib.pdfx import meta
+from lib.origin import refuse
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 OUT = os.path.join(ROOT, "src", "features", "display", "prints", "sig2.js")
 BUILT = os.path.join(HERE, "built.json")
@@ -30,6 +31,10 @@ def main():
     thumbs = {}
     loaders = []
     for code, b in sorted(built.items()):
+        why = refuse(code)                 # 매쓰플랫에서 온 프린트는 학생앱 목록에 싣지 않는다
+        if why:
+            print("   ✗ 뺌 —", why)
+            continue
         M = importlib.import_module(f"p.{code}")
         fr = M.FRAME
         if fr not in FRAMES:

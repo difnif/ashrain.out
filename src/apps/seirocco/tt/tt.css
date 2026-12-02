@@ -176,6 +176,26 @@
 .tt-root .tabs a.tt-inbox.on{background:#92400e;color:#fff}
 .tt-root tr.sel td{background:#f0fdfa}
 .tt-root .stickybar.bottom{top:auto;bottom:0;padding:10px 0 8px;margin-top:10px}
+/* 채점 합계 칸 — 누르면 그 결과인 문항으로 차례로(찾기처럼) · PC 오른쪽 여백에 뜨는 세로 띠 */
+.tt-root .gsum [data-k]{cursor:pointer;user-select:none;transition:box-shadow .12s}
+.tt-root .gsum [data-k]:hover{box-shadow:inset 0 0 0 2px #cbd5e1}
+.tt-root .gsum [data-k].on{box-shadow:inset 0 0 0 2px currentColor}
+.tt-root .gsum [data-k]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tt-root .gsum .pos{font-size:12px;font-weight:700;margin-left:6px;opacity:.75}
+.tt-root .stickybar.flt{position:static}
+.tt-root .gfloat{position:fixed;top:84px;z-index:20;box-sizing:border-box;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 10px;
+  box-shadow:0 8px 24px rgba(15,23,42,.12);max-height:calc(100vh - 200px);overflow:auto;display:flex;flex-direction:column;gap:10px}
+.tt-root .gfloat[hidden]{display:none}
+.tt-root .gfloat .gf-name{font-weight:800;font-size:16px;text-align:center;align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.tt-root .gfloat .gsum{flex-direction:column;align-items:stretch;gap:6px;flex-wrap:nowrap}
+.tt-root .gfloat .gsum .n{text-align:center;font-size:18px;padding:4px 8px}
+.tt-root .gfloat .gsum .n.s small{font-size:12px;font-weight:600}
+.tt-root .gfloat .gf-act{display:flex;gap:8px;justify-content:center;border-top:1px solid var(--line);padding-top:10px}
+.tt-root .gf-ico{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--sub);display:grid;place-items:center;cursor:pointer;padding:0}
+.tt-root .gf-ico:hover{border-color:var(--mute);color:var(--ink)}
+.tt-root .gf-ico.ok{background:var(--acc);border-color:var(--acc);color:#fff}
+.tt-root .gf-ico.ok:hover{filter:brightness(1.08);color:#fff}
+.tt-root .gf-ico:disabled{opacity:.5;cursor:wait}
 .tt-root .item.cont{margin-top:-6px;border-top-style:dashed;padding-top:6px}
 .tt-root .pcont{color:var(--sub);font-size:13px;padding:8px 2px}
 .tt-root .plist{display:flex;flex-direction:column;gap:10px}

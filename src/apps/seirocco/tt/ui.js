@@ -969,6 +969,9 @@ async function gradePick(p, manual) {
   drawO();
 }
 
+// 채점 화면 오른쪽 띠의 단추 그림 — 채점 저장(디스켓) · 채점 완료(동그라미 안 체크)
+const ICO_SAVE = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3"/><rect x="7" y="13" width="10" height="8" rx="1"/></svg>`;
+const ICO_DONE = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.3l3 3 6-6.3"/></svg>`;
 async function gradeRun(p, sid, extra) {
   let mode = store.get("gradeMode", "ox");
   let d = await api("gradings", { code: p.code, student_id: sid });
@@ -1032,6 +1035,14 @@ async function gradeRun(p, sid, extra) {
       ${retry ? `<div class="row rbtns" id="roundBtns"></div>` : ""}
       <div class="gsum" style="margin-top:8px" id="gsum"></div>
     </div></div>
+    <div class="gfloat" id="gfloat" hidden>
+      <a class="gf-name stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a>
+      <div class="gsum" id="gfSum"></div>
+      <div class="gf-act">
+        <button type="button" class="gf-ico" id="gfSave" title="채점 저장 — 지금까지 매긴 것을 서버에 다 보내요(매긴 것은 늘 저절로 저장돼요)" aria-label="채점 저장">${ICO_SAVE}</button>
+        <button type="button" class="gf-ico ok" id="gfFinish" title="채점 완료" aria-label="채점 완료">${ICO_DONE}</button>
+      </div>
+    </div>
     ${retry ? `<div class="card roundbar" id="roundbar"></div>` : ""}
     ${prevSess && prevSess.end_reason !== "done" ? `<div class="card" style="background:#eef2ff;border-color:#c7d2fe"><b>${cur.round > 1 ? cur.round + "차 " : ""}이어서 채점 (${sameRound.length}회차)</b> · 지난번(${shortWhen(prevSess.ended_at || prevSess.started_at)}): ${esc(REASON[prevSess.end_reason] || "닫지 않음")}.
       <span class="sub small">지난번에 매긴 기록은 그대로 남고, 이번에 매기는 것은 따로 저장돼요.</span></div>` : ""}
@@ -1085,27 +1096,55 @@ async function gradeRun(p, sid, extra) {
   }
 
   // 합계 줄의 「풀어 줌」(O 가운데) · 「★ 별표」(X 가운데)
-  const chipT = (n) => (n ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${n}</span>` : "");
-  const chipS = (n) => (n ? `<span class="n st" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${n}</span>` : "");
+  const chipT = (n) => (n ? jchip("T", "t", `풀어 줌 ${n}`, "O 가운데 선생님이 풀어 준 문제") : "");
+  const chipS = (n) => (n ? jchip("S", "st", `★ 별표 ${n}`, "X 가운데 학생이 몰라서 스스로 별표 친 문제") : "");
+  // 합계 칸을 누르면 그 결과인 문항으로 차례로 간다(찾기 · 다음 찾기처럼 — 처음 누르면 맨 앞 문항, 또 누르면 다음, 끝에서 처음으로)
+  const JL = { O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌", S: "★ 별표", N: "안 매긴" };
+  const inScope = (it) => (past() || retry ? isTarget(it) : true);
+  const jmatch = (k, it) => { const r = res(it); return k === "N" ? !r : k === "O" || k === "X" ? baseRes(r) === k : r === k; };
+  const jlist = (k) => d.items.map((it, i) => i).filter((i) => inScope(d.items[i]) && jmatch(k, d.items[i]));
+  let jk = null, ji = -1;                        // 마지막으로 찾아간 칸 · 문항
+  function jchip(k, cls, text, title = "") {
+    let pos = "";
+    if (k === jk) { const at = jlist(k).indexOf(ji); if (at >= 0) pos = `<small class="pos">${at + 1}/${jlist(k).length}</small>`; }
+    return `<span class="n ${cls}${k === jk ? " on" : ""}" data-k="${k}" role="button" tabindex="0" title="${title ? esc(title) + " — " : ""}누르면 이 문항으로 차례로 가요">${text}${pos}</span>`;
+  }
+  function jump(k) {
+    const idx = jlist(k);
+    if (!idx.length) { jk = null; drawSum(); toast(`${JL[k]} 문항이 없어요`); return; }
+    let nxt = idx[0];
+    if (k === jk) { const after = idx.find((i) => i > ji); if (after != null) nxt = after; else if (idx.length > 1 || idx[0] !== ji) toast(`맨 끝까지 찾았어요 — 처음 ${JL[k]} 문항으로 돌아가요`, 1800); }
+    jk = k; ji = nxt;
+    if (showAll === false && !visible().includes(nxt)) { showAll = true; drawBar(); drawItems(); }
+    setFocus(nxt);
+    drawSum();
+  }
   function drawSum() {
     const s = d.summary;
+    let html, fl;
     if (past()) {
       const tg = d.items.filter(isTarget);
       const c = (r) => tg.filter((it) => baseRes(res(it)) === r).length, cx = (r) => tg.filter((it) => res(it) === r).length;
       const none = tg.filter((it) => !res(it)).length;
-      $("#gsum").innerHTML = `<span class="sub small" style="font-weight:700">${edRound}차 고치는 중</span>${scoreHtml()}<span class="n o">O ${c("O")}</span>${chipT(cx("T"))}<span class="n x">X ${c("X")}</span>${chipS(cx("S"))}<span class="n u">안 풂 ${c("U")}</span>${none ? `<span class="n">안 매김 ${none}</span>` : ""}
+      fl = `${jchip("O", "o", `O ${c("O")}`)}${chipT(cx("T"))}${jchip("X", "x", `X ${c("X")}`)}${chipS(cx("S"))}${jchip("U", "u", `안 풂 ${c("U")}`)}${none ? jchip("N", "", `안 매김 ${none}`) : ""}`;
+      html = `<span class="sub small" style="font-weight:700">${edRound}차 고치는 중</span>${scoreHtml()}${fl}
         <span class="sub small">/ ${edRound}차 ${tg.length}문항 · 최종 O ${s.O} · X ${s.X}${s.U ? " · 안 풂 " + s.U : ""} (전체 ${s.total}문항) · ${cur.round}차 다시 풀 ${tset.size}문항</span>`;
     } else if (retry) {
       const tg = d.items.filter(isTarget);
       const c = (r) => tg.filter((it) => baseRes(res(it)) === r).length, cx = (r) => tg.filter((it) => res(it) === r).length;
       const left = tg.filter((it) => !res(it)).length;
-      $("#gsum").innerHTML = `<span class="sub small" style="font-weight:700">${cur.round}차</span>${scoreHtml()}<span class="n o">O ${c("O")}</span>${chipT(cx("T"))}<span class="n x">X ${c("X")}</span>${chipS(cx("S"))}<span class="n u">안 풂 ${c("U")}</span><span class="n">남음 ${left}</span>
+      fl = `${jchip("O", "o", `O ${c("O")}`)}${chipT(cx("T"))}${jchip("X", "x", `X ${c("X")}`)}${chipS(cx("S"))}${jchip("U", "u", `안 풂 ${c("U")}`)}${jchip("N", "", `남음 ${left}`, "이번 차에 아직 안 매긴 문제")}`;
+      html = `<span class="sub small" style="font-weight:700">${cur.round}차</span>${scoreHtml()}${fl}
         <span class="sub small">/ 다시 풀 ${tg.length}문항 · 최종 O ${s.O} · X ${s.X}${s.U ? " · 안 풂 " + s.U : ""} (전체 ${s.total}문항)</span>`;
     } else {
-      $("#gsum").innerHTML = `${scoreHtml()}<span class="n o">O ${s.O}</span>${chipT(s.T)}<span class="n x">X ${s.X}</span>${chipS(s.S)}<span class="n u">안 풂 ${s.U}</span>${s.P ? `<span class="n p">넘어감 ${s.P}</span>` : ""}<span class="n">남음 ${s.none}</span>
+      fl = `${jchip("O", "o", `O ${s.O}`)}${chipT(s.T)}${jchip("X", "x", `X ${s.X}`)}${chipS(s.S)}${jchip("U", "u", `안 풂 ${s.U}`)}${s.P ? jchip("P", "p", `넘어감 ${s.P}`) : ""}${jchip("N", "", `남음 ${s.none}`, "아직 안 매긴 문제")}`;
+      html = `${scoreHtml()}${fl}
         <span class="sub small">/ ${s.total}문항 · ${s.O + s.X ? Math.round((100 * s.O) / (s.O + s.X)) + "% 정답 (푼 것 기준)" : ""}</span>
         ${d.items.some((it) => it.repeat) ? `<span class="tag rep">반복 오답 ${d.items.filter((it) => it.repeat).length}</span>` : ""}`;
     }
+    $("#gsum").innerHTML = html;
+    // PC 오른쪽 여백에 뜨는 띠 — 같은 칸을 세로로(점수가 있으면 맨 위)
+    if ($("#gfSum")) $("#gfSum").innerHTML = `${PM ? `<span class="n s">${fmtPts(itemsScore(PM, d.items).got)}<small> / ${fmtPts(PM.max)}점</small></span>` : ""}${fl}`;
     $("#stTag").innerHTML = statusTag(d.grading.status);
     if ($("#passG")) $("#passG").hidden = past() || blanks() === 0 || d.grading.status === "done";
     // 맨 아래 「채점 완료」 옆 한 줄
@@ -1268,7 +1307,7 @@ async function gradeRun(p, sid, extra) {
   }
   // 웹판: 누르면 화면에 바로 적고 다음 문항으로 — 서버에는 차례로 보낸다(다 보낸 뒤 서버 기록으로 맞춤)
   const queue = [];
-  let flushing = null;
+  let flushing = null, flushErr = false;
   // ── OMR 카드 (OMR 카드 → 자동 채점): 선생님이 아이가 적은 답을 칸에 넣고 「채점하기」.
   //    객관식은 ①~⑤를 칠하고 단답은 칸에 적는다. 단위만 다른 답은 맞다 · 틀리다 정하지 않고 묻는다(정답 인정 / 오답 처리).
   const omrKey = `omr:${gid}:${cur.round}`;
@@ -1408,6 +1447,7 @@ async function gradeRun(p, sid, extra) {
               else await api(`gradings/${gid}/mark`, job);
             } catch (e) {
               queue.length = 0;
+              flushErr = true;
               toast(e.message, 4000);
               try { d = await api("gradings/" + gid); syncT(); } catch { /* 다음에 */ }
               drawBar(); drawItems(); setFocus(focus, false);
@@ -1430,7 +1470,7 @@ async function gradeRun(p, sid, extra) {
             break;
           }
         }
-      } catch (e) { toast(e.message, 4000); } finally { flushing = null; }
+      } catch (e) { flushErr = true; toast(e.message, 4000); } finally { flushing = null; }
     })();
     return flushing;
   }
@@ -1618,6 +1658,34 @@ async function gradeRun(p, sid, extra) {
   };
   $("#finish").onclick = finishGo;
   $("#finish2").onclick = finishGo;
+  $("#gfFinish").onclick = finishGo;
+  // 💾 채점 저장 — 매긴 것은 누를 때마다 차례로 보내지만, 아직 보내는 중인 것까지 다 보내고 알려 준다(채점은 이어서 해도 됨)
+  $("#gfSave").onclick = async () => {
+    const b = $("#gfSave");
+    b.disabled = true;
+    const had = queue.length;
+    flushErr = false;
+    try { await flushMarks(); } finally { b.disabled = false; }
+    if (flushErr || queue.length) return;          // 못 보낸 것은 flushMarks 가 알려 줌
+    const n = d.items.filter((it) => inScope(it) && res(it)).length, all = d.items.filter(inScope).length;
+    toast(`${had ? "저장했어요" : "다 저장돼 있어요"} — 매긴 문항 ${n} / ${all}${n < all ? " · 이어서 매겨도 돼요" : " · 「채점 완료」를 누르면 끝나요"}`, 2600);
+  };
+  // PC — 오른쪽 여백이 넉넉하면 위 띠를 붙박지 않고, 아래로 내렸을 때 내용 오른쪽에 세로 띠를 띄운다
+  {
+    const fl = $("#gfloat"), sb = $(".stickybar", view);
+    const place = () => {
+      if (!fl.isConnected) { window.removeEventListener("scroll", place); window.removeEventListener("resize", place); return; }
+      const root = view.closest(".tt-root") || view;
+      const r = root.getBoundingClientRect(), room = window.innerWidth - r.right;
+      const wide = window.innerWidth >= 1024 && room >= 150;
+      sb.classList.toggle("flt", wide);
+      fl.hidden = !(wide && sb.getBoundingClientRect().bottom < 70);
+      if (!fl.hidden) { fl.style.left = Math.round(r.right + 14) + "px"; fl.style.width = Math.min(176, Math.floor(room - 28)) + "px"; }
+    };
+    window.addEventListener("scroll", place, { passive: true });
+    window.addEventListener("resize", place);
+    place();
+  }
   // 채점 취소: 이번에 연 회차와 그 뒤 매긴 것을 되돌려 연 전 상태로(처음 연 채점이면 기록째 없앰) — 이어서 채점할 것에 남지 않음
   $("#cancelG").onclick = async () => {
     const guard = leaveGuard;
@@ -1633,6 +1701,10 @@ async function gradeRun(p, sid, extra) {
     rounds: Math.max(cur.round || 1, ...d.sessions.map((s) => s.round || 1)), scans: d.scans || [], meta: { title: p.title, student: d.student.name },
     onChange: (sc) => { d.scans = sc; if ($("#scanBtn")) $("#scanBtn").textContent = scanLabel(sc); } });
   if ($("#showSheet")) $("#showSheet").onclick = () => modal(`<h2>시험지</h2><div class="ansimgs">${p.sheet_pages.map((s) => `<img src="${fileUrl(s)}" alt="">`).join("")}</div>`);
+  for (const box of [$("#gsum"), $("#gfSum")]) {
+    box.onclick = (e) => { const c = e.target.closest("[data-k]"); if (c) jump(c.dataset.k); };
+    box.onkeydown = (e) => { const c = e.target.closest("[data-k]"); if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); jump(c.dataset.k); } };
+  }
   drawBar();
   drawItems();
   const firstBlank = d.items.findIndex(isTodo);

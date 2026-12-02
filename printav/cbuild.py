@@ -11,6 +11,7 @@ warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lib.core import Print, ROOT
+from lib.origin import refuse
 
 OUT = os.path.join(ROOT, "public", "concept-sets", "elem")
 CAT = {
@@ -33,6 +34,9 @@ def short_key(s):
     return "".join(ch for ch in s if ch not in " ·/\\:*?\"<>|()—~").strip()
 
 def build_set(code, no):
+    why = refuse(code)                     # 매쓰플랫에서 온 프린트 · 우리가 만들지 않은 프린트는 학생앱에 내놓지 않는다
+    if why:
+        raise SystemExit("✗ " + why)
     P = Print(code)
     out = P.build()
     M = P.mod

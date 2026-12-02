@@ -7,6 +7,7 @@ warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lib.core import Print, write_json, ROOT
+from lib.origin import refuse
 
 SCRATCH = os.environ.get("PRINTAV_SCRATCH") or os.path.join("/tmp", "printav")
 
@@ -17,6 +18,11 @@ def main(argv):
     write = "--no-write" not in argv
     bad = 0
     for code in codes:
+        why = refuse(code)                 # 매쓰플랫에서 온 프린트 · 우리가 만들지 않은 프린트는 학생앱 해설을 만들지 않는다
+        if why:
+            print("   ✗", why)
+            bad += 1
+            continue
         P = Print(code)
         out = P.build()
         frame = getattr(P.mod, "FRAME", "eprint")
