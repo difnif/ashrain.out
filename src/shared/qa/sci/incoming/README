@@ -1,0 +1,3 @@
+제미나이가 쓴 단원 글을 이 폴더에 .txt(또는 .md)로 올리면 qa-intake 워크플로가 검증해 packs/ 로 옮긴다.
+반려된 것은 _rejected/<id>.txt 에 맨 위 // 사유와 함께 남는다 — 고쳐서 이 폴더에 다시 올리면 된다.
+지시서: src/shared/qa/GEMINI.md

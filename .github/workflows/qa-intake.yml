@@ -1,0 +1,38 @@
+# 정반합 — 바깥 모델(제미나이 등)이 쓴 단원 받아들이기
+# 사용법: 제미나이 답을 그대로 .txt(또는 .md)로 src/shared/qa/sci/incoming/ 에 올린다(웹 「Add file → Create new file」).
+#   → 이 워크플로가 scripts/qa-intake.mjs 를 돌려 통과한 단원은 packs/gen-*.txt 로, 반려는 incoming/_rejected/<id>.txt(맨 위 // 사유)로 옮기고
+#     색인까지 다시 써서 같은 브랜치에 커밋한다. 반려 파일은 고쳐서 incoming/ 에 다시 올리면 된다.
+# 결과는 Actions 의 실행 요약(Summary)에 표로 남는다.
+name: qa-intake
+on:
+  push:
+    paths:
+      - "src/shared/qa/*/incoming/*.txt"
+      - "src/shared/qa/*/incoming/*.md"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: qa-intake-${{ github.ref }}, cancel-in-progress: false }
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: 받아들이기
+        run: |
+          set -o pipefail
+          node scripts/qa-intake.mjs sci | tee /tmp/intake.txt
+          { echo "## 정반합 받아들이기"; echo '```'; cat /tmp/intake.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: 전체 검증
+        run: node scripts/qa-build.mjs --check
+      - name: 커밋
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A src/shared/qa
+          if git diff --cached --quiet; then echo "바뀐 것 없음"; exit 0; fi
+          git commit -m "정반합 받아들이기 — $(head -1 /tmp/intake.txt)"
+          for i in 1 2 3; do git pull --rebase -q && git push && exit 0; sleep 5; done
+          exit 1

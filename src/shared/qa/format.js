@@ -130,7 +130,8 @@ export function parsePack(text, pack = "") {
   return { units, errors };
 }
 
-// reg = { field, people, orgs, schools, countries, eras, events, concept, method: Set, backlog: Set, root: "sci.basic" }
+// reg = { field, people, orgs, schools, countries, eras, events, concept, method: Set,
+//         backlog: Set(아직 안 쓴 단원 id — backlog.js + 시드), root: "sci.basic", edges: { id: [id] }(시드의 갈래 — 닿음 계산에 더한다) }
 export function validate(units, reg = {}) {
   const errors = [], warns = [];
   const ids = new Set();
@@ -138,7 +139,6 @@ export function validate(units, reg = {}) {
   for (const u of units) {
     if (ids.has(u.id)) E(u, "단원 id 중복");
     ids.add(u.id);
-    if (reg.backlog?.has(u.id)) E(u, "backlog에 같은 id가 남아 있어요 — backlog에서 지워 주세요");
   }
   const level = new Set(LEVELS);
   for (const u of units) {
@@ -192,17 +192,22 @@ export function validate(units, reg = {}) {
   if (reg.root) {
     const by = Object.fromEntries(units.map((u) => [u.id, u]));
     const seen = new Set(units.filter((u) => (u.labels.field[0] || "").startsWith(reg.root)).map((u) => u.id));
-    const todo = [...seen];
-    while (todo.length) for (const to of by[todo.pop()].qs.flatMap((q) => q.to)) if (by[to] && !seen.has(to)) { seen.add(to); todo.push(to); }
+    // 질문의 이어짐 + 시드의 갈래(아직 안 쓴 단원을 거쳐 가는 길도 센다)
+    const next = (id) => [...(by[id]?.qs.flatMap((q) => q.to) || []), ...(reg.edges?.[id] || [])];
+    const todo2 = [...seen];
+    while (todo2.length) for (const to of next(todo2.pop())) if (!seen.has(to)) { seen.add(to); todo2.push(to); }
     for (const u of units) if (!seen.has(u.id)) E(u, "기초 단원에서 질문을 따라 닿을 수 없어요");
   }
   return { errors, warns };
 }
 
 // 색인 — 단원 본문 없이 지도 · 라벨 찾기에 쓰는 정보만
-export function buildIndex(units) {
+// pending = { id: [제목, 분야] } — 아직 안 쓴 단원(backlog + 시드). 이미 쓴 것은 뺀다
+export function buildIndex(units, pending = {}) {
+  const done = new Set(units.map((u) => u.id));
   return {
     v: 1,
+    pending: Object.fromEntries(Object.entries(pending).filter(([k]) => !done.has(k)).sort((a, b) => a[0].localeCompare(b[0]))),
     units: units.map((u) => ({
       id: u.id, title: u.title, pack: u.pack, labels: u.labels,
       to: [...new Set(u.qs.flatMap((q) => q.to))],
@@ -211,4 +216,34 @@ export function buildIndex(units) {
   };
 }
 export const indexText = (idx) =>
-  `{"v":${idx.v},"units":[\n${idx.units.map((u) => JSON.stringify(u)).join(",\n")}\n]}\n`;
+  `{"v":${idx.v},"pending":${JSON.stringify(idx.pending || {})},"units":[\n${idx.units.map((u) => JSON.stringify(u)).join(",\n")}\n]}\n`;
+
+// 단원 → 팩 글 (parsePack으로 다시 읽으면 같은 단원이 된다). 받아들이기에서 라벨을 시드 것으로 바꿔 쓸 때 쓴다.
+export function serializeUnit(u) {
+  const L = [`=== ${u.id} | ${u.title}`];
+  for (const [k, ko] of AXES) if (u.labels[k]?.length) L.push(`${ko}: ${u.labels[k].join(", ")}`);
+  L.push("---");
+  u.passage.forEach((b, i) => {
+    if (i) L.push("");
+    if (b.t === "p") L.push(b.text);
+    else if (b.t === "table") { L.push(`[표] ${b.cap}`); for (const r of b.rows) L.push(`| ${r.join(" | ")} |`); }
+    else if (b.t === "chart") { L.push(`[그래프:${b.kind === "bar" ? "막대" : "선"}] ${[b.cap, b.x, b.y].join(" | ")}`); L.push(b.pts.map((p) => `${p[0]}:${p[1]}`).join(", ")); }
+    else if (b.t === "flow") { L.push(`[흐름] ${b.cap}`); L.push(b.steps.join(" -> ")); }
+  });
+  for (const [sec, ko] of [["cog", "인지"], ["comp", "이해"]]) {
+    L.push(`--- ${ko}`);
+    for (const c of u.checks[sec]) {
+      L.push(`? ${c.q}`);
+      c.opts.forEach((o, k) => L.push(`${k === c.a ? "*" : "-"} ${o}`));
+      if (c.why) L.push(`= ${c.why}`);
+    }
+  }
+  L.push("--- 질문");
+  for (const q of u.qs) {
+    L.push(`${q.type}${q.fit ? "+" : "-"} ${q.q}${q.to.length ? " -> " + q.to.join(", ") : ""}`);
+    if (q.why) L.push(`= ${q.why}`);
+    if (q.keys.length) L.push(`# ${q.keys.join(", ")}`);
+    for (const v of q.vars) L.push(`~ ${v}`);
+  }
+  return L.join("\n") + "\n";
+}

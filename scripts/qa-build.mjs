@@ -10,7 +10,7 @@ import { readSubject } from "./qa-lib.mjs";
 const check = process.argv.includes("--check");
 let bad = false;
 for (const s of SUBJECTS.filter((x) => x.ready)) {
-  const { units, errors, warns, index, indexPath } = readSubject(s.id);
+  const { units, seeds, errors, warns, index, indexPath } = readSubject(s.id);
   const sub = subject(s.id);
   const qs = units.flatMap((u) => u.qs);
   console.log(`\n■ ${s.name}(${s.id}) — 단원 ${units.length} · 인지/이해 문항 ${units.reduce((n, u) => n + u.checks.cog.length + u.checks.comp.length, 0)} · 질문 ${qs.length}`);
@@ -20,9 +20,11 @@ for (const s of SUBJECTS.filter((x) => x.ready)) {
   const used = (k) => new Set(units.flatMap((u) => u.labels[k])).size;
   console.log(`  라벨: 분야 ${used("field")} · 개념 ${used("concept")} · 인물 ${used("people")} · 단체 ${used("orgs")} · 학파 ${used("schools")} · 국가 ${used("countries")} · 시대 ${used("eras")} · 사건 ${used("events")}`);
   const into = {};
-  for (const q of qs) for (const to of q.to) if (sub.backlog[to]) into[to] = (into[to] || 0) + 1;
+  for (const q of qs) for (const to of q.to) if (index.pending[to]) into[to] = (into[to] || 0) + 1;
   const next = Object.entries(into).sort((a, b) => b[1] - a[1]);
-  console.log(`  준비 중인 갈래 ${Object.keys(sub.backlog).length}개 — 다음에 쓸 차례(이어지는 질문 수): ` + next.slice(0, 12).map(([k, n]) => `${k} ${n}`).join(" · "));
+  const done = new Set(units.map((u) => u.id));
+  console.log(`  시드 ${seeds.length}개(단원으로 쓴 것 ${seeds.filter((x) => done.has(x.id)).length}) · 준비 중 ${Object.keys(index.pending).length}개(시드 없는 backlog ${Object.keys(sub.backlog).filter((k) => !done.has(k) && !seeds.some((x) => x.id === k)).length})`);
+  console.log("  다음에 쓸 차례(이어지는 질문 수): " + next.slice(0, 12).map(([k, n]) => `${k} ${n}`).join(" · "));
   if (warns.length) console.log(`  참고 ${warns.length}건: ` + warns.slice(0, 5).join(" / ") + (warns.length > 5 ? " …" : ""));
   if (errors.length) { bad = true; console.log(`  ✗ 오류 ${errors.length}건`); errors.slice(0, 40).forEach((e) => console.log("    " + e)); continue; }
   const text = indexText(index);

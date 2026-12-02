@@ -735,11 +735,19 @@ PRZ-1 코드 읽기(머리 · 입사광 · 관측 A → AI · 16진 스펙트럼
   **SQL Editor에서 `supabase/2026-12_qa_responses.sql`을 한 번 실행**해야 서버에 쌓인다(본인 것만 넣고 읽기 · 관리자는 전체 읽기 · 쌓기 전용).
 - 콘텐츠 더하기: `src/shared/qa/sci/packs/*.txt`에 단원을 쓰고(형식은 `format.js` 머리말) `node scripts/qa-build.mjs` — 검증하고 색인(`index.gen.json`)을 다시 쓰며 「다음에 쓸 차례」(이어지는 질문이 많은 준비 중 갈래)를 찍어 준다.
   질문은 **뒤에 덧붙이기만**(id가 유형별 순서 j1 · b1 · h1 …로 붙고 응답 기록이 그 id를 쓴다). 쓴 단원은 `backlog.js`에서 지운다. 새 인물 · 사건은 사전에 먼저 더한다.
+- **대량 생산(2026-12-03 · API 없이)**: Claude 세션이 **시드**(단원 설계도 — 제목 · 라벨 · 꼭 들어갈 사실 · 시각 요소 · 갈래)를 `sci/seeds/*.txt`에 쓰고,
+  제미나이(Gem 지침 = `src/shared/qa/GEMINI.md`)가 시드 하나로 완성 단원 하나를 쓴다. 대량 단원 기준: 유형마다 좋은 질문 8개 이상 · 아쉬운 질문 3개 이상, 좋은 질문마다 다른 표현(~), 다른 표현 40개 이상.
+  흐름: Actions → **qa-seeds** → Run(묶음 크기 · 가지) → 요약의 시드 블록을 제미나이에 붙여 넣기 → 답을 그대로 `src/shared/qa/sci/incoming/`에 .txt로 올리기
+  → **qa-intake** 워크플로가 받아들이기(`scripts/qa-intake.mjs`): 제목 · 라벨은 시드 것으로 덮어쓰고, 없는 이어짐은 지우고, 형식 · 사전 · 대량 기준 · 시드의 연도와 인물이 본문에 있는지 · 거의 같은 질문을 본 뒤
+  통과는 `packs/gen-<가지>-NN.txt`(팩 하나에 8단원), 반려는 `incoming/_rejected/<id>.txt`(맨 위 // 사유 — 고쳐서 다시 올리면 된다). 색인까지 다시 써서 같은 브랜치에 커밋한다.
+  시드는 backlog와 같은 id를 쓸 수 있고(그 갈래를 채운다), 아직 안 쓴 시드는 화면에 「준비 중」으로 보인다. 시드의 갈래도 닿음 계산에 들어간다 — 모든 시드는 기초에서 닿아야 한다.
+  시드 1차 64개(기초 · 방법 9 · 물리 12 · 화학 7 · 생명 7 · 지구 · 우주 13 · 공학 7 · 의약 9), 그중 `states`는 기준 단원으로 직접 써서 받아들였다(질문 38 · 다른 표현 58).
 - 아직 없는 것: 연구 단계, 역사 · 사회 과목, 이유 글 평가(모아서 세션에서), 학생앱 공개, 응답으로 은행을 키우는 작업의 자동화.
 
-코드: `src/shared/qa/` — `format.js`(팩 읽기 · 검증 · 색인) · `tasks.js`(단계 · 응용 과제 · 보기 섞기) · `match.js`(질문 맞추기) · `store.js`(진행 · 응답 대기열) · `registry.js` · `labels.js`(공통 사전) ·
+코드: `src/shared/qa/` — `format.js`(팩 읽기 · 검증 · 색인 · 직렬화) · `seeds.js`(시드 읽기 · 검증 · 대량 기준) · `GEMINI.md`(제미나이 지시서) · `tasks.js`(단계 · 응용 과제 · 보기 섞기) · `match.js`(질문 맞추기) · `store.js`(진행 · 응답 대기열) · `registry.js` · `labels.js`(공통 사전) ·
 `QaApp.jsx`(지도 · 라벨 · 내 기록) · `QaUnit.jsx`(단원 4단계) · `QaVisual.jsx`(표 · 그래프 · 흐름 · CSS) · `sci/`(fields · backlog · packs · index.gen.json) ·
-`src/apps/seirocco/pages/Jeongbanhap.jsx` · `SeiroccoApp.jsx`(`#/jbh`, 더보기 묶음) · `pages/More.jsx` · `scripts/qa-build.mjs` · `scripts/qa-lib.mjs` · `supabase/2026-12_qa_responses.sql`.
+`src/apps/seirocco/pages/Jeongbanhap.jsx` · `SeiroccoApp.jsx`(`#/jbh`, 더보기 묶음) · `pages/More.jsx` · `scripts/qa-build.mjs` · `scripts/qa-lib.mjs` · `scripts/qa-intake.mjs` · `scripts/qa-gemini.mjs` ·
+`.github/workflows/qa-intake.yml` · `qa-seeds.yml` · `supabase/2026-12_qa_responses.sql`.
 검산: `node tests/qa.test.mjs` — 팩 형식(줄 번호와 함께 오류 모으기) · 검증 규칙 · 과학 콘텐츠 전수 통과 · 색인 최신 · 사전 짜임(쓰는 것만 사전에) · 응용 과제(보기 넷의 짜임 · 같은 입력이면 같은 결과) ·
 질문 맞추기(쉬운 말로 바꿔 쓴 36개 중 36 · 용어를 바꿔 쓴 10개 중 10 · 따로 쓴 12개 중 9가 셋째 안 — 모두 직접 쓴 문장이라 실제보다 후하다) · 기록(표의 열과 맞음 · 묶음 올리기 · 표 없음 · 중복).
 콘텐츠만 볼 때: `node scripts/qa-build.mjs --check`.

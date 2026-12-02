@@ -16,6 +16,7 @@ import QaUnit from "./QaUnit";
 const SID = "sci";
 const SUB = subject(SID);
 const UNITS = INDEX.units;
+const PENDING = INDEX.pending || {};   // 아직 안 쓴 단원(backlog + 시드): id → [제목, 분야]
 const BY_ID = Object.fromEntries(UNITS.map((u) => [u.id, u]));
 const uniq = (a) => [...new Set(a)];
 const branchOf = (u) => SUB.branches.find((b) => (u.labels.field[0] || "").startsWith(b)) || "";
@@ -34,7 +35,7 @@ function loadPack(name) {
   return packCache.get(name);
 }
 const look = (id) => (BY_ID[id] ? { title: BY_ID[id].title, ready: true }
-  : SUB.backlog[id] ? { title: SUB.backlog[id][0], ready: false } : { title: id, ready: false });
+  : PENDING[id] ? { title: PENDING[id][0], ready: false } : { title: id, ready: false });
 const stageOf = (p) => (!p ? -1 : p.solve?.done ? 4 : openStage(p));
 
 export default function QaApp({ app = "seirocco", route = "jbh", param = "" }) {
@@ -161,8 +162,8 @@ function MapTab({ st, go }) {
   const last = st.last && BY_ID[st.last] && stageOf(prog[st.last]) < 4 ? BY_ID[st.last] : null;
   const wait = useMemo(() => {
     const n = {};
-    for (const u of UNITS) for (const to of u.to) if (SUB.backlog[to]) n[to] = (n[to] || 0) + 1;
-    return Object.keys(SUB.backlog).sort((a, b) => (n[b] || 0) - (n[a] || 0));
+    for (const u of UNITS) for (const to of u.to) if (PENDING[to]) n[to] = (n[to] || 0) + 1;
+    return Object.keys(PENDING).sort((a, b) => (n[b] || 0) - (n[a] || 0));
   }, []);
   return (
     <>
@@ -171,7 +172,7 @@ function MapTab({ st, go }) {
         <Card title="내 질문이 닿은 곳">
           {reach.slice(0, 8).map((id) => (BY_ID[id]
             ? <UnitRow key={id} u={BY_ID[id]} p={null} go={go} />
-            : <Row key={id} main={look(id).title} sub={labelName(SID, "field", SUB.backlog[id]?.[1])} right={<Chip>준비 중</Chip>} />))}
+            : <Row key={id} main={look(id).title} sub={labelName(SID, "field", PENDING[id]?.[1])} right={<Chip>준비 중</Chip>} />))}
         </Card>
       )}
       {SUB.branches.map((b) => {
@@ -185,7 +186,7 @@ function MapTab({ st, go }) {
       })}
       <Card title={`뻗어 나갈 갈래 · 준비 중 ${wait.length}`}>
         <p className="d-note" style={{ margin: "0 0 8px" }}>단원의 질문이 가리키고 있지만 아직 쓰지 않은 곳이에요. 가리키는 질문이 많은 것부터 채워요.</p>
-        <div className="qa-chips">{(all ? wait : wait.slice(0, 12)).map((id) => <Chip key={id}>{SUB.backlog[id][0]}</Chip>)}</div>
+        <div className="qa-chips">{(all ? wait : wait.slice(0, 12)).map((id) => <Chip key={id}>{PENDING[id][0]}</Chip>)}</div>
         {!all && wait.length > 12 && <button className="d-btn" onClick={() => setAll(true)}>모두 보기</button>}
       </Card>
     </>

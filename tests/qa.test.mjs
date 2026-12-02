@@ -94,7 +94,7 @@ const SAMPLE = `// 주석
   ok(/갈래가 2개 이상/.test(errs(mk("u1", { to2: "x1" }))), "갈래가 하나뿐");
   ok(/같은 질문이 또/.test(errs(mk("u1", { extra: "\n정+ 정1\n= w" }))), "같은 질문");
   ok(/단원 id 중복/.test(errs([mk("u1"), mk("u1")])), "단원 id 중복");
-  ok(/backlog에 같은 id/.test(errs(mk("x1", { to: "x2", to2: "u9" }), { ...reg, backlog: new Set(["x1", "x2", "u9"]) })), "쓴 단원이 backlog에 남음");
+  ok(!/닿을 수 없어요/.test(errs([mk("u1", { to: "s1" }), mk("u2", { field: "sci.phys.mech" })], { ...reg, backlog: new Set(["x1", "x2", "s1"]), edges: { s1: ["u2"] } })), "시드의 갈래를 거쳐도 닿는다");
   ok(/닿을 수 없어요/.test(errs([mk("u1"), mk("u2", { field: "sci.phys.mech" })])), "기초에서 닿지 않는 단원");
   ok(!/닿을 수 없어요/.test(errs([mk("u1", { to: "u2" }), mk("u2", { field: "sci.phys.mech" })])), "질문으로 이어지면 닿는다");
   const broken = mk("u1"); broken.checks.cog[0].a = -1; broken.checks.comp.pop(); broken.qs = broken.qs.filter((q) => !(q.type === "합" && !q.fit));
@@ -113,9 +113,42 @@ ok(labelName("sci", "people", "newton") === "아이작 뉴턴" && labelNote("peo
 ok(labelNote("people", "democritus") === "기원전 460~기원전 370 · 그리스" && labelNote("people", "doudna") === "1964년생 · 미국", "기원전 · 죽은 해를 적지 않은 사람");
 ok(labelName("sci", "years", -400) === "기원전 400년" && labelName("sci", "field", "sci.phys.mech") === "역학" && labelNote("events", "ww1") === "1914년", "연도 · 분야 · 사건");
 { // 사전에 있는데 아무 단원도 안 쓰는 인물 · 사건은 없다(쓰는 것만 사전에 둔다)
-  const reg = registryFor("sci"), used = (k) => new Set(S.units.flatMap((u) => u.labels[k]));
-  ok([...reg.people].every((p) => used("people").has(p)) && [...reg.events].every((e) => used("events").has(e)), "사전의 인물 · 사건은 모두 어느 단원에서 쓰인다");
+  const reg = registryFor("sci"), used = (k) => new Set([...S.units, ...S.seeds].flatMap((u) => u.labels[k]));
+  const idle = [...reg.people].filter((p) => !used("people").has(p)).concat([...reg.events].filter((e) => !used("events").has(e)));
+  if (idle.length) console.log("  안 쓰는 사전 항목:", idle.join(" "));
+  ok(idle.length === 0, "사전의 인물 · 사건은 모두 어느 단원이나 시드에서 쓰인다");
   ok(Object.values(subject("sci").backlog).every(([t, f]) => t && subject("sci").fields[f]), "backlog의 분야");
+}
+
+// ── 3b) 시드 · 직렬화 · 대량 기준 · 받아들이기 ──
+{
+  const { parseSeeds, validateSeeds, checkBulk, BULK } = await import("../src/shared/qa/seeds.js");
+  const { serializeUnit } = await import("../src/shared/qa/format.js");
+  const r = parseSeeds("// c\n@ s-one | 제목\n분야: sci.basic.method\n수준: 초\n인물: newton\n연도: 1687\n사실: 가\n사실: 나\n사실: 다\n시각: 표 — 무엇\n갈래: observe, motion\n이상한 줄\n", "t");
+  ok(r.seeds.length === 1 && r.seeds[0].facts.length === 3 && r.seeds[0].to.join() === "observe,motion" && r.seeds[0].labels.years[0] === 1687, "시드 읽기");
+  ok(r.errors.length === 1 && /t:12 모르는 줄/.test(r.errors[0]), "시드 형식 오류");
+  const reg = { ...registryFor("sci"), backlog: new Set(["s-one"]) };
+  ok(validateSeeds(r.seeds, reg, S.units).errors.length === 0, "맞는 시드는 통과");
+  const bad = parseSeeds("@ s-two | t\n분야: sci.nope\n수준: 초\n사실: 가\n시각: 사진\n갈래: s-two\n", "t").seeds;
+  const be = validateSeeds(bad, reg, S.units).errors.join(" | ");
+  ok(/분야 사전에 없음/.test(be) && /사실 3줄/.test(be) && /시각:/.test(be) && /갈래 2개/.test(be) && /자기 자신/.test(be) && /닿을 수 없어요/.test(be), "시드 검증 규칙");
+  ok(S.seeds.length >= 60 && S.seeds.every((x) => x.facts.length >= 3), "시드 60개 이상 · 사실 3줄 이상");
+  ok(S.units.every((u) => JSON.stringify(parsePack(serializeUnit(u), u.pack).units[0]) === JSON.stringify(u)), "직렬화 왕복 — 모든 단원");
+  // 대량 기준: 사람이 쓴 단원은 질문 수가 모자라 걸리고, 질문을 불린 단원은 통과
+  const u = S.units.find((x) => x.id === "gravity");
+  const seed = { labels: u.labels };
+  ok(checkBulk(u, seed, { newton: "아이작 뉴턴" }).some((m) => /좋은 질문 \d+개 < 8/.test(m)), "질문이 모자라면 걸린다");
+  const big = JSON.parse(JSON.stringify(u));
+  let k = 0;
+  const words = ["사과", "달", "궤도", "혜성", "질량", "거리", "행성", "중력", "타원", "인공위성", "조석", "무게", "속력", "우주", "관측"];
+  for (const t of TYPES) for (let i = 0; i < 12; i++, k++) big.qs.push({ id: "x" + k, type: t, fit: i < 9 ? 1 : 0, q: `${words[k % 15]}과 ${words[(k * 7 + 3) % 15]}에 대해 ${k}번째로 ${t} 쪽에서 묻는 질문인가요?`, why: "w", keys: ["k"], vars: ["다른 표현 " + k], to: [] });
+  big.qs.forEach((q) => { if (q.fit && !q.vars.length) q.vars = ["v"]; });
+  const msgs = checkBulk(big, { labels: { ...u.labels, years: [1687] } }, { newton: "아이작 뉴턴", halley: "에드먼드 핼리", leverrier: "위르뱅 르베리에" });
+  ok(!msgs.some((m) => /좋은 질문|아쉬운 질문|다른 표현/.test(m)), "질문을 불리면 개수 기준은 통과 — " + msgs.filter((m) => /좋은|아쉬운|표현/.test(m)).join(" / "));
+  ok(checkBulk(big, { labels: { ...u.labels, years: [1999] } }).some((m) => /연도 1999/.test(m)), "시드의 연도가 제시문에 없으면 걸린다");
+  const twin = JSON.parse(JSON.stringify(big)); twin.qs.push({ ...twin.qs[0], id: "dup" });
+  ok(checkBulk(twin, seed).some((m) => /거의 같은 질문/.test(m)), "거의 같은 질문을 잡는다");
+  ok(BULK.goodPerType === 8 && BULK.dupCos === 0.9, "대량 기준 값");
 }
 
 // ── 4) 과제 ──
@@ -251,6 +284,45 @@ const HELD = [ // 용어를 바꿔 쓴 것 — 용어 사전을 다 쓴 뒤에 �
   ok(r.sent === 2 && r.left.length === 3 && r.left[0].client_id === "c2", "중간에 끊기면 올라간 만큼만 뺀다");
   sb = fake((x) => (Array.isArray(x) || x.client_id === "c1" ? { code: "23505" } : null)); r = await flush(sb, rows.slice(0, 2), 2);
   ok(r.sent === 2 && r.left.length === 0 && !r.error && sb.got.join() === "2,1,1", "이미 올라간 줄이 섞이면 한 줄씩 — 중복은 올라간 것으로");
+}
+
+// ── 7) 받아들이기(qa-intake) — 임시 폴더에 복사해서 끝까지 돌려 본다 ──
+{
+  const { mkdtempSync, cpSync, writeFileSync, readdirSync, existsSync, readFileSync: rf } = await import("node:fs");
+  const { execFileSync } = await import("node:child_process");
+  const { tmpdir } = await import("node:os");
+  const root = mkdtempSync(tmpdir() + "/qa-intake-");
+  cpSync(new URL("../scripts", import.meta.url), root + "/scripts", { recursive: true });
+  cpSync(new URL("../src/shared/qa", import.meta.url), root + "/src/shared/qa", { recursive: true });
+  writeFileSync(root + "/src/shared/qa/sci/seeds/zz-test.txt", "@ test-seed | 시험용 시드 제목\n분야: sci.basic.matter\n수준: 초\n사실: 가\n사실: 나\n사실: 다\n시각: 표 — 시험\n갈래: heat-temp, bond\n");
+  const words = "물 얼음 수증기 끓는점 녹는점 기압 산 냄비 온도계 열 입자 결합 구름 이슬 눈 서리 소금 설탕 알코올 쇠".split(" ");
+  const qs = [];
+  let k = 0;
+  for (const t of TYPES) for (let i = 0; i < 13; i++, k++) {
+    const a = words[k % 20], b = words[(k * 7 + 5) % 20];
+    qs.push(`${t}${i < 10 ? "+" : "-"} ${a}의 ${b}에 대해 ${k}번째 ${t} 질문을 하면 어떨까요?${i < 2 ? " -> heat-temp, bond, nowhere" : ""}`, `= 까닭 ${k}`);
+    if (i < 10) qs.push(`# ${a}`, `~ ${a} ${b} 다른 표현 하나 ${k}`, `~ ${b} ${a} 다른 표현 둘 ${k}`);
+  }
+  const check = (n) => Array.from({ length: 3 }, (_, i) => `? ${n} 물음 ${i}\n* 정답 ${i}\n- 오답 a${i}\n- 오답 b${i}\n= 해설 ${i}`).join("\n");
+  const passage = "물은 1기압에서 0℃에 얼고 100℃에 끓어요. ".repeat(12);
+  const unit = `=== test-seed | 아무 제목\n분야: sci.phys.mech\n수준: 연구\n인물: newton\n---\n${passage}\n\n[표] 녹는점과 끓는점\n| 물질 | 녹는점 | 끓는점 |\n| 물 | 0 | 100 |\n\n${passage}\n--- 인지\n${check("인지")}\n--- 이해\n${check("이해")}\n--- 질문\n${qs.join("\n")}\n`;
+  const inc = root + "/src/shared/qa/sci/incoming";
+  (await import("node:fs")).mkdirSync(inc, { recursive: true });
+  writeFileSync(inc + "/gemini-1.md", "여기 단원입니다!\n```\n" + unit + "\n=== no-such-seed | 엉뚱\n---\n짧은 글\n```\n");
+  const out = execFileSync("node", [root + "/scripts/qa-intake.mjs"], { encoding: "utf8" });
+  const packs = readdirSync(root + "/src/shared/qa/sci/packs").filter((f) => f.startsWith("gen-"));
+  ok(/받아들임 1 · 반려 1/.test(out) && packs.join() === "gen-basic-01.txt", "받아들이기: 통과 1 · 반려 1 · 팩 이름은 시드의 가지로 — " + out.split("\n")[0]);
+  const txt = packs.length ? rf(root + "/src/shared/qa/sci/packs/" + packs[0], "utf8") : "";
+  ok(/=== test-seed \| 시험용 시드 제목/.test(txt) && /=== test-seed[^]*분야: sci.basic.matter/.test(txt) && !/sci.phys.mech/.test(txt) && !/인물: newton/.test(txt), "제목 · 라벨은 시드 것으로 덮어쓴다");
+  ok(/-> heat-temp, bond\n/.test(txt) && !/nowhere/.test(txt), "없는 이어짐은 지운다");
+  ok(existsSync(inc + "/_rejected/no-such-seed.txt") && /\/\/ 시드가 없는 id/.test(rf(inc + "/_rejected/no-such-seed.txt", "utf8")), "반려는 사유와 함께 _rejected 에");
+  ok(!existsSync(inc + "/gemini-1.md"), "다 읽은 incoming 파일은 지운다");
+  const idx = JSON.parse(rf(root + "/src/shared/qa/sci/index.gen.json", "utf8"));
+  ok(idx.units.some((u) => u.id === "test-seed") && !idx.pending["test-seed"], "색인에 들어가고 준비 중에서 빠진다");
+  const again = execFileSync("node", [root + "/scripts/qa-build.mjs", "--check"], { encoding: "utf8" });
+  ok(/검증 통과 · 색인 최신/.test(again), "받아들인 뒤에도 전체 검증 통과");
+  writeFileSync(inc + "/gemini-2.txt", unit);
+  ok(/이미 쓴 단원/.test(execFileSync("node", [root + "/scripts/qa-intake.mjs"], { encoding: "utf8" })), "같은 단원을 두 번 받지 않는다");
 }
 
 console.log(`qa: ${pass} 통과 · ${fail} 실패`);
