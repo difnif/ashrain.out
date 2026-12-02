@@ -1036,7 +1036,6 @@ async function gradeRun(p, sid, extra) {
       <div class="gsum" style="margin-top:8px" id="gsum"></div>
     </div></div>
     <div class="gfloat" id="gfloat" hidden>
-      <a class="gf-name stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a>
       <div class="gsum" id="gfSum"></div>
       <div class="gf-act">
         <button type="button" class="gf-ico" id="gfSave" title="채점 저장 — 지금까지 매긴 것을 서버에 다 보내요(매긴 것은 늘 저절로 저장돼요)" aria-label="채점 저장">${ICO_SAVE}</button>
@@ -1096,18 +1095,18 @@ async function gradeRun(p, sid, extra) {
   }
 
   // 합계 줄의 「풀어 줌」(O 가운데) · 「★ 별표」(X 가운데)
-  const chipT = (n) => (n ? jchip("T", "t", `풀어 줌 ${n}`, "O 가운데 선생님이 풀어 준 문제") : "");
-  const chipS = (n) => (n ? jchip("S", "st", `★ 별표 ${n}`, "X 가운데 학생이 몰라서 스스로 별표 친 문제") : "");
+  const chipT = (n) => (n ? jchip("T", "t", "풀어 줌", n, "O 가운데 선생님이 풀어 준 문제") : "");
+  const chipS = (n) => (n ? jchip("S", "st", "★ 별표", n, "X 가운데 학생이 몰라서 스스로 별표 친 문제") : "");
   // 합계 칸을 누르면 그 결과인 문항으로 차례로 간다(찾기 · 다음 찾기처럼 — 처음 누르면 맨 앞 문항, 또 누르면 다음, 끝에서 처음으로)
   const JL = { O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌", S: "★ 별표", N: "안 매긴" };
   const inScope = (it) => (past() || retry ? isTarget(it) : true);
   const jmatch = (k, it) => { const r = res(it); return k === "N" ? !r : k === "O" || k === "X" ? baseRes(r) === k : r === k; };
   const jlist = (k) => d.items.map((it, i) => i).filter((i) => inScope(d.items[i]) && jmatch(k, d.items[i]));
   let jk = null, ji = -1;                        // 마지막으로 찾아간 칸 · 문항
-  function jchip(k, cls, text, title = "") {
+  function jchip(k, cls, label, n, title = "") {
     let pos = "";
     if (k === jk) { const at = jlist(k).indexOf(ji); if (at >= 0) pos = `<small class="pos">${at + 1}/${jlist(k).length}</small>`; }
-    return `<span class="n ${cls}${k === jk ? " on" : ""}" data-k="${k}" role="button" tabindex="0" title="${title ? esc(title) + " — " : ""}누르면 이 문항으로 차례로 가요">${text}${pos}</span>`;
+    return `<span class="n ${cls}${k === jk ? " on" : ""}" data-k="${k}" role="button" tabindex="0" title="${title ? esc(title) + " — " : ""}누르면 이 문항으로 차례로 가요"><span class="jl">${label}</span> <span class="jn">${n}</span>${pos}</span>`;
   }
   function jump(k) {
     const idx = jlist(k);
@@ -1126,25 +1125,25 @@ async function gradeRun(p, sid, extra) {
       const tg = d.items.filter(isTarget);
       const c = (r) => tg.filter((it) => baseRes(res(it)) === r).length, cx = (r) => tg.filter((it) => res(it) === r).length;
       const none = tg.filter((it) => !res(it)).length;
-      fl = `${jchip("O", "o", `O ${c("O")}`)}${chipT(cx("T"))}${jchip("X", "x", `X ${c("X")}`)}${chipS(cx("S"))}${jchip("U", "u", `안 풂 ${c("U")}`)}${none ? jchip("N", "", `안 매김 ${none}`) : ""}`;
+      fl = `${jchip("O", "o", "O", c("O"))}${chipT(cx("T"))}${jchip("X", "x", "X", c("X"))}${chipS(cx("S"))}${jchip("U", "u", "안 풂", c("U"))}${none ? jchip("N", "", "안 매김", none) : ""}`;
       html = `<span class="sub small" style="font-weight:700">${edRound}차 고치는 중</span>${scoreHtml()}${fl}
         <span class="sub small">/ ${edRound}차 ${tg.length}문항 · 최종 O ${s.O} · X ${s.X}${s.U ? " · 안 풂 " + s.U : ""} (전체 ${s.total}문항) · ${cur.round}차 다시 풀 ${tset.size}문항</span>`;
     } else if (retry) {
       const tg = d.items.filter(isTarget);
       const c = (r) => tg.filter((it) => baseRes(res(it)) === r).length, cx = (r) => tg.filter((it) => res(it) === r).length;
       const left = tg.filter((it) => !res(it)).length;
-      fl = `${jchip("O", "o", `O ${c("O")}`)}${chipT(cx("T"))}${jchip("X", "x", `X ${c("X")}`)}${chipS(cx("S"))}${jchip("U", "u", `안 풂 ${c("U")}`)}${jchip("N", "", `남음 ${left}`, "이번 차에 아직 안 매긴 문제")}`;
+      fl = `${jchip("O", "o", "O", c("O"))}${chipT(cx("T"))}${jchip("X", "x", "X", c("X"))}${chipS(cx("S"))}${jchip("U", "u", "안 풂", c("U"))}${jchip("N", "", "남음", left, "이번 차에 아직 안 매긴 문제")}`;
       html = `<span class="sub small" style="font-weight:700">${cur.round}차</span>${scoreHtml()}${fl}
         <span class="sub small">/ 다시 풀 ${tg.length}문항 · 최종 O ${s.O} · X ${s.X}${s.U ? " · 안 풂 " + s.U : ""} (전체 ${s.total}문항)</span>`;
     } else {
-      fl = `${jchip("O", "o", `O ${s.O}`)}${chipT(s.T)}${jchip("X", "x", `X ${s.X}`)}${chipS(s.S)}${jchip("U", "u", `안 풂 ${s.U}`)}${s.P ? jchip("P", "p", `넘어감 ${s.P}`) : ""}${jchip("N", "", `남음 ${s.none}`, "아직 안 매긴 문제")}`;
+      fl = `${jchip("O", "o", "O", s.O)}${chipT(s.T)}${jchip("X", "x", "X", s.X)}${chipS(s.S)}${jchip("U", "u", "안 풂", s.U)}${s.P ? jchip("P", "p", "넘어감", s.P) : ""}${jchip("N", "", "남음", s.none, "아직 안 매긴 문제")}`;
       html = `${scoreHtml()}${fl}
         <span class="sub small">/ ${s.total}문항 · ${s.O + s.X ? Math.round((100 * s.O) / (s.O + s.X)) + "% 정답 (푼 것 기준)" : ""}</span>
         ${d.items.some((it) => it.repeat) ? `<span class="tag rep">반복 오답 ${d.items.filter((it) => it.repeat).length}</span>` : ""}`;
     }
     $("#gsum").innerHTML = html;
-    // PC 오른쪽 여백에 뜨는 띠 — 같은 칸을 세로로(점수가 있으면 맨 위)
-    if ($("#gfSum")) $("#gfSum").innerHTML = `${PM ? `<span class="n s">${fmtPts(itemsScore(PM, d.items).got)}<small> / ${fmtPts(PM.max)}점</small></span>` : ""}${fl}`;
+    // PC 오른쪽 여백에 뜨는 가는 띠 — 같은 칸을 세로 한 줄로
+    if ($("#gfSum")) $("#gfSum").innerHTML = fl;
     $("#stTag").innerHTML = statusTag(d.grading.status);
     if ($("#passG")) $("#passG").hidden = past() || blanks() === 0 || d.grading.status === "done";
     // 맨 아래 「채점 완료」 옆 한 줄
@@ -1677,10 +1676,10 @@ async function gradeRun(p, sid, extra) {
       if (!fl.isConnected) { window.removeEventListener("scroll", place); window.removeEventListener("resize", place); return; }
       const root = view.closest(".tt-root") || view;
       const r = root.getBoundingClientRect(), room = window.innerWidth - r.right;
-      const wide = window.innerWidth >= 1024 && room >= 150;
+      const wide = window.innerWidth >= 1024 && room >= 100;
       sb.classList.toggle("flt", wide);
       fl.hidden = !(wide && sb.getBoundingClientRect().bottom < 70);
-      if (!fl.hidden) { fl.style.left = Math.round(r.right + 14) + "px"; fl.style.width = Math.min(176, Math.floor(room - 28)) + "px"; }
+      if (!fl.hidden) { fl.style.left = Math.round(r.right + 14) + "px"; }
     };
     window.addEventListener("scroll", place, { passive: true });
     window.addEventListener("resize", place);
