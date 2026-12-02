@@ -12,7 +12,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency: { group: qa-intake-${{ github.ref }}, cancel-in-progress: false }
+concurrency:
+  group: qa-intake-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   intake:
     runs-on: ubuntu-latest
