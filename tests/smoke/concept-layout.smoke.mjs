@@ -34,9 +34,11 @@ const ELEM = fs.readdirSync(path.join(ROOT, "public/concepts/elem")).filter((f) 
   .map((c) => ({ id: c.id, unit_id: c.unitId, title: c.title, subtitle: c.subtitle || "", sort_order: c.order, blocks: c.blocks,
     cover: null, ext_panels: null, ext_figure: null }));
 // 「📘 교과서 정의」 단락(public/concept-defs/*.json · defgen/) — 개념마다 가짜 본문(왜 필요할까? · 핵심 정의 · 이렇게 해요)에 끼워 그린다(--only=defs)
+// 초등 개념은 진짜 카드(public/concepts/elem)가 있으니 그 카드에 끼워 그린다 — 같은 id 를 가짜 본문으로 덮으면 초등 점검(--only=elem)이 엉뚱한 카드를 본다
+const ELEM_BY_ID = new Map(ELEM.map((c) => [c.id, c]));
 const DEF_DIR = path.join(ROOT, "public/concept-defs");
 const DEFS = (fs.existsSync(DEF_DIR) ? fs.readdirSync(DEF_DIR).filter((f) => f.endsWith(".json")).sort() : [])
-  .flatMap((f) => Object.keys(JSON.parse(fs.readFileSync(path.join(DEF_DIR, f), "utf8")).items).map((id, i) => ({
+  .flatMap((f) => Object.keys(JSON.parse(fs.readFileSync(path.join(DEF_DIR, f), "utf8")).items).map((id, i) => ELEM_BY_ID.get(id) || ({
     id, unit_id: f.replace(/\.json$/, ""), title: `정의 점검 ${id}`, subtitle: "", sort_order: 900 + i, cover: null, ext_panels: null, ext_figure: null,
     blocks: [
       { id: "b1", type: "text", label: "왜 필요할까?", icon: { kind: "emoji", value: "🤔" }, style: { size: "md", tone: "amber", width: "full" }, lines: ["교과서 정의 단락이 들어갈 자리를 점검해요."] },
@@ -44,7 +46,7 @@ const DEFS = (fs.existsSync(DEF_DIR) ? fs.readdirSync(DEF_DIR).filter((f) => f.e
       { id: "b3", type: "text", label: "이렇게 해요", style: { size: "md", tone: "slate", width: "full" }, lines: ["본문"] },
     ] })));
 const ROWS = new Map([[STRESS.id, STRESS], ...ELEM.map((c) => [c.id, c]), ...DEFS.map((c) => [c.id, c])]);
-const LIST = [STRESS, ...FX.siblings, ...ELEM, ...DEFS].map(({ id, unit_id, title, subtitle, sort_order }) => ({ id, unit_id, title, subtitle, sort_order }));
+const LIST = [STRESS, ...FX.siblings, ...ELEM, ...DEFS.filter((c) => !ELEM_BY_ID.has(c.id))].map(({ id, unit_id, title, subtitle, sort_order }) => ({ id, unit_id, title, subtitle, sort_order }));
 
 // 예제·유제 — 긴 낱말 · 긴 보기
 const PSET = {
