@@ -12,6 +12,8 @@ export default function More({ isAdmin }) {
         <Row main="게임" sub="무제 — 나 혼자인 땅의 겨울" right={<Chip tone="ac">베타</Chip>} onClick={() => (location.hash = "#/games")} />
         <Row main="해우소" sub="근심을 푸는 곳 — 스며듦(가제): 목소리가 스며드는 작은 섬" right={<Chip tone="ac">새로</Chip>} onClick={() => (location.hash = "#/haeuso")} />
         <Row main="격언 도우미" sub="그달 코드 → 격언 하나 · 보고서 문장 · 격언 1,009개 찾아보기" right={<Chip tone="ac">새로</Chip>} onClick={() => (location.hash = "#/gyeok")} />
+        <Row main="정반합" sub="질문으로 배우기 — 정 · 반 · 합 질문을 고르고, 직접 쓰기 (과학)" right={<Chip tone="ac">베타</Chip>} onClick={() => (location.hash = "#/jbh")} />
+        <Row main="소크라테스" sub="튜터 · 이데아 · 질문평가 — AI와 문답하고 대화 흐름을 평가받기" right={<Chip tone="ac">베타</Chip>} onClick={() => (location.hash = "#/socra")} />
         {isAdmin && <Row main="폰트 창고" sub="UI 서체 수집처" right={<Chip tone="warn">관리자</Chip>} onClick={() => (location.hash = "#/fonts")} />}
       </Card>
     </Page>

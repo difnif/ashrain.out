@@ -1,0 +1,70 @@
+// src/shared/qa/sci/backlog.js — 아직 쓰지 않은 단원(뻗어 나갈 갈래): id → [제목, 분야]
+// 단원의 질문이 여기로 이어질 수 있다(화면에는 「준비 중」). 단원을 쓰면 이 목록에서 지운다 — 같은 id가 양쪽에 있으면 검증에서 걸린다.
+// 이어지는 질문이 많은 것부터 쓴다: node scripts/qa-build.mjs 가 「다음에 쓸 차례」를 찍어 준다.
+export const BACKLOG = {
+  // 기초 · 방법
+  states: ["물질의 세 상태와 상태 변화", "sci.basic.matter"],
+  "stat-error": ["오차와 통계 — 우연과 신호를 가려내는 법", "sci.basic.method"],
+  "sci-method": ["가설과 반증 — 과학은 어떻게 틀리고 고치는가", "sci.meta.phil"],
+  "sci-revolution": ["과학 혁명 — 생각의 틀이 바뀔 때", "sci.meta.history"],
+  "research-ethics": ["연구 윤리 — 누가, 어디까지 해도 되는가", "sci.meta.ethics"],
+  "heat-temp": ["열과 온도는 어떻게 다른가", "sci.basic.energy"],
+  "light-basic": ["빛과 색 — 프리즘이 보여 준 것", "sci.basic.energy"],
+  // 물리
+  kepler: ["케플러의 법칙 — 티코의 관측에서 타원까지", "sci.astro.solar"],
+  entropy: ["열은 왜 한 방향으로만 흐르나 — 엔트로피", "sci.phys.thermo"],
+  "atom-model": ["원자 모형의 변천 — 톰슨 · 러더퍼드 · 보어", "sci.phys.quantum"],
+  nuclear: ["핵분열과 맨해튼 프로젝트", "sci.phys.nuclear"],
+  radioactivity: ["방사능의 발견 — 베크렐과 퀴리", "sci.phys.nuclear"],
+  "standard-model": ["표준 모형과 힉스 입자", "sci.phys.nuclear"],
+  superconduct: ["초전도 — 오너스에서 고온 초전도까지", "sci.phys.cond"],
+  laser: ["레이저 — 빛을 줄 세우다", "sci.phys.optics"],
+  "quantum-computer": ["양자 컴퓨터 — 겹침과 얽힘으로 계산하기", "sci.phys.quantum"],
+  // 화학
+  bond: ["원자는 왜 결합하는가", "sci.chem.general"],
+  "acid-base": ["산과 염기", "sci.chem.general"],
+  organic: ["유기 화학의 시작 — 요소 합성과 생기론", "sci.chem.organic"],
+  battery: ["전지 — 볼타에서 리튬 이온까지", "sci.chem.phys"],
+  polymer: ["고분자와 플라스틱", "sci.chem.mater"],
+  protein: ["단백질과 효소 — 생명의 촉매", "sci.chem.bio"],
+  alphafold: ["단백질 접힘과 인공지능", "sci.chem.bio"],
+  // 생명
+  photosynthesis: ["식물은 무엇으로 자라나 — 광합성과 호흡", "sci.life.physio"],
+  neuron: ["뇌는 그물인가 세포인가 — 뉴런설", "sci.life.neuro"],
+  immune: ["면역 — 나와 남을 가르는 법", "sci.life.immun"],
+  ecosystem: ["생태계 — 먹이 그물과 함께 살기", "sci.life.eco"],
+  classification: ["생물을 나누는 법 — 린네에서 DNA까지", "sci.life.evol"],
+  "stem-cell": ["줄기세포와 되돌린 세포", "sci.life.cell"],
+  // 지구 · 우주
+  quake: ["지진과 화산 — 판의 경계에서", "sci.earth.geology"],
+  "rock-cycle": ["암석의 순환과 지질 시대", "sci.earth.geology"],
+  diamond: ["다이아몬드와 흑연, 그래핀 — 같은 원소 다른 물질", "sci.earth.mineral"],
+  greenhouse: ["온실 효과와 기후", "sci.earth.atmos"],
+  weather: ["날씨는 왜 예보하기 어려운가", "sci.earth.atmos"],
+  "ocean-current": ["바다의 흐름과 기후", "sci.earth.ocean"],
+  "star-life": ["별의 일생과 원소의 기원", "sci.astro.stellar"],
+  expansion: ["우주는 팽창한다 — 허블에서 우주 배경 복사까지", "sci.astro.cosmo"],
+  blackhole: ["블랙홀을 보다", "sci.astro.obs"],
+  exoplanet: ["외계 행성 찾기", "sci.astro.exo"],
+  // 공학
+  "current-war": ["전류 전쟁 — 직류와 교류", "sci.eng.elec"],
+  "chip-fab": ["반도체 공정 — 빛으로 회로를 새기다", "sci.eng.elec"],
+  computer: ["계산하는 기계 — 튜링에서 인공지능까지", "sci.eng.comp"],
+  rocket: ["로켓과 우주 개발", "sci.eng.aero"],
+  reactor: ["원자로와 발전 — 터빈을 돌리는 여러 방법", "sci.eng.nuclear"],
+  // 의 · 약
+  penicillin: ["페니실린과 항생제 내성", "sci.med.pharm"],
+  mrna: ["mRNA 백신", "sci.med.pharm"],
+  "clinical-trial": ["임상 시험 — 무작위 대조와 가짜 약", "sci.med.clinical"],
+  epidemiology: ["역학 — 콜레라 지도에서 감염병 추적까지", "sci.med.public"],
+  hormone: ["호르몬과 인슐린", "sci.med.anatomy"],
+  anesthesia: ["마취의 발견 — 고통 없는 수술", "sci.med.pharm"],
+  // 다음 과목으로 건너가는 갈래
+  "his-french-revolution": ["프랑스 혁명과 과학자들", "his"],
+  "his-industrial": ["산업 혁명은 왜 영국에서 시작됐나", "his"],
+  "his-ww1": ["전쟁과 과학 — 제1차 세계 대전", "his"],
+  "his-global-knowledge": ["지식은 어떻게 대륙을 건넜나 — 번역과 교류의 역사", "his"],
+  "soc-statistics": ["통계와 여론 — 숫자를 읽는 법", "soc"],
+  "soc-population": ["인구와 자원 — 맬서스의 물음", "soc"],
+  "soc-public-good": ["공공의 이익과 개인의 선택", "soc"],
+};
