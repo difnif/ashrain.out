@@ -13,13 +13,16 @@
 //   slice   (관리자)      : 문제지 페이지 이미지 → 문제별 번호+경계상자(0~1 비율)
 //   answers (관리자)      : 빠른정답 페이지 이미지 → 번호별 정답 목록
 //   omr     (로그인 유저) : 손글씨 답안지 사진 → 번호별 답 자동 인식
+//   socra   (강사·관리자)  : 시록고 소크라테스 — 튜터(산파술) · 이데아(논박술) · 질문평가(탐문) 대화, phase:"review"면 대화 평가 JSON
+//                           모델은 app_settings.socra_model (기본 claude-fable-5), 숨은 인물 카드 · 프롬프트는 api/_lib/socra.js
 
 import { createClient } from "@supabase/supabase-js";
 import { learnGate, GATE_MSG } from "../src/lib/learnAccess.js";
+import { SOCRA_MODES, CARDS as SOCRA_CARDS, systemFor, cleanMessages, transcriptOf, userTurns, reviewPrompt, normalizeReview, parseLoose } from "./_lib/socra.js";
 
 const VISION_MODEL = process.env.CALC_GEN_MODEL || "claude-sonnet-4-6";
 const FIND_MODEL = "claude-haiku-4-5";                 // 개념 라우팅은 하이쿠로 충분 (호출당 ~0.1원)
-const DAILY_CAP = { hint: 10, find: 30, omr: 20, ask: 50 };  // ask = 질문챗 (무료 안전 한도)     // 학생 1인당 하루 "무료" 한도 — 숫자만 바꿔서 재배포하면 조정됨
+const DAILY_CAP = { hint: 10, find: 30, omr: 20, ask: 50, socra: 120 };  // socra = 시록고 소크라테스(강사, 대화 + 평가 합산)  // ask = 질문챗 (무료 안전 한도)     // 학생 1인당 하루 "무료" 한도 — 숫자만 바꿔서 재배포하면 조정됨
 const POINT_COST = { hint: 10, find: 1, omr: 5, ask: 0 };   // ask 0 = 한도 후 차감 없이 내일 안내 (유료 세팅은 추후)      // 무료 한도 소진 후 1회당 차감 포인트 — 숫자만 조정
 
 function svcClient() {
@@ -104,7 +107,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: "ANTHROPIC_API_KEY가 Vercel에 설정되지 않았어요" });
 
     const { task, image, question, items, concept_id, block_id, block_json, messages } = req.body || {};
-    if (task !== "find" && task !== "qchat" && task !== "ask" && task !== "title" && (!image || typeof image !== "string"))
+    if (task !== "find" && task !== "qchat" && task !== "ask" && task !== "title" && task !== "socra" && (!image || typeof image !== "string"))
       return res.status(400).json({ error: "이미지가 없어요" });
 
     // ── 2) 관리자 전용 태스크 확인 ──
@@ -117,6 +120,61 @@ export default async function handler(req, res) {
     if (task === "hint" || task === "find" || task === "omr" || task === "ask") {
       const gate = await learnGate(sb, userData.user);
       if (!gate.ok) return res.status(403).json({ error: GATE_MSG[gate.why] || GATE_MSG.need_verify });
+    }
+
+    // ══════════ socra — 시록고 소크라테스 (강사 · 관리자, 다회전) ══════════
+    if (task === "socra") {
+      const uid = userData.user.id;
+      const { data: prof } = await sb.from("profiles").select("role").eq("id", uid).maybeSingle();
+      let ok = prof?.role === "admin";
+      if (!ok) {
+        const { data: mem } = await sb.from("memberships").select("role")
+          .eq("user_id", uid).eq("status", "active").eq("role", "instructor").limit(1);
+        ok = !!mem?.length;
+      }
+      if (!ok) return res.status(403).json({ error: "강사만 사용할 수 있어요" });
+
+      const { mode, topic, card, phase } = req.body || {};
+      if (!SOCRA_MODES.includes(mode)) return res.status(400).json({ error: "모드를 골라 주세요" });
+      if (mode === "probe" && !SOCRA_CARDS[card]) return res.status(400).json({ error: "인물 카드를 골라 주세요" });
+      if (mode !== "probe" && !String(topic || "").trim()) return res.status(400).json({ error: "주제가 비어 있어요" });
+
+      const capMsg = await checkCap(sb, uid, "socra");
+      if (capMsg) return res.status(429).json({ error: capMsg });
+
+      const cleaned = cleanMessages(messages);
+      if (!cleaned.length) return res.status(400).json({ error: "대화 내용이 없어요" });
+
+      const { data: ms } = await sb.from("app_settings").select("value").eq("key", "socra_model").maybeSingle();
+      const model = ms?.value || "claude-fable-5";
+      const call = async (system, msgs, maxTokens) => {
+        const aiRes = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": process.env.ANTHROPIC_API_KEY,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({ model, max_tokens: maxTokens, ...(system ? { system } : {}), messages: msgs }),
+        });
+        const aiJson = await aiRes.json();
+        if (!aiRes.ok) throw new Error("AI 호출 실패: " + (aiJson?.error?.message || aiRes.status));
+        return (aiJson.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+      };
+
+      // 평가 — 대화 전체를 루브릭으로 (숨은 사실은 평가 뒤에야 화면에 나간다)
+      if (phase === "review") {
+        const turns = userTurns(cleaned);
+        if (turns < 2) return res.status(400).json({ error: "평가하려면 최소 두 번은 말해야 해요" });
+        const prompt = reviewPrompt(mode, { topic, card, transcript: transcriptOf(cleaned) });
+        const raw = parseLoose(await call(null, [{ role: "user", content: prompt }], 3000));
+        return res.status(200).json({ review: normalizeReview(mode, raw, { card, turns }), model });
+      }
+
+      if (cleaned[cleaned.length - 1].role !== "user") return res.status(400).json({ error: "보낼 말이 없어요" });
+      const reply = await call(systemFor(mode, { topic, card }), cleaned, 900);
+      if (!reply) return res.status(502).json({ error: "빈 응답을 받았어요 — 다시 시도해 주세요" });
+      return res.status(200).json({ reply, model });
     }
 
     // ══════════ title — 대화 제목 자동 제안 (관리자, Haiku) ══════════
