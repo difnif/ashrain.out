@@ -4,6 +4,7 @@ import { drawScene, sceneLayers, drawRing } from "../src/apps/seirocco/gyeokeon/
 import { pickMonths, dominantType, TYPES } from "../src/apps/seirocco/gyeokeon/gyPick.js";
 import { gyTimeline, splitSubs, boardMs, growStepMs } from "../src/apps/seirocco/monitor/gyVideo.js";
 import { DEMO_CIRCLES, DEMO_NAMES, DEMO_KINDS } from "../src/apps/seirocco/monitor/demoCircles.js";
+import { fmt12 } from "../src/apps/seirocco/monitor/clock.js";
 
 const data = JSON.parse(readFileSync(new URL("../public/gyeokeon/gyeokeon.v2.json", import.meta.url), "utf8"));
 let pass = 0, fail = 0;
@@ -73,6 +74,13 @@ for (const e of data.entries.slice(0, 200)) {
 }
 ok(joinBad === 0, "층을 이으면 drawScene과 같음");
 ok(drawRing({ months: DEMO_CIRCLES[0].months, upto: 1, name: "하늘" }) !== drawRing({ months: DEMO_CIRCLES[0].months, name: "하늘" }), "원이 달마다 자람");
+
+// 5. 시계는 언제나 12시간제(오전 · 오후 + 1~12시)
+const at = (h, m) => fmt12(new Date(2026, 11, 3, h, m));
+ok(at(0, 5).text === "오전 12:05" && at(9, 0).text === "오전 9:00" && at(12, 0).text === "오후 12:00" && at(13, 7).text === "오후 1:07" && at(23, 59).text === "오후 11:59", "12시간제 표기(0시 → 오전 12시, 13시 → 오후 1시)");
+let h24 = 0; for (let h = 0; h < 24; h++) { const t = at(h, 30); if (t.h < 1 || t.h > 12) h24++; }
+ok(h24 === 0, "시는 1~12만");
+ok(at(9, 0).date === "12월 3일 목요일", "날짜 · 요일");
 
 console.log(fail ? `실패 ${fail} · 통과 ${pass}` : `통과 ${pass}`);
 if (fail) process.exit(1);
