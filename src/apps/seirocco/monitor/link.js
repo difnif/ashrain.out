@@ -2,7 +2,7 @@
 // DB 표를 새로 만들지 않는다. 같은 계정으로 로그인한 기기끼리 Supabase Realtime 방송(broadcast) 채널 하나로 말을 주고받고,
 // 같은 브라우저의 다른 탭은 BroadcastChannel로도 받는다(둘로 같은 말이 와도 번호 n으로 한 번만 쓴다).
 // 모니터는 presence로 「켜져 있음」을 알린다 → 격언 도우미에 「모니터 n대 연결」이 보인다.
-// 주고받는 말: { t: "pin", id } 격언 고정 · { t: "unpin" } 고정 풀기 · { t: "mode", mode } 재생 모드 바꾸기
+// 주고받는 말: { t: "pin", id } 격언 고정 · { t: "unpin" } 고정 풀기 · { t: "mode", mode } 재생 모드 바꾸기 · { t: "clock", on: true | false | "toggle" } 위쪽 시계
 // 모니터는 받은 고정을 기기에 기억한다(껐다 켜도 이어서). 채널이 막혀도 모니터는 혼자 계속 돈다.
 import { supabase } from "../../../supabaseClient";
 

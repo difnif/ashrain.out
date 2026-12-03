@@ -8,6 +8,7 @@ import { pickMonths } from "../gyeokeon/gyPick";
 import { DEMO_CIRCLES } from "./demoCircles";
 import { gyTimeline, boardMs, growStepMs } from "./gyVideo";
 import { useSteps, Painted, RingGrow, MonthLine, Stamp, RingLegend, Board, TypeChip } from "./parts";
+import { fmt12, useNow } from "./clock";
 
 const demoAt = (idx) => DEMO_CIRCLES[((idx % DEMO_CIRCLES.length) + DEMO_CIRCLES.length) % DEMO_CIRCLES.length];
 
@@ -132,10 +133,66 @@ function CardShow({ data, idx, speed, paused, onDone }) {
   );
 }
 
+/* ───────── 시계 ───────── */
+/** 큰 시계(12시간제) — 오전/오후 · 시:분 · 날짜. 콜론은 초마다 살짝 깜박 */
+export function BigClock() {
+  const now = useNow(), t = fmt12(now);
+  return (
+    <div className="mv-bigclock">
+      <p className="mv-ampm">{t.ampm}</p>
+      <p className="mv-hm">{t.h}<span className={"mv-colon" + (now.getSeconds() % 2 ? " dim" : "")}>:</span>{t.mm}</p>
+      <p className="mv-date">{t.date}</p>
+    </div>
+  );
+}
+
+/** 위쪽 시계(다른 모드 위에 겹침) */
+export function TopClock() {
+  const t = fmt12(useNow());
+  return <div className="mv-topclock"><span>{t.ampm}</span><b>{t.h}:{t.mm}</b></div>;
+}
+
+/** 시계 옆 격언 하나: 그림이 칠해지고 → 표제 · 음 · 뜻(고사 설명 없이) */
+function ClockGy({ e, speed, paused, onDone }) {
+  const layers = useMemo(() => sceneLayers(e), [e]);
+  const paint = Math.round(6000 / speed);
+  const hold = Math.round(Math.min(16000, Math.max(9000, 5000 + [...String(e.meaning || "")].length * 80)) / speed);
+  const durs = useMemo(() => [paint, hold], [paint, hold]);
+  const i = useSteps(durs, paused, onDone);
+  return (
+    <div className="mv-fade mv-clockgy">
+      <div className="mv-kpic"><Painted layers={layers} offset={0} span={paint} /></div>
+      <div className={"mv-ktext" + (i >= 1 ? " on" : "")}>
+        <div className="mv-btitle"><b>{e.label}</b></div>
+        <p className="mv-keum">{e.label_eum}</p>
+        <p className="mv-kmean">{e.meaning}</p>
+      </div>
+    </div>
+  );
+}
+
+/* ───────── 모드 4 · 시계: 큰 시계 가운데, 둘레로 격언 그림 · 표제 · 뜻 ───────── */
+function ClockShow({ data, idx, speed, paused, onDone }) {
+  const order = useMemo(() => {
+    const a = data.entries.map((_, j) => j);
+    for (let j = a.length - 1; j > 0; j--) { const r = Math.floor(Math.random() * (j + 1)); [a[j], a[r]] = [a[r], a[j]]; }
+    return a;
+  }, [data]);
+  const e = data.entries[order[idx % order.length]];
+  return (
+    <div className="mv-clockshow">
+      <BigClock />
+      <ClockGy key={idx} e={e} speed={speed} paused={paused} onDone={onDone} />
+    </div>
+  );
+}
+
+// persistent: 항목이 바뀌어도 화면 전체를 다시 그리지 않는다(시계가 깜박이지 않게) · clock: 이 모드엔 이미 시계가 있어 위쪽 시계를 겹치지 않음
 export const MODES = [
   { key: "1", label: "원", desc: "데모 원 60가지가 한 겹씩 자라요", Show: RingShow },
   { key: "2", label: "격언", desc: "격언 영상 → 그림 · 격언 도우미 내용", Show: GyShow },
   { key: "3", label: "원 + 격언", desc: "원이 자라고, 그달 격언 그림이 둘레에 그려져요", Show: CardShow },
+  { key: "4", label: "시계", desc: "큰 시계 둘레로 격언 그림 · 표제 · 뜻", Show: ClockShow, persistent: true, clock: true },
 ];
 
 /** 고정한 격언(격언 도우미에서 띄운 것) — 영상 → 정보판을 끝없이 */

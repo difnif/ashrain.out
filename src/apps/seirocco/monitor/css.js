@@ -83,8 +83,32 @@ export const MON_CSS = `
 .mv-cgy.on{opacity:1}
 .mv-cgy>p:first-child{font-size:2.2vh;margin:0 0 1vh}
 
+/* 시계(12시간제) */
+.mv-clockshow{position:absolute;inset:0}
+.mv-bigclock{position:absolute;left:50%;top:50%;transform:translate(-50%,-56%);text-align:center;font-family:system-ui,"Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;z-index:1;pointer-events:none}
+.mv-ampm{margin:0;font-size:min(6vh,3.4vw);font-weight:700;letter-spacing:.2em;color:#A8321F}
+.mv-hm{margin:0;font-size:min(25vh,13vw);font-weight:800;line-height:1;letter-spacing:-.02em}
+.mv-colon{display:inline-block;margin:0 .02em;transform:translateY(-.06em);transition:opacity .25s}
+.mv-colon.dim{opacity:.35}
+.mv-date{margin:2.4vh 0 0;font-size:min(3.6vh,2vw);color:#6B6157;letter-spacing:.08em}
+.mv-clockgy{display:flex;align-items:center;justify-content:space-between;padding:0 3.5vw}
+.mv-kpic{flex:0 0 min(58vh,27vw);height:min(58vh,27vw);border-radius:1.2vh;overflow:hidden;box-shadow:0 .4vh 2.4vh rgba(60,40,10,.18)}
+.mv-ktext{flex:0 0 27vw;opacity:0;transform:translateY(1vh);transition:opacity 1.2s ease,transform 1.2s ease}
+.mv-ktext.on{opacity:1;transform:none}
+.mv-ktext .mv-btitle b{font-size:min(9vh,5vw)}
+.mv-keum{font-size:3vh;color:#6B6157;letter-spacing:.24em;margin:1vh 0 2.4vh}
+.mv-kmean{font-size:2.8vh;line-height:1.7;margin:0;word-break:keep-all}
+.mv-topclock{position:absolute;left:50%;top:1.6vh;transform:translateX(-50%);display:flex;align-items:baseline;gap:1.2vh;padding:.6vh 2.4vh;border-radius:999px;
+  background:rgba(239,230,210,.86);box-shadow:0 .2vh 1.2vh rgba(60,40,10,.12);font-family:system-ui,"Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;z-index:2}
+.mv-topclock span{font-size:2.6vh;font-weight:700;color:#A8321F;letter-spacing:.12em}
+.mv-topclock b{font-size:5.4vh;font-weight:800;line-height:1.1}
+.mv-withclock .mv-stage{top:10vh}
+.mv-withclock{--pic:min(68vh,48vw)}
+.mv-withclock .mv-bar{top:auto;bottom:1.6vh}
+.mv-withclock .mv-rbig{width:min(72vh,46vw);height:min(72vh,46vw)}
+
 /* 조작 막대 */
-.mv-bar{position:absolute;left:1.6vw;right:1.6vw;top:1.6vh;display:flex;align-items:center;flex-wrap:wrap;gap:.8vh;padding:1vh 1.2vh;border-radius:1.4vh;
+.mv-bar{position:absolute;z-index:5;left:1.6vw;right:1.6vw;top:1.6vh;display:flex;align-items:center;flex-wrap:wrap;gap:.8vh;padding:1vh 1.2vh;border-radius:1.4vh;
   background:rgba(42,37,32,.82);color:#EFE6D2;font-family:system-ui,sans-serif;opacity:0;transform:translateY(-1vh);transition:opacity .35s,transform .35s;pointer-events:none}
 .mv-bar.on{opacity:1;transform:none;pointer-events:auto}
 .mv-modes,.mv-seg{display:flex;gap:.6vh;flex-wrap:wrap}

@@ -3,16 +3,18 @@
 //   모드 1 원: 데모 원 60가지가 첫 달부터 한 겹씩 자란다(demoCircles.js — 실제 학생 기록이 아님)
 //   모드 2 격언: 격언 영상(표제 → 붓 그림 → 고사 자막 → 원문 · 뜻 → 아이에게) → 정보판(그림 · 격언 도우미 내용)
 //   모드 3 원 + 격언: 원이 자라고 → 그 아이 그달의 격언 그림이 원 둘레에 그려진다
+//   모드 4 시계: 큰 시계(12시간제) 둘레로 격언 그림 · 표제 · 뜻(고사 설명 없이)
+//   「위쪽 시계」: 어느 모드든 화면 위쪽에 시계만 작게(켜고 끄기, 기기에 기억). 시계는 언제나 12시간제(오전 · 오후).
 //   모드를 더하려면 shows.jsx의 MODES에 한 줄.
 // 격언 도우미에서 「모니터에 띄우기」를 누르면 그 격언이 고정되어 영상 → 정보판을 끝없이 돈다(link.js). 모드 단추나 「고정 풀기」로 돌아온다.
 // 조작 막대는 화면을 누르거나 마우스를 움직이면 잠깐 뜨고 스스로 숨는다. 고른 모드 · 빠르기 · 고정은 이 기기에 기억한다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadGyeokeon } from "../gyeokeon/data";
-import { MODES, PinShow } from "./shows";
+import { MODES, PinShow, TopClock } from "./shows";
 import { openLink, loadPin, savePin } from "./link";
 import { MON_CSS } from "./css";
 
-const LS = { mode: "seirocco.mon.mode", speed: "seirocco.mon.speed" };
+const LS = { mode: "seirocco.mon.mode", speed: "seirocco.mon.speed", clock: "seirocco.mon.topclock" };
 const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* 사생활 모드 */ } };
 const SPEEDS = [[0.75, "느리게"], [1, "보통"], [1.25, "빠르게"]];
@@ -25,6 +27,7 @@ export default function Monitor() {
   const [speed, setSpeed] = useState(() => Number(lsGet(LS.speed, "1")) || 1);
   const [pin, setPin] = useState(loadPin);
   const [paused, setPaused] = useState(false);
+  const [topClock, setTopClock] = useState(() => lsGet(LS.clock, "0") === "1");
   const [idx, setIdx] = useState(() => Math.floor(Math.random() * 60));   // 켤 때마다 다른 자리에서 시작
   const [bar, setBar] = useState(true);
   const [isFs, setIsFs] = useState(false);
@@ -43,6 +46,7 @@ export default function Monitor() {
         if (msg.t === "pin" && msg.id) { const p = { id: String(msg.id), at: Date.now() }; savePin(p); setPin(p); setIdx(0); }
         else if (msg.t === "unpin") { savePin(null); setPin(null); }
         else if (msg.t === "mode" && MODES.some((m) => m.key === msg.mode)) { savePin(null); setPin(null); setMode(msg.mode); lsSet(LS.mode, msg.mode); setIdx((x) => x + 1); }
+        else if (msg.t === "clock") setTopClock((v) => { const nv = msg.on === "toggle" ? !v : !!msg.on; lsSet(LS.clock, nv ? "1" : "0"); return nv; });
       },
     });
     return () => link.close();
@@ -88,12 +92,15 @@ export default function Monitor() {
   if (err) body = <div className="mv-msg"><p>{err}</p><button className="mv-btn" onClick={load}>다시</button></div>;
   else if (!data) body = <div className="mv-msg"><p className="mv-dim">격언을 불러오는 중…</p></div>;
   else if (pinEntry) body = <PinShow key={"pin" + pin.id + "#" + idx} e={pinEntry} idx={idx} speed={speed} paused={paused} onDone={next} />;
-  else { const Show = cur.Show; body = <Show key={mode + "#" + idx + "#" + speed} data={data} idx={idx} speed={speed} paused={paused} onDone={next} />; }
+  else { const Show = cur.Show; body = <Show key={mode + (cur.persistent ? "" : "#" + idx) + "#" + speed} data={data} idx={idx} speed={speed} paused={paused} onDone={next} />; }
+  const showTop = topClock && !(cur.clock && !pinEntry);
+  const toggleTop = () => setTopClock((v) => { lsSet(LS.clock, v ? "0" : "1"); return !v; });
 
   return (
-    <div className={"mv" + (paused ? " mv-paused" : "") + (bar ? "" : " mv-nocursor")} onPointerMove={wake} onPointerDown={wake}>
+    <div className={"mv" + (paused ? " mv-paused" : "") + (bar ? "" : " mv-nocursor") + (showTop ? " mv-withclock" : "")} onPointerMove={wake} onPointerDown={wake}>
       <style>{MON_CSS}</style>
       <div className="mv-stage">{body}</div>
+      {showTop && <TopClock />}
       {pinEntry && <div className="mv-pinbar">고정 · {pinEntry.label} {pinEntry.label_eum}</div>}
       <div className={"mv-bar" + (bar ? " on" : "")} onPointerDown={(ev) => ev.stopPropagation()}>
         <div className="mv-modes">
@@ -110,6 +117,7 @@ export default function Monitor() {
         <span className="mv-seg">
           {SPEEDS.map(([v, l]) => <button key={v} className={"mv-btn" + (speed === v ? " on" : "")} onClick={() => { setSpeed(v); lsSet(LS.speed, v); }}>{l}</button>)}
         </span>
+        <button className={"mv-btn" + (topClock ? " on" : "")} onClick={toggleTop}>위쪽 시계</button>
         <button className="mv-btn" onClick={fs}>{isFs ? "전체 화면 끄기" : "전체 화면"}</button>
         <span className={"mv-dot " + peer} title={peer === "on" ? "격언 도우미와 연결됨" : peer === "off" ? "연결 안 됨 — 혼자 계속 돌아요" : "연결하는 중"} />
         <button className="mv-btn" onClick={() => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); location.hash = "#/gyeok"; }}>나가기</button>
