@@ -96,3 +96,11 @@ export const angMark = (d, V, A, B, o = {}) => {
     </g>
   );
 };
+/** 시간표의 값 하나 — [[t, v], …] (구간마다 E.io) */
+export const tv = (t, ks) => track(t, ks.map(([a, v]) => [a, [v, 0]]))[0];
+/** 판 만들기 — 자막 글들을 g 간격으로 놓고, 마지막 자막 뒤 tail 만큼 더 보여 준다. draw(t, d, A, g): A(i) = 자막 i 가 뜨는 때 + 100 */
+export const mkPane = (title, texts, draw, g = 2800, tail = 3200) => ({ title, dur: (texts.length - 1) * g + tail, caps: texts.map((s, i) => [i * g, s]), draw: (t, d) => draw(t, d, (i) => i * g + 100, g) });
+/** 장면 하나(두 판) — draw(math) 가 판 그리기를 돌려준다. o.ga · o.gm 자막 간격, o.mt 라이트 판 제목 */
+export const scene2 = (title, artTexts, mathTexts, draw, o = {}) => ({ art: mkPane(title, artTexts, draw(false), o.ga || 2800), math: mkPane(o.mt || title, mathTexts, draw(true), o.gm || 2800) });
+/** 「a | b | c」 → 자막 목록 */
+export const capList = (s) => s.split(" | ");
