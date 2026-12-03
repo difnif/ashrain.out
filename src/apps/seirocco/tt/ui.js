@@ -969,6 +969,9 @@ async function gradePick(p, manual) {
   drawO();
 }
 
+// 머리 오른쪽 전체화면 단추 그림 — 펼치기 · 접기(네 귀퉁이)
+const ICO_EXPAND = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
+const ICO_SHRINK = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
 // 채점 화면 오른쪽 띠의 단추 그림 — 채점 저장(디스켓) · 채점 완료(동그라미 안 체크)
 const ICO_SAVE = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3"/><rect x="7" y="13" width="10" height="8" rx="1"/></svg>`;
 const ICO_DONE = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.3l3 3 6-6.3"/></svg>`;
@@ -3868,6 +3871,31 @@ const onScrollTop = () => { if (topBtn) topBtn.hidden = window.scrollY < 400; };
 if (topBtn) topBtn.onclick = () => { window.scrollTo({ top: 0, behavior: "smooth" }); topBtn.blur(); };
 window.addEventListener("scroll", onScrollTop, { passive: true });
 onScrollTop();
+// 전체화면 — 태블릿에서 강사도구만 화면 가득: 시록고 머리 · 메뉴를 숨기고, 브라우저가 되면 전체화면까지(안 되면 숨기기만)
+//   브라우저 전체화면을 끝내면(Esc · 뒤로 몸짓) 강사도구 전체화면도 함께 끝난다
+const fullBtn = $("#tt-full"), DE = document.documentElement;
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+let wasFs = false;
+const setFull = (on) => {
+  DE.classList.toggle("tt-full", on);
+  if (fullBtn) {
+    fullBtn.innerHTML = on ? ICO_SHRINK : ICO_EXPAND;
+    fullBtn.classList.toggle("on", on);
+    fullBtn.title = on ? "전체화면 끝내기" : "전체화면 — 강사도구만 화면 가득(태블릿)";
+    fullBtn.setAttribute("aria-label", on ? "전체화면 끝내기" : "전체화면");
+  }
+};
+const fsOn = async () => {
+  try { if (!fsEl()) await (DE.requestFullscreen ? DE.requestFullscreen({ navigationUI: "hide" }) : DE.webkitRequestFullscreen && DE.webkitRequestFullscreen()); } catch { /* 못 하면 숨기기만 */ }
+};
+const fsOff = async () => {
+  try { if (fsEl()) await (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen && document.webkitExitFullscreen()); } catch { /* */ }
+};
+const onFs = () => { const now = !!fsEl(); if (wasFs && !now) setFull(false); wasFs = now; };
+if (fullBtn) fullBtn.onclick = () => { const on = !DE.classList.contains("tt-full"); setFull(on); (on ? fsOn : fsOff)(); fullBtn.blur(); };
+document.addEventListener("fullscreenchange", onFs);
+document.addEventListener("webkitfullscreenchange", onFs);
+setFull(DE.classList.contains("tt-full"));
 // PC 강사도구 자료 폴더를 기억해 두었으면(옮겨 오기), 열 때 · 창으로 돌아올 때 PC에서 새로 등록한 것을 더한다
 const pcAuto = () => { pcAutoSync({ view, toast, esc }).catch(() => {}); };
 const onVis = () => { if (document.visibilityState === "visible") pcAuto(); };
@@ -3877,6 +3905,10 @@ S.registerShareWorker();
 const onVisInbox = () => { if (document.visibilityState === "visible") refreshInboxTab(); };
 document.addEventListener("visibilitychange", onVisInbox);
 return () => {
+  document.removeEventListener("fullscreenchange", onFs);
+  document.removeEventListener("webkitfullscreenchange", onFs);
+  DE.classList.remove("tt-full");                  // 강사도구를 떠나면 전체화면도 끝
+  fsOff();
   window.removeEventListener("scroll", onScrollTop);
   document.removeEventListener("visibilitychange", onVis);
   document.removeEventListener("visibilitychange", onVisInbox);

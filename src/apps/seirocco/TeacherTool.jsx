@@ -27,6 +27,7 @@ const SKELETON = `
   <form class="codebox" id="tt-codeForm" autocomplete="off">
     <input id="tt-codeInput" placeholder="코드 · 학생 이름" maxlength="9" aria-label="프린트 코드나 학생 이름" title="프린트 코드면 채점, 학생 이름이면 그 학생 화면을 열어요">
     <button type="submit">열기</button>
+    <button type="button" id="tt-full" class="tt-fullbtn" aria-label="전체화면" title="전체화면 — 강사도구만 화면 가득(태블릿)"></button>
   </form>
 </header>
 <main id="tt-view"></main>
