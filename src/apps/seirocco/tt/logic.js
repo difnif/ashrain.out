@@ -5,6 +5,23 @@ import { unitCandidates } from "./curriculum.js";
 
 export const CODE_ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 export const normCode = (s) => String(s || "").toUpperCase().split("").filter((c) => CODE_ALPHA.includes(c)).join("");
+// 한글 자판으로 친 글자 → 같은 자리의 영문 글쇠(두벌식). 코드 칸에 한글로 쳐도 그 자리 알파벳으로 들어가게
+//   예) "ㅅㄷㄴㅅ" → "test", "새" → "to"(ㅅ t · ㅐ o). 겹자음 · 겹모음 · 겹받침도 글쇠 둘로 푼다
+const JAMO_KEY = { ㄱ: "r", ㄲ: "R", ㄴ: "s", ㄷ: "e", ㄸ: "E", ㄹ: "f", ㅁ: "a", ㅂ: "q", ㅃ: "Q", ㅅ: "t", ㅆ: "T", ㅇ: "d", ㅈ: "w", ㅉ: "W", ㅊ: "c", ㅋ: "z", ㅌ: "x", ㅍ: "v", ㅎ: "g",
+  ㅏ: "k", ㅐ: "o", ㅑ: "i", ㅒ: "O", ㅓ: "j", ㅔ: "p", ㅕ: "u", ㅖ: "P", ㅗ: "h", ㅘ: "hk", ㅙ: "ho", ㅚ: "hl", ㅛ: "y", ㅜ: "n", ㅝ: "nj", ㅞ: "np", ㅟ: "nl", ㅠ: "b", ㅡ: "m", ㅢ: "ml", ㅣ: "l",
+  ㄳ: "rt", ㄵ: "sw", ㄶ: "sg", ㄺ: "fr", ㄻ: "fa", ㄼ: "fq", ㄽ: "ft", ㄾ: "fx", ㄿ: "fv", ㅀ: "fg", ㅄ: "qt" };
+const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ", JUNG = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ", JONG = ["", ..."ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"];
+export function hangulToKeys(s) {
+  let out = "";
+  for (const ch of String(s || "")) {
+    const c = ch.codePointAt(0);
+    if (c >= 0xac00 && c <= 0xd7a3) {
+      const k = c - 0xac00, j = JONG[k % 28];
+      out += JAMO_KEY[CHO[Math.floor(k / 588)]] + JAMO_KEY[JUNG[Math.floor((k % 588) / 28)]] + (j ? JAMO_KEY[j] : "");
+    } else out += JAMO_KEY[ch] ?? ch;
+  }
+  return out;
+}
 export const fmtCode = (c) => (c && c.length === 6 ? c.slice(0, 3) + "-" + c.slice(3) : c || "");
 export function newCode() {
   const a = new Uint32Array(6);

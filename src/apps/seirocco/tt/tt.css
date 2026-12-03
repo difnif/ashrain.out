@@ -466,3 +466,19 @@ html.tt-full .tt-root .top{border-radius:0;padding-top:max(10px,env(safe-area-in
 .tt-root .ptitle{gap:6px;align-items:center}
 .tt-root .ptitle .btn svg{vertical-align:-3px;margin-right:2px}
 .tt-root #pl td.code{white-space:nowrap}
+
+/* 매쓰플랫 변환 — 프린트마다 「제목 · 윗줄 + 변환 설정」 칸, 여러 개면 옆으로 넘기기 · 끌기 */
+.tt-root .cvbar{margin:12px 0 0;gap:8px;align-items:center;flex-wrap:wrap}
+.tt-root .cvbar:empty{display:none}
+.tt-root .cvstrip{display:flex;gap:14px;margin-top:12px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:10px;overscroll-behavior-x:contain}
+.tt-root .cvstrip .cvb{flex:0 0 min(460px,88vw);margin:0;scroll-snap-align:start;box-sizing:border-box}
+.tt-root .cvstrip.one .cvb{flex:1 1 auto}
+.tt-root .cvstrip:not(.one){cursor:grab}
+.tt-root .cvstrip.dragging{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.tt-root .cvstrip.dragging .cvb{pointer-events:none}
+.tt-root .cvb-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.tt-root .cvb-h .cvn{font-size:13px;padding:2px 8px;border-radius:999px;background:var(--ink);color:#fff}
+.tt-root .cvfile{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;background:#fff;border:1px solid var(--line);border-radius:9px;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tt-root .cvfile .x{border:none;background:none;font-size:16px;line-height:1;cursor:pointer;color:var(--sub);padding:0 2px}
+.tt-root .cvsec{font-weight:800;margin:12px 0 4px;padding-top:10px;border-top:1px solid var(--line)}
+.tt-root .cvb-h + .cvsec{border-top:none;padding-top:0;margin-top:4px}

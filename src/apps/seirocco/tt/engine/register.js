@@ -4,7 +4,7 @@ import { openPdf, pdflib, embedText, pageSpans, pageLines, pageGraphics, renderC
 import { fmtCode, buildAnswerPdf, TEMPLATE_KEYS } from "./layout";
 import { nn } from "../sb";
 import { settings, reserveCode, storePrint, putAll } from "./print";
-import { parseQuick, renderQuick, solutionPages, parseSolutions, pageImageNoNames } from "./mathflat";
+import { parseQuick, renderQuick, solutionPages, parseSolutions, pageImageNoNames, headingFromLines } from "./mathflat";
 import { partsFromAnswer, partsFromLines, expandParts, splitLabel, groupProblems, partLabel } from "../parts";
 
 const CODE_ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -445,12 +445,10 @@ async function analyze(D, A, manifest, draft, trust = false, T = D, TA = A, prev
   if (!D.pages.length) throw new Error("빈 PDF예요");
   let m = manifest || (await readManifest(T.doc));
   const method = m ? "manifest" : "auto";
-  let title = (m && m.title) || "";
+  let title = (m && m.title) || "", headSub = "";
+  // 등록 정보가 없으면 첫 장 첫머리 글자(가장 큰 글자 줄 · 그 아래 한 줄 = 부제) — 파일 이름 · PDF 속성 제목보다 먼저
+  if (!title) [title, headSub] = headingFromLines(T.pages[0].lines, T.pages[0].H);
   if (!title) { try { title = ((await T.doc.getMetadata()).info || {}).Title || ""; } catch { /* */ } }
-  if (!title) {
-    const big = T.pages[0].lines.filter((l) => l.y < T.pages[0].H * 0.3 && l.text.length >= 3).sort((a, b) => b.size - a.size);
-    title = big.length ? big[0].text.slice(0, 60) : "";
-  }
   const pages = [];
   // 쪽 미리보기(등록 확인 화면용) — 확인 화면 없이 바로 등록할 때는 그리지 않음
   if (previews) for (let i = 0; i < D.pages.length; i++) {
@@ -525,7 +523,7 @@ async function analyze(D, A, manifest, draft, trust = false, T = D, TA = A, prev
     const got = readAnswerLines(TA, items.map((it) => it.label));
     for (const it of items) if (guess(it) && it.label in got) { it.answer = got[it.label]; it.answer_guess = true; }
   }
-  return { method: meth, title, sub: (m && m.sub) || "", label: (m && m.label) || "", code: validCode(m && m.code), items, pages, manifest: m || null };
+  return { method: meth, title, sub: (m && m.sub) || headSub, label: (m && m.label) || "", code: validCode(m && m.code), items, pages, manifest: m || null };
 }
 
 export async function registerAnalyze(b, ctx) {

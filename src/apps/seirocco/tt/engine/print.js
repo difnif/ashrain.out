@@ -3,7 +3,7 @@ import { MM, toPng, pngToImg, imgHash, openPdf } from "./base";
 import { nn } from "../sb";
 import { DEFAULTS, GEO, colBox, plan, renderSheet, buildAnswerPdf, dividerPage, fmtCode } from "./layout";
 import { variants, info } from "./partsplit";
-import { parse, titleOf, isAnswerOnly, answerPages, parseQuick, renderQuick, solutionPages, parseSolutions, pageImageNoNames } from "./mathflat";
+import { parse, titleOf, headTitles, isAnswerOnly, answerPages, parseQuick, renderQuick, solutionPages, parseSolutions, pageImageNoNames } from "./mathflat";
 import { twoPass, A4W, A4H } from "./base";
 import { partsFromAnswer, expandParts, splitLabel, baseHash, partLabel } from "../parts";
 
@@ -126,29 +126,50 @@ async function nameValues(doc) {
 }
 
 // ── 매쓰플랫 변환
+// 넣은 PDF 미리 읽기 — 빠른정답인지 · 첫 장 머리글로 지은 제목 · 부제(학생 이름은 뺌). 변환 화면이 칸에 미리 채워 보여 준다
+export async function convertPeek(body, ctx) {
+  const f = await ctx.takeUpload(body.upload);
+  const doc = await openPdf(f.bytes);
+  if (await isAnswerOnly(doc)) return { answer: true, title: await titleOf(doc), sub: "", from: "" };
+  const h = await headTitles(doc);
+  const names = [...new Set([...(await ctx.knownNames()), ...(await nameValues(doc))])];
+  return { answer: false, title: strip(ctx, h.title, names), sub: strip(ctx, h.sub, names), from: h.from, pages: doc.numPages };
+}
+
+// body.groups = [{ uploads: [{id, name}], options }] — 묶음마다 프린트 하나(옵션도 묶음마다).
+// 예전 꼴 body.uploads + body.options(mode each · merge)도 받는다. 빠른정답 PDF는 어느 묶음에 있든 모아 제목으로 짝짓는다
 export async function convert(body, ctx) {
-  const opts = body.options || {};
-  const cfg0 = settings(opts);
-  if (opts.answer_design === false) cfg0.정답해설_원본모양 = true;
-  try { localStorage.setItem("tt:defaults", JSON.stringify(Object.fromEntries(["template", "label", "mode", "upper", "footer", "answer_design"].map((k) => [k, opts[k]])))); } catch { /* */ }
-  const ups = [], answers = [];
-  for (const u of body.uploads || []) {
+  const groupsIn = body.groups || [{ uploads: body.uploads || [], options: body.options || {}, merge: (body.options || {}).mode === "merge" }];
+  const o0 = (groupsIn[0] && groupsIn[0].options) || {};
+  try { localStorage.setItem("tt:defaults", JSON.stringify(Object.fromEntries(["template", "label", "mode", "upper", "footer", "answer_design"].map((k) => [k, k === "mode" ? body.mode || o0.mode : o0[k]])))); } catch { /* */ }
+  const answers = [], gs = [];
+  const open = async (u) => {
     const f = await ctx.takeUpload(u.id);
     const doc = await openPdf(f.bytes);
-    const d = { ...f, name: ctx.cleanName(u.name || f.name), doc, title: await titleOf(doc) };
-    ((await isAnswerOnly(doc)) ? answers : ups).push(d);
+    return { d: { ...f, name: ctx.cleanName(u.name || f.name), doc, title: await titleOf(doc) }, ans: await isAnswerOnly(doc) };
+  };
+  for (const g of groupsIn) {
+    const ups = [];
+    for (const u of g.uploads || []) { const r = await open(u); (r.ans ? answers : ups).push(r.d); }
+    if (!ups.length) continue;
+    if (g.merge === false && ups.length > 1) ups.forEach((u) => gs.push({ ups: [u], options: g.options || {} }));
+    else gs.push({ ups, options: g.options || {} });
   }
-  if (!ups.length) throw new Error(answers.length ? "변환할 시험지 PDF가 없어요 (빠른정답만 들어 있어요)" : "변환할 PDF가 없어요");
-  const pair = (u) => (!answers.length ? null : ups.length === 1 ? answers[0] : answers.find((a) => a.title && a.title === u.title) || null);
-  const sids = await ctx.ensureStudents(opts.targets || []);
+  for (const u of body.answers || []) { const r = await open(u); answers.push(r.d); }
+  if (!gs.length) throw new Error(answers.length ? "변환할 시험지 PDF가 없어요 (빠른정답만 들어 있어요)" : "변환할 PDF가 없어요");
+  const allUps = gs.flatMap((g) => g.ups);
+  const pair = (u) => (!answers.length ? null : allUps.length === 1 ? answers[0] : answers.find((a) => a.title && a.title === u.title) || null);
   const known = await ctx.knownNames();
-  const groups = (opts.mode === "merge" ? [ups] : ups.map((u) => [u])).map((g) => [...g].sort((a, b) => (natKey(a.name) < natKey(b.name) ? -1 : 1)));
   const made = [], errors = [];
-  for (const g of groups) {
-    try { made.push(await buildMathflat(g, pair, cfg0, opts, ctx, known, sids)); }
-    catch (e) { console.error(e); errors.push({ files: g.map((u) => u.name), error: e.message || String(e) }); }
+  for (const g of gs) {
+    const opts = g.options;
+    const cfg0 = settings(opts);
+    if (opts.answer_design === false) cfg0.정답해설_원본모양 = true;
+    const grp = [...g.ups].sort((a, b) => (natKey(a.name) < natKey(b.name) ? -1 : 1));
+    try { made.push(await buildMathflat(grp, pair, cfg0, opts, ctx, known, await ctx.ensureStudents(opts.targets || []))); }
+    catch (e) { console.error(e); errors.push({ files: grp.map((u) => u.name), error: e.message || String(e) }); }
   }
-  const unpaired = answers.filter((a) => !ups.some((u) => pair(u) === a)).map((a) => a.name);
+  const unpaired = answers.filter((a) => !allUps.some((u) => pair(u) === a)).map((a) => a.name);
   if (unpaired.length) errors.push({ files: unpaired, error: "어느 시험지의 빠른정답인지 몰라 붙이지 못했어요. 프린트함에서 그 프린트를 열고 [정답 PDF 첨부]로 붙여 주세요." });
   return { made, errors };
 }
@@ -201,7 +222,9 @@ async function buildMathflat(group, pair, cfg0, opts, ctx, known, sids) {
   if (!items.length) throw new Error("매쓰플랫 문항을 찾지 못했어요 — 매쓰플랫에서 받은 학습지 PDF가 맞는지 확인해 주세요.");
   const names = [...new Set([...known, ...found])];
   const stem = group[0].name.replace(/\.pdf$/i, "");
-  let title = cfg.제목 || titles[0] || stem;
+  // 이름 칸을 비웠을 때 — 매쓰플랫 머리 → 첫 장 머리글 → (그래도 없으면) 파일 이름
+  const head = !cfg.제목 && !titles[0] ? await headTitles(group[0].doc) : null;
+  let title = cfg.제목 || titles[0] || (head && head.title) || stem;
   let sub = cfg.부제 || (subs.length <= 2 ? subs.join(" · ") : `${subs[0]} 외 ${subs.length - 1}개 범위`);
   title = strip(ctx, title, names) || "학습지";
   sub = strip(ctx, sub, names);

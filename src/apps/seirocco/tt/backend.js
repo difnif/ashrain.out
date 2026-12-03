@@ -1851,6 +1851,7 @@ export async function api(path, body) {
   if (p === "event" && post) { log("ui_" + String(body.kind || "x").replace(/[^a-z_]/g, "").slice(0, 30), body.student_id, body.print_id, body.detail || {}); return { ok: true }; }
   if (p === "wrongset/preview") return wrongCandidates(body || {});
   if (p === "wrongset/make") return (await engine()).wrongMake(body, ctx());
+  if (p === "convert/peek") return (await engine()).convertPeek(body, ctx());      // 넣은 PDF 미리 읽기(빠른정답인지 · 첫 장 머리글 제목)
   if (p === "convert") return (await engine()).convert(body, ctx());
   if (p === "register/analyze") return (await engine()).registerAnalyze(body, ctx());
   if (p === "register/commit") return (await engine()).registerCommit(body, ctx());

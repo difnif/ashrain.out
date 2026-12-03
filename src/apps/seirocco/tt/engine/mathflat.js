@@ -89,6 +89,40 @@ export async function parse(bytes) {
   return { doc, items, ansFrom, title, sub };
 }
 
+// 첫 쪽 머리글 — 프린트 이름은 파일 이름(기호가 섞여 바뀌기 쉬움)이 아니라 첫 장 첫머리 글자로.
+//   매쓰플랫 머리(가장 큰 글자 · 「유형별 학습」 같은 말머리 뺌) → 일반 머리(위쪽 35%에서 가장 큰 글자 줄 · 그 아래 한 줄 = 부제)
+const HEAD_NOISE = /^(이름|성명|점수|날짜|일시|반|번호|학년|선생님|확인|결과|학교|학번)\s*[:：]?$|^[\d\s/.:~\-()]+$/;
+const ITEM_START = /^(\(?\d{1,3}\s*[.)]|\d{1,3}\s*번\b|[①-⑳]|문제\s*\d)/;          // 문항이 시작하는 줄 — 머리는 그 위까지만
+// 줄 끝에 붙은 이름 · 날짜 칸 글자(「이름:」 「날짜: __」)는 뗀다
+const cutFields = (t) => t.replace(/\s*(이름|성명|날짜|일시|점수|반|번호)\s*[:：].*$/, "").replace(/\s*_{2,}.*$/, "").replace(/\s+/g, " ").trim();
+export function headingFromLines(lines0, H) {
+  const lines = [];
+  for (const l of [...lines0].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    if (l.y >= H * 0.35) break;
+    const t = cutFields(l.text || "");
+    if (ITEM_START.test(t)) break;
+    if (t.replace(/\s/g, "").length >= 2 && !HEAD_NOISE.test(t)) lines.push({ ...l, text: t });
+  }
+  if (!lines.length) return ["", ""];
+  const top = Math.max(...lines.map((l) => l.size));
+  const tl = lines.filter((l) => Math.abs(l.size - top) < 0.6);
+  const grp = [tl[0]];
+  for (const l of tl.slice(1)) { if (l.y - (grp[grp.length - 1].y1 ?? grp[grp.length - 1].y + top) < top * 1.2) grp.push(l); else break; }
+  const last = grp[grp.length - 1], lastY = last.y1 ?? last.y + top;
+  const below = lines.filter((l) => l.y > lastY - 1 && l.size < top - 0.5 && l.size >= 8.5);
+  return [grp.map((l) => l.text).join(" ").slice(0, 80), below.length ? below[0].text.slice(0, 80) : ""];
+}
+export const headingOf = (sp, H) => headingFromLines(pageLines(sp), H);
+export async function headTitles(doc) {
+  try {
+    const pg = await readPage(doc, 0);
+    let [t, s] = guessTitles(pg.sp.filter((x) => !/^\d{1,3}$/.test(x.t)));
+    t = cutFields(t || ""); s = cutFields(s || "");
+    let from = t ? "mathflat" : "";
+    if (!t) { [t, s] = headingOf(pg.sp, pg.H); from = t ? "page" : ""; }
+    return { title: (t || "").replace(/\s+/g, " ").trim(), sub: (s || "").replace(/\s+/g, " ").trim(), from };
+  } catch { return { title: "", sub: "", from: "" }; }
+}
 export async function titleOf(doc) {
   try {
     const pg = await readPage(doc, 0);
