@@ -1,14 +1,16 @@
 // 시록고 · 강의실 모니터 — 재생 모드
 // 모드는 MODES 표에 한 줄씩. 모드를 더하려면 { key, label, desc, Show } 한 줄과 Show 컴포넌트 하나를 더하면 된다.
-//   Show({ data, idx, speed, paused, onDone }) — 항목 하나(학생 한 명 · 격언 하나)를 끝까지 보여 주고 onDone. 화면은 idx를 늘려 다음으로 넘긴다.
+//   Show({ data, idx, speed, paused, onDone, voice }) — 항목 하나(학생 한 명 · 격언 하나)를 끝까지 보여 주고 onDone. 화면은 idx를 늘려 다음으로 넘긴다.
 //   (data = 격언 데이터, idx = 이 모드에서 몇 번째 차례인지 — 0부터 끝없이 는다)
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { sceneLayers, ringRadius } from "../gyeokeon/gyScene";
 import { pickMonths } from "../gyeokeon/gyPick";
 import { DEMO_CIRCLES } from "./demoCircles";
 import { gyTimeline, boardMs, growStepMs } from "./gyVideo";
 import { useSteps, Painted, RingGrow, MonthLine, Stamp, RingLegend, Board, TypeChip } from "./parts";
 import { fmt12, useNow } from "./clock";
+import { withVoice, voiceRate } from "./gyVoice";
+import { pickClips, signedUrls } from "./voiceStore";
 
 const demoAt = (idx) => DEMO_CIRCLES[((idx % DEMO_CIRCLES.length) + DEMO_CIRCLES.length) % DEMO_CIRCLES.length];
 
@@ -38,13 +40,61 @@ function RingShow({ idx, speed, paused, onDone }) {
 }
 
 /* ───────── 격언 영상: 표제 → 붓 그림 → 고사 자막 → 원문 · 뜻 → 아이에게 ───────── */
-export function GyVideo({ e, speed, paused, onDone }) {
-  const tl = useMemo(() => gyTimeline(e, speed), [e, speed]);
+// voice = { idx(목소리 색인), on(소리 켬), onBlocked(브라우저가 소리를 막음) } — 녹음(또는 AI 목소리)이 있는 컷은 구간이 목소리 길이에 맞춰진다.
+
+/** 격언 하나의 영상 시간표(목소리가 있으면 목소리 길이로) */
+function videoTimeline(e, speed, rows) {
+  const durs = {};
+  for (const [k, r] of Object.entries(rows || {})) durs[k] = r.dur_ms;
+  return withVoice(gyTimeline(e, speed), e, speed, durs);
+}
+
+/** 구간이 바뀌면 그 구간의 컷 목소리를 차례로 튼다. 멈추면 같이 멈춘다 */
+function useVoice(seg, rows, urls, speed, paused, voice) {
+  const audio = useRef(null);
+  const step = useRef({ seg: null, j: 0 });
+  useEffect(() => () => { try { audio.current?.pause(); } catch { /* 무시 */ } }, []);
+  useEffect(() => {
+    const on = voice?.on && seg?.cuts?.length && urls;
+    if (!on) { try { audio.current?.pause(); } catch { /* 무시 */ } return undefined; }
+    let alive = true;
+    const a = audio.current || (audio.current = new Audio());
+    a.preservesPitch = true; a.mozPreservesPitch = true; a.webkitPreservesPitch = true;
+    const playAt = (j) => {
+      if (!alive || j >= seg.cuts.length) return;
+      const row = rows[seg.cuts[j]], url = row && urls[row.path];
+      if (!url) { playAt(j + 1); return; }
+      step.current = { seg, j };
+      a.src = url; a.playbackRate = voiceRate(speed);
+      a.onended = () => setTimeout(() => playAt(j + 1), 350);
+      a.play().catch((err) => { if (err?.name === "NotAllowedError") voice.onBlocked?.(); });
+    };
+    playAt(0);
+    return () => { alive = false; try { a.onended = null; a.pause(); } catch { /* 무시 */ } };
+  }, [seg, urls, voice?.on]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const a = audio.current;
+    if (!a || !a.src) return;
+    if (paused) a.pause(); else if (voice?.on && !a.ended && a.currentTime > 0) a.play().catch(() => {});
+  }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function GyVideo({ e, speed, paused, onDone, voice }) {
+  const rows = useMemo(() => (voice?.on ? pickClips(voice.idx, e.id) : {}), [voice?.on, voice?.idx, e.id]);
+  const tl = useMemo(() => videoTimeline(e, speed, rows), [e, speed, rows]);
   const durs = useMemo(() => tl.segs.map((s) => s.dur), [tl]);
   const i = useSteps(durs, paused, onDone);
   const seg = tl.segs[Math.min(i, tl.segs.length - 1)];
   const layers = useMemo(() => sceneLayers(e), [e]);
   const storyMs = tl.segs.filter((s) => s.k === "story").reduce((a, s) => a + s.dur, 0);
+  const [urls, setUrls] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const paths = Object.values(rows).map((r) => r.path);
+    if (paths.length) signedUrls(paths).then((u) => { if (alive) setUrls(u); }).catch(() => {});
+    return () => { alive = false; };
+  }, [rows]);
+  useVoice(seg, rows, urls, speed, paused, voice);
   return (
     <div className={"mv-fade mv-video k-" + seg.k}>
       <div className="mv-vpic">
@@ -70,23 +120,24 @@ export function GyVideo({ e, speed, paused, onDone }) {
 }
 
 /** 격언 하나: 영상 → 정보판(그림 · 격언 도우미 내용) */
-export function GyOne({ e, speed, paused, onDone, pinned }) {
-  const durs = useMemo(() => [gyTimeline(e, speed).total, boardMs(e, speed)], [e, speed]);
+export function GyOne({ e, speed, paused, onDone, pinned, voice }) {
+  const rows = useMemo(() => (voice?.on ? pickClips(voice.idx, e.id) : {}), [voice?.on, voice?.idx, e.id]);
+  const durs = useMemo(() => [videoTimeline(e, speed, rows).total, boardMs(e, speed)], [e, speed, rows]);
   const i = useSteps(durs, paused, onDone);
   return i === 0
-    ? <GyVideo key="v" e={e} speed={speed} paused={paused} onDone={() => {}} />
+    ? <GyVideo key="v" e={e} speed={speed} paused={paused} onDone={() => {}} voice={voice} />
     : <div key="b" className="mv-fade"><Board e={e} pinned={pinned} /></div>;
 }
 
 /* ───────── 모드 2 · 격언: 격언 1,009개를 섞은 차례로 ───────── */
-function GyShow({ data, idx, speed, paused, onDone }) {
+function GyShow({ data, idx, speed, paused, onDone, voice }) {
   const order = useMemo(() => {   // 켤 때마다 새로 섞는다(같은 날 같은 차례일 필요 없음)
     const a = data.entries.map((_, j) => j);
     for (let j = a.length - 1; j > 0; j--) { const r = Math.floor(Math.random() * (j + 1)); [a[j], a[r]] = [a[r], a[j]]; }
     return a;
   }, [data]);
   const e = data.entries[order[idx % order.length]];
-  return <GyOne key={idx} e={e} speed={speed} paused={paused} onDone={onDone} />;
+  return <GyOne key={idx} e={e} speed={speed} paused={paused} onDone={onDone} voice={voice} />;
 }
 
 /* ───────── 모드 3 · 원 + 격언: 원이 자라고 → 그달 격언 그림이 원 둘레에 그려진다 ───────── */
@@ -196,7 +247,7 @@ export const MODES = [
 ];
 
 /** 고정한 격언(격언 도우미에서 띄운 것) — 영상 → 정보판을 끝없이 */
-export function PinShow({ e, idx, speed, paused, onDone }) {
-  return <GyOne key={e.id + "#" + idx} e={e} speed={speed} paused={paused} onDone={onDone} pinned />;
+export function PinShow({ e, idx, speed, paused, onDone, voice }) {
+  return <GyOne key={e.id + "#" + idx} e={e} speed={speed} paused={paused} onDone={onDone} pinned voice={voice} />;
 }
 
