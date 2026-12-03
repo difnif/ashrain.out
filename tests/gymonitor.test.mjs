@@ -8,6 +8,7 @@ import { fmt12 } from "../src/apps/seirocco/monitor/clock.js";
 import { clockLayout, fitTransform, DYN_SPOTS, CENTER } from "../src/apps/seirocco/monitor/clockLayout.js";
 import { readText, hanjaLeft, voiceCuts, withVoice, parseVoiceName, voiceRate } from "../src/apps/seirocco/monitor/gyVoice.js";
 import { buildScripts, genScript, readme } from "../src/apps/seirocco/monitor/voiceScripts.js";
+import { JY23, JY23_HAN, jyEntry, jyTimeline } from "../src/apps/seirocco/monitor/jungyong23.js";
 import { execFileSync } from "node:child_process";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -159,6 +160,19 @@ ok(JSON.stringify(parseVoiceName("out/LY37__story-2.mp3")) === JSON.stringify({ 
   try { execFileSync("python3", ["-m", "py_compile", join(dir, "gen_all.py")], { stdio: "pipe" }); } catch (x) { pyOk = String(x.message).includes("ENOENT"); }
   ok(pyOk, "gen_all.py 문법");
   ok(readme(null, 0).includes("3~10초") && readme({ name: "a.wav", text: "가", d: 5 }, 3).includes("a.wav"), "README");
+}
+
+// 서막 · 『중용』 23장
+ok(JY23.length === 9, "중용 23장 아홉 구절");
+ok(strip(JY23.map((c) => c.han).join("")) === strip(JY23_HAN), "구절 한문을 이으면 23장 원문");
+ok(JY23[0].ko === "작은 일도 무시하지 않고 최선을 다해야 한다." && JY23[8].ko === "그러니 오로지 이 세상에서 지극히 정성을 다하는 자만이 나와 세상을 변화시킬 수 있는 것이다.", "첫 문장 · 끝 문장은 선생님 글 그대로");
+ok(JY23.some((c) => c.gloss && c.gloss[0] === "생육된다" && c.gloss[1] === "자라난다" && c.ko.includes("생육된다")), "「생육된다」 아래 (자라난다)");
+{
+  let bad = 0;
+  JY23.forEach((c, i) => { const svg = drawScene(jyEntry(c, i), { seal: "애쉬래인" }); if (!svg || /NaN|undefined/.test(svg)) bad++; });
+  ok(bad === 0, `구절 그림 아홉 장 모두 그려짐 (문제 ${bad})`);
+  const sum = (a) => a.reduce((n, x) => n + x.dur, 0), t1 = jyTimeline(1), tf = jyTimeline(0.6);
+  ok(t1.length === 11 && t1[0].k === "open" && t1[10].k === "full" && sum(t1) > 80000 && sum(t1) < 140000 && sum(tf) > sum(t1), `서막 시간표 (${Math.round(sum(t1) / 1000)}초)`);
 }
 
 console.log(fail ? `실패 ${fail} · 통과 ${pass}` : `통과 ${pass}`);
