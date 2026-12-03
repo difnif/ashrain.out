@@ -3,20 +3,19 @@
 // 원칙(SPEC-격언그림-항목규칙-v2): 아이에게는 다정하게(아이에게 줄 말), 선생님에게는 정확하게(출전 · 원문 · 판본 표기 · 대조 출처).
 //   정답률은 어디에도 보이지 않는다(오른 달 덤은 고르는 데만). 같은 코드면 같은 격언 — 이름 씨앗은 코드 머리의 이름.
 //   붙여 넣은 코드는 이 화면 안에서만 쓰고 저장하지 않는다.
+// 강의실 모니터(#/mon): 항목마다 「모니터에 띄우기」 → 같은 계정으로 켠 모니터에 그 격언이 고정된다(../monitor/link.js).
+//   위쪽 「강의실 모니터」 줄에서 모니터 열기 · 재생 모드 1 · 2 · 3 · 고정 풀기. 모니터에는 격언 번호만 보낸다(아이 코드 · 이름은 보내지 않음).
 // 그림: ../gyeokeon/gyScene.js가 항목의 scene(원 · 인물 · 소품 · 늘어나는 표시)으로 그린다. 찾아보기는 코드 없는 그림,
 //   코드로 고르기는 그 아이의 첫 달부터 그달까지의 결이 가운데 원에 든다. 시록고 화면은 밝은 바탕뿐이라 한지 · 먹 빛으로 그린다.
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { pickMonths, fillReport, teacherCard, dominantType } from "../gyeokeon/gyPick";
 import { monthsFromCodes } from "../gyeokeon/codeline";
 import { drawScene } from "../gyeokeon/gyScene";
 import { koMatch } from "../../../lib/koSearch";
+import { loadGyeokeon, TY, TY_ORDER } from "../gyeokeon/data";
+import { openLink } from "../monitor/link";
 
-const TY = {
-  rush: ["조급", "#C8452D"], shadow: ["그림자", "#CF7F2A"], cross: ["갈림길", "#B8901F"], steady: ["꾸준", "#5E8C4A"],
-  stubborn: ["고집", "#2E897D"], cue: ["단서", "#3A7DB0"], evap: ["증발", "#3B4F9A"], shrink: ["위축", "#6C4E9E"],
-  auto: ["자동화", "#9A4A8E"], none: ["주 유형 없음", "#6B6157"],
-};
-const ORDER = ["rush", "shadow", "cross", "steady", "stubborn", "cue", "evap", "shrink", "auto", "none"];
+const ORDER = TY_ORDER;
 const WHO = { P: "박재우 선생님", O: "다른 선생님", AI: "AI 문장", E: "코멘트 없음" };
 const SAMPLE = [
   "PRZ1 하늘·중2 2609#01 │ 3400○30 │ O0 │ ---0·000000 │ 222222222 │ 000000000 │ 000000000 │ Σ006",
@@ -24,11 +23,58 @@ const SAMPLE = [
   "PRZ1 하늘·중2 2611#03 │ 4321↑30 │ P1 │ 55C0·110100 │ 100752000 │ 000000000 │ 000000000 │ Σ021",
 ].join("\n");
 
-let dataP = null;
-const loadData = () => {
-  dataP ??= fetch("/gyeokeon/gyeokeon.v2.json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
-  return dataP.catch((e) => { dataP = null; throw e; });
-};
+/* ───────── 강의실 모니터 리모컨 ───────── */
+const MonCtx = createContext(null);
+
+function useMonitorRemote() {
+  const link = useRef(null);
+  const [st, setSt] = useState({ n: 0, state: "local" });
+  const [last, setLast] = useState(null);
+  useEffect(() => {
+    link.current = openLink({ role: "remote", onPeers: (n, state) => setSt({ n, state }) });
+    return () => link.current?.close();
+  }, []);
+  return {
+    ...st, last,
+    pin: (e) => { link.current?.send({ t: "pin", id: e.id }); setLast(e); },
+    unpin: () => { link.current?.send({ t: "unpin" }); setLast(null); },
+    mode: (m) => { link.current?.send({ t: "mode", mode: m }); setLast(null); },
+  };
+}
+
+function MonitorBar() {
+  const mon = useContext(MonCtx);
+  if (!mon) return null;
+  const open = () => { const w = window.open(location.pathname + "#/mon", "seirocco-monitor"); if (!w) location.hash = "#/mon"; };
+  return (
+    <div className="d-card gk-mon">
+      <div className="gk-acts" style={{ marginTop: 0 }}>
+        <b className="gk-monh">강의실 모니터</b>
+        <span className={"gk-dot" + (mon.n > 0 ? " on" : "")} />
+        <span className="d-note">{mon.n > 0 ? `${mon.n}대 연결됨` : mon.state === "off" ? "연결 안 됨" : "켜진 모니터 없음"}</span>
+        <span className="d-sp" />
+        <button className="d-btn" type="button" onClick={open}>모니터 열기</button>
+      </div>
+      <div className="gk-acts">
+        <span className="d-note">재생</span>
+        {[["1", "원"], ["2", "격언"], ["3", "원 + 격언"]].map(([k, l]) => <button key={k} className="d-btn" type="button" onClick={() => mon.mode(k)}>{k} {l}</button>)}
+        {mon.last && <><span className="d-note">고정: {mon.last.label}</span><button className="d-btn" type="button" onClick={mon.unpin}>고정 풀기</button></>}
+      </div>
+      <p className="d-note" style={{ margin: "6px 0 0" }}>항목을 열고 「모니터에 띄우기」를 누르면 그 격언의 영상 · 그림 · 내용이 모니터에서 계속 돌아요. 같은 계정으로 켠 모니터에만 가요.</p>
+    </div>
+  );
+}
+
+function PinButton({ e }) {
+  const mon = useContext(MonCtx);
+  const [msg, setMsg] = useState("");
+  if (!mon) return null;
+  return (
+    <button className="d-btn" type="button" onClick={() => { mon.pin(e); setMsg(mon.n > 0 ? "모니터에 띄웠어요" : "보냈어요(켜진 모니터 없음)"); setTimeout(() => setMsg(""), 2200); }}>
+      {msg || "모니터에 띄우기"}
+    </button>
+  );
+}
 
 function TypeChip({ k }) {
   const [l, c] = TY[k || "none"];
@@ -65,7 +111,7 @@ function Entry({ e, short, cum, code }) {
   return (
     <div className="gk-entry">
       <Scene e={e} code={code} />
-      <div className="gk-title"><b>{e.label}</b><span>{e.label_eum}</span><TypeChip k={e.primary} /></div>
+      <div className="gk-title"><b>{e.label}</b><span>{e.label_eum}</span><TypeChip k={e.primary} /><span className="d-sp" /><PinButton e={e} /></div>
       <p className="gk-src">{e.src}{e.label_kind === "후대 줄임" ? " · 표제는 후대의 줄임말" : ""}</p>
       <p className="gk-story">{e.story}</p>
       <p className="d-lbl">아이에게</p>
@@ -222,13 +268,16 @@ export default function Gyeokeon() {
   const [tab, setTab] = useState("pick");
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
-  const load = () => { setErr(""); loadData().then(setData).catch(() => setErr("격언을 불러오지 못했어요.")); };
+  const load = () => { setErr(""); loadGyeokeon().then(setData).catch(() => setErr("격언을 불러오지 못했어요.")); };
   useEffect(load, []);
+  const mon = useMonitorRemote();
   return (
+    <MonCtx.Provider value={mon}>
     <div className="d-page">
       <style>{CSS}</style>
       <div className="d-head"><h2>격언 도우미</h2><span className="d-sp" /><span className="d-chip ac">새로</span></div>
       <p className="d-note" style={{ margin: "-4px 0 0" }}>그달 코드에 맞는 격언 하나와 보고서 문장을 골라요. 격언 1,009개를 찾아볼 수도 있어요.</p>
+      <MonitorBar />
       <div className="d-tabs">
         {[["pick", "코드로 고르기"], ["find", "찾아보기"], ["about", "고르는 법"]].map(([k, l]) => (
           <button key={k} className={"d-tab" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>{l}</button>
@@ -238,6 +287,7 @@ export default function Gyeokeon() {
         : !data ? <div className="d-card"><p className="d-note">격언을 불러오는 중…</p></div>
         : tab === "pick" ? <PickTab data={data} /> : tab === "find" ? <FindTab data={data} /> : <About data={data} />}
     </div>
+    </MonCtx.Provider>
   );
 }
 
@@ -266,5 +316,10 @@ const CSS = `
 .gk-t p{margin:6px 0}
 .gk-han{font-family:var(--font-serif);font-size:17px;line-height:1.8}
 .gk-filter{margin-top:10px}
+.gk-mon .gk-acts{margin-top:8px}
+.gk-monh{font-size:14px}
+.gk-dot{width:9px;height:9px;border-radius:50%;background:var(--mut);display:inline-block}
+.gk-dot.on{background:#5E8C4A}
+.gk-title .d-btn{align-self:center}
 .gk-ul{margin:0;padding-left:1.2em;font-size:13.5px;line-height:1.8}
 `;
