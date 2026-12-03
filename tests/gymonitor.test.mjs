@@ -5,6 +5,7 @@ import { pickMonths, dominantType, TYPES } from "../src/apps/seirocco/gyeokeon/g
 import { gyTimeline, splitSubs, boardMs, growStepMs } from "../src/apps/seirocco/monitor/gyVideo.js";
 import { DEMO_CIRCLES, DEMO_NAMES, DEMO_KINDS } from "../src/apps/seirocco/monitor/demoCircles.js";
 import { fmt12 } from "../src/apps/seirocco/monitor/clock.js";
+import { clockLayout, fitTransform } from "../src/apps/seirocco/monitor/clockLayout.js";
 
 const data = JSON.parse(readFileSync(new URL("../public/gyeokeon/gyeokeon.v2.json", import.meta.url), "utf8"));
 let pass = 0, fail = 0;
@@ -81,6 +82,29 @@ ok(at(0, 5).text === "오전 12:05" && at(9, 0).text === "오전 9:00" && at(12,
 let h24 = 0; for (let h = 0; h < 24; h++) { const t = at(h, 30); if (t.h < 1 || t.h > 12) h24++; }
 ok(h24 === 0, "시는 1~12만");
 ok(at(9, 0).date === "12월 3일 목요일", "날짜 · 요일");
+
+// 6. 시계 모드 짜임: 1,009개 모두 짜임이 정해지고, 조각 표시를 달아도 그림 내용은 같다
+{
+  const kinds = {}; let tagBad = 0, sameBad = 0, clBad = 0;
+  for (const e of data.entries) {
+    const T = sceneLayers(e, { tag: true }), U = sceneLayers(e);
+    const sides = [...T.ground.matchAll(/data-fig="(-?\d)"/g)].map((m) => +m[1]);
+    const lay = clockLayout(e.id, sides, T.bespoke);
+    kinds[lay.kind] = (kinds[lay.kind] || 0) + 1;
+    if (!T.bespoke) {
+      if (!/data-part="far"/.test(T.back) || !/data-part="ringback"/.test(T.back) || !/data-part="gnd"/.test(T.ground) || !/data-part="marks"/.test(T.ground)) tagBad++;
+      const strip = (x) => x.replace(/<g data-(?:part|fig)="[^"]*"(?: data-(?:ground|raised)="\d")?>/g, "").replace(/<\/g>/g, "");
+      if (strip(T.back + T.ground) !== strip(U.back + U.ground)) sameBad++;
+      if (lay.kind !== "W" && sides.length && !lay.clusters.some((c) => sides.some((sd) => c.sides.includes(sd)))) clBad++;
+    }
+  }
+  ok(Object.keys(kinds).sort().join() === "A,B,C,W" && kinds.W === 6, `짜임 A · B · C · W (${JSON.stringify(kinds)})`);
+  ok(tagBad === 0, `조각 표시(먼 풍경 · 원 꾸밈 · 땅 · 표시) (빠짐 ${tagBad})`);
+  ok(sameBad === 0, `표시를 달아도 그림 내용은 같음 (다름 ${sameBad})`);
+  ok(clBad === 0, `사람 · 동물이 빠짐없이 어느 무리에 (빠짐 ${clBad})`);
+  const tf = fitTransform({ x: -50, y: -100, width: 100, height: 100 }, { x: 0, y: 400, w: 400, h: 400 }, "bl", 6);
+  ok(tf === "translate(200.0 800.0) scale(4.0000)", "무리를 상자 왼아래에 맞춤 " + tf);
+}
 
 console.log(fail ? `실패 ${fail} · 통과 ${pass}` : `통과 ${pass}`);
 if (fail) process.exit(1);
