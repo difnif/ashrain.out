@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, lazy, Suspense } from "react";
 import { getConcept, getAdoptedQna, askQuestion, listConcepts } from "../lib/concepts";
 import { supabase } from "../supabaseClient";
 import { qcode } from "../lib/qcode";
@@ -7,10 +7,13 @@ import { AnimScene } from "./AnimFigure";
 import { FigModeContext } from "./StageFigure";
 import ReviewMode from "./ReviewMode";
 import FeatureBar, { FbAct } from "./FeatureBar";
+import ScreenMenu from "./ScreenMenu";
 import { getRecentConcepts, recentIds, pushRecentConcept } from "../lib/review";
 import { avForBlock, avMarker } from "../lib/conceptAv";
 import { defBlockFor, withDefBlock } from "../lib/conceptDefs";
 import { CONCEPT_UNIT_NAMES } from "../lib/items";
+import { loadView, saveView, normView, nextRot, stepScale, WIDE_MIN, fsActive, fsSupported, toggleFs,
+  setScrollHost, hostScrollTo, hostScrollTop, hostViewH } from "../lib/screenView";
 
 // 움직이는 예시(해설 액자와 같은 판서 재생기) — 예시가 붙은 단락이 있을 때만 그림 엔진을 받는다
 const ConceptAv = lazy(() => import("./ConceptAv"));
@@ -23,6 +26,7 @@ function AvSlot({ ids, theme }) {
 // props: conceptId, theme('light'|'dark')  — #/c/<id>?review=1 이면 복습 모드로 연다
 // 움직이는 예시: lib/conceptAv.js 가 정한 단락 끝(접기 칸 위)에 재생 카드(ConceptAv) · 글줄 「[[av:예시 id]]」 한 줄이면 그 자리에
 // 그림설명 모드는 테마 귀속(다크=그림/라이트=수식) — 09-18 확정, A/B 토글 없음
+// 「🖥 화면」(ScreenMenu · lib/screenView.js): 전체 화면 · 넓게 보기(모니터 폭에 단락을 여러 줄로) · 눕히기(통째로 90° — 세운 모니터용) · 글자 크기
 
 const TONES = {
   teal:  { l: ["#F0FDFA","#99F6E4","#0F766E","#0D9488","#CCFBF1"], d: ["#0E2B27","#1E4C44","#5EEAD4","#14B8A6","#134E48"] },
@@ -149,6 +153,23 @@ const CSS = `
 .cv-anschip { padding: 8px 12px; border-radius: 8px; border: 1px solid; font-size: 13.5px; max-width: 100%; box-sizing: border-box; }
 .cv-footer { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--mut); padding-top: 4px; overflow-wrap: anywhere; }
 mark.cv-hl { border-radius: 4px; padding: 1px 4px; }
+/* ── 「🖥 화면」 ── 눕히기: 평소에는 상자를 만들지 않는 두 겹(display: contents)이, 눕히면 화면을 덮는 돌린 틀(바깥) ·
+   그 안에서 스크롤되는 칸(안쪽)이 된다. 바깥이 돌아가 있어 안의 position: fixed(질문창 · 복습 하단 바 · 그림 크게 보기)도
+   돌린 틀 기준으로 붙는다. 90° = 글 위쪽이 화면 오른쪽(모니터를 반시계로 세움), −90° = 글 위쪽이 화면 왼쪽(시계로 세움) */
+.sv-frame, .sv-scroll { display: contents; }
+.sv-frame.sv-rot { display: block; position: fixed; top: 0; left: 0; z-index: 1; overflow: hidden;
+  width: 100vh; height: 100vw; width: 100dvh; transform-origin: 0 0; }
+.sv-frame.sv-r90 { transform: translateX(100vw) rotate(90deg); }
+.sv-frame.sv-r270 { transform: translateY(100vh) rotate(-90deg); transform: translateY(100dvh) rotate(-90deg); }
+.sv-frame.sv-rot > .sv-scroll { display: block; position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch; outline: none; }
+.sv-frame.sv-rot .cv-root { min-height: 100%; }
+/* 넓게 보기: 본문 폭 제한을 풀고 단락을 모니터 폭에 맞춰 여러 줄(행 순서: 왼쪽 → 오른쪽, 다음 줄)로. 복습은 한 줄 그대로 */
+.cv-root.cv-wide { padding: 24px 24px; }
+.cv-wide .cv-wrap, .cv-wide .cv-pn, .cv-wide .cv-extwrap { max-width: 2560px; }
+.cv-wide:not(.cv-review) .cv-main { grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); align-items: start; gap: 18px 20px; padding: 24px 22px; }
+.cv-wide:not(.cv-review) .cv-main > .cv-full { grid-column: 1 / -1; }
+.cv-wide.cv-review .cv-wrap { max-width: 980px; }
 `;
 
 function Rich({ text, tn, theme }) {
@@ -449,7 +470,80 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
   const [recentBefore, setRecentBefore] = useState([]);              // 이 방문 전 최근 개념 (복습 순위·상한용)
   // 그림설명 모드는 테마에 귀속: 다크 = 컨셉 그림(감지과슈) / 라이트 = 수식 그림(한지)
   const figMode = theme === "dark" ? "art" : "math";
-  useEffect(() => { window.scrollTo(0, 0); }, [conceptId]);
+  // 「🖥 화면」 — 넓게 보기 · 눕히기 · 글자 크기는 기기에 기억, 전체 화면은 브라우저 상태
+  const [view, setView] = useState(loadView);
+  const [fs, setFs] = useState(() => fsActive());
+  const [vp, setVp] = useState(() => ({ w: typeof window === "undefined" ? 0 : window.innerWidth, h: typeof window === "undefined" ? 0 : window.innerHeight }));
+  const scrollRef = useRef(null);
+  const changeView = useCallback((patch) => {
+    setView((v) => { const n = normView({ ...v, ...patch }); saveView(n); return n; });
+  }, []);
+  const canWide = (view.rot ? vp.h : vp.w) >= WIDE_MIN;   // 눕히면 글의 폭 = 화면의 높이
+  const wide = view.wide && canWide;
+  useEffect(() => {
+    const onFs = () => setFs(fsActive());
+    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    document.addEventListener("fullscreenchange", onFs);
+    document.addEventListener("webkitfullscreenchange", onFs);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFs);
+      document.removeEventListener("webkitfullscreenchange", onFs);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
+  // 눕히기를 켜고 끌 때 — 스크롤 칸이 문서 ↔ 돌린 틀로 바뀌므로, 읽던 자리(전체 길이의 몇 %)를 새 칸에서 이어 준다
+  const readAt = useRef(0);
+  const prevRot = useRef(view.rot);
+  useLayoutEffect(() => {
+    const el = view.rot ? scrollRef.current : null;
+    setScrollHost(el, view.rot);
+    if (prevRot.current !== view.rot) {
+      prevRot.current = view.rot;
+      const frac = readAt.current;
+      requestAnimationFrame(() => {
+        const H = el ? el.scrollHeight - el.clientHeight : document.documentElement.scrollHeight - window.innerHeight;
+        hostScrollTo(frac * Math.max(0, H));
+        if (el) { try { el.focus({ preventScroll: true }); } catch { /* 무시 */ } }   // 키보드(PageDown · 화살표 · 발표용 리모컨)로 바로 내려가게
+      });
+    }
+    return () => setScrollHost(null, 0);
+  }, [view.rot, concept]);
+  useEffect(() => {
+    const remember = () => {
+      const el = view.rot ? scrollRef.current : null;
+      const H = el ? el.scrollHeight - el.clientHeight : document.documentElement.scrollHeight - window.innerHeight;
+      readAt.current = H > 0 ? Math.min(1, Math.max(0, hostScrollTop() / H)) : 0;
+    };
+    window.addEventListener("scroll", remember, { passive: true, capture: true });
+    return () => window.removeEventListener("scroll", remember, { capture: true });
+  }, [view.rot]);
+  // 단축키(입력칸 밖): F 전체 화면 · W 넓게 보기 · R 눕히기 · − / + 글자 크기.
+  // 눕힌 화면에서는 문서가 스크롤되지 않으므로 PageDown · PageUp · 스페이스 · 화살표 · Home · End 를 돌린 틀의 칸에 넘긴다(발표용 리모컨 포함)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const t = e.target;
+      const tag = t?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable) return;
+      const c = e.code;
+      if (c === "KeyF" && fsSupported()) { e.preventDefault(); toggleFs(); return; }
+      if (c === "KeyW") { e.preventDefault(); changeView({ wide: !view.wide }); return; }
+      if (c === "KeyR") { e.preventDefault(); changeView({ rot: nextRot(view.rot) }); return; }
+      if (c === "Equal" || c === "NumpadAdd") { e.preventDefault(); changeView({ scale: stepScale(view.scale, 1) }); return; }
+      if (c === "Minus" || c === "NumpadSubtract") { e.preventDefault(); changeView({ scale: stepScale(view.scale, -1) }); return; }
+      if (!view.rot || !scrollRef.current) return;
+      if (tag === "BUTTON" && (c === "Space" || c === "Enter")) return;   // 단추 누르기는 그대로
+      const page = Math.round(hostViewH() * 0.85);
+      const d = { PageDown: page, PageUp: -page, ArrowDown: 64, ArrowUp: -64, Space: e.shiftKey ? -page : page }[c];
+      if (d) { e.preventDefault(); hostScrollTo(hostScrollTop() + d, true); return; }
+      if (c === "Home") { e.preventDefault(); hostScrollTo(0, true); return; }
+      if (c === "End") { e.preventDefault(); hostScrollTo(scrollRef.current.scrollHeight, true); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, changeView]);
+  useEffect(() => { hostScrollTo(0); }, [conceptId]);
   useEffect(() => { setReview(wantsReview(rawId)); }, [rawId]);
   useEffect(() => {
     if (!concept?.unit_id) return;
@@ -483,8 +577,14 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
   }, [conceptId]);
   useEffect(() => { load(); }, [load]);
 
-  if (err) return <div className={`cv-root cv-${theme}`}><style>{CSS}</style><p style={{ color: "var(--mut)", textAlign: "center" }}>{err}</p></div>;
-  if (!concept) return <div className={`cv-root cv-${theme}`}><style>{CSS}</style></div>;
+  const frame = (children) => (
+    <div className={"sv-frame" + (view.rot ? ` sv-rot ${view.rot === 90 ? "sv-r90" : "sv-r270"} cv-${theme}` : "")}>
+      <div className="sv-scroll" ref={scrollRef} tabIndex={view.rot ? -1 : undefined}>{children}</div>
+    </div>
+  );
+  const zoom = view.scale !== 1 ? { zoom: view.scale } : undefined;   // 글자 크기 — 본문만(상단 바는 그대로)
+  if (err) return frame(<div className={`cv-root cv-${theme}`}><style>{CSS}</style><p style={{ color: "var(--mut)", textAlign: "center" }}>{err}</p></div>);
+  if (!concept) return frame(<div className={`cv-root cv-${theme}`}><style>{CSS}</style></div>);
 
   const byBlock = (id) => qna.filter((q) => q.block_id === id);
   const renderBlock = (b) => <BlockShell key={b.id} b={b} qna={byBlock(b.id)} theme={theme} conceptId={conceptId} isAdmin={isAdmin} onAsk={setChatBlock} />;
@@ -493,12 +593,17 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
   };
   return (
     <FigModeContext.Provider value={figMode}>
+    {frame(<>
     <FeatureBar theme={theme} title={concept.title} sub={CONCEPT_UNIT_NAMES[concept.unit_id] || concept.unit_id.toUpperCase()} back="#/study/concept"
-      actions={<FbAct pri={!review} onClick={() => setReview((v) => !v)} title="순서대로 읽고 퀴즈를 맞히면 Ⓓ 를 받아요">
-        🔁 {review ? "복습 끄기" : "복습"}</FbAct>} />
-    <div className={`cv-root cv-${theme}${review ? " cv-review" : ""}`}>
+      wide={wide}
+      actions={<>
+        <FbAct pri={!review} onClick={() => setReview((v) => !v)} title="순서대로 읽고 퀴즈를 맞히면 Ⓓ 를 받아요">
+          🔁 {review ? "복습 끄기" : "복습"}</FbAct>
+        <ScreenMenu view={view} onChange={changeView} fs={fs} onFs={toggleFs} canWide={canWide} />
+      </>} />
+    <div className={`cv-root cv-${theme}${review ? " cv-review" : ""}${wide ? " cv-wide" : ""}`}>
       <style>{CSS}</style>
-      <div className="cv-wrap">
+      <div className="cv-wrap" style={zoom}>
         <header className="cv-cover">
           {concept.cover?.src && <img src={concept.cover.src} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: .45 }} />}
           <div className="cv-cover-body">
@@ -518,12 +623,12 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
           ) : (
             <>
               {concept.blocks.map(renderBlock)}
-              <a className="cv-span2" href={`#/p/${encodeURIComponent(concept.id)}`}
+              <a className="cv-span2 cv-full" href={`#/p/${encodeURIComponent(concept.id)}`}
                 style={{ display: "block", textAlign: "center", padding: "14px 0", borderRadius: 12,
                   background: "#0D9488", color: "#fff", fontWeight: 800, fontSize: 15, textDecoration: "none" }}>
                 ✏️ 예제·유제 풀러 가기
               </a>
-              <footer className="cv-footer cv-span2">
+              <footer className="cv-footer cv-span2 cv-full">
                 <span>물음표 ? 를 누르면 질문을 보거나 보낼 수 있어요</span><span>{concept.id}</span>
               </footer>
             </>
@@ -535,7 +640,7 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
         const prev = idx > 0 ? sibs[idx - 1] : null;
         const next = idx >= 0 && idx < sibs.length - 1 ? sibs[idx + 1] : null;
         return (
-          <div className="cv-pn cv-span2" style={{ marginTop: 4 }}>
+          <div className="cv-pn cv-span2" style={{ marginTop: 4, ...zoom }}>
             <button className="cv-pnbtn" disabled={!prev}
               onClick={() => prev && (location.hash = `#/c/${encodeURIComponent(prev.id)}`)}>
               {prev ? <>← <b>{String(prev.sort_order).padStart(2, "0")}</b>{prev.title}</> : "첫 개념이에요"}
@@ -548,7 +653,7 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
         );
       })()}
       {concept.ext_panels?.length > 0 && (
-        <div className="cv-extwrap">
+        <div className="cv-extwrap" style={zoom}>
           <Panels panels={concept.ext_panels} figure={concept.ext_figure || null}
             conceptId={conceptId} blockId="ext" isAdmin={isAdmin} theme={theme} />
         </div>
@@ -558,6 +663,7 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
           answered={byBlock(chatBlock.id)} onClose={() => setChatBlock(null)} />
       )}
     </div>
+    </>)}
     </FigModeContext.Provider>
   );
 }

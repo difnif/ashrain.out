@@ -12,6 +12,7 @@
 // 정답 판정·보상은 전부 서버(api/review.js). 여기서는 답만 모아 보낸다.
 // startReview 는 「복습 시작」 때 부른다(행의 started_at 이 읽기 시간을 포함해 서버 45초 규칙이 자연스럽다). 문항은 정답 없이 내려온다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { hostScrollTo, hostScrollTop, hostViewH, localEdges } from "../lib/screenView";
 import ItemQuestion from "./ItemQuestion";
 import { useToast } from "../pages/solve/SolveShell";
 import { kindOf } from "../lib/answers";
@@ -96,7 +97,8 @@ function rewardLabel(s) {
   return { text: `Ⓓ +${s.reward ?? REWARD}`, off: false };
 }
 
-const scrollTop = () => { try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { /* 무시 */ } };
+// 개념 화면을 눕혔을 때(「🖥 화면」 › 눕히기)는 문서 대신 돌린 틀 안의 칸이 스크롤된다 — lib/screenView 의 도우미로 잰다
+const scrollTop = () => hostScrollTo(0, true);
 
 export default function ReviewMode({ concept, blocks, renderBlock, uid, theme = "light", recent: recentProp, onExit, onCompleted }) {
   const list = useMemo(() => (Array.isArray(blocks) ? blocks : []), [blocks]);
@@ -156,9 +158,9 @@ export default function ReviewMode({ concept, blocks, renderBlock, uid, theme = 
     const check = () => {
       const el = sentinelRef.current;
       if (!el) return;
-      if (el.getBoundingClientRect().bottom <= window.innerHeight - BAR_H + 4) setSeen(true);
+      if (localEdges(el).bottom <= hostScrollTop() + hostViewH() - BAR_H + 4) setSeen(true);
     };
-    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("scroll", check, { passive: true, capture: true });   // capture — 돌린 틀 안의 칸이 스크롤돼도 받는다
     window.addEventListener("resize", check);
     let io = null;
     if (typeof IntersectionObserver !== "undefined" && sentinelRef.current) {
@@ -166,7 +168,7 @@ export default function ReviewMode({ concept, blocks, renderBlock, uid, theme = 
       io.observe(sentinelRef.current);
     }
     const t1 = setTimeout(check, 400), t2 = setTimeout(check, 1500);   // 그림·패널이 늦게 펼쳐지는 경우
-    return () => { window.removeEventListener("scroll", check); window.removeEventListener("resize", check); io?.disconnect(); clearTimeout(t1); clearTimeout(t2); };
+    return () => { window.removeEventListener("scroll", check, { capture: true }); window.removeEventListener("resize", check); io?.disconnect(); clearTimeout(t1); clearTimeout(t2); };
   }, [phase, step]);
 
   // 새로 펼친 단락: 접힌 패널을 열어 주고(다 읽도록) 화면에 맞춘다
@@ -180,8 +182,7 @@ export default function ReviewMode({ concept, blocks, renderBlock, uid, theme = 
         if (folded.length) { folded.forEach((b) => b.click()); setSeen(false); }   // 패널이 펼쳐져 길어졌으니 "끝까지 읽음" 을 다시 잰다
       } catch { /* 무시 */ }
       if (step > 0) {
-        const top = el.getBoundingClientRect().top + window.scrollY - 12;
-        try { window.scrollTo({ top, behavior: "smooth" }); } catch { window.scrollTo(0, top); }
+        hostScrollTo(localEdges(el).top - 12, true);
       }
     });
     return () => cancelAnimationFrame(raf);

@@ -1,5 +1,5 @@
 // 개념 화면 레이아웃 점검 — 휴대폰 세로·가로, 태블릿, 데스크톱에서 오른쪽이 잘리거나 튀어나오는 곳을 찾는다.
-//   node tests/smoke/concept-layout.smoke.mjs [--quick] [--shots] [--only=stress|elem|defs|list|practice|majors|theme]
+//   node tests/smoke/concept-layout.smoke.mjs [--quick] [--shots] [--only=stress|elem|defs|screen|list|practice|majors|theme]
 // 준비: `npx vite build` (dist/ 필요) · playwright(전역) + Chromium. Supabase 는 모의 응답으로 바꾼다.
 // 재는 것
 //   page   문서 가로 넘침(document.scrollWidth > clientWidth) — 화면이 옆으로 밀리는 것
@@ -339,6 +339,96 @@ async function shot(page, name) {
         await ctx.close();
       }
       console.log(`교과서 정의 단락 ${DEFS.length}개 × ${dv.length}화면 × 2테마 — 안 보임 ${missing}`);
+    }
+
+    // 2-2) 「🖥 화면」 — PC 모니터 크기: 넓게 보기(여러 열) · 눕히기(↻ · ↺ — 돌린 틀이 화면을 덮고 그 안의 칸이 글 방향으로 스크롤) ·
+    //      글자 크기 · 눕힌 채 키보드(PageDown) · 눕힌 채 복습 읽기(끝까지 내리면 「다음」이 켜지는가) · 처음 화면으로
+    if (want("screen")) {
+      const sv = (QUICK ? [[1920, 1080]] : [[1920, 1080], [1366, 768]]).map(([w, h]) => ({ w, h, mobile: false }));
+      const bad = (state, view, theme, msg) => findings.push({ scope: "screen", view: `${view.w}x${view.h}`, theme, state, bad: [msg], n: 1 });
+      const menu = async (page, text) => {
+        if (!(await page.locator(".svm-pop").count())) await page.click(".svm-btn");
+        await page.locator(".svm-pop").waitFor({ timeout: 3000 });
+        await page.locator(".svm-pop button", { hasText: text }).first().click();
+        await sleep(350);
+      };
+      const hostAll = async (page) => {   // 눕힌 화면: 접기 칸을 펼치고 돌린 틀 안의 칸을 끝까지 내린다(움직이는 예시 카드를 다 받게)
+        await page.evaluate(() => { document.querySelectorAll(".cv-pbtn").forEach((b) => { if (!b.classList.contains("on")) b.click(); }); });
+        for (let i = 0; i < 40; i++) {
+          const done = await page.evaluate(() => { const h = document.querySelector(".sv-rot > .sv-scroll"); if (!h) return true; h.scrollTop += Math.round(h.clientHeight * 0.8); return h.scrollTop + h.clientHeight >= h.scrollHeight - 4; });
+          await sleep(60);
+          if (done) break;
+        }
+        await page.waitForFunction(() => !document.querySelector(".cav-wait, .cv-avwait"), null, { timeout: 8000 }).catch(() => {});
+        await sleep(250);
+      };
+      for (const theme of ["dark", "light"]) for (const view of sv) {
+        const { ctx, page } = await newPage(view, theme);
+        await page.goto(`${base}/walking#/c/${STRESS.id}`);
+        await page.locator(".cv-main section").first().waitFor({ timeout: 20000 });
+        if (!(await page.locator(".svm-btn").isVisible())) bad("단추", view, theme, "PC 화면에 「🖥 화면」 단추가 안 보임");
+        // 넓게 보기 — 단락이 여러 열로, 넘치는 것 없이
+        await menu(page, "넓게 보기");
+        const cols = await page.evaluate(() => new Set([...document.querySelectorAll(".cv-main > section")].map((x) => Math.round(x.getBoundingClientRect().left))).size);
+        if (cols < 2) bad("넓게", view, theme, `넓게 보기인데 열 ${cols}개`);
+        await openAll(page);
+        record("screen:wide", view, theme, "넓게", await audit(page));
+        await shot(page, `screen-wide-${theme}-${view.w}x${view.h}`);
+        await menu(page, "넓게 보기");   // 끄기
+        // 눕히기 두 방향
+        for (const [label, rot] of [["시계", 90], ["반시계", -90]]) {
+          await menu(page, label === "시계" ? "↻ 시계" : "↺ 반시계");
+          await page.keyboard.press("Escape");
+          const g = await page.evaluate(() => {
+            const f = document.querySelector(".sv-frame.sv-rot"), h = document.querySelector(".sv-rot > .sv-scroll"), fb = document.querySelector(".sv-rot .fb");
+            if (!f || !h) return null;
+            const r = f.getBoundingClientRect(), b = fb?.getBoundingClientRect();
+            return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), cw: h.clientWidth, ch: h.clientHeight,
+              sw: h.scrollWidth, sh: h.scrollHeight, fbL: b ? Math.round(b.left) : null, fbR: b ? Math.round(b.right) : null, docSW: document.documentElement.scrollWidth };
+          });
+          if (!g) { bad(`눕힘 ${label}`, view, theme, "돌린 틀이 없음"); continue; }
+          if (g.l !== 0 || g.t !== 0 || Math.abs(g.w - view.w) > 1 || Math.abs(g.h - view.h) > 1) bad(`눕힘 ${label}`, view, theme, `틀이 화면을 덮지 않음 ${g.l},${g.t} ${g.w}×${g.h}`);
+          if (Math.abs(g.cw - view.h) > 20 || Math.abs(g.ch - view.w) > 1) bad(`눕힘 ${label}`, view, theme, `칸 크기 ${g.cw}×${g.ch}(글 폭 = 화면 높이여야)`);
+          if (g.sw > g.cw + 1) bad(`눕힘 ${label}`, view, theme, `칸이 옆으로 넘침 ${g.sw}>${g.cw}`);
+          if (g.sh <= g.ch) bad(`눕힘 ${label}`, view, theme, "칸이 스크롤되지 않음");
+          // 상단 바 = 글의 위쪽 = 90° 면 화면 오른쪽 끝, −90° 면 왼쪽 끝
+          if (rot === 90 && Math.abs((g.fbR ?? 0) - view.w) > 2) bad(`눕힘 ${label}`, view, theme, `상단 바가 오른쪽 끝에 있지 않음(${g.fbL}..${g.fbR})`);
+          if (rot === -90 && Math.abs(g.fbL ?? 99) > 2) bad(`눕힘 ${label}`, view, theme, `상단 바가 왼쪽 끝에 있지 않음(${g.fbL}..${g.fbR})`);
+          // 키보드로 내려가기(발표용 리모컨) — 앞 방향에서 끝까지 내려 둔 자리를 이어받았으므로 맨 위에서 잰다
+          const y0 = await page.evaluate(() => { const h = document.querySelector(".sv-rot > .sv-scroll"); h.scrollTop = 0; return h.scrollTop; });
+          await page.keyboard.press("PageDown");
+          await sleep(700);
+          const y1 = await page.evaluate(() => document.querySelector(".sv-rot > .sv-scroll").scrollTop);
+          if (!(y1 > y0)) bad(`눕힘 ${label}`, view, theme, `PageDown 으로 안 내려감(${y0} → ${y1})`);
+          await hostAll(page);
+          record(`screen:rot${rot}`, view, theme, "눕힘", await audit(page));
+          await shot(page, `screen-rot${rot}-${theme}-${view.w}x${view.h}`);
+        }
+        // 눕힌(−90°) 채 글자 크기 · 복습 읽기 — 끝까지 내리면 4초 뒤 「다음」이 켜져야
+        await menu(page, "크게");
+        const z = await page.evaluate(() => getComputedStyle(document.querySelector(".cv-wrap")).zoom);
+        if (String(z) !== "1.2") bad("글자 크기", view, theme, `본문 zoom ${z}`);
+        await page.keyboard.press("Escape");
+        await page.locator(".fb-act", { hasText: "복습" }).first().click();
+        await page.locator(".rv-actions .sv-btn.pri").waitFor({ timeout: 8000 }).catch(() => {});
+        await page.evaluate(() => document.querySelector(".rv-actions .sv-btn.pri")?.click());
+        await page.locator(".rv-bar").waitFor({ timeout: 5000 }).catch(() => {});
+        // 복습은 단락을 연 뒤 접기 칸을 펼쳐 길이가 바뀐다 — 다 펼쳐진 뒤 끝까지 내린다(사람이 읽어 내려가듯 두 번)
+        for (const ms of [900, 400, 400]) {
+          await sleep(ms);
+          await page.evaluate(() => { const h = document.querySelector(".sv-rot > .sv-scroll"); if (h) h.scrollTop = h.scrollHeight; });
+        }
+        await sleep(3200);
+        const nextOn = await page.evaluate(() => { const b = document.querySelector(".rv-bar .sv-btn.pri"); return b ? !b.disabled : null; });
+        if (nextOn !== true) bad("눕힘 복습", view, theme, `끝까지 내렸는데 「다음」이 꺼져 있음(${nextOn})`);
+        record("screen:rot-review", view, theme, "복습 읽기", await audit(page));
+        await shot(page, `screen-review-${theme}-${view.w}x${view.h}`);
+        // 처음 화면으로 — 틀이 풀리고 문서가 다시 스크롤된다
+        await menu(page, "처음 화면으로");
+        const back = await page.evaluate(() => ({ rot: !!document.querySelector(".sv-frame.sv-rot"), wide: !!document.querySelector(".cv-wide"), z: getComputedStyle(document.querySelector(".cv-wrap")).zoom }));
+        if (back.rot || back.wide || String(back.z) !== "1") bad("처음 화면", view, theme, JSON.stringify(back));
+        await ctx.close();
+      }
     }
 
     // 3) 개념 목록 · 4) 예제·유제

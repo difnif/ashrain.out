@@ -5,11 +5,12 @@
 //   title    문자열 (필수) · sub: 제목 옆 작은 보조 텍스트
 //   back     해시 문자열("#/study") 또는 함수. 없으면 history.back(), 히스토리가 없으면 대시보드
 //   actions  ReactNode — <button className="fb-act">…</button> 나 <FbAct> 를 나열
+//   wide     true 면 바 안쪽 폭 제한(680px)을 풀어 넓은 본문과 줄을 맞춘다(개념 화면 「넓게 보기」)
 // 사용: <FeatureBar theme={theme} title="정수와 유리수" back="#/study/concept"
 //         actions={<FbAct pri onClick={…}>🔁 복습</FbAct>} />
 import ThemeToggle from "./ThemeToggle";
 
-export default function FeatureBar({ theme = "light", title, sub, back, actions }) {
+export default function FeatureBar({ theme = "light", title, sub, back, actions, wide = false }) {
   const goBack = () => {
     if (typeof back === "function") return back();
     if (typeof back === "string") { location.hash = back; return; }
@@ -17,7 +18,7 @@ export default function FeatureBar({ theme = "light", title, sub, back, actions 
     else location.hash = "";
   };
   return (
-    <div className={"fb fb-" + theme}>
+    <div className={"fb fb-" + theme + (wide ? " fb-wide" : "")}>
       <style>{FB_CSS}</style>
       <div className="fb-in">
         <button className="fb-ic" title="대시보드로" aria-label="대시보드로" onClick={() => (location.hash = "")}>⌂</button>
@@ -43,6 +44,7 @@ const FB_CSS = `
 .fb-light { background: #EDEFF2; --card:#fff; --bd:#DFE3E8; --ink:#1F2937; --mut:#8A929C; --ac:#0D9488; }
 .fb-dark  { background: #0B0C0F; --card:#15171C; --bd:#23262D; --ink:#E2E8F0; --mut:#6B7280; --ac:#5EEAD4; }
 .fb-in { max-width: 680px; margin: 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--bd); }
+.fb-wide .fb-in { max-width: 2560px; padding: 8px 24px; }
 .fb-ic { width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--card); border: 1px solid var(--bd);
   color: var(--ink); font-size: 15px; cursor: pointer; }
 .fb-title { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 800; color: var(--ink);
