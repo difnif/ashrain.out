@@ -1656,7 +1656,19 @@ export async function api(path, body) {
       return d;
     }
     const up = { updated_at: nowIso() };
-    if ("title" in body) up.title = String(body.title || "").trim();
+    // 이름 고치기(잘못 등록했을 때) — 제목은 비울 수 없음, 부제는 비워도 됨. 종이 · PDF에 찍힌 제목은 그대로
+    if ("title" in body || "sub" in body) {
+      const before = { title: pr.title, sub: pr.sub || "" };
+      if ("title" in body) {
+        const t = String(body.title || "").replace(/\s+/g, " ").trim();
+        if (!t) throw new Error("프린트 이름을 적어 주세요");
+        if (t.length > 120) throw new Error("프린트 이름은 120자까지예요");
+        up.title = t;
+      }
+      if ("sub" in body) up.sub = String(body.sub || "").replace(/\s+/g, " ").trim().slice(0, 200);
+      if ((up.title ?? before.title) !== before.title || (up.sub ?? before.sub) !== before.sub)
+        log("print_rename", null, pr.id, { code: pr.code, before, after: { title: up.title ?? before.title, sub: up.sub ?? before.sub } });
+    }
     if (["초등", "중등", "고등"].includes(body.level)) up.level = body.level;
     // 학년 · 학기(· 단원) — 보고서의 학년 · 학기 찾기가 가장 먼저 본다. {g: 「초4-1」, no: 단원 번호 | null}, g "" = 지우기(제목 · 부제로 짐작)
     if ("curriculum" in body) {
