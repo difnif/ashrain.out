@@ -981,6 +981,7 @@ function growMarks(S, figs) {
       default: return p.dot(x, y, 1.6, c, .85);
     }
   };
+  S.markGround = ON_GROUND.has(kind);
   if (ON_GROUND.has(kind)) {
     // 땅 위: 원 아래 앞쪽에 한 줄(물이 있으면 원 바로 아래 땅에)
     const sp = Math.min(kind === "person" ? 10 : 8.6, (S.wet ? 2 * R + 6 : 150) / Math.max(1, n)), y0 = S.wet ? gy : gy + 14;
@@ -1113,9 +1114,11 @@ function compose(S) {
 
   // 사람 · 동물
   let figsSvg = "";
+  const emit = (f, one) => { figsSvg += S.tag ? `<g data-fig="${f.side}"${f.raised ? ' data-raised="1"' : ""}>${one}</g>` : one; };
   figs.forEach((f) => {
     const s2 = f.s, flip = f.m < 0;
-    if (f.raised) figsSvg += ground(f.y, f.x - 18, f.x + 18, .5) + hills(p, f.x - 26, f.x + 26, f.y + 30, 30, .35);
+    let one = "";
+    if (f.raised) one += ground(f.y, f.x - 18, f.x + 18, .5) + hills(p, f.x - 26, f.x + 26, f.y + 30, 30, .35);
     if (f.w.animal) {
       const k = f.w.animal;
       let x = f.x, y = f.y, pose = f.pose;
@@ -1123,18 +1126,19 @@ function compose(S) {
       if (pose === "fly" || (k === "dragon" && pose !== "swim") || (k === "roc")) { const a = rad(f.clock * 30 - 90); [x, y] = f.side === 0 ? [0, -R - 40] : pol(a, R + 44); if (f.clock === 8 || f.clock === 4 || f.clock === 7 || f.clock === 5) { x = f.side * (R + 46); y = -R - 8; } }
       if (pose === "perch" && flyer) {
         const a = rad(f.clock * 30 - 90), sd = f.side >= 0 ? 1 : -1; let [px, py] = f.up ? pol(a, R + 36) : [sd * (R + 44), gy - 44]; px = clamp(px, -132, 132);
-        const tx = sd * 146; figsSvg += p.bl([[tx, gy], [tx - sd * 2, py + 10], [tx + sd * 1, py - 30]], 4, null, .8, [[0, 1], [1, .5]]);
-        for (let j = 0; j < 12; j++) figsSvg += p.leaf(tx + (p.rs() - .5) * 22, py - 30 + (p.rs() - .5) * 16, p.rs() * 2 * PI, 6.4, 1.5, null, .45);
-        figsSvg += p.bl([[tx - sd * 1, py + 6], [(tx + px) / 2, py - 2], [px - sd * 10, py + 1]], 1.7, null, .85, [[0, 1], [1, .25]]);
-        for (let j = 0; j < 4; j++) figsSvg += p.leaf((tx + px) / 2 + sd * (j * 9 - 12), py - 3 - (j % 2) * 3, rad(sd > 0 ? -120 + j * 20 : -60 - j * 20), 7, 1.5, null, .55);
+        const tx = sd * 146; one += p.bl([[tx, gy], [tx - sd * 2, py + 10], [tx + sd * 1, py - 30]], 4, null, .8, [[0, 1], [1, .5]]);
+        for (let j = 0; j < 12; j++) one += p.leaf(tx + (p.rs() - .5) * 22, py - 30 + (p.rs() - .5) * 16, p.rs() * 2 * PI, 6.4, 1.5, null, .45);
+        one += p.bl([[tx - sd * 1, py + 6], [(tx + px) / 2, py - 2], [px - sd * 10, py + 1]], 1.7, null, .85, [[0, 1], [1, .25]]);
+        for (let j = 0; j < 4; j++) one += p.leaf((tx + px) / 2 + sd * (j * 9 - 12), py - 3 - (j % 2) * 3, rad(sd > 0 ? -120 + j * 20 : -60 - j * 20), 7, 1.5, null, .55);
         x = px; y = py + 1; f.m = -sd;
       }
       if (pose === "swim") { y = k === "dragon" ? gy + 46 : gy + 14; if (k === "dragon") x = 0; }
       const sz = { horse: 1.5, ox: 1.45, tiger: 1.5, deer: 1.45, qilin: 1.45, crane: 1.35, phoenix: 1.4, roc: 1.6, dog: 1.35, fox: 1.35, sheep: 1.35, rooster: 1.45, pheasant: 1.4, bird: 1.35, goose: 1.2, hawk: 1.2, duck: 1.4, owl: 1.4, rabbit: 1.4, monkey: 1.4, squirrel: 1.3, fish: 1.5, turtle: 1.6, frog: 1.6, dragon: 1.5 }[k] || 2.2;
       const ap = pose === "run" || pose === "chase" ? "run" : pose === "leap" ? "leap" : pose === "graze" ? "graze" : pose === "walk" ? "walk" : pose === "crow" ? "crow" : pose === "fly" ? "fly" : pose === "swim" ? "swim" : "stand";
       const a = animal(p, k, ap, x, y, sz * f.s, flip);
-      figsSvg += k === "dragon" && pose === "swim" ? `<g opacity=".42">${a.svg}</g>` : a.svg;
-      if (!["fly"].includes(pose) && k !== "dragon" && pose !== "perch" && pose !== "swim") figsSvg += ground(y, x - 18, x + 18, .3);
+      one += k === "dragon" && pose === "swim" ? `<g opacity=".42">${a.svg}</g>` : a.svg;
+      if (!["fly"].includes(pose) && k !== "dragon" && pose !== "perch" && pose !== "swim") one += ground(y, x - 18, x + 18, .3);
+      emit(f, one);
       return;
     }
     const pose = f.drawPose || f.pose;
@@ -1175,7 +1179,8 @@ function compose(S) {
       else { const r = prop(S, k, f.x - f.m * (18 + j * 8) * sc2, f.y, sc2 * (k === "lamp" ? 1 : .9), f.m); if (r) nearSvg += r.svg; }
     });
     if (f.pose === "write" && !f.near.includes("desk")) nearSvg += prop(S, "paper", f.x + f.m * 14, f.y, s2 / 1.42, f.m).svg;
-    figsSvg += under + nearSvg + fg.svg + hand + over + (f.raised || f.boat || f.pose === "swim" ? "" : ground(f.y, f.x - 20 * (s2 / 1.42), f.x + 20 * (s2 / 1.42), .45));
+    one += under + nearSvg + fg.svg + hand + over + (f.raised || f.boat || f.pose === "swim" ? "" : ground(f.y, f.x - 20 * (s2 / 1.42), f.x + 20 * (s2 / 1.42), .45));
+    emit(f, one);
   });
 
   // 남은 소품: 빈 땅에
@@ -1185,6 +1190,7 @@ function compose(S) {
   rest.forEach((q, j) => { let x = slots[j]; if (x == null) return; if (["horse", "ox", "cart", "boat", "deerp", "tigerp"].includes(q.kind)) x = clamp(x, -124, 124); const boat = q.kind === "boat", r = prop(S, q.kind, x, boat ? gy + 16 : gy, ["horse", "ox"].includes(q.kind) ? 1.3 : boat ? 1.2 : 1.5, -Math.sign(x) || 1); if (r) objs += r.svg + (boat ? "" : ground(gy, x - r.w - 4, x + r.w + 4, .35)); });
 
   const marks = growMarks(S, figs);
+  if (S.tag) return { b: `<g data-part="far">${far}</g><g data-part="ringback">${dc.b}</g>`, f: dc.f, g: `<g data-part="gnd">${gnd}</g><g data-part="objs">${objs}</g>` + figsSvg + `<g data-part="marks" data-ground="${S.markGround ? 1 : 0}">${marks}</g>`, wash: dc.wash };
   return { b: back, f: dc.f, g: gnd + objs + figsSvg + marks, wash: dc.wash };
 }
 
@@ -1342,7 +1348,9 @@ export const ringRadius = (cum, hasMonths = true) => hasMonths ? Math.min(44, 20
 
 /**
  * 격언 그림을 층으로 나눠 돌려준다(강의실 모니터의 붓 칠하기 연출용). drawScene은 이 층을 그대로 이어 붙인다.
- * { open, paper, seen, back(배경) , ring(가운데 원), front(원 둘레 꾸밈), ground(땅 · 소품 · 인물 · 늘어나는 표시), words(표제 · 도장 · 날짜) }
+ * { open, paper, seen, back(배경) , ring(가운데 원), front(원 둘레 꾸밈), ground(땅 · 소품 · 인물 · 늘어나는 표시), words(표제 · 도장 · 날짜), bespoke }
+ * o.tag: 조각마다 표시를 단다(시계 모드에서 따로 옮겨 배치) — back: <g data-part="far|ringback">, ground: <g data-part="gnd|objs|marks"> · 사람/동물마다 <g data-fig="-1|0|1">.
+ *        손그림 여섯 장면(bespoke)에는 표시가 없다. 표시가 없으면 그림은 drawScene과 똑같다.
  */
 export function sceneLayers(e, o = {}) {
   const pal = PALETTE[o.theme === "dark" ? "dark" : "light"];
@@ -1357,7 +1365,7 @@ export function sceneLayers(e, o = {}) {
   const seed = (o.name || "") + "|" + e.id + (months ? "|" + (o.label || "") : "");
   const p = pen(pal, rng(seedOf(seed + "장면")));
   const gy = BESPOKE[e.id] ? R + 40 : R + 46;
-  const S = { p, R, gy, ground: gy, N, ACC, sky: [], e, pose: null, ck: null, wet: false };
+  const S = { p, R, gy, ground: gy, N, ACC, sky: [], e, pose: null, ck: null, wet: false, tag: !!o.tag };
 
   // 종이
   const rp = rng(seedOf(seed + "종이"));
@@ -1385,7 +1393,7 @@ export function sceneLayers(e, o = {}) {
   const title = esc(`${e.label_eum || e.label || ""}`);
   return {
     open: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 -160 320 320" role="img" aria-label="${title}">`,
-    paper, seen, back: sc.b, ring, front: sc.f, ground: sc.g || "", words, R, wash: sc.wash || null,
+    paper, seen, back: sc.b, ring, front: sc.f, ground: sc.g || "", words, R, wash: sc.wash || null, bespoke: !!BESPOKE[e.id],
   };
 }
 

@@ -5,6 +5,7 @@ import { pickMonths, dominantType, TYPES } from "../src/apps/seirocco/gyeokeon/g
 import { gyTimeline, splitSubs, boardMs, growStepMs } from "../src/apps/seirocco/monitor/gyVideo.js";
 import { DEMO_CIRCLES, DEMO_NAMES, DEMO_KINDS } from "../src/apps/seirocco/monitor/demoCircles.js";
 import { fmt12 } from "../src/apps/seirocco/monitor/clock.js";
+import { clockLayout, fitTransform } from "../src/apps/seirocco/monitor/clockLayout.js";
 import { readText, hanjaLeft, voiceCuts, withVoice, parseVoiceName, voiceRate } from "../src/apps/seirocco/monitor/gyVoice.js";
 import { buildScripts, genScript, readme } from "../src/apps/seirocco/monitor/voiceScripts.js";
 import { execFileSync } from "node:child_process";
@@ -88,7 +89,30 @@ let h24 = 0; for (let h = 0; h < 24; h++) { const t = at(h, 30); if (t.h < 1 || 
 ok(h24 === 0, "시는 1~12만");
 ok(at(9, 0).date === "12월 3일 목요일", "날짜 · 요일");
 
-// 6. 목소리: 읽기 원칙 · 컷 = 영상 구간 · 목소리 길이로 구간 늘리기 · 파일 이름 · 내려받기 글
+// 6. 시계 모드 짜임: 1,009개 모두 짜임이 정해지고, 조각 표시를 달아도 그림 내용은 같다
+{
+  const kinds = {}; let tagBad = 0, sameBad = 0, clBad = 0;
+  for (const e of data.entries) {
+    const T = sceneLayers(e, { tag: true }), U = sceneLayers(e);
+    const sides = [...T.ground.matchAll(/data-fig="(-?\d)"/g)].map((m) => +m[1]);
+    const lay = clockLayout(e.id, sides, T.bespoke);
+    kinds[lay.kind] = (kinds[lay.kind] || 0) + 1;
+    if (!T.bespoke) {
+      if (!/data-part="far"/.test(T.back) || !/data-part="ringback"/.test(T.back) || !/data-part="gnd"/.test(T.ground) || !/data-part="marks"/.test(T.ground)) tagBad++;
+      const strip = (x) => x.replace(/<g data-(?:part|fig)="[^"]*"(?: data-(?:ground|raised)="\d")?>/g, "").replace(/<\/g>/g, "");
+      if (strip(T.back + T.ground) !== strip(U.back + U.ground)) sameBad++;
+      if (lay.kind !== "W" && sides.length && !lay.clusters.some((c) => sides.some((sd) => c.sides.includes(sd)))) clBad++;
+    }
+  }
+  ok(Object.keys(kinds).sort().join() === "A,B,C,W" && kinds.W === 6, `짜임 A · B · C · W (${JSON.stringify(kinds)})`);
+  ok(tagBad === 0, `조각 표시(먼 풍경 · 원 꾸밈 · 땅 · 표시) (빠짐 ${tagBad})`);
+  ok(sameBad === 0, `표시를 달아도 그림 내용은 같음 (다름 ${sameBad})`);
+  ok(clBad === 0, `사람 · 동물이 빠짐없이 어느 무리에 (빠짐 ${clBad})`);
+  const tf = fitTransform({ x: -50, y: -100, width: 100, height: 100 }, { x: 0, y: 400, w: 400, h: 400 }, "bl", 6);
+  ok(tf === "translate(200.0 800.0) scale(4.0000)", "무리를 상자 왼아래에 맞춤 " + tf);
+}
+
+// 7. 목소리: 읽기 원칙 · 컷 = 영상 구간 · 목소리 길이로 구간 늘리기 · 파일 이름 · 내려받기 글
 ok(readText('"계발(啓發)"이라는 말') === '"계발"이라는 말' && readText("啓發(계발)이다") === "계발이다", "「계발(啓發)」 · 「啓發(계발)」은 한 번만");
 ok(readText("『논어』 「학이」 편") === "논어 학이 편" && readText("가 … 나") === "가, 나", "책 괄호 빼기 · … 는 쉼");
 let cutBad = 0, leftN = 0, nCuts = 0;
