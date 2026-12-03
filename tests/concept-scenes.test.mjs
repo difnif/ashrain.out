@@ -27,6 +27,7 @@ try {
 import { renderToStaticMarkup } from "react-dom/server";
 import { kit, PALETTE, Paper } from ${F("features/concept-scenes/kit.jsx")};
 import { SCENE_KEYS, loadSceneUnit, hasCodeScene, sceneUnitOf, sceneKeyOf } from ${F("features/concept-scenes/index.js")};
+import { SCENES as M11 } from ${F("features/concept-scenes/m1-1.jsx")};
 import { SCENES as M12 } from ${F("features/concept-scenes/m1-2.jsx")};
 import { SCENES as M21 } from ${F("features/concept-scenes/m2-1.jsx")};
 import { SCENES as M22 } from ${F("features/concept-scenes/m2-2.jsx")};
@@ -34,7 +35,7 @@ import { SCENES as M32 } from ${F("features/concept-scenes/m3-2.jsx")};
 import { SCENES as H12 } from ${F("features/concept-scenes/h1-2.jsx")};
 import { SCENES as H33 } from ${F("features/concept-scenes/h3-3.jsx")};
 import SceneAv, { capRuns } from ${F("components/SceneAv.jsx")};
-export const UNITS = { "m1-2": M12, "m2-1": M21, "m2-2": M22, "m3-2": M32, "h1-2": H12, "h3-3": H33 };
+export const UNITS = { "m1-1": M11, "m1-2": M12, "m2-1": M21, "m2-2": M22, "m3-2": M32, "h1-2": H12, "h3-3": H33 };
 export { SCENE_KEYS, loadSceneUnit, hasCodeScene, sceneUnitOf, sceneKeyOf, capRuns };
 export const frame = (sc, look, t) => renderToStaticMarkup(<svg><Paper C={PALETTE[look]} uid="t" />{sc.draw(t, kit(look, PALETTE[look]))}</svg>);
 export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} look={look} />);
@@ -56,13 +57,13 @@ export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} 
       assert.ok(S, `${u}: 학기 파일 없음`);
       assert.deepEqual(Object.keys(S).sort(), keys.map((k) => `${u}-${k}`).sort(), `${u}: 목록과 SCENES 가 다름`);
       for (const [key, pack] of Object.entries(S)) {
-        assert.match(key, /^[a-z]\d-\d-\d{2}:[a-z]+$/, `${key}: 열쇠 모양`);
+        assert.match(key, /^[a-z]\d-\d-\d{2}:[a-z][a-z0-9]*$/, `${key}: 열쇠 모양`);
         assert.equal(m.sceneUnitOf(key), u);
         for (const look of LOOKS) assert.equal(typeof pack[look]?.draw, "function", `${key}: ${look} 판 없음`);
       }
     }
     assert.ok(m.hasCodeScene("m2-1-07", "g") && m.hasCodeScene("m2-2-05", "pr"));
-    assert.ok(!m.hasCodeScene("m2-1-07", "zz") && !m.hasCodeScene("m1-1-01", "a"));
+    assert.ok(!m.hasCodeScene("m2-1-07", "zz") && !m.hasCodeScene("m1-1-99", "a"));
     assert.equal(m.sceneKeyOf("m2-1-07", "k"), "m2-1-07:k");
   });
 

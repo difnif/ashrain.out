@@ -988,3 +988,145 @@ export function Juicer(d, at, s, o = {}) {
     </g>
   );
 }
+
+/* ══════════ 중1-1 물건 ══════════ */
+/** 보따리 — at = 바닥 가운데, s = 폭, o.tight 0(느슨) ~ 1(꽉 묶임), o.wraps 감긴 실 줄 수 */
+export function Bundle(d, at, s, o = {}) {
+  const { op = 1, tight = 0, wraps = 0, color = "pig:red" } = o;
+  if (op <= 0.001) return null;
+  const k = 1 - 0.3 * tight, w = s * k, h = s * (0.62 - 0.06 * tight);
+  const [x, y] = at;
+  const body = [[x - w * 0.5, y], [x - w * 0.56, y - h * 0.4], [x - w * 0.34, y - h * 0.86], [x, y - h], [x + w * 0.34, y - h * 0.86], [x + w * 0.56, y - h * 0.4], [x + w * 0.5, y]];
+  const knot = [x, y - h - s * 0.06];
+  return (
+    <g opacity={op}>
+      {d.curve(body, { closed: true, fill: color, color: "line", w: 2.4 })}
+      {d.poly([[knot[0] - s * 0.08, knot[1] + s * 0.06], [knot[0] - s * (0.24 - 0.12 * tight), knot[1] - s * 0.12], [knot[0], knot[1]], [knot[0] + s * (0.24 - 0.12 * tight), knot[1] - s * 0.12], [knot[0] + s * 0.08, knot[1] + s * 0.06]], { fill: color, color: "line", w: 2 })}
+      {Array.from({ length: wraps }, (_, i) => { const yy = y - h * (0.25 + 0.5 * (i / Math.max(1, wraps - 1))); const ww = w * (0.52 - 0.1 * Math.abs(i / Math.max(1, wraps - 1) - 0.5)); return <g key={i}>{d.line([[x - ww, yy + 4], [x + ww, yy - 4]], { color: "pig:white", w: 3 })}</g>; })}
+    </g>
+  );
+}
+/** 실 뭉치 — at = 한가운데, s = 지름, o.color */
+export function Yarn(d, at, s, o = {}) {
+  const { op = 1, color = "pig:white" } = o;
+  if (op <= 0.001) return null;
+  const r = s / 2;
+  return (
+    <g opacity={op}>
+      {d.circle(at, r, { fill: color, color: "line", w: 2.2, k: color === "pig:white" ? 0.8 : 0.62 })}
+      {[-0.5, -0.15, 0.2, 0.5].map((v, i) => <g key={i}>{d.curve([[at[0] - r * Math.sqrt(1 - v * v) * 0.92, at[1] + r * v - r * 0.15], [at[0], at[1] + r * v + r * 0.12], [at[0] + r * Math.sqrt(1 - v * v) * 0.92, at[1] + r * v - r * 0.15]], { color: "line", w: 1.4, op: 0.55 })}</g>)}
+      {d.curve([[at[0] + r * 0.7, at[1] + r * 0.5], [at[0] + r * 1.1, at[1] + r * 0.8], [at[0] + r * 1.5, at[1] + r * 0.7]], { color: d.art ? color : "line", w: 2.4 })}
+    </g>
+  );
+}
+/** 부엌칼 — at = 칼끝, len(px), rot 도(0 = 칼끝이 아래, 날이 왼쪽) */
+export function Knife(d, at, len, o = {}) {
+  const { op = 1, rot = 0 } = o;
+  if (op <= 0.001) return null;
+  const M = frame(at, len, rot);
+  return (
+    <g opacity={op}>
+      {d.poly(M.all([[0, 0], [-0.13, -0.08], [-0.13, -0.62], [0.02, -0.62], [0.02, -0.1]]), { fill: "pig:metal", color: "line", w: 2 })}
+      {d.poly(M.all([[-0.1, -0.62], [0.0, -0.62], [0.0, -1], [-0.1, -1]]), { fill: "pig:wood", color: "line", w: 2 })}
+    </g>
+  );
+}
+/** 톱니바퀴 — c 가운데, R 피치 반지름, n 이 수, rot 도, o.mark 표시 이(0번) 색 */
+export function Gear(d, c, R, n, o = {}) {
+  const { op = 1, rot = 0, color = "pig:metal", mark = "pig:red" } = o;
+  if (op <= 0.001) return null;
+  const tooth = Math.PI / n, pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = rad(rot) + (i * 2 * Math.PI) / n;
+    for (const [da, rr] of [[-tooth * 0.55, R - 9], [-tooth * 0.3, R + 9], [tooth * 0.3, R + 9], [tooth * 0.55, R - 9]]) pts.push([c[0] + rr * Math.cos(a + da), c[1] + rr * Math.sin(a + da)]);
+  }
+  const m = [c[0] + R * Math.cos(rad(rot)), c[1] + R * Math.sin(rad(rot))];
+  return (
+    <g opacity={op}>
+      {d.poly(pts, { fill: color, k: 0.5, color: "line", w: 2 })}
+      {d.circle(c, R * 0.45, { color: "line", w: 1.6, op: 0.6 })}
+      {d.circle(c, R * 0.12, { fill: "pig:ochre", color: "line", w: 2, k: 0.6 })}
+      {mark && d.circle(m, 8, { fill: mark, color: "line", w: 1.6, k: 0.8 })}
+    </g>
+  );
+}
+/** 물고기 — at = 몸 가운데, s = 길이, o.face 1 오른쪽 · −1 왼쪽, o.color */
+export function Fish(d, at, s, o = {}) {
+  const { op = 1, face = 1, color = "pig:ochre", label } = o;
+  if (op <= 0.001) return null;
+  const M = (p) => [at[0] + p[0] * s * face, at[1] + p[1] * s];
+  return (
+    <g opacity={op}>
+      {d.poly([[-0.34, 0], [-0.56, -0.2], [-0.56, 0.2]].map(M), { fill: color, color: "line", w: 1.8 })}
+      {d.curve([[-0.38, 0], [-0.1, -0.22], [0.3, -0.16], [0.46, 0], [0.3, 0.16], [-0.1, 0.22]].map(M), { closed: true, fill: color, color: "line", w: 2 })}
+      {d.dot(M([0.28, -0.05]), { r: Math.max(2, s * 0.035), color: d.art ? "ink" : "pig:dark" })}
+      {label && d.label(M([0, 0.02]), label, { size: s * 0.24, color: "ink", halo: true })}
+    </g>
+  );
+}
+/** 악어 머리(옆) — at = 턱 경첩, s = 길이, o.open 0~1 입 벌림, o.face 1 오른쪽으로 벌림 · −1 왼쪽 */
+export function Croc(d, at, s, o = {}) {
+  const { op = 1, open = 0.6, face = 1 } = o;
+  if (op <= 0.001) return null;
+  const a = open * 0.5, M = (p, rr = 0) => { const c = Math.cos(rr), sn = Math.sin(rr); return [at[0] + (p[0] * c - p[1] * sn) * s * face, at[1] + (p[0] * sn * face + p[1] * c) * s]; };
+  const up = [[0, 0], [0.2, -0.16], [0.95, -0.1], [1, -0.02], [0.2, 0.02]].map((p) => M(p, -a * face));
+  const lo = [[0, 0], [0.2, 0.14], [0.92, 0.08], [0.95, 0.0], [0.2, -0.02]].map((p) => M(p, a * face));
+  const teethU = Array.from({ length: 6 }, (_, i) => { const x = 0.3 + i * 0.11; return [M([x, 0.0], -a * face), M([x + 0.04, 0.06], -a * face), M([x + 0.08, 0.0], -a * face)]; });
+  return (
+    <g opacity={op}>
+      {d.poly([[-0.5, -0.18], [0.1, -0.2], [0.1, 0.18], [-0.5, 0.16]].map((p) => M(p)), { fill: "pig:green", color: "line", w: 2.2 })}
+      {d.poly(lo, { fill: "pig:green", color: "line", w: 2.2 })}
+      {d.poly(up, { fill: "pig:green", color: "line", w: 2.2 })}
+      {teethU.map((tt, i) => <g key={i}>{d.poly(tt, { fill: "pig:white", k: 0.85, color: "line", w: 1 })}</g>)}
+      {d.circle(M([0.24, -0.2], -a * face), s * 0.05, { fill: "pig:yellow", color: "line", w: 1.6, k: 0.8 })}
+    </g>
+  );
+}
+/** 돋보기 — at = 유리 가운데, s = 지름, rot 손잡이 방향(도) */
+export function Lens(d, at, s, o = {}) {
+  const { op = 1, rot = 45 } = o;
+  if (op <= 0.001) return null;
+  const a = rad(rot), h0 = [at[0] + (s / 2) * Math.cos(a), at[1] + (s / 2) * Math.sin(a)], h1 = [at[0] + s * 1.15 * Math.cos(a), at[1] + s * 1.15 * Math.sin(a)];
+  return (
+    <g opacity={op}>
+      {d.line([h0, h1], { color: "pig:wood", w: s * 0.12 })}
+      {d.circle(at, s / 2, { fill: "pig:lapis", fo: d.art ? 0.25 : 0.18, color: "line", w: 4 })}
+      <path d={`M${at[0] - s * 0.28} ${at[1] - s * 0.05}A${s * 0.3} ${s * 0.3} 0 0 1 ${at[0] - s * 0.05} ${at[1] - s * 0.28}`} stroke="#fff" strokeOpacity={d.art ? 0.4 : 0.8} strokeWidth={3} fill="none" />
+    </g>
+  );
+}
+/** 수도꼭지 — at = 물 나오는 입, s = 크기, o.flow 0~1 물줄기, o.fall 물줄기 길이(px) */
+export function Faucet(d, at, s, o = {}) {
+  const { op = 1, flow = 0, fall = 120 } = o;
+  if (op <= 0.001) return null;
+  const [x, y] = at;
+  return (
+    <g opacity={op}>
+      {flow > 0 && d.line([[x, y], [x, y + fall]], { color: "pig:lapis", w: 8 * flow, op: 0.8 })}
+      {d.poly([[x - s * 0.9, y - s * 0.62], [x + s * 0.12, y - s * 0.62], [x + s * 0.12, y], [x - s * 0.12, y], [x - s * 0.12, y - s * 0.38], [x - s * 0.9, y - s * 0.38]], { fill: "pig:metal", color: "line", w: 2.4 })}
+      {d.poly([[x - s * 0.5, y - s * 0.62], [x - s * 0.36, y - s * 0.62], [x - s * 0.36, y - s * 0.86], [x - s * 0.5, y - s * 0.86]], { fill: "pig:metal", color: "line", w: 2 })}
+      {d.line([[x - s * 0.66, y - s * 0.9], [x - s * 0.2, y - s * 0.9]], { color: "pig:red", w: 8 })}
+    </g>
+  );
+}
+/** 티셔츠 — at = 한가운데, s = 폭, o.color */
+export function Shirt(d, at, s, o = {}) {
+  const { op = 1, color = "pig:red" } = o;
+  if (op <= 0.001) return null;
+  const M = frame(at, s);
+  return <g opacity={op}>{d.poly(M.all([[-0.18, -0.4], [-0.5, -0.24], [-0.4, -0.04], [-0.28, -0.1], [-0.28, 0.42], [0.28, 0.42], [0.28, -0.1], [0.4, -0.04], [0.5, -0.24], [0.18, -0.4], [0.08, -0.32], [-0.08, -0.32]]), { fill: color, color: "line", w: 2.2 })}</g>;
+}
+/** 바지 — at = 허리 가운데, s = 길이, o.color */
+export function Pants(d, at, s, o = {}) {
+  const { op = 1, color = "pig:lapis" } = o;
+  if (op <= 0.001) return null;
+  const M = frame(at, s);
+  return <g opacity={op}>{d.poly(M.all([[-0.26, 0], [0.26, 0], [0.3, 1], [0.06, 1], [0, 0.3], [-0.06, 1], [-0.3, 1]]), { fill: color, color: "line", w: 2.2 })}</g>;
+}
+/** 작은 모자 — at = 챙 가운데, s = 폭, o.squash 0~1 눌림 */
+export function Hat(d, at, s, o = {}) {
+  const { op = 1, squash = 0, color = "pig:red" } = o;
+  if (op <= 0.001) return null;
+  const [x, y] = at, h = s * 0.55 * (1 - 0.75 * squash);
+  return <g opacity={op}>{d.poly([[x - s * 0.3, y], [x - s * 0.26, y - h], [x + s * 0.26, y - h], [x + s * 0.3, y]], { fill: color, color: "line", w: 2 })}{d.line([[x - s * 0.5, y], [x + s * 0.5, y]], { color: d.art ? color : "line", w: 6 })}</g>;
+}
