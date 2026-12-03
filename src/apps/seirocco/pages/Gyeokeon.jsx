@@ -55,6 +55,7 @@ function MonitorBar() {
         <span className="d-note">{mon.n > 0 ? `${mon.n}대 연결됨` : mon.state === "off" ? "연결 안 됨" : "켜진 모니터 없음"}</span>
         <span className="d-sp" />
         <button className="d-btn" type="button" onClick={open}>모니터 열기</button>
+        <button className="d-btn" type="button" onClick={() => (location.hash = "#/gyvoice")}>녹음 창고</button>
       </div>
       <div className="gk-acts">
         <span className="d-note">재생</span>
