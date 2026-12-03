@@ -667,9 +667,19 @@ PRZ-1 코드 읽기(머리 · 입사광 · 관측 A → AI · 16진 스펙트럼
 - 영상은 파일이 아니라 항목 데이터로 그 자리에서 재생한다(같은 격언이면 같은 영상). 보고서 문장 · 정답률은 교실 화면에 넣지 않는다.
 - 데모 원(`monitor/demoCircles.js`): 흐름 12갈래 × 5명, 씨앗 난수(언제나 같은 60명), 실제 학생 이름 · 기록 아님. 보고서 데이터가 쌓이면 실제 원으로 바꿀 자리.
 
-코드: `src/apps/seirocco/monitor/` — `Monitor.jsx`(화면) · `shows.jsx`(모드) · `parts.jsx`(박자 · 붓 칠하기 · 자라는 원 · 정보판) · `gyVideo.js`(영상 시간표 · 자막 나누기) · `demoCircles.js` · `link.js` · `css.js`.
+- **목소리 · 녹음 모드**(2026-12-03): 조작 막대 「● 녹음 모드」(`#/mon/rec`, 창고에서 `#/mon/rec/<격언>`). 격언마다 컷(표제 → 고사 자막 한 줄씩 → 원문 음 → 뜻 → 아이에게)을 띄워
+  ● 녹음 → ■ 끝 → 「다시」 또는 「이어서」(그 컷 저장 = 완료) · ◀ 이전 컷(지나간 격언까지) · 이 격언 건너뛰기. 마지막 컷까지 이어서 → 그 격언 녹음 완료.
+  읽을 글은 읽기용 글(「계발(啓發)」 · 「啓發(계발)」 → 「계발」 한 번만, 『』「」 빼기, 한자가 남으면 노란 표시). 마이크는 날소리(잡음 제거 · 자동 음량 끔). 키보드: 스페이스 · 엔터 · R · ←.
+- **격언 녹음 창고**(`#/gyvoice`, 더보기 · 격언 도우미 「녹음 창고」): 녹음 완료 · 진행 중 · AI 목소리 목록, 컷마다 듣기 · 지우기 · 다시 녹음하러 가기.
+  「목소리 학습용 내려받기」 → zip(wavs/ · train.list · script_all.tsv 1,009개 대본 · have_rec.txt · check_hanja.tsv · gen_all.py · README.txt) →
+  집 컴퓨터에서 GPT-SoVITS 학습 · `gen_all.py`(api_v2로 out/<격언>__<컷>.mp3) → 「AI 목소리 올리기(폴더)」. 모니터 영상은 컷마다 녹음 → 없으면 AI 목소리를 읽고,
+  구간을 목소리 길이에 맞춘다. 목소리 빠르기는 0.9~1.15배만(나머지는 쉬는 틈), 「소리 켬/끔」, 브라우저가 막으면 「화면을 한 번 눌러 주세요」.
+  DB: `supabase/2026-12_gy_voice.sql`(gy_voice_clips · gy_voice_entries · 비공개 저장 공간 gy-voice/<uid>/…, 본인 것만).
+
+코드: `src/apps/seirocco/monitor/` — `Monitor.jsx`(화면) · `shows.jsx`(모드) · `parts.jsx`(박자 · 붓 칠하기 · 자라는 원 · 정보판) · `gyVideo.js`(영상 시간표 · 자막 나누기) · `demoCircles.js` · `link.js` · `css.js` · `clock.js` ·
+`gyVoice.js`(컷 · 읽기용 글 · 목소리 길이 시간표) · `voiceStore.js`(Supabase) · `record.jsx`(녹음 모드) · `voiceExport.js` · `voiceScripts.js`(내려받기 묶음) · `pages/GyVoice.jsx`(녹음 창고).
 `gyeokeon/gyScene.js`에 `sceneLayers`(그림을 층으로 — drawScene은 이 층을 이어 붙인다, 출력은 그대로) · `drawRing`(원만) · `ringRadius`. `gyeokeon/data.js`(데이터 받기 · 유형 이름 · 색 — 격언 도우미와 같이 씀).
-검산: `node tests/gymonitor.test.mjs` — 12시간제 시계, 1,009개 영상 길이 20~60초 · 자막이 고사를 빠짐없이 · 구간 차례, 데모 60명(이름 · 갈래 · 달 기록 모양 · 아홉 유형 모두), 데모마다 그달 격언, 다 자란 원 = 그림 속 원, 층을 이으면 drawScene과 같음.
+검산: `node tests/gymonitor.test.mjs` — 목소리(읽기 원칙 · 고사 컷 = 영상 자막 · 목소리 길이로 구간 · 파일 이름 · 대본 · gen_all.py 문법), 12시간제 시계, 1,009개 영상 길이 20~60초 · 자막이 고사를 빠짐없이 · 구간 차례, 데모 60명(이름 · 갈래 · 달 기록 모양 · 아홉 유형 모두), 데모마다 그달 격언, 다 자란 원 = 그림 속 원, 층을 이으면 drawScene과 같음.
 
 ### 서고 › 전공 수학 — 분야별 서가 v2 · 움직이는 그림 (시록고 `/seirocco#/seogo/jeon`, 2026-11-27)
 **시록고 서고의 넷째 탭 「전공 수학」**(장서고의 「전공 수학 서가」 줄로도 간다). 대학 전공에서 쓰는 수학을 아주 기초에서부터 깊은 이론까지 — 대학생이 혼자 공부할 수 있게.

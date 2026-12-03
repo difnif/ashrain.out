@@ -6,6 +6,9 @@
 //   모드 4 시계: 큰 시계(12시간제) 둘레로 격언 그림 · 표제 · 뜻(고사 설명 없이)
 //   「위쪽 시계」: 어느 모드든 화면 위쪽에 시계만 작게(켜고 끄기, 기기에 기억). 시계는 언제나 12시간제(오전 · 오후).
 //   모드를 더하려면 shows.jsx의 MODES에 한 줄.
+// 목소리: 격언 영상(모드 2 · 고정한 격언)은 녹음(없으면 AI 목소리)이 있는 컷을 소리 내어 읽는다 — 「소리」 단추로 켜고 끔.
+//   브라우저는 화면을 한 번 누르기 전엔 소리를 막으므로, 막히면 「화면을 한 번 눌러 주세요」가 뜬다.
+// 녹음 모드: #/mon/rec(아직 안 끝난 첫 격언부터) · #/mon/rec/<격언 번호> — record.jsx. 녹음이 끝난 격언은 격언 녹음 창고(#/gyvoice).
 // 격언 도우미에서 「모니터에 띄우기」를 누르면 그 격언이 고정되어 영상 → 정보판을 끝없이 돈다(link.js). 모드 단추나 「고정 풀기」로 돌아온다.
 // 조작 막대는 화면을 누르거나 마우스를 움직이면 잠깐 뜨고 스스로 숨는다. 고른 모드 · 빠르기 · 고정은 이 기기에 기억한다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,8 +16,11 @@ import { loadGyeokeon } from "../gyeokeon/data";
 import { MODES, PinShow, TopClock } from "./shows";
 import { openLink, loadPin, savePin } from "./link";
 import { MON_CSS } from "./css";
+import { loadVoiceIndex } from "./voiceStore";
+import RecordShow from "./record";
 
-const LS = { mode: "seirocco.mon.mode", speed: "seirocco.mon.speed", clock: "seirocco.mon.topclock" };
+const LS = { mode: "seirocco.mon.mode", speed: "seirocco.mon.speed", clock: "seirocco.mon.topclock", voice: "seirocco.mon.voice" };
+const recOf = () => { const m = location.hash.match(/^#\/mon\/rec(?:\/([A-Za-z0-9]+))?/); return m ? { id: m[1] || null } : null; };
 const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* 사생활 모드 */ } };
 const SPEEDS = [[0.75, "느리게"], [1, "보통"], [1.25, "빠르게"]];
@@ -32,6 +38,10 @@ export default function Monitor() {
   const [bar, setBar] = useState(true);
   const [isFs, setIsFs] = useState(false);
   const [peer, setPeer] = useState("local");
+  const [rec, setRec] = useState(recOf);
+  const [voiceOn, setVoiceOn] = useState(() => lsGet(LS.voice, "1") === "1");
+  const [vidx, setVidx] = useState(null);
+  const [blocked, setBlocked] = useState(false);
   const idle = useRef(null);
 
   const load = useCallback(() => { setErr(""); loadGyeokeon().then(setData).catch(() => setErr("격언을 불러오지 못했어요. 「다시」를 눌러 주세요.")); }, []);
@@ -51,6 +61,15 @@ export default function Monitor() {
     });
     return () => link.close();
   }, []);
+
+  // 녹음 모드(주소로 들어오고 나감) · 목소리 색인(녹음 모드에서 나올 때 다시 읽음)
+  useEffect(() => {
+    const on = () => setRec(recOf());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  useEffect(() => { if (!rec) loadVoiceIndex().then(setVidx); }, [rec]);
+  const voice = useMemo(() => ({ idx: vidx, on: voiceOn && !!vidx, onBlocked: () => setBlocked(true) }), [vidx, voiceOn]);
 
   // 화면 꺼짐 방지
   useEffect(() => {
@@ -91,18 +110,20 @@ export default function Monitor() {
   let body;
   if (err) body = <div className="mv-msg"><p>{err}</p><button className="mv-btn" onClick={load}>다시</button></div>;
   else if (!data) body = <div className="mv-msg"><p className="mv-dim">격언을 불러오는 중…</p></div>;
-  else if (pinEntry) body = <PinShow key={"pin" + pin.id + "#" + idx} e={pinEntry} idx={idx} speed={speed} paused={paused} onDone={next} />;
-  else { const Show = cur.Show; body = <Show key={mode + (cur.persistent ? "" : "#" + idx) + "#" + speed} data={data} idx={idx} speed={speed} paused={paused} onDone={next} />; }
-  const showTop = topClock && !(cur.clock && !pinEntry);
+  else if (rec) body = <RecordShow key={"rec" + (rec.id || "")} data={data} startId={rec.id} onExit={() => { if (/^#\/mon\/rec/.test(location.hash)) location.hash = "#/mon"; }} />;
+  else if (pinEntry) body = <PinShow key={"pin" + pin.id + "#" + idx} e={pinEntry} idx={idx} speed={speed} paused={paused} onDone={next} voice={voice} />;
+  else { const Show = cur.Show; body = <Show key={mode + (cur.persistent ? "" : "#" + idx) + "#" + speed} data={data} idx={idx} speed={speed} paused={paused} onDone={next} voice={voice} />; }
+  const showTop = !rec && topClock && !(cur.clock && !pinEntry);
   const toggleTop = () => setTopClock((v) => { lsSet(LS.clock, v ? "0" : "1"); return !v; });
 
   return (
-    <div className={"mv" + (paused ? " mv-paused" : "") + (bar ? "" : " mv-nocursor") + (showTop ? " mv-withclock" : "")} onPointerMove={wake} onPointerDown={wake}>
+    <div className={"mv" + (paused ? " mv-paused" : "") + (bar ? "" : " mv-nocursor") + (showTop ? " mv-withclock" : "")} onPointerMove={wake} onPointerDown={() => { wake(); if (blocked) setBlocked(false); }}>
       <style>{MON_CSS}</style>
       <div className="mv-stage">{body}</div>
       {showTop && <TopClock />}
       {pinEntry && <div className="mv-pinbar">고정 · {pinEntry.label} {pinEntry.label_eum}</div>}
-      <div className={"mv-bar" + (bar ? " on" : "")} onPointerDown={(ev) => ev.stopPropagation()}>
+      {blocked && voiceOn && !rec && <div className="mv-hint">소리를 들으려면 화면을 한 번 눌러 주세요</div>}
+      <div className={"mv-bar" + (bar && !rec ? " on" : "")} onPointerDown={(ev) => ev.stopPropagation()}>
         <div className="mv-modes">
           {MODES.map((m) => (
             <button key={m.key} className={"mv-btn" + (!pinEntry && mode === m.key ? " on" : "")} title={m.desc} onClick={() => pickMode(m.key)}>
@@ -118,6 +139,8 @@ export default function Monitor() {
           {SPEEDS.map(([v, l]) => <button key={v} className={"mv-btn" + (speed === v ? " on" : "")} onClick={() => { setSpeed(v); lsSet(LS.speed, v); }}>{l}</button>)}
         </span>
         <button className={"mv-btn" + (topClock ? " on" : "")} onClick={toggleTop}>위쪽 시계</button>
+        <button className={"mv-btn" + (voiceOn ? " on" : "")} onClick={() => setVoiceOn((v) => { lsSet(LS.voice, v ? "0" : "1"); return !v; })}>{voiceOn ? "소리 켬" : "소리 끔"}</button>
+        <button className="mv-btn" onClick={() => { setPaused(false); location.hash = "#/mon/rec"; }}>● 녹음 모드</button>
         <button className="mv-btn" onClick={fs}>{isFs ? "전체 화면 끄기" : "전체 화면"}</button>
         <span className={"mv-dot " + peer} title={peer === "on" ? "격언 도우미와 연결됨" : peer === "off" ? "연결 안 됨 — 혼자 계속 돌아요" : "연결하는 중"} />
         <button className="mv-btn" onClick={() => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); location.hash = "#/gyeok"; }}>나가기</button>
