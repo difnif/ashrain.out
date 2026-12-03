@@ -1383,8 +1383,8 @@ export function sceneLayers(e, o = {}) {
   // 표제(세로) · 도장 · 날짜
   const lab = [...String(e.label || "")].slice(0, 8), n = lab.length, step = n <= 4 ? 16 : n === 5 ? 14.6 : n === 6 ? 13 : 11.4, fs = n <= 4 ? 13 : n <= 6 ? 12 : 10.6;
   let words = lab.map((ch, u) => `<text x="148" y="${f1(-134 + u * step)}" font-family="${FONT}" font-weight="700" font-size="${fs}" fill="${pal.ink}" fill-opacity=".88" text-anchor="middle">${esc(ch)}</text>`).join("");
-  if (o.name) {
-    const nm = [...String(o.name)].slice(0, 4), y0 = -134 + (n - 1) * step + 8;
+  if (o.name || o.seal) {   // 도장: o.seal(낙관 — 강의실 모니터는 「애쉬래인」)이 있으면 그 글, 없으면 이름
+    const nm = [...String(o.seal || o.name)].slice(0, 4), y0 = -134 + (n - 1) * step + 8;
     words += `<g transform="translate(148 ${f1(y0)})"><rect x="-8" y="0" width="16" height="${nm.length * 10 + 5}" rx="1.5" fill="${pal.ju}"/>` + nm.map((ch, u) => `<text x="0" y="${10 + u * 10}" font-family="${FONT}" font-weight="700" font-size="8" fill="${pal.paper}" text-anchor="middle">${esc(ch)}</text>`).join("") + "</g>";
   }
   if (o.label) words += `<text x="151" y="150" font-family="${FONT}" font-size="8.5" fill="${pal.ink}" fill-opacity=".7" text-anchor="end">${esc(o.label)}${o.nth ? ` · ${esc(o.nth)}번째 달` : ""}</text>`;

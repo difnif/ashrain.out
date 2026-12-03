@@ -71,8 +71,41 @@ export const MON_CSS = `
 .mv-legend{position:absolute;left:0;right:0;bottom:2.6vh;display:flex;flex-wrap:wrap;justify-content:center;gap:.6vh 2vh;font-size:1.9vh;font-family:system-ui,sans-serif}
 .mv-legend i{display:inline-block;width:1.4vh;height:1.4vh;border-radius:50%;margin-right:.6vh;vertical-align:-.15vh}
 
+/* 원(모드 1) v2 — 원 왼쪽 크게, 오른쪽에 설명(소개 → 한 달씩 → 읽는 법 → 마무리) */
+.mv-ringshow2{display:flex;align-items:center;justify-content:center;gap:4vw;padding:0 5vw 5vh}
+.mv-ringshow2.flip{flex-direction:row-reverse}
+.mv-ringshow2 .mv-rbig{position:relative;flex:0 0 min(76vh,46vw);height:min(76vh,46vw);margin-top:0}
+.mv-rpanel2{flex:1;min-width:0;max-width:44vw}
+.mv-seal{position:absolute;right:4%;bottom:6%;transform:scale(.62);transform-origin:bottom right}
+/* 설명 조각 — 들어올 때 살짝 떠오름 */
+.mv-say{animation:mvSay .8s ease-out both}
+@keyframes mvSay{from{opacity:0;transform:translateY(1.6vh);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
+.mv-say>*{margin:0 0 1.6vh}
+.mv-say-tag{display:flex;align-items:center;gap:1.2vh;font-family:system-ui,sans-serif;font-size:1.9vh;color:#6B6157}
+.mv-say-tag span{background:#2A2520;color:#EFE6D2;border-radius:999px;padding:.3vh 1.2vh;font-weight:800;letter-spacing:.1em}
+.mv-say-big{font-size:6vh;font-weight:700;line-height:1.2;letter-spacing:.02em}
+.mv-say-big small{font-size:3vh;font-weight:500;color:#6B6157}
+.mv-say-big.han{font-size:7vh;letter-spacing:.06em}
+.mv-say-sub{font-size:2.6vh;color:#6B6157}
+.mv-say-p{font-size:2.9vh;line-height:1.65;word-break:keep-all}
+.mv-say-row{display:flex;align-items:center;gap:1.6vh;font-size:2.9vh;line-height:1.5;word-break:keep-all}
+.mv-say-row.wrap{flex-wrap:wrap}
+.mv-say-row.num b{font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.mv-say-row.num>b{font-size:4.2vh;min-width:9vh}
+.mv-say-note{font-size:2.2vh;color:#8A5A00;background:#F6E3A8;border-radius:.8vh;padding:.6vh 1.2vh;display:inline-block}
+.mv-say-cnt{display:inline-flex;align-items:center;gap:.8vh;font-size:2.8vh;margin-right:2vh}
+.mv-say-arrow{font-size:2.4vh;color:#A8321F;letter-spacing:.2em}
+.mv-say-arrow::before{content:"↓ "}
+.mv-say-list{list-style:none;padding:0;margin:0;counter-reset:g}
+.mv-say-list li{counter-increment:g;display:grid;grid-template-columns:5vh 1fr;column-gap:1.4vh;margin:0 0 2.2vh;animation:mvSay .8s ease-out both}
+.mv-say-list li::before{content:counter(g);grid-row:span 2;display:flex;align-items:center;justify-content:center;width:4.4vh;height:4.4vh;border-radius:50%;background:#2A2520;color:#EFE6D2;font-family:system-ui,sans-serif;font-weight:800;font-size:2.2vh}
+.mv-say-list b{font-size:3.2vh}
+.mv-say-list span{font-size:2.3vh;color:#6B6157}
+.mv-lines{width:9vh;height:2vh;flex:0 0 9vh}
+
 /* 원 + 격언(모드 3) */
 .mv-card{display:flex;align-items:center;gap:4vw;padding:0 5vw 4vh}
+.mv-card.flip{flex-direction:row-reverse}
 .mv-cpic{flex:0 0 var(--pic);height:var(--pic);border-radius:1.2vh;overflow:hidden;background:#EFE6D2;box-shadow:0 .4vh 2.4vh rgba(60,40,10,.18)}
 .mv-ctext{flex:1;min-width:0}
 .mv-zoom{width:100%;height:100%;transform-origin:50% 50%;transition:transform 2.4s cubic-bezier(.45,0,.2,1)}
@@ -83,27 +116,37 @@ export const MON_CSS = `
 .mv-cgy.on{opacity:1}
 .mv-cgy>p:first-child{font-size:2.2vh;margin:0 0 1vh}
 
-/* 시계(12시간제) — 모드 4: 아주 큰 숫자 + 아래 한 줄, 둘레에 격언 그림 */
+/* 시계(12시간제) — 모드 4 정적 · 5 동적: 숫자의 한가운데가 자리, 날짜 줄은 밑에 매달림 */
 .mv-clockshow{position:absolute;inset:0}
 .mv-cart{position:absolute;inset:0}
 .mv-cart svg{display:block;width:100%;height:100%}
-.mv-cdig{position:absolute;left:50%;top:var(--dcy,40%);transform:translate(-50%,-50%);text-align:center;white-space:nowrap;font-family:system-ui,"Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;z-index:1;pointer-events:none;transition:top 1.4s ease}
-.mv-hm{margin:0;font-size:var(--dig,min(50vh,26vw));font-weight:800;line-height:.9;letter-spacing:-.03em;color:#2A2520;
-  text-shadow:0 0 .03em #EFE6D2,0 0 .07em rgba(239,230,210,.85);transition:font-size 1.4s ease}
-.mv-colon{display:inline-block;margin:0 .01em;transform:translateY(-.06em);transition:opacity .25s}
-.mv-colon.dim{opacity:.35}
-.mv-cinfo{display:inline-block;margin:1.2vh 0 0;padding:.3vh 1.6vh;border-radius:999px;background:rgba(239,230,210,.88);font-size:min(2.9vh,1.6vw);font-weight:600;color:#6B6157;letter-spacing:.14em}
+.mv-cdig{position:absolute;width:0;height:0;z-index:1;pointer-events:none;transition:left 2.8s cubic-bezier(.45,0,.2,1),top 2.8s cubic-bezier(.45,0,.2,1)}
+.mv-cdig-in{position:absolute;left:0;top:0}
+.mv-cdig.drift .mv-cdig-in{animation:mvDriftA 47s ease-in-out infinite alternate}
+.mv-hm{position:absolute;left:0;top:0;transform:translate(-50%,-50%);margin:0;white-space:nowrap;font-family:system-ui,"Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;
+  font-size:var(--dig,min(44vh,23vw));font-weight:800;line-height:.9;letter-spacing:-.03em;color:#2A2520;
+  text-shadow:0 0 .03em #EFE6D2,0 0 .07em rgba(239,230,210,.85);transition:font-size 2.4s ease}
+.mv-cinfo{position:absolute;left:0;top:calc(var(--dig,min(44vh,23vw)) * .5);transform:translateX(-50%);margin:0;white-space:nowrap;padding:.3vh 1.6vh;border-radius:999px;
+  background:rgba(239,230,210,.88);font-family:system-ui,"Noto Sans KR",sans-serif;font-size:min(2.8vh,1.55vw);font-weight:600;color:#6B6157;letter-spacing:.14em;transition:top 2.4s ease}
 .mv-clockgy{position:absolute;inset:0}
-.mv-ktext{position:absolute;z-index:2;opacity:0;transform:translateY(1vh);transition:opacity 1.4s ease,transform 1.4s ease;text-shadow:0 0 .6em #EFE6D2,0 0 1.2em #EFE6D2}
-.mv-ktext.on{opacity:1;transform:none}
-.mv-ktitle{margin:0;display:flex;align-items:baseline;gap:1.4vh;flex-wrap:wrap}
-.mv-ktext[style*="right"] .mv-ktitle{justify-content:flex-end}
-.mv-ktext[style*="center"] .mv-ktitle{justify-content:center}
-.mv-ktitle b{font-size:min(7.2vh,4vw);line-height:1.1;letter-spacing:.05em}
-.mv-ktitle span{font-size:min(2.6vh,1.5vw);color:#6B6157;letter-spacing:.26em}
-.mv-kmean{margin:1vh 0 0;font-size:min(2.5vh,1.45vw);line-height:1.7;color:#3b342c;word-break:keep-all}
-.mv-ktext[data-len="m"] .mv-kmean{font-size:min(2.25vh,1.3vw);line-height:1.6}
-.mv-ktext[data-len="l"] .mv-kmean{font-size:min(2vh,1.15vw);line-height:1.55}
+.mv-ktitle{position:absolute;z-index:2;opacity:0;transform:translateY(1.2vh);transition:opacity 1.4s ease,transform 1.4s ease}
+.mv-ktitle.on{opacity:1;transform:none}
+.mv-ktitle b{display:block;font-size:min(10vh,5.6vw);line-height:1.05;letter-spacing:.06em;color:#2A2520;text-shadow:0 0 .1em #EFE6D2,0 0 .25em #EFE6D2}
+.mv-ktitle span{display:block;margin-top:.9vh;font-size:min(3vh,1.7vw);color:#6B6157;letter-spacing:.32em;text-shadow:0 0 .4em #EFE6D2}
+.mv-kmean{position:absolute;z-index:2;opacity:0;transform:translateY(1.2vh);transition:opacity 1.4s ease .9s,transform 1.4s ease .9s}
+.mv-kmean.on{opacity:1;transform:none}
+.mv-kmean p{display:inline-block;margin:0;padding:1.3vh 2vh;border-radius:1.2vh;background:rgba(239,230,210,.9);box-shadow:0 .2vh 1.6vh rgba(60,40,10,.10);
+  font-size:min(3.3vh,1.85vw);line-height:1.62;font-weight:500;color:#2A2520;word-break:keep-all;text-align:inherit}
+.mv-kmean[data-len="m"] p{font-size:min(2.95vh,1.65vw)}
+.mv-kmean[data-len="l"] p{font-size:min(2.6vh,1.45vw);line-height:1.55}
+.mv-kmean[style*="center"]{display:flex;justify-content:center}
+.mv-drift{animation-timing-function:ease-in-out;animation-iteration-count:infinite;animation-direction:alternate}
+.mv-drift.d1{animation-name:mvDriftB;animation-duration:38s}
+.mv-drift.d2{animation-name:mvDriftC;animation-duration:53s}
+.mv-drift.d3{animation-name:mvDriftB;animation-duration:61s;animation-delay:-20s}
+@keyframes mvDriftA{0%{transform:translate(0,0)}33%{transform:translate(1.8vw,-1.4vh)}66%{transform:translate(-1.4vw,1.2vh)}100%{transform:translate(1vw,1.8vh)}}
+@keyframes mvDriftB{0%{transform:translate(0px,0px)}50%{transform:translate(-26px,14px)}100%{transform:translate(18px,-16px)}}
+@keyframes mvDriftC{0%{transform:translate(0px,0px)}50%{transform:translate(20px,-10px)}100%{transform:translate(-16px,8px)}}
 .mv-topclock{position:absolute;left:50%;top:3.4vh;transform:translateX(-50%);display:flex;align-items:baseline;gap:1.2vh;padding:.6vh 2.4vh;border-radius:999px;
   background:rgba(239,230,210,.86);box-shadow:0 .2vh 1.2vh rgba(60,40,10,.12);font-family:system-ui,"Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;z-index:2}
 .mv-topclock span{font-size:2.6vh;font-weight:700;color:#A8321F;letter-spacing:.12em}
@@ -146,6 +189,21 @@ export const MON_CSS = `
 .mv-btn2:disabled{opacity:.35;cursor:default}
 .mv-rkeys{font-size:1.7vh;margin-top:2vh}
 .mv-hint{position:absolute;left:50%;bottom:3vh;transform:translateX(-50%);font-family:system-ui,sans-serif;font-size:2.2vh;font-weight:700;background:#2A2520;color:#EFE6D2;border-radius:999px;padding:1vh 2.6vh;z-index:4}
+
+/* 느긋한 재생(위쪽 시계 켬) — 그림이 천천히 떠다니고, 격언 영상은 그림이 비켜 서서 고사가 한 줄씩 쌓인다 */
+.mv-calm .mv-ringshow2 .mv-rbig,.mv-calm .mv-cpic,.mv-calm .mv-bpic{animation:mvFloat 26s ease-in-out infinite alternate}
+.mv-calm .mv-calmboard .mv-board{animation:mvFloat 34s ease-in-out infinite alternate}
+@keyframes mvFloat{0%{transform:translate(0,0)}50%{transform:translate(.8vw,-1.2vh)}100%{transform:translate(-.6vw,.8vh)}}
+.mv-video.calm .mv-sub{display:none}
+.mv-video.calm.k-paint .mv-vpic,.mv-video.calm.k-story .mv-vpic,.mv-video.calm.k-kid .mv-vpic{transform:translateX(-22vw) scale(.9)}
+.mv-video.calm.k-story .mv-kb{transform:scale(1.03)}
+.mv-cstory{position:absolute;right:5vw;top:50%;transform:translateY(-50%);width:40vw;max-height:80vh;overflow:hidden}
+.mv-cs-title{margin:0 0 2.4vh;font-size:5.4vh;font-weight:700;letter-spacing:.05em;animation:mvSay 1.2s ease-out both}
+.mv-cs-title small{font-size:2.6vh;color:#6B6157;letter-spacing:.24em;margin-left:1vh}
+.mv-cs-line{margin:0 0 1.8vh;font-size:3vh;line-height:1.65;word-break:keep-all;color:#9a8f80;transition:color 1.2s ease}
+.mv-cs-line.now{color:#2A2520;animation:mvSay 1.2s ease-out both}
+.mv-cs-kidl{margin:0 0 .8vh;font-size:2.2vh;letter-spacing:.3em;color:#A8321F;animation:mvSay 1s ease-out both}
+.mv-cs-kid{margin:0;font-size:4.2vh;line-height:1.55;font-weight:700;word-break:keep-all;animation:mvSay 1.4s .3s ease-out both}
 
 /* 조작 막대 */
 .mv-bar{position:absolute;z-index:5;left:1.6vw;right:1.6vw;top:1.6vh;display:flex;align-items:center;flex-wrap:wrap;gap:.8vh;padding:1vh 1.2vh;border-radius:1.4vh;

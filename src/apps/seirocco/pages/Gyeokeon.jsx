@@ -59,8 +59,8 @@ function MonitorBar() {
       </div>
       <div className="gk-acts">
         <span className="d-note">재생</span>
-        {[["1", "원"], ["2", "격언"], ["3", "원 + 격언"], ["4", "시계"]].map(([k, l]) => <button key={k} className="d-btn" type="button" onClick={() => mon.mode(k)}>{k} {l}</button>)}
-        <button className="d-btn" type="button" onClick={mon.clock}>위쪽 시계 켜기/끄기</button>
+        {[["1", "원"], ["2", "격언"], ["3", "원 + 격언"], ["4", "시계 · 정적"], ["5", "시계 · 동적"]].map(([k, l]) => <button key={k} className="d-btn" type="button" onClick={() => mon.mode(k)}>{k} {l}</button>)}
+        <button className="d-btn" type="button" onClick={mon.clock}>위쪽 시계(느긋한 재생) 켜기/끄기</button>
         {mon.last && <><span className="d-note">고정: {mon.last.label}</span><button className="d-btn" type="button" onClick={mon.unpin}>고정 풀기</button></>}
       </div>
       <p className="d-note" style={{ margin: "6px 0 0" }}>항목을 열고 「모니터에 띄우기」를 누르면 그 격언의 영상 · 그림 · 내용이 모니터에서 계속 돌아요. 같은 계정으로 켠 모니터에만 가요.</p>

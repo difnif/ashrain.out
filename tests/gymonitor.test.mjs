@@ -5,7 +5,7 @@ import { pickMonths, dominantType, TYPES } from "../src/apps/seirocco/gyeokeon/g
 import { gyTimeline, splitSubs, boardMs, growStepMs } from "../src/apps/seirocco/monitor/gyVideo.js";
 import { DEMO_CIRCLES, DEMO_NAMES, DEMO_KINDS } from "../src/apps/seirocco/monitor/demoCircles.js";
 import { fmt12 } from "../src/apps/seirocco/monitor/clock.js";
-import { clockLayout, fitTransform } from "../src/apps/seirocco/monitor/clockLayout.js";
+import { clockLayout, fitTransform, DYN_SPOTS, CENTER } from "../src/apps/seirocco/monitor/clockLayout.js";
 import { readText, hanjaLeft, voiceCuts, withVoice, parseVoiceName, voiceRate } from "../src/apps/seirocco/monitor/gyVoice.js";
 import { buildScripts, genScript, readme } from "../src/apps/seirocco/monitor/voiceScripts.js";
 import { execFileSync } from "node:child_process";
@@ -108,6 +108,19 @@ ok(at(9, 0).date === "12월 3일 목요일", "날짜 · 요일");
   ok(tagBad === 0, `조각 표시(먼 풍경 · 원 꾸밈 · 땅 · 표시) (빠짐 ${tagBad})`);
   ok(sameBad === 0, `표시를 달아도 그림 내용은 같음 (다름 ${sameBad})`);
   ok(clBad === 0, `사람 · 동물이 빠짐없이 어느 무리에 (빠짐 ${clBad})`);
+  // 정적은 숫자가 언제나 화면 한가운데, 동적은 다섯 자리 가운데 하나 · 표제와 뜻은 서로 다른 자리
+  let stBad = 0, dyBad = 0;
+  const spots = new Set();
+  for (const e of data.entries) {
+    const T = sceneLayers(e, { tag: true }), sides = [...T.ground.matchAll(/data-fig="(-?\d)"/g)].map((m) => +m[1]);
+    const st = clockLayout(e.id, sides, T.bespoke, false), dy = clockLayout(e.id, sides, T.bespoke, true);
+    if (st.digits.x !== CENTER.x || st.digits.y !== CENTER.y || JSON.stringify(st.title) === JSON.stringify(st.mean)) stBad++;
+    if (!DYN_SPOTS.some((p) => p.x === dy.digits.x && p.y === dy.digits.y) || !dy.dyn || JSON.stringify(dy.title) === JSON.stringify(dy.mean)) dyBad++;
+    spots.add(dy.digits.x + "," + dy.digits.y);
+  }
+  ok(stBad === 0, `정적: 숫자 가운데 고정 · 표제와 뜻 따로 (어긋남 ${stBad})`);
+  ok(dyBad === 0 && spots.size === DYN_SPOTS.length, `동적: 숫자 자리 ${spots.size}곳 · 표제와 뜻 따로 (어긋남 ${dyBad})`);
+  ok(sceneLayers(data.entries[0], { seal: "애쉬래인" }).words.includes(">애<") && !sceneLayers(data.entries[0]).words.includes(">애<"), "낙관 「애쉬래인」(모니터 그림만)");
   const tf = fitTransform({ x: -50, y: -100, width: 100, height: 100 }, { x: 0, y: 400, w: 400, h: 400 }, "bl", 6);
   ok(tf === "translate(200.0 800.0) scale(4.0000)", "무리를 상자 왼아래에 맞춤 " + tf);
 }
