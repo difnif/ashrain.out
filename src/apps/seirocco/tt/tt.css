@@ -261,6 +261,18 @@
 
 .ap-wrap.tt-wide{max-width:1180px}
 
+/* 전체화면(태블릿) — 시록고 머리 · 역할 · 메뉴를 숨기고 강사도구만 화면 가득 */
+.tt-root .codebox .tt-fullbtn{width:38px;flex:none;display:grid;place-items:center;padding:0;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--sub)}
+.tt-root .codebox .tt-fullbtn:hover{border-color:var(--mute);color:var(--ink)}
+.tt-root .codebox .tt-fullbtn.on{background:var(--ink);border-color:var(--ink);color:#fff}
+html.tt-full,html.tt-full body{background:#f8fafc}
+html.tt-full .ap-wrap.tt-wide{max-width:none;margin:0;padding:0}
+html.tt-full .ap-wrap.tt-wide > :not(.tt-root){display:none !important}
+html.tt-full .tt-root{border:none;border-radius:0;min-height:100vh;min-height:100dvh}
+html.tt-full .tt-root .tabs a{padding:7px 8px}
+html.tt-full .tt-root .codebox input{width:128px}
+html.tt-full .tt-root .top{border-radius:0;padding-top:max(10px,env(safe-area-inset-top));padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+
 /* 교재 기록 — 그대로 둔 날수(14일 노랑 · 30일 빨강) · 기록 적기 · 수업 끝 진도 적기 */
 .tt-root .tag.idle{background:#f1f5f9;color:var(--sub);font-weight:700}
 .tt-root .tag.idle.y{background:#fef3c7;color:#92400e}
