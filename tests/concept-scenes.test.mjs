@@ -1,7 +1,7 @@
 // node tests/concept-scenes.test.mjs — 개념 장면(「움직이는 그림」 · features/concept-scenes) 검산. 실패 시 exit 1.
 // ① 목록(index.js SCENE_KEYS)과 학기 파일의 SCENES 가 같은 씬을 담고, 씬마다 art(다크) · math(라이트) 두 판이 있다.
 // ② 판마다: 제목 · 길이(6~20초) · 자막(0부터 · 차례대로 · 마지막 자막 뒤로 2.4초 이상 머묾 · 너무 길지 않음).
-// ③ 그리기 훑기: 판마다 고른 간격 24곳 + 자막이 바뀌는 때 앞뒤 + 끝 — 오류 · NaN · undefined 없음, 중2 장면에 √ 없음.
+// ③ 그리기 훑기: 판마다 고른 간격 24곳 + 자막이 바뀌는 때 앞뒤 + 끝 — 오류 · NaN · undefined 없음, 중1 · 중2 장면에 √ 없음.
 // ④ 재생 카드(components/SceneAv.jsx)가 두 그림체로 그려지고(제목 · 첫 자막 · 진행 막대 눈금), 자막 기울임은 변수 글자만.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -27,10 +27,12 @@ try {
 import { renderToStaticMarkup } from "react-dom/server";
 import { kit, PALETTE, Paper } from ${F("features/concept-scenes/kit.jsx")};
 import { SCENE_KEYS, loadSceneUnit, hasCodeScene, sceneUnitOf, sceneKeyOf } from ${F("features/concept-scenes/index.js")};
+import { SCENES as M12 } from ${F("features/concept-scenes/m1-2.jsx")};
 import { SCENES as M21 } from ${F("features/concept-scenes/m2-1.jsx")};
 import { SCENES as M22 } from ${F("features/concept-scenes/m2-2.jsx")};
+import { SCENES as M32 } from ${F("features/concept-scenes/m3-2.jsx")};
 import SceneAv, { capRuns } from ${F("components/SceneAv.jsx")};
-export const UNITS = { "m2-1": M21, "m2-2": M22 };
+export const UNITS = { "m1-2": M12, "m2-1": M21, "m2-2": M22, "m3-2": M32 };
 export { SCENE_KEYS, loadSceneUnit, hasCodeScene, sceneUnitOf, sceneKeyOf, capRuns };
 export const frame = (sc, look, t) => renderToStaticMarkup(<svg><Paper C={PALETTE[look]} uid="t" />{sc.draw(t, kit(look, PALETTE[look]))}</svg>);
 export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} look={look} />);
@@ -75,7 +77,7 @@ export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} 
     }
   });
 
-  await test("그리기 훑기: 판마다 고른 간격 24곳 + 자막 바뀌는 때 앞뒤 + 끝 — 오류 · NaN 없음 · 중2 장면에 √ 없음", () => {
+  await test("그리기 훑기: 판마다 고른 간격 24곳 + 자막 바뀌는 때 앞뒤 + 끝 — 오류 · NaN 없음 · 중1 · 중2 장면에 √ 없음", () => {
     let cnt = 0;
     for (const [u, S] of Object.entries(m.UNITS)) for (const [key, pack] of Object.entries(S)) for (const look of LOOKS) {
       const sc = pack[look];
@@ -88,7 +90,7 @@ export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} 
         cnt++;
         assert.ok(!BAD.test(s), `${key} ${look} t=${t}: ${bad(s)}`);
         assert.ok(s.length > 400, `${key} ${look} t=${t}: 그림이 비었음`);
-        if (u.startsWith("m2")) assert.ok(!s.includes("√"), `${key} ${look} t=${t}: 중2 장면에 √`);
+        if (/^m[12]/.test(u)) assert.ok(!s.includes("√"), `${key} ${look} t=${t}: 중1 · 중2 장면에 √`);
       }
     }
     assert.ok(cnt > 2000, `훑은 순간 ${cnt}`);
