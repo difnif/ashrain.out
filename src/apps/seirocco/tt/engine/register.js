@@ -15,6 +15,9 @@ const validCode = (c) => { c = [...String(c || "").toUpperCase()].filter((ch) =>
 const DRAFTS = new Map();
 let dseq = 0;
 const urlCache = new Map();
+// 초안 안의 파일(문항 그림 등) 바이트 · 초안 버리기 — 공장 시드가 PDF 문항 그림을 가져갈 때
+export function draftFile(id, rel) { const d = DRAFTS.get(id); return d ? d.files.get(rel) || null : null; }
+export function dropDraft(id) { DRAFTS.delete(id); }
 export function draftUrl(rel) {
   if (urlCache.has(rel)) return urlCache.get(rel);
   const m = /^_draft\/([^/]+)\/(.+)$/.exec(rel);

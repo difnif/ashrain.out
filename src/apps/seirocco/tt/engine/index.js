@@ -2,7 +2,7 @@
 import { openPdf, renderClip, canvas, toBlob, imgToCanvas, pageSpans, rowsText, imgHash } from "./base";
 import { parse as parseMathflat } from "./mathflat";
 export { convert, convertPeek, wrongMake } from "./print";
-export { registerAnalyze, registerCommit, libraryDraft, libraryAuto, draftUrl, partsInSheet, itemBoxes } from "./register";
+export { registerAnalyze, registerCommit, libraryDraft, libraryAuto, draftUrl, draftFile, dropDraft, partsInSheet, itemBoxes } from "./register";
 export { exportPrints, exportTranscribe, exportAnalysis, importTranscripts, exportBookPack } from "./exports";
 export { gradingPdf, studentPdf, stampNames, mergeScans } from "./reports";
 import { attachAnswer as attach } from "./register";
