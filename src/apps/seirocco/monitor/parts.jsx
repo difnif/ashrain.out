@@ -2,7 +2,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { drawRing, drawScene } from "../gyeokeon/gyScene";
 import { dominantType } from "../gyeokeon/gyPick";
-import { TY } from "../gyeokeon/data";
+import { TY, SEAL } from "../gyeokeon/data";
 
 /**
  * 박자: durs[i]ms씩 차례로 넘어가고 끝나면 onDone. 멈추면 남은 시간을 기억했다가 이어 간다.
@@ -80,7 +80,17 @@ export function MonthLine({ m }) {
   );
 }
 
-/** 이름 도장(세로, 주홍) */
+/** 원의 선 모양 본보기(관측자): 실선 P · 끊은 선 O/AI · 점선 E */
+export function LineSample({ who }) {
+  const dash = who === "P" ? "" : who === "E" ? "0.6 5" : "7 4";
+  return (
+    <svg className="mv-lines" viewBox="0 0 64 12" aria-hidden="true">
+      <path d="M3 6 Q 20 1 32 6 T 61 6" fill="none" stroke="#2A2520" strokeWidth={who === "P" ? 3 : who === "E" ? 2.4 : 2.6} strokeLinecap="round" strokeDasharray={dash || undefined} />
+    </svg>
+  );
+}
+
+/** 도장(세로, 주홍) — 강의실 모니터의 낙관은 「애쉬래인」 */
 export function Stamp({ name }) {
   return <span className="mv-stamp">{[...String(name || "")].slice(0, 4).map((c, i) => <b key={i}>{c}</b>)}</span>;
 }
@@ -99,7 +109,7 @@ export function RingLegend() {
 
 /** 격언 정보판 — 격언 도우미에서 항목을 열면 나오는 것(그림 · 표제 · 음 · 출전 · 고사 · 아이에게 · 원문 · 음 · 뜻) */
 export function Board({ e, svg, pinned }) {
-  const pic = useMemo(() => svg || drawScene(e), [e, svg]);
+  const pic = useMemo(() => svg || drawScene(e, { seal: SEAL }), [e, svg]);
   return (
     <div className="mv-board">
       <div className="mv-bpic"><div className="mv-svg" dangerouslySetInnerHTML={{ __html: pic }} /></div>

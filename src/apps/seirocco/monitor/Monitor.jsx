@@ -4,7 +4,9 @@
 //   모드 2 격언: 격언 영상(표제 → 붓 그림 → 고사 자막 → 원문 · 뜻 → 아이에게) → 정보판(그림 · 격언 도우미 내용)
 //   모드 3 원 + 격언: 원이 자라고 → 그 아이 그달의 격언 그림이 원 둘레에 그려진다
 //   모드 4 시계: 큰 시계(12시간제) 둘레로 격언 그림 · 표제 · 뜻(고사 설명 없이)
-//   「위쪽 시계」: 어느 모드든 화면 위쪽에 시계만 작게(켜고 끄기, 기기에 기억). 시계는 언제나 12시간제(오전 · 오후).
+//   모드 5 시계 · 동적: 숫자 자리가 격언마다 옮겨 가고 숫자 · 원 · 사람이 천천히 떠다님(모드 4는 가운데 고정)
+//   「위쪽 시계」: 위쪽에 시계를 작게 두고 「느긋한 재생」 — 박자를 0.6배로 늦추고, 발표하듯 그림과 설명을 옮겨 가며 보여 준다
+//   (격언 영상은 그림이 비켜 서고 고사가 한 줄씩 쌓임, 원 · 원+격언은 격언마다 좌우를 바꾸고 그림이 떠다님). 시계는 언제나 12시간제(오전 · 오후).
 //   모드를 더하려면 shows.jsx의 MODES에 한 줄.
 // 목소리: 격언 영상(모드 2 · 고정한 격언)은 녹음(없으면 AI 목소리)이 있는 컷을 소리 내어 읽는다 — 「소리」 단추로 켜고 끔.
 //   브라우저는 화면을 한 번 누르기 전엔 소리를 막으므로, 막히면 「화면을 한 번 눌러 주세요」가 뜬다.
@@ -107,17 +109,20 @@ export default function Monitor() {
     try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { /* 지원 안 함 */ }
   };
 
+  // 위쪽 시계를 켜면 「느긋한 재생」: 모든 박자를 늦추고(0.6배) 발표하듯 배치를 옮겨 가며 설명한다
+  const calm = !rec && topClock && !(cur.clock && !pinEntry);
+  const eff = calm ? speed * 0.6 : speed;
   let body;
   if (err) body = <div className="mv-msg"><p>{err}</p><button className="mv-btn" onClick={load}>다시</button></div>;
   else if (!data) body = <div className="mv-msg"><p className="mv-dim">격언을 불러오는 중…</p></div>;
   else if (rec) body = <RecordShow key={"rec" + (rec.id || "")} data={data} startId={rec.id} onExit={() => { if (/^#\/mon\/rec/.test(location.hash)) location.hash = "#/mon"; }} />;
-  else if (pinEntry) body = <PinShow key={"pin" + pin.id + "#" + idx} e={pinEntry} idx={idx} speed={speed} paused={paused} onDone={next} voice={voice} />;
-  else { const Show = cur.Show; body = <Show key={mode + (cur.persistent ? "" : "#" + idx) + "#" + speed} data={data} idx={idx} speed={speed} paused={paused} onDone={next} voice={voice} />; }
-  const showTop = !rec && topClock && !(cur.clock && !pinEntry);
+  else if (pinEntry) body = <PinShow key={"pin" + pin.id + "#" + idx + "#" + calm} e={pinEntry} idx={idx} speed={eff} paused={paused} onDone={next} voice={voice} calm={calm} />;
+  else { const Show = cur.Show; body = <Show key={mode + (cur.persistent ? "" : "#" + idx) + "#" + eff} data={data} idx={idx} speed={eff} paused={paused} onDone={next} voice={voice} calm={calm} />; }
+  const showTop = calm;
   const toggleTop = () => setTopClock((v) => { lsSet(LS.clock, v ? "0" : "1"); return !v; });
 
   return (
-    <div className={"mv" + (paused ? " mv-paused" : "") + (bar ? "" : " mv-nocursor") + (showTop ? " mv-withclock" : "")} onPointerMove={wake} onPointerDown={() => { wake(); if (blocked) setBlocked(false); }}>
+    <div className={"mv" + (paused ? " mv-paused" : "") + (bar ? "" : " mv-nocursor") + (showTop ? " mv-withclock mv-calm" : "")} onPointerMove={wake} onPointerDown={() => { wake(); if (blocked) setBlocked(false); }}>
       <style>{MON_CSS}</style>
       <div className="mv-stage">{body}</div>
       {showTop && <TopClock />}

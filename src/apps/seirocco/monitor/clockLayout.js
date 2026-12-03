@@ -1,50 +1,72 @@
-// 시록고 · 강의실 모니터 — 시계 모드(모드 4)의 화면 짜임 (순수 함수, 시험: tests/gymonitor.test.mjs)
+// 시록고 · 강의실 모니터 — 시계 모드의 화면 짜임 (순수 함수, 시험: tests/gymonitor.test.mjs)
 // 격언 그림을 카드 한 장으로 따로 두지 않고, 큰 시계 둘레 여백에 풀어 놓는다.
-//   원(과 원 꾸밈 · 원 둘레 표시)은 숫자 뒤에 크게 걸치고, 사람 · 동물은 숫자 옆이나 아래 구석에 크게,
-//   먼 풍경(산 · 구름 · 나무 · 집)과 땅은 화면 아래로 옅게 펼친다. 표제 · 음 · 뜻은 남은 여백에 — 화면의 무게 중심을 거스르지 않게.
-// 화면 좌표는 1600 × 900(16:9). 상자는 { x, y, w, h }(화면 좌표), anchor: 'bl' 왼아래 · 'br' 오른아래 · 'bc' 가운데 아래.
-//   짜임 4가지:
-//   A  원 오른위(숫자 뒤) · 사람 왼아래 크게 · 글 오른아래
-//   C  원 아주 크게 왼위에 걸침 · 사람 오른아래 크게(원 쪽을 보게 뒤집음) · 글 왼아래
-//   B  사람이 양쪽에 있을 때: 원 가운데 위(해가 떠오르듯 숫자 뒤) · 왼쪽 사람은 왼쪽, 오른쪽 사람은 오른쪽 · 글 가운데 아래
-//   W  손그림 여섯 장면: 그림 전체를 왼아래 크게 · 글 오른아래
+//   원(과 원 꾸밈 · 둘레 표시)은 숫자 뒤에 크게 걸치고, 사람 · 동물은 구석에 크게(원 쪽을 보게),
+//   먼 풍경 · 땅은 화면 아래로 옅게. 표제(사자성어)는 크게 따로, 뜻은 따로 조금 크게 — 떨어뜨려 놓는다.
+// 화면 좌표 1600 × 900(16:9). 숫자 자리 digits = { x, y }(숫자의 한가운데), 글 자리는 화면 비율(left/right/top/bottom).
+//
+// 정적(dyn = false) — 숫자는 언제나 화면 한가운데에 고정.
+//   A 원 오른위 · 사람 왼아래 · 표제 왼위 · 뜻 가운데 아래    C 원 왼위 · 사람 오른아래 · 표제 오른위 · 뜻 가운데 아래
+//   B 사람이 양쪽: 원은 숫자 뒤 가운데 · 사람 양옆 아래 · 표제 왼위 · 뜻 오른위
+//   W 손그림 여섯 장면: 그림 통째로 왼아래 · 표제 왼위 · 뜻 오른아래
+// 동적(dyn = true) — 격언마다 숫자 자리가 바뀌고(다섯 곳), 숫자 · 원 · 사람이 저마다 천천히 떠다닌다.
+//   원은 숫자의 바깥 위쪽에, 사람은 숫자 반대쪽 아래 구석에, 표제 · 뜻은 남은 두 구석에.
 
 export const VW = 1600, VH = 900;
+export const CENTER = { x: 800, y: 450 };
+export const DYN_SPOTS = [{ x: 560, y: 335 }, { x: 1040, y: 335 }, { x: 600, y: 565 }, { x: 1000, y: 565 }, { x: 800, y: 320 }];
 
 const fnv = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 
-/** sides: 그림 속 사람 · 동물의 자리 목록(-1 왼 · 0 아래 · 1 오른), bespoke: 손그림 장면 */
-export function clockLayout(id, sides = [], bespoke = false) {
+const SIZE_STATIC = "min(44vh, 23vw)", SIZE_DYN = "min(36vh, 19vw)";
+
+/** sides: 그림 속 사람 · 동물 자리(-1 왼 · 0 아래 · 1 오른), bespoke: 손그림 장면, dyn: 동적 */
+export function clockLayout(id, sides = [], bespoke = false, dyn = false) {
   const L = sides.includes(-1), Rt = sides.includes(1);
+  const from = Rt && !L ? 1 : -1;              // 사람이 원래 서 있던 쪽(한쪽뿐일 때)
+  if (dyn) return dynLayout(id, from, bespoke);
+  const digits = { ...CENTER, size: SIZE_STATIC };
   if (bespoke) {
-    return { kind: "W", digits: { cy: 0.4, size: "min(48vh, 25vw)" },
-      whole: { x: 30, y: 300, w: 620, h: 590, anchor: "bl" },
-      text: { right: 0.04, bottom: 0.06, width: 0.3, align: "right" } };
+    return { kind: "W", digits, whole: { x: 20, y: 470, w: 520, h: 420, anchor: "bl" },
+      title: { left: 0.04, top: 0.06, align: "left" }, mean: { right: 0.04, bottom: 0.05, width: 0.3, align: "right" } };
   }
   if (L && Rt) {
-    return { kind: "B", digits: { cy: 0.4, size: "min(44vh, 23vw)" },
-      ring: { cx: 800, cy: 305, r: 232 },
+    return { kind: "B", digits, ring: { cx: 800, cy: 450, r: 250 },
       clusters: [
-        { sides: [-1, 0], box: { x: 20, y: 380, w: 330, h: 510 }, anchor: "bl", mirror: false },
-        { sides: [1], box: { x: 1250, y: 380, w: 330, h: 510 }, anchor: "br", mirror: false },
+        { sides: [-1, 0], box: { x: 20, y: 520, w: 330, h: 370 }, anchor: "bl", mirror: false },
+        { sides: [1], box: { x: 1250, y: 520, w: 330, h: 370 }, anchor: "br", mirror: false },
       ],
-      text: { left: 0.28, bottom: 0.04, width: 0.44, align: "center" } };
+      title: { left: 0.035, top: 0.05, align: "left" }, mean: { right: 0.035, top: 0.06, width: 0.27, align: "right" } };
   }
-  // 한쪽에만(대부분 왼쪽) — 번호로 A · C를 번갈아
-  const from = Rt ? 1 : -1;                     // 사람이 원래 서 있던 쪽
-  const pickC = fnv(id) % 2 === 1;
-  if (!pickC) {
-    // A: 사람 왼아래(오른쪽에 있던 사람이면 뒤집어 원 쪽을 보게)
-    return { kind: "A", digits: { cy: 0.4, size: "min(50vh, 26vw)" },
-      ring: { cx: 1090, cy: 265, r: 290 },
-      clusters: [{ sides: [-1, 0, 1], box: { x: 18, y: 430, w: 470, h: 460 }, anchor: "bl", mirror: from === 1 }],
-      text: { right: 0.035, bottom: 0.05, width: 0.3, align: "right" } };
+  if (fnv(id) % 2 === 0) {
+    return { kind: "A", digits, ring: { cx: 1170, cy: 250, r: 235 },
+      clusters: [{ sides: [-1, 0, 1], box: { x: 18, y: 500, w: 440, h: 390 }, anchor: "bl", mirror: from === 1 }],
+      title: { left: 0.04, top: 0.06, align: "left" }, mean: { left: 0.27, bottom: 0.035, width: 0.46, align: "center" } };
   }
-  // C: 원 아주 크게 왼위, 사람 오른아래(왼쪽에 있던 사람이면 뒤집어 원 쪽을 보게)
-  return { kind: "C", digits: { cy: 0.42, size: "min(50vh, 26vw)" },
-    ring: { cx: 290, cy: 270, r: 300 },
-    clusters: [{ sides: [-1, 0, 1], box: { x: 1110, y: 430, w: 470, h: 460 }, anchor: "br", mirror: from === -1 }],
-    text: { left: 0.035, bottom: 0.05, width: 0.3, align: "left" } };
+  return { kind: "C", digits, ring: { cx: 430, cy: 250, r: 235 },
+    clusters: [{ sides: [-1, 0, 1], box: { x: 1142, y: 500, w: 440, h: 390 }, anchor: "br", mirror: from === -1 }],
+    title: { right: 0.04, top: 0.06, align: "right" }, mean: { left: 0.27, bottom: 0.035, width: 0.46, align: "center" } };
+}
+
+function dynLayout(id, from, bespoke) {
+  const spot = DYN_SPOTS[fnv("dyn|" + id) % DYN_SPOTS.length];
+  const digits = { ...spot, size: SIZE_DYN };
+  const hx = spot.x < 800 ? -1 : spot.x > 800 ? 1 : 0, up = spot.y < 450;
+  const out = hx === 0 ? 1 : hx;                                  // 원은 숫자의 바깥쪽 위로
+  const ring = up ? { cx: spot.x + out * 250, cy: spot.y - 120, r: 220 } : { cx: spot.x + out * 230, cy: spot.y - 250, r: 210 };
+  ring.cx = Math.max(250, Math.min(1350, ring.cx));
+  const figSide = hx === 0 ? -1 : -hx;                              // 사람은 숫자 반대쪽 아래 구석
+  const box = figSide < 0 ? { x: 18, y: 480, w: 440, h: 410 } : { x: 1142, y: 480, w: 440, h: 410 };
+  const anchor = figSide < 0 ? "bl" : "br";
+  const mirror = figSide !== from;                                  // 원래 반대쪽에 서 있던 사람이면 뒤집어 원 쪽을 보게
+  // 글: 표제는 원 반대쪽 위, 뜻은 남은 구석
+  const tSide = -out;
+  const title = tSide < 0 ? { left: 0.04, top: 0.05, align: "left" } : { right: 0.04, top: 0.05, align: "right" };
+  // 숫자가 위면 뜻은 사람 반대쪽 아래 구석, 숫자가 아래면 뜻은 표제 밑(원이 없는 쪽 위)
+  const mean = up
+    ? (figSide < 0 ? { right: 0.04, bottom: 0.06, width: 0.3, align: "right" } : { left: 0.04, bottom: 0.06, width: 0.3, align: "left" })
+    : (tSide < 0 ? { left: 0.04, top: 0.25, width: 0.3, align: "left" } : { right: 0.04, top: 0.25, width: 0.3, align: "right" });
+  if (bespoke) return { kind: "W", dyn: true, digits, whole: { ...box, y: 470, h: 420, anchor }, title, mean };
+  return { kind: "D", dyn: true, digits, ring, clusters: [{ sides: [-1, 0, 1], box, anchor, mirror }], title, mean };
 }
 
 /** 상자에 맞추기: bbox(그림 좌표) → transform(화면 좌표). 너무 크게 키우지 않는다(maxScale) */
