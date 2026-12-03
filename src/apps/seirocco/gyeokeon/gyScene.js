@@ -239,7 +239,7 @@ function figure(p, pose, x, y, s, flip, opt) {
   let o = "";
   if (f.far) o += p.bl(f.far.map(T), 1.05 * s, null, .85);
   (f.legs || []).forEach((l) => { o += p.bl(l.map(T), 1.25 * s, null, .9); const e = l[l.length - 1]; o += p.bl([T(e), T([e[0] + 2.4, e[1] + .3])], 1.1 * s, null, .9, [[0, 1], [1, .6]]); });
-  o += p.shape(f.body.map(T), "paper", 1, .85 * s);
+  o += p.shape(f.body.map(T), opt.robe || "paper", 1, .85 * s);
   if (opt.back) o += opt.back(T, m, f);
   o += p.bl(f.near.map(T), 1.15 * s, null, .92);
   const [hx, hy] = T(f.head), hr = 4.2 * s;
@@ -1421,3 +1421,6 @@ export function sceneInfo(e) {
   return { circle: circleKind(sc.circle).kind, figures: (sc.figures || []).map((f) => ({ ...whoOf(f.who), pose: f.pose })), props: (sc.props || []).map((q) => propKind(q)?.kind || null), bespoke: !!BESPOKE[e.id] };
 }
 export const _internal = { POSE, FIG, genPose, figure, pen, rng, seedOf, whoOf, hat, animal, prop };
+
+/** 붓 도구 묶음 — 강의실 모니터 서막(『중용』 23장 움직이는 그림)이 같은 붓으로 그리려고 쓴다. */
+export const BRUSH = { pen, figure, genPose, POSE, hat, tree, hills, mountains, cloud, rng, seedOf, ik, LINE, TAPER, EVEN, SOFT, DAB };

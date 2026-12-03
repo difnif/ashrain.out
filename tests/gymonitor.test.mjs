@@ -8,7 +8,7 @@ import { fmt12 } from "../src/apps/seirocco/monitor/clock.js";
 import { clockLayout, fitTransform, DYN_SPOTS, CENTER } from "../src/apps/seirocco/monitor/clockLayout.js";
 import { readText, hanjaLeft, voiceCuts, withVoice, parseVoiceName, voiceRate } from "../src/apps/seirocco/monitor/gyVoice.js";
 import { buildScripts, genScript, readme } from "../src/apps/seirocco/monitor/voiceScripts.js";
-import { JY23, JY23_HAN, jyEntry, jyTimeline } from "../src/apps/seirocco/monitor/jungyong23.js";
+import { frameAt, SUBS, SCENES, FILM_TOTAL, FILM_END } from "../src/apps/seirocco/monitor/jyFilm.js";
 import { execFileSync } from "node:child_process";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -162,17 +162,24 @@ ok(JSON.stringify(parseVoiceName("out/LY37__story-2.mp3")) === JSON.stringify({ 
   ok(readme(null, 0).includes("3~10초") && readme({ name: "a.wav", text: "가", d: 5 }, 3).includes("a.wav"), "README");
 }
 
-// 서막 · 『중용』 23장
-ok(JY23.length === 9, "중용 23장 아홉 구절");
-ok(strip(JY23.map((c) => c.han).join("")) === strip(JY23_HAN), "구절 한문을 이으면 23장 원문");
-ok(JY23[0].ko === "작은 일도 무시하지 않고 최선을 다해야 한다." && JY23[8].ko === "그러니 오로지 이 세상에서 지극히 정성을 다하는 자만이 나와 세상을 변화시킬 수 있는 것이다.", "첫 문장 · 끝 문장은 선생님 글 그대로");
-ok(JY23.some((c) => c.gloss && c.gloss[0] === "생육된다" && c.gloss[1] === "자라난다" && c.ko.includes("생육된다")), "「생육된다」 아래 (자라난다)");
+// 서막 · 『중용』 23장 움직이는 그림
+ok(SUBS[0].ko === "작은 일도 무시하지 않고 최선을 다해야 한다." && SUBS.at(-1).ko === "나와 세상을 변화시킬 수 있는 것이다.", "첫 자막 · 끝 자막은 선생님 글");
+ok(SUBS.length === 10 && strip(SUBS.map((x) => x.han).join("")) === strip("其次致曲 曲能有誠 誠則形 形則著 著則明 明則動 動則變 變則化 唯天下至誠爲能化"), "자막 한문을 이으면 23장 원문");
+ok(SUBS.some((x) => x.gloss?.[0] === "생육된다" && x.gloss[1] === "자라난다" && x.ko.includes("생육된다")), "「생육된다」 아래 (자라난다)");
+ok(SUBS.every((x, i) => x.at < x.to && (!i || SUBS[i - 1].to <= x.at)) && SCENES.every((x, i) => !i || SCENES[i - 1][1] < x[1]), "자막 · 장면 차례가 겹치지 않음");
+ok(FILM_END.han === "曲能有誠" && FILM_END.at < FILM_TOTAL && FILM_TOTAL > 240000, `끝은 曲能有誠 (${Math.round(FILM_TOTAL / 1000)}초)`);
 {
-  let bad = 0;
-  JY23.forEach((c, i) => { const svg = drawScene(jyEntry(c, i), { seal: "애쉬래인" }); if (!svg || /NaN|undefined/.test(svg)) bad++; });
-  ok(bad === 0, `구절 그림 아홉 장 모두 그려짐 (문제 ${bad})`);
-  const sum = (a) => a.reduce((n, x) => n + x.dur, 0), t1 = jyTimeline(1), tf = jyTimeline(0.6);
-  ok(t1.length === 11 && t1[0].k === "open" && t1[10].k === "full" && sum(t1) > 80000 && sum(t1) < 140000 && sum(tf) > sum(t1), `서막 시간표 (${Math.round(sum(t1) / 1000)}초)`);
+  let bad = 0, slow = 0, n = 0, prev = "", same = 0;
+  for (let t = 0; t <= FILM_TOTAL; t += 1000) {
+    const a = Date.now(), f = frameAt(t), ms = Date.now() - a; n++;
+    if (!f.svg.startsWith("<svg") || /NaN|undefined|Infinity/.test(f.svg)) bad++;
+    if (ms > 80) slow++;
+    if (f.svg === prev) same++; prev = f.svg;
+  }
+  ok(bad === 0, `모든 순간이 그려짐 (${n}장 중 문제 ${bad})`);
+  ok(slow <= 2, `한 장 그리는 시간 (느린 장 ${slow})`);
+  ok(same < 3, `그림이 멈추지 않고 움직임 (같은 장 ${same})`);
+  ok(frameAt(10000).sub?.han === "其次致曲" && frameAt(160000).sub === null && frameAt(300000).end && frameAt(2000).title, "때에 맞는 자막 · 제목 · 끝");
 }
 
 console.log(fail ? `실패 ${fail} · 통과 ${pass}` : `통과 ${pass}`);
