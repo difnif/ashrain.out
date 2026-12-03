@@ -30,8 +30,9 @@ import { SCENE_KEYS, loadSceneUnit, hasCodeScene, sceneUnitOf, sceneKeyOf } from
 import { SCENES as M12 } from ${F("features/concept-scenes/m1-2.jsx")};
 import { SCENES as M21 } from ${F("features/concept-scenes/m2-1.jsx")};
 import { SCENES as M22 } from ${F("features/concept-scenes/m2-2.jsx")};
+import { SCENES as M32 } from ${F("features/concept-scenes/m3-2.jsx")};
 import SceneAv, { capRuns } from ${F("components/SceneAv.jsx")};
-export const UNITS = { "m1-2": M12, "m2-1": M21, "m2-2": M22 };
+export const UNITS = { "m1-2": M12, "m2-1": M21, "m2-2": M22, "m3-2": M32 };
 export { SCENE_KEYS, loadSceneUnit, hasCodeScene, sceneUnitOf, sceneKeyOf, capRuns };
 export const frame = (sc, look, t) => renderToStaticMarkup(<svg><Paper C={PALETTE[look]} uid="t" />{sc.draw(t, kit(look, PALETTE[look]))}</svg>);
 export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} look={look} />);

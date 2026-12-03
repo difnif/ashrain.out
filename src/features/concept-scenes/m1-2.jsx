@@ -776,7 +776,7 @@ const HTS = [160, 145, 175, 150, 150];                 // 처음 선 순서
 const ORDER = [3, 0, 4, 1, 2];                          // 아이마다 키 순서로 설 자리(→ 145, 150, 150, 160, 175)
 const MEAN = 156;
 /** 무게 점들이 얹힌 수직선 널판 — 받침 f 에서 기울기(합 Σ(v − f) 비례), 점 크기 dotR */
-const balanceLine = (d, xOf, y, f, o = {}) => {
+export const balanceLine = (d, xOf, y, f, o = {}) => {
   const { op = 1, dotR = 11, vals = [145, 150, 150, 160, 175], color = "teal" } = o;
   const tq = vals.reduce((s, v) => s + (v - f), 0);
   const tilt = clamp(tq * 0.35, -9, 9);
@@ -793,7 +793,7 @@ const balanceLine = (d, xOf, y, f, o = {}) => {
     </g>
   );
 };
-const lineupArt = {
+export const lineupArt = {
   title: "키 순서로 줄 서기",
   dur: 13400,
   caps: [[0, "키가 제각각인 다섯 명"], [2600, "키 순서로 줄을 세우면"], [5000, "가운데 아이의 키가 중앙값"], [7400, "가장 많은 키가 최빈값"], [9800, "한 줄이 균형 잡히는 점이 평균"]],

@@ -695,3 +695,59 @@ export function Leaf(d, at, s, o = {}) {
     </g>
   );
 }
+
+/* ══════════ 중3-2 물건 ══════════ */
+/** 활(시위 걸린 각궁, 세워 든 모습) — c 원의 중심, R 반지름, a0 · a1 활 끝 각(도 · 수학 각), o.pull 0~1 시위 당김 */
+export function Bow(d, c, R, a0, a1, o = {}) {
+  const { op = 1, pull = 0, string = true } = o;
+  const Pp = (a, r = R) => [c[0] + r * Math.cos(rad(a)), c[1] - r * Math.sin(rad(a))];
+  const arc = Array.from({ length: 21 }, (_, i) => Pp(a0 + ((a1 - a0) * i) / 20));
+  const tipA = Pp(a0), tipB = Pp(a1);
+  const mid = [(tipA[0] + tipB[0]) / 2, (tipA[1] + tipB[1]) / 2], pullTo = [mid[0] + pull * 80, mid[1]];
+  return (
+    <g opacity={op}>
+      {d.curve(arc, { color: "pig:wood", w: 13 })}
+      {d.curve(arc, { color: "line", w: 1.6, op: 0.7 })}
+      {d.poly([[Pp((a0 + a1) / 2, R - 9)[0] - 8, Pp((a0 + a1) / 2)[1] - 22], [Pp((a0 + a1) / 2, R - 9)[0] + 8, Pp((a0 + a1) / 2)[1] - 22], [Pp((a0 + a1) / 2, R - 9)[0] + 8, Pp((a0 + a1) / 2)[1] + 22], [Pp((a0 + a1) / 2, R - 9)[0] - 8, Pp((a0 + a1) / 2)[1] + 22]], { fill: "pig:red", w: 1.8 })}
+      {string && d.line(pull > 0.01 ? [tipA, pullTo, tipB] : [tipA, tipB], { color: "ink", w: 2.2 })}
+    </g>
+  );
+}
+/** 가위 한쪽 날(+ 손잡이 고리) — piv = 사북, len 날 길이(px), ang 날 방향(도 · 수학 각) */
+export function ScissorBlade(d, piv, len, ang, o = {}) {
+  const { op = 1, ring = 70, color = "pig:metal" } = o;
+  const u = [Math.cos(rad(ang)), -Math.sin(rad(ang))], n = [-u[1], u[0]];
+  const at = (s, k) => [piv[0] + u[0] * s + n[0] * k, piv[1] + u[1] * s + n[1] * k];
+  const blade = [at(-6, -12), at(len * 0.5, -11), at(len, -1), at(len, 2), at(len * 0.5, 9), at(-6, 10)];
+  const rc = at(-ring - 34, 0);
+  return (
+    <g opacity={op}>
+      {d.line([at(-8, 0), at(-ring, 0)], { color: "pig:dark", w: 12 })}
+      {d.circle(rc, 34, { color: d.art ? "pig:red" : "coral", w: 9 })}
+      {d.poly(blade, { fill: color, w: 2.2 })}
+      {d.circle(piv, 7, { fill: "pig:ochre", color: "line", w: 2, k: 0.6 })}
+    </g>
+  );
+}
+/** 나무 수레바퀴 — c 가운데, R 반지름, spin 도 */
+export function Wheel(d, c, R, o = {}) {
+  const { op = 1, spin = 0, spokes = 8 } = o;
+  return (
+    <g opacity={op}>
+      {d.circle(c, R, { color: "pig:wood", w: 16 })}
+      {d.circle(c, R, { color: "line", w: 1.6, op: 0.7 })}
+      {Array.from({ length: spokes }, (_, i) => { const a = rad(spin + (360 / spokes) * i); return <g key={i}>{d.line([c, [c[0] + (R - 6) * Math.cos(a), c[1] + (R - 6) * Math.sin(a)]], { color: "pig:wood", w: 6 })}</g>; })}
+      {d.circle(c, R * 0.13, { fill: "pig:ochre", color: "line", w: 2.2, k: 0.55 })}
+    </g>
+  );
+}
+/** 과녁판 — c 가운데, R 반지름 */
+export function Target(d, c, R, o = {}) {
+  const { op = 1 } = o;
+  const rings = [1, 0.8, 0.6, 0.4, 0.2], cols = ["pig:white", "pig:dark", "pig:lapis", "pig:red", "pig:yellow"];
+  return (
+    <g opacity={op}>
+      {rings.map((k, i) => <g key={i}>{d.circle(c, R * k, { fill: cols[i], k: d.art ? [0.55, 0.15, 0.5, 0.55, 0.65][i] : undefined, fo: d.art ? undefined : 0.28, color: "line", w: 1.8 })}</g>)}
+    </g>
+  );
+}
