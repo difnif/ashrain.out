@@ -1,5 +1,5 @@
 // 개념 화면 레이아웃 점검 — 휴대폰 세로·가로, 태블릿, 데스크톱에서 오른쪽이 잘리거나 튀어나오는 곳을 찾는다.
-//   node tests/smoke/concept-layout.smoke.mjs [--quick] [--shots] [--only=stress|elem|defs|screen|list|practice|majors|theme]
+//   node tests/smoke/concept-layout.smoke.mjs [--quick] [--shots] [--only=stress|elem|defs|screen|scenes|list|practice|majors|theme]
 // 준비: `npx vite build` (dist/ 필요) · playwright(전역) + Chromium. Supabase 는 모의 응답으로 바꾼다.
 // 재는 것
 //   page   문서 가로 넘침(document.scrollWidth > clientWidth) — 화면이 옆으로 밀리는 것
@@ -45,7 +45,19 @@ const DEFS = (fs.existsSync(DEF_DIR) ? fs.readdirSync(DEF_DIR).filter((f) => f.e
       { id: "b2", type: "definition", term: "낱말", text: "뜻", style: { size: "md", tone: "teal", width: "full" } },
       { id: "b3", type: "text", label: "이렇게 해요", style: { size: "md", tone: "slate", width: "full" }, lines: ["본문"] },
     ] })));
-const ROWS = new Map([[STRESS.id, STRESS], ...ELEM.map((c) => [c.id, c]), ...DEFS.map((c) => [c.id, c])]);
+// 「움직이는 그림」(새 그림 · features/concept-scenes) — 본문 단락에 놓인 씬 · 접기 칸 안에 놓인 씬(--only=scenes)
+const SCENE_CS = [
+  { id: "m2-1-12", unit_id: "m2-1", title: "연립방정식 — 장면 점검", subtitle: "", sort_order: 950, cover: null, ext_panels: null, ext_figure: null,
+    blocks: [{ id: "b1", type: "text", label: "두 자물쇠", icon: { kind: "emoji", value: "🔑" }, style: { size: "md", tone: "teal", width: "full" },
+      lines: ["식 하나에 맞는 열쇠는 많지만, 둘 다 여는 열쇠는 하나예요.", "[[fig:k]]", "그 열쇠가 연립방정식의 해."],
+      figure: { kind: "animset", scenes: [{ id: "k", anim: "stage", label: "두 자물쇠", layers: [], subs: [] }] } }] },
+  { id: "m2-2-10", unit_id: "m2-2", title: "피타고라스 정리 — 장면 점검", subtitle: "", sort_order: 951, cover: null, ext_panels: null, ext_figure: null,
+    blocks: [{ id: "b3", type: "text", label: "다른 변 구하기", icon: { kind: "emoji", value: "🔧" }, style: { size: "md", tone: "amber", width: "half" },
+      lines: ["빗변이 아닌 변은 빼기로 — 큰 제곱에서 작은 제곱을."],
+      panels: [{ id: "naming", tone: "slate", title: "🤔 증명 스케치", lines: ["같은 정사각형의 넓이를 두 가지로 셉니다.", "[[fig:t]]", "양변에서 2ab를 지우면 a² + b² = c²."] }],
+      figure: { kind: "animset", scenes: [{ id: "t", anim: "stage", label: "넓이 재배열", layers: [], subs: [] }] } }] },
+];
+const ROWS = new Map([[STRESS.id, STRESS], ...ELEM.map((c) => [c.id, c]), ...DEFS.map((c) => [c.id, c]), ...SCENE_CS.map((c) => [c.id, c])]);
 const LIST = [STRESS, ...FX.siblings, ...ELEM, ...DEFS.filter((c) => !ELEM_BY_ID.has(c.id))].map(({ id, unit_id, title, subtitle, sort_order }) => ({ id, unit_id, title, subtitle, sort_order }));
 
 // 예제·유제 — 긴 낱말 · 긴 보기
@@ -429,6 +441,126 @@ async function shot(page, name) {
         if (back.rot || back.wide || String(back.z) !== "1") bad("처음 화면", view, theme, JSON.stringify(back));
         await ctx.close();
       }
+    }
+
+    // 2-3) 「움직이는 그림」(새 그림 · components/SceneAv.jsx) — 본문 단락 · 접기 칸 안, 두 테마 × 휴대폰 · 데스크톱
+    //      그림체가 테마를 따르고(다크 art · 라이트 math) · 저절로 돌고 · 누르면 멈추고 · 막대 끝이면 마지막 자막 · 관리자만 「예전 무대」로 오간다
+    if (want("scenes")) {
+      const sv = [[360, 740], [1366, 768]].map(([w, h]) => ({ w, h, mobile: w < 1100 }));
+      const fillOf = (card) => card.evaluate((el) => parseFloat(el.querySelector(".csv-bar .fill")?.style.width || "0"));
+      let ok = 0;
+      for (const theme of ["dark", "light"]) for (const view of sv) for (const role of ["student", "admin"]) {
+        if (role === "admin" && view.mobile) continue;      // 관리자 오가기는 데스크톱 한 화면으로
+        const { ctx, page } = await newPage(view, theme, role);
+        for (const c of SCENE_CS) {
+          await page.goto("about:blank");
+          await page.goto(`${base}/walking#/c/${c.id}`);
+          await page.waitForFunction((t) => document.querySelector(".cv-title")?.textContent === t, c.title, { timeout: 15000 }).catch(() => {});
+          await openAll(page);
+          const card = page.locator(".csv:not(.csv-wait)").first();
+          const bad = [];
+          const got = await card.waitFor({ timeout: 10000 }).then(() => true).catch(() => false);
+          if (!got) bad.push("움직이는 그림 카드가 안 보임");
+          else {
+            const look = theme === "dark" ? "art" : "math";
+            await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+            const st = await card.evaluate((el, lk) => ({ look: el.classList.contains(lk), w: el.querySelector(".csv-stage svg")?.getBoundingClientRect().width || 0,
+              cap: el.querySelector(".csv-cap")?.textContent || "", paths: el.querySelectorAll(".csv-stage svg path").length }), look);
+            if (!st.look) bad.push(`그림체가 테마(${look})를 안 따름`);
+            if (st.w < 200) bad.push(`무대 폭 ${Math.round(st.w)}`);
+            if (!st.cap.trim()) bad.push("자막이 빔");
+            if (st.paths < 20) bad.push(`그린 획이 너무 적음(${st.paths})`);
+            await sleep(1600);
+            const f1 = await fillOf(card);
+            if (!(f1 > 3)) bad.push(`저절로 안 돎(막대 ${f1}%)`);
+            await card.locator(".csv-stage").click();
+            await sleep(300);
+            const a = await fillOf(card);
+            await sleep(700);
+            if (Math.abs((await fillOf(card)) - a) > 0.01) bad.push("눌러도 안 멈춤");
+            const bb = await card.locator(".csv-bar").boundingBox();
+            if (bb) {
+              await page.mouse.click(bb.x + bb.width - 1, bb.y + bb.height / 2);
+              await sleep(300);
+              const end = await card.evaluate((el) => ({ f: parseFloat(el.querySelector(".csv-bar .fill").style.width), cap: el.querySelector(".csv-cap").textContent,
+                last: [...el.querySelectorAll(".csv-bar .tick")].pop()?.getAttribute("title") || "" }));
+              if (end.f < 99) bad.push(`막대 끝을 눌러도 끝으로 안 감(${end.f}%)`);
+              if (end.cap !== end.last) bad.push(`끝에서 마지막 자막이 아님(「${end.cap}」)`);
+            }
+            // ⤢ 크게 보기 — 세로 휴대폰이면 눕혀서 긴 변을 무대 폭으로 · 눕힌 판에서도 막대가 맞게 · Esc 로 닫힘
+            if (role === "student") {
+              await card.locator(".csv-bigbtn").click();
+              if (!(await page.locator(".csv-big .csv-in").first().waitFor({ timeout: 5000 }).then(() => true).catch(() => false))) bad.push("크게 보기가 안 열림");
+              else {
+                const g = await page.evaluate(() => { const el = document.querySelector(".csv-big .csv-in"), r = el.querySelector(".csv-stage svg").getBoundingClientRect();
+                  return { rot: el.classList.contains("rot"), w: r.width, h: r.height, x: r.left, y: r.top, vw: innerWidth, vh: innerHeight }; });
+                if (g.rot !== g.vh > g.vw * 1.1) bad.push(`크게 보기: 눕힘이 화면 방향과 안 맞음(${g.vw}x${g.vh})`);
+                const L = Math.max(g.vw, g.vh), S = Math.min(g.vw, g.vh);   // 3 : 2 무대가 이 화면에서 가질 수 있는 가장 긴 변의 85% 이상
+                if (Math.max(g.w, g.h) < Math.min(L, S * 1.5) * 0.85) bad.push(`크게 보기: 무대가 작음(${Math.round(g.w)}x${Math.round(g.h)})`);
+                if (g.x < -1 || g.y < -1 || g.x + g.w > g.vw + 1 || g.y + g.h > g.vh + 1) bad.push("크게 보기: 무대가 화면 밖으로");
+                const bb2 = await page.locator(".csv-big .csv-bar").boundingBox();
+                if (bb2) {
+                  if (g.rot) await page.mouse.click(bb2.x + bb2.width / 2, bb2.y + 2);   // 눕힌 판에서 막대의 처음은 위쪽
+                  else await page.mouse.click(bb2.x + 2, bb2.y + bb2.height / 2);
+                  await sleep(250);
+                  const f0 = await page.evaluate(() => parseFloat(document.querySelector(".csv-big .csv-bar .fill").style.width));
+                  if (f0 > 1) bad.push(`크게 보기: 막대 처음을 눌러도 처음으로 안 감(${f0}%)`);
+                }
+                if (SHOTS) await page.screenshot({ path: path.join(SHOT_DIR, `scene-big-${c.id}-${theme}-${view.w}.png`) }).catch(() => {});
+                await page.keyboard.press("Escape");
+                await sleep(250);
+                if (await page.locator(".csv-big").count()) bad.push("크게 보기가 Esc 로 안 닫힘");
+              }
+            }
+            if (role === "admin") {
+              if (!(await card.locator(".csv-old").count())) bad.push("관리자에게 「예전 무대」 단추가 없음");
+              else {
+                await card.locator(".csv-old").click();
+                if (!(await page.locator(".sf3-stage").first().waitFor({ timeout: 8000 }).then(() => true).catch(() => false))) bad.push("예전 무대로 안 바뀜");
+                await page.getByText("← 새 그림으로").first().click().catch(() => bad.push("「← 새 그림으로」 단추가 없음"));
+                if (!(await page.locator(".csv:not(.csv-wait)").first().waitFor({ timeout: 8000 }).then(() => true).catch(() => false))) bad.push("새 그림으로 안 돌아옴");
+              }
+            } else if (await card.locator(".csv-old").count()) bad.push("학생에게 「예전 무대」 단추가 보임");
+            if (SHOTS) { fs.mkdirSync(SHOT_DIR, { recursive: true }); await card.screenshot({ path: path.join(SHOT_DIR, `scene-${c.id}-${theme}-${view.w}.png`) }).catch(() => {}); }
+          }
+          record("scenes:" + c.id, view, theme, role, await audit(page));
+          if (bad.length) findings.push({ scope: "scenes:" + c.id, view: `${view.w}x${view.h}`, theme, state: role, bad, n: bad.length });
+          else ok++;
+        }
+        await ctx.close();
+      }
+      // 세운 모니터(개념 화면을 ↺ 반시계로 눕혀 둠) — 크게 보기도 같은 방향으로 눕고, 막대의 처음은 아래쪽
+      {
+        const view = { w: 1080, h: 1920, mobile: false };
+        const { ctx, page } = await newPage(view, "dark");
+        await ctx.addInitScript(() => { try { localStorage.setItem("ash.screenView", JSON.stringify({ rot: -90 })); } catch { /* 무시 */ } });
+        await page.goto(`${base}/walking#/c/${SCENE_CS[0].id}`);
+        const bad = [];
+        const got = await page.locator(".sv-rot .csv:not(.csv-wait)").first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
+        if (!got) bad.push("눕힌 개념 화면에서 움직이는 그림 카드가 안 보임");
+        else {
+          await page.locator(".sv-rot .csv-bigbtn").first().click();
+          const g = await page.evaluate(() => { const el = document.querySelector(".csv-big .csv-in"); return el ? { tf: el.style.transform, r: el.querySelector(".csv-stage svg").getBoundingClientRect().toJSON() } : null; });
+          if (!g) bad.push("크게 보기가 안 열림");
+          else {
+            if (!/rotate\(-90deg\)/.test(g.tf)) bad.push(`화면 눕히기(↺)를 안 따름: ${g.tf}`);
+            if (g.r.left < -1 || g.r.top < -1 || g.r.right > view.w + 1 || g.r.bottom > view.h + 1) bad.push("크게 보기 무대가 화면 밖으로");
+            const bb = await page.locator(".csv-big .csv-bar").boundingBox();
+            if (bb) {
+              await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height - 2);   // 반시계로 눕힌 판: 막대의 처음은 아래쪽
+              await sleep(250);
+              const f0 = await page.evaluate(() => parseFloat(document.querySelector(".csv-big .csv-bar .fill").style.width));
+              if (f0 > 1) bad.push(`눕힌 막대의 처음을 눌러도 처음으로 안 감(${f0}%)`);
+            }
+            if (SHOTS) await page.screenshot({ path: path.join(SHOT_DIR, "scene-big-rot-90.png") }).catch(() => {});
+            await page.keyboard.press("Escape");
+          }
+        }
+        if (bad.length) findings.push({ scope: "scenes:rot", view: "1080x1920", theme: "dark", state: "↺ 눕힌 화면", bad, n: bad.length });
+        else ok++;
+        await ctx.close();
+      }
+      console.log(`움직이는 그림 카드 ${ok}곳 정상`);
     }
 
     // 3) 개념 목록 · 4) 예제·유제

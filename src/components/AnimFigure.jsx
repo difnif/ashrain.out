@@ -4,9 +4,13 @@
 // - diagram 씬: 코드 다이어그램 (equal-bars, hanja-modify) — 이미지 불필요
 // - 관리자: sequence 씬 우상단 ✏️ → 업로드 에디터 (순서대로 / 드래그앤드롭·zip, Enter/ESC 확인)
 // 저장: Supabase Storage 'figures' 버킷, {conceptId}/{blockId}/{씬id}{n}.png
-import { useEffect, useRef, useState, useCallback } from "react";
+import { Component, Suspense, lazy, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { supabase } from "../supabaseClient";
-import { StageScene } from "./StageFigure";
+import { StageScene, FigModeContext } from "./StageFigure";
+import { hasCodeScene, sceneKeyOf } from "../features/concept-scenes/index.js";
+
+// 새 그림(코드로 그린 개념 장면) 재생 카드 — 그 씬을 처음 열 때만 받는다
+const SceneAv = lazy(() => import("./SceneAv"));
 
 const CSS = `
 .afs { margin: 14px auto; max-width: 430px; }
@@ -116,9 +120,46 @@ function HanjaModify({ params, play }) {
 }
 const DIAGRAMS = { "equal-bars": EqualBars, "hanja-modify": HanjaModify };
 
+/* ══════════ 새 그림(코드 장면) ══════════ */
+// 학기를 하나씩 옮기는 중 — features/concept-scenes 목록에 있는 「개념 id:씬 id」는 새 그림으로, 없으면 예전 무대로.
+// 새 그림이 그리다 넘어지면(오류 · 장면 파일을 못 받음) 그 자리에서 예전 무대로 돌아간다.
+class SceneSafe extends Component {
+  constructor(p) { super(p); this.state = { bad: false }; }
+  static getDerivedStateFromError() { return { bad: true }; }
+  componentDidCatch(e) { console.warn("[개념 장면] 새 그림을 못 그려 예전 무대로 돌아감:", e?.message || e); }
+  render() { return this.state.bad ? this.props.fallback : this.props.children; }
+}
+function CodeStage({ scene, figure, conceptId, blockId, isAdmin, theme }) {
+  const mode = useContext(FigModeContext);
+  const look = mode === "math" ? "math" : "art";
+  const [old, setOld] = useState(false);
+  const stage = <StageScene scene={scene} figure={figure} conceptId={conceptId} blockId={blockId} isAdmin={isAdmin} theme={theme} />;
+  if (old) {
+    return (
+      <div>
+        <button type="button" onClick={() => setOld(false)}
+          style={{ margin: "12px 0 0", border: "1px dashed var(--line,#CBD5E1)", background: "transparent", color: "var(--mut,#64748B)", borderRadius: 999, fontSize: 11.5, fontWeight: 700, padding: "4px 11px", cursor: "pointer" }}>
+          ← 새 그림으로
+        </button>
+        {stage}
+      </div>
+    );
+  }
+  const wait = <div style={{ margin: "14px 0 2px", borderRadius: 14, aspectRatio: "3 / 2", background: look === "art" ? "#151c33" : "#fbf6ea" }} />;
+  return (
+    <SceneSafe fallback={stage}>
+      <Suspense fallback={wait}>
+        <SceneAv sceneKey={sceneKeyOf(conceptId, scene.id)} look={look} onOld={isAdmin ? () => setOld(true) : null} />
+      </Suspense>
+    </SceneSafe>
+  );
+}
+
 /* ══════════ 인라인 씬 ══════════ */
 export function AnimScene({ sceneId, figure, conceptId, blockId, isAdmin = false, theme = "light" }) {
   const scene = (figure?.scenes || []).find((s) => s.id === sceneId);
+  if (scene && scene.anim === "stage" && hasCodeScene(conceptId, scene.id))
+    return <CodeStage scene={scene} figure={figure} conceptId={conceptId} blockId={blockId} isAdmin={isAdmin} theme={theme} />;
   if (scene && scene.anim === "stage")
     return <StageScene scene={scene} figure={figure} conceptId={conceptId} blockId={blockId} isAdmin={isAdmin} theme={theme} />;
   const dir = `${conceptId}/${blockId}`;

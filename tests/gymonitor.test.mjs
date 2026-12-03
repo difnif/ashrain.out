@@ -6,6 +6,12 @@ import { gyTimeline, splitSubs, boardMs, growStepMs } from "../src/apps/seirocco
 import { DEMO_CIRCLES, DEMO_NAMES, DEMO_KINDS } from "../src/apps/seirocco/monitor/demoCircles.js";
 import { fmt12 } from "../src/apps/seirocco/monitor/clock.js";
 import { clockLayout, fitTransform } from "../src/apps/seirocco/monitor/clockLayout.js";
+import { readText, hanjaLeft, voiceCuts, withVoice, parseVoiceName, voiceRate } from "../src/apps/seirocco/monitor/gyVoice.js";
+import { buildScripts, genScript, readme } from "../src/apps/seirocco/monitor/voiceScripts.js";
+import { execFileSync } from "node:child_process";
+import { writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const data = JSON.parse(readFileSync(new URL("../public/gyeokeon/gyeokeon.v2.json", import.meta.url), "utf8"));
 let pass = 0, fail = 0;
@@ -104,6 +110,42 @@ ok(at(9, 0).date === "12월 3일 목요일", "날짜 · 요일");
   ok(clBad === 0, `사람 · 동물이 빠짐없이 어느 무리에 (빠짐 ${clBad})`);
   const tf = fitTransform({ x: -50, y: -100, width: 100, height: 100 }, { x: 0, y: 400, w: 400, h: 400 }, "bl", 6);
   ok(tf === "translate(200.0 800.0) scale(4.0000)", "무리를 상자 왼아래에 맞춤 " + tf);
+}
+
+// 7. 목소리: 읽기 원칙 · 컷 = 영상 구간 · 목소리 길이로 구간 늘리기 · 파일 이름 · 내려받기 글
+ok(readText('"계발(啓發)"이라는 말') === '"계발"이라는 말' && readText("啓發(계발)이다") === "계발이다", "「계발(啓發)」 · 「啓發(계발)」은 한 번만");
+ok(readText("『논어』 「학이」 편") === "논어 학이 편" && readText("가 … 나") === "가, 나", "책 괄호 빼기 · … 는 쉼");
+let cutBad = 0, leftN = 0, nCuts = 0;
+for (const e of data.entries) {
+  const cuts = voiceCuts(e), tl = gyTimeline(e);
+  nCuts += cuts.length;
+  const st = tl.segs.filter((x) => x.k === "story");
+  const sc = cuts.filter((c) => c.seg === "story");
+  if (st.length !== sc.length || st.some((x, j) => x.text !== sc[j].shown)) cutBad++;
+  if (cuts.some((c) => !c.text)) cutBad++;
+  for (const c of cuts) if (hanjaLeft(c.text).length) leftN++;
+}
+ok(cutBad === 0, `고사 컷 = 영상 자막 구간 (어긋남 ${cutBad})`);
+ok(leftN <= 10, `읽기용 글에 한자가 남은 컷은 몇 개뿐 (${leftN}/${nCuts})`);
+{
+  const e = data.entries[0], tl = gyTimeline(e), cuts = voiceCuts(e);
+  const durs = Object.fromEntries(cuts.map((c) => [c.key, 9000]));
+  const tv = withVoice(tl, e, 1, durs);
+  ok(tv.segs.every((x, j) => x.dur >= (x.cuts?.length ? 9000 : tl.segs[j].dur)) && tv.total > tl.total, "긴 목소리면 구간이 목소리만큼 늘어남");
+  ok(withVoice(tl, e, 1, {}) === tl && withVoice(tl, e, 1, { title: 500 }).segs.find((x) => x.k === "paint").dur === tl.segs[1].dur, "목소리 없는 구간은 그대로");
+  ok(tv.segs.find((x) => x.k === "meaning").cuts.join() === "eum,mean", "원문 · 뜻 구간은 원문 음 → 뜻");
+}
+ok(voiceRate(0.75) === 0.9 && voiceRate(1.25) === 1.15 && voiceRate(1) === 1, "목소리 빠르기는 0.9~1.15배만");
+ok(JSON.stringify(parseVoiceName("out/LY37__story-2.mp3")) === JSON.stringify({ entryId: "LY37", key: "story-2", ext: "mp3" }) && parseVoiceName("LY37_story.mp3") === null, "AI 목소리 파일 이름 읽기");
+{
+  const sc = buildScripts(data.entries, new Set(["LY37|title"]));
+  ok(sc.script.trim().split("\n").length === nCuts && sc.have.trim() === "LY37|title", "대본 = 모든 컷 · 이미 녹음한 컷 목록");
+  const dir = mkdtempSync(join(tmpdir(), "gyv-"));
+  writeFileSync(join(dir, "gen_all.py"), genScript({ name: "wavs/LY37_kid.wav", text: "하루 끝에", d: 6 }));
+  let pyOk = true;
+  try { execFileSync("python3", ["-m", "py_compile", join(dir, "gen_all.py")], { stdio: "pipe" }); } catch (x) { pyOk = String(x.message).includes("ENOENT"); }
+  ok(pyOk, "gen_all.py 문법");
+  ok(readme(null, 0).includes("3~10초") && readme({ name: "a.wav", text: "가", d: 5 }, 3).includes("a.wav"), "README");
 }
 
 console.log(fail ? `실패 ${fail} · 통과 ${pass}` : `통과 ${pass}`);

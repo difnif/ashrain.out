@@ -4,6 +4,7 @@
 //           #/haso · #/bang · #/my · #/support · #/fonts(관리자) · #/tt(/…) 강사도구(PC 강사도구의 웹판)
 //           #/games 게임(강사가 해 보며 다듬는 게임 — 무제(예전 굴뚝새) 1막 베타, 더보기에서)
 //           #/haeuso 해우소(근심을 푸는 곳 — 스며듦(가제) v0.1, 상담용 보이스가 있는 건축 · 재배 게임, 더보기에서)
+//           #/gyvoice 격언 녹음 창고(모니터 녹음 모드에서 녹음한 격언 · 목소리 학습용 내려받기 · AI 목소리 올리기)
 //           #/gyeok 격언 도우미(PRZ-1 코드 → 그달 격언 · 보고서 문장, 격언 1,009개 찾아보기 — 더보기에서)
 //           #/jbh(/:단원) 정반합(질문으로 배우기 — 정 · 반 · 합 질문을 인지 → 이해 → 응용 → 풀이 단계로, 과학 30단원 — 더보기에서)
 //           #/mon 강의실 모니터(켜면 바로 재생 · 끝없이 — 모드 1 원 · 2 격언 · 3 원+격언, 격언 도우미에서 격언 고정. 시록고 틀 없이 화면 전체)
@@ -28,12 +29,13 @@ const TeacherTool = lazy(() => import("./TeacherTool"));
 const Games = lazy(() => import("./pages/Games"));
 const Haeuso = lazy(() => import("./pages/Haeuso"));
 const Gyeokeon = lazy(() => import("./pages/Gyeokeon"));
+const GyVoice = lazy(() => import("./pages/GyVoice"));
 const Jeongbanhap = lazy(() => import("./pages/Jeongbanhap"));
 const Socra = lazy(() => import("./pages/Socra"));
 const Monitor = lazy(() => import("./monitor/Monitor"));
 
 const NAV = [["", "홈"], ["seogo", "서고"], ["samu", "사무"], ["seomu", "서무"], ["tt", "강사도구"], ["more", "더보기"]];
-const MORE_SET = ["haso", "bang", "my", "support", "fonts", "games", "haeuso", "gyeok", "jbh", "socra", "mon", "more"];
+const MORE_SET = ["haso", "bang", "my", "support", "fonts", "games", "haeuso", "gyeok", "gyvoice", "jbh", "socra", "mon", "more"];
 
 export default function SeiroccoApp() {
   const [ms, setMs] = useState(null);
@@ -62,7 +64,7 @@ export default function SeiroccoApp() {
   const allowed = isInstructor || isAssistant;
 
   const PAGES = { "": Home, seogo: Seogo, samu: Samu, seomu: Seomu,
-    haso: Haso, bang: Bang, my: My, support: Support, fonts: Fonts, more: More, tt: TeacherTool, games: Games, haeuso: Haeuso, gyeok: Gyeokeon, jbh: Jeongbanhap, socra: Socra };
+    haso: Haso, bang: Bang, my: My, support: Support, fonts: Fonts, more: More, tt: TeacherTool, games: Games, haeuso: Haeuso, gyeok: Gyeokeon, gyvoice: GyVoice, jbh: Jeongbanhap, socra: Socra };
   // 조교 제한 모드: 광장과 문의만
   const AST = { "": Home, haso: Haso, bang: Bang, support: Support };
   const Cmp = (isAssistant ? AST[page] : PAGES[page]) || Home;

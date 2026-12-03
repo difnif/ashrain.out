@@ -113,6 +113,40 @@ export const MON_CSS = `
 .mv-withclock .mv-bar{top:auto;bottom:1.6vh}
 .mv-withclock .mv-rbig{width:min(72vh,46vw);height:min(72vh,46vw)}
 
+/* 녹음 모드 */
+.mv-rec{position:absolute;inset:0;display:flex;align-items:center;gap:3.5vw;padding:0 4vw}
+.mv-rpic{position:relative;flex:0 0 min(70vh,40vw);height:min(70vh,40vw);border-radius:1.2vh;overflow:hidden;box-shadow:0 .4vh 2.4vh rgba(60,40,10,.18)}
+.mv-rcutk{position:absolute;left:1.6vh;top:1.4vh;margin:0;font-family:system-ui,sans-serif;font-size:2vh;font-weight:800;color:#A8321F;background:rgba(239,230,210,.9);border-radius:999px;padding:.3vh 1.4vh}
+.mv-rpanel{flex:1;min-width:0;font-family:system-ui,"Noto Sans KR",sans-serif}
+.mv-rhead{display:flex;align-items:center;gap:1.2vh;margin-bottom:2vh;font-size:2vh}
+.mv-rhead b{font-size:2.4vh}
+.mv-recdot{width:1.6vh;height:1.6vh;border-radius:50%;background:#bbb}
+.mv-recdot[data-on="1"]{background:#C8452D;box-shadow:0 0 0 .5vh rgba(200,69,45,.25);animation:mvBlink 1s infinite}
+@keyframes mvBlink{50%{opacity:.35}}
+.mv-rpanel .mv-btitle{font-family:var(--font-serif,"Noto Serif KR",serif)}
+.mv-rpanel .mv-btitle b{font-size:6vh}
+.mv-rcuts{display:flex;flex-wrap:wrap;gap:.8vh;margin:1.6vh 0 2.2vh}
+.mv-rcut{font:inherit;font-size:1.8vh;border:1.5px solid rgba(42,37,32,.25);background:transparent;color:#2A2520;border-radius:999px;padding:.4vh 1.4vh;cursor:pointer}
+.mv-rcut.ok{background:#5E8C4A;border-color:#5E8C4A;color:#fff}
+.mv-rcut.cur{outline:3px solid #A8321F;outline-offset:2px}
+.mv-rlbl{margin:0 0 .6vh;font-size:1.8vh;color:#A8321F;letter-spacing:.2em}
+.mv-rtext{margin:0 0 1.2vh;font-family:var(--font-serif,"Noto Serif KR",serif);font-size:4vh;line-height:1.55;word-break:keep-all}
+.mv-rshown{margin:0 0 1vh;font-size:1.9vh;color:#6B6157;line-height:1.5}
+.mv-rwarn{margin:.8vh 0;font-size:2vh;color:#8A5A00;background:#F6E3A8;border-radius:.8vh;padding:.6vh 1.2vh}
+.mv-rmeter{height:1.2vh;border-radius:999px;background:rgba(42,37,32,.12);overflow:hidden;margin:1.6vh 0}
+.mv-rmeter i{display:block;height:100%;width:0;background:#5E8C4A;transition:width .06s linear}
+.mv-rmeter i[data-hot="1"]{background:#C8452D}
+.mv-racts{display:flex;align-items:center;gap:1.2vh;margin-top:1.2vh;flex-wrap:wrap}
+.mv-big{font:inherit;font-size:2.8vh;font-weight:800;border:0;border-radius:1.2vh;padding:1.6vh 3vh;background:#2A2520;color:#EFE6D2;cursor:pointer}
+.mv-big.rec{background:#C8452D}
+.mv-big.go{background:#5E8C4A}
+.mv-big:disabled{opacity:.35;cursor:default}
+.mv-big small{font-size:2vh;font-weight:600;margin-left:1vh}
+.mv-btn2{font:inherit;font-size:1.9vh;border:1.5px solid rgba(42,37,32,.3);background:rgba(255,255,255,.4);color:#2A2520;border-radius:999px;padding:.6vh 1.6vh;cursor:pointer}
+.mv-btn2:disabled{opacity:.35;cursor:default}
+.mv-rkeys{font-size:1.7vh;margin-top:2vh}
+.mv-hint{position:absolute;left:50%;bottom:3vh;transform:translateX(-50%);font-family:system-ui,sans-serif;font-size:2.2vh;font-weight:700;background:#2A2520;color:#EFE6D2;border-radius:999px;padding:1vh 2.6vh;z-index:4}
+
 /* 조작 막대 */
 .mv-bar{position:absolute;z-index:5;left:1.6vw;right:1.6vw;top:1.6vh;display:flex;align-items:center;flex-wrap:wrap;gap:.8vh;padding:1vh 1.2vh;border-radius:1.4vh;
   background:rgba(42,37,32,.82);color:#EFE6D2;font-family:system-ui,sans-serif;opacity:0;transform:translateY(-1vh);transition:opacity .35s,transform .35s;pointer-events:none}

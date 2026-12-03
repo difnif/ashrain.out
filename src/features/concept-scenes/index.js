@@ -1,0 +1,39 @@
+// ashrain.out — 개념 장면(움직이는 그림) 목록 (features/concept-scenes/index.js)
+// 어떤 「개념 id:씬 id」가 새 그림(코드로 그린 장면)으로 바뀌었는지는 이 목록으로 바로 안다(가벼워서 늘 싣는다).
+// 그림 코드는 학기 파일 단위(m2-1.jsx · m2-2.jsx …)로, 그 학기 장면을 처음 열 때 한 번 받는다(동적 import — 학기마다 따로 쪼개진다).
+// 목록에 없는 씬은 예전 무대(components/StageFigure.jsx)가 그대로 그린다 — 학기를 하나씩 옮겨 가는 동안 둘이 함께 산다.
+// 목록과 학기 파일의 SCENES 가 어긋나지 않는지는 tests/concept-scenes.test.mjs 가 본다.
+
+/** 학기 → 씬 열쇠(「개념 번호:씬 id」) */
+export const SCENE_KEYS = {
+  "m2-1": ["01:u", "02:t", "03:f", "04:d", "05:b", "06:p", "07:g", "07:t", "07:k", "08:s", "09:c", "10:w", "11:p",
+    "12:k", "13:x", "14:w", "15:m", "16:v", "17:n", "18:r", "19:n", "20:c", "21:l", "22:v", "23:x"],
+  "m2-2": ["01:c", "02:o", "03:s", "04:f", "05:p", "05:pr", "06:w", "07:r", "08:g", "09:c", "10:t", "11:d", "12:c", "13:b", "14:r"],
+};
+const LOADERS = {
+  "m2-1": () => import("./m2-1.jsx"),
+  "m2-2": () => import("./m2-2.jsx"),
+};
+
+const ALL = new Set(Object.entries(SCENE_KEYS).flatMap(([u, ks]) => ks.map((k) => `${u}-${k}`)));
+/** 씬 열쇠 — 「m2-1-07」 · 「g」 → 「m2-1-07:g」 */
+export const sceneKeyOf = (conceptId, sceneId) => `${conceptId}:${sceneId}`;
+/** 열쇠의 학기 — 「m2-1-07:g」 → 「m2-1」 */
+export const sceneUnitOf = (key) => String(key).split(":")[0].replace(/-\d+$/, "");
+/** 새 그림이 있는 씬인가 */
+export const hasCodeScene = (conceptId, sceneId) => ALL.has(sceneKeyOf(conceptId, sceneId));
+
+const DONE = new Map(), WAIT = new Map();
+/** 이미 받아 둔 학기의 장면들(없으면 null) */
+export const sceneUnitNow = (unit) => DONE.get(unit) || null;
+/** 학기 장면들 받기 — { [열쇠]: { art, math } } */
+export function loadSceneUnit(unit) {
+  if (DONE.has(unit)) return Promise.resolve(DONE.get(unit));
+  const go = LOADERS[unit];
+  if (!go) return Promise.reject(new Error(`개념 장면 학기 없음: ${unit}`));
+  if (!WAIT.has(unit)) {
+    WAIT.set(unit, go().then((m) => { DONE.set(unit, m.SCENES); WAIT.delete(unit); return m.SCENES; },
+      (e) => { WAIT.delete(unit); throw e; }));
+  }
+  return WAIT.get(unit);
+}

@@ -8,7 +8,8 @@
 //   판을 누르면 멈춤/이어 보기 · 막대(단계 눈금)를 누르거나 끌면 그때로 · ↺ 처음부터 · 빠르기 1× / 1.5× · 움직임 줄이기 설정이면 다 푼 모습만.
 // 색: 다크 = 남색 종이 · 라이트 = 한지(해설 액자 팔레트 그대로).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PALETTE, clearMeasureCache } from "../features/display/draw.jsx";
+import { PALETTE } from "../features/display/draw.jsx";
+import { useFontEpoch } from "../features/display/fontEpoch.js";
 import { l10Plan } from "../features/display/lin10.js";
 import { L10Art, layoutOf } from "../features/display/frames/lin10.jsx";
 import { stepMarks } from "../features/display/frames/scrub.jsx";
@@ -19,7 +20,6 @@ export const AV_WIDE = { key: "cavw", left: 60, right: 1540, top: 64, bottom: 79
 export const AV_NARROW = { key: "cavn", left: 40, right: 760, top: 56, bottom: 1900, figTop: true };
 const NARROW_PX = 540;            // 카드 폭이 이보다 좁으면 좁은 판
 const SPEEDS = [1, 1.5];
-const PRETENDARD = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css";
 
 /** 판을 글자 · 그림 아래에서 자른 모습 — viewBox · 높이 · 그림이 들어갔나 */
 export function avView(it, R) {
@@ -110,25 +110,6 @@ const ICON = {
   again: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 1-5.2 3.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /><path d="M2.2 2.4v4h4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>,
 };
 
-/** 글꼴(Pretendard)이 늦게 오면 글자 폭을 다시 재서 판을 다시 놓는다 */
-function useFontEpoch() {
-  const [ep, setEp] = useState(0);
-  useEffect(() => {
-    if (typeof document === "undefined") return undefined;
-    if (!document.getElementById("pretendard-css")) {
-      const l = document.createElement("link");
-      l.id = "pretendard-css"; l.rel = "stylesheet"; l.href = PRETENDARD;
-      document.head.appendChild(l);
-    }
-    const fonts = document.fonts;
-    let live = true;
-    const onDone = () => { if (!live) return; clearMeasureCache(); setEp((v) => v + 1); };
-    fonts?.ready?.then(onDone).catch(() => {});
-    fonts?.addEventListener?.("loadingdone", onDone);
-    return () => { live = false; fonts?.removeEventListener?.("loadingdone", onDone); };
-  }, []);
-  return ep;
-}
 const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** 재생 카드 — ids: 예시 id 목록(둘 이상이면 칩으로 고른다) */
