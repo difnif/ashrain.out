@@ -15,6 +15,7 @@ import { levelHint } from "./logic";
 import { splitLabel, partLabel } from "./parts";
 import { pointsMap, partPointsOf, itemsScore, itemScore, canPoint, fmtPts, num } from "./score";
 import { GRADES, normGrade } from "./logic";          // 학생 학년 고르기
+import { hangulToKeys } from "./logic";               // 코드 칸에 한글로 쳐도 그 자리 알파벳으로
 
 const PH = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
@@ -25,6 +26,19 @@ const view = $("#tt-view");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const CODE_ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const normCode = (s) => String(s || "").toUpperCase().split("").filter((c) => CODE_ALPHA.includes(c)).join("");
+// 프린트 코드 칸 — 한글 자판으로 쳐도 그 자리 알파벳으로 바꿔 넣고(ㅅ→T), 대문자 · 3-3 꼴로. 한글 조합 중에도 바로 바꾼다
+function codeInput(el) {
+  if (!el) return;
+  el.setAttribute("autocapitalize", "characters"); el.setAttribute("autocorrect", "off"); el.setAttribute("autocomplete", "off");
+  el.spellcheck = false; el.lang = "en";
+  const fix = () => {
+    const c = normCode(hangulToKeys(el.value)), v = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3, 6) : c;
+    if (el.value !== v) el.value = v;
+  };
+  el.addEventListener("input", fix);
+  el.addEventListener("compositionupdate", () => setTimeout(fix, 0));
+  el.addEventListener("compositionend", fix);
+}
 const fmtCode = (c) => (c && c.length === 6 ? c.slice(0, 3) + "-" + c.slice(3) : c || "");
 // 저장 공간 파일은 비공개라 서명 주소가 필요 — 일단 빈 그림 + #tt=경로 로 두고 아래 풀이기가 바꾼다
 const urlCache = new Map();          // rel → {u, t} — 다시 그릴 때 깜빡이지 않게 (서명 주소는 1시간이라 45분만 씀)
@@ -424,84 +438,172 @@ function seg(el, options, value, onChange) {
 
 /* ───────────────────────── 1. 변환 */
 // #/tt/convert · 학생 화면에서: #/tt/convert/for/<학생id> (출제 대상에 그 학생을 넣어 둠)
+// 주관식 표시 기본값 — 어지간한 건 단답형, 제목에 「모의고사」가 있으면 서답형(손으로 고르면 그대로)
+const labelFor = (title) => (/모의\s*고사/.test(title || "") ? "서답형" : "단답형");
+
+/* 매쓰플랫 변환 — 넣은 PDF마다(하나로 합치기면 하나) 「제목 · 윗줄 + 변환 설정」 칸이 생긴다.
+   제목 · 부제는 파일 이름이 아니라 첫 장 첫머리 글자로 미리 채워 보여 주고, 여러 개면 옆으로 넘기며(끌어서) 살핀다 */
 async function viewConvert(sub, a) {
   const [settings, students] = await Promise.all([api("settings"), api("students")]);
   today = settings.today || today;
   const forS = sub === "for" ? students.find((x) => x.id === Number(a)) || null : null;
   const d = settings.defaults || {};
-  const st = { files: [], template: d.template || "문정중", label: d.label || "서답형", mode: d.mode || "each" };
+  // 새 칸이 처음 갖는 값(PDF를 넣기 전 칸에서 바꾸면 여기에)
+  const def = { template: d.template || "문정중", upper: d.upper || "", footer: d.footer || "", answer_design: d.answer_design !== false, targets: forS ? [forS.name] : [] };
+  const st = { items: [], answers: [], mode: d.mode === "merge" ? "merge" : "each" };
+  const bstate = new Map();          // 칸 열쇠 → { title, sub, upper, footer, template, label, labelTouched, titleTouched, subTouched, targets, answer_design }
+  let seq = 0;
   view.innerHTML = `
     <h1>매쓰플랫 프린트 → 시험지 변환${forS ? ` <span class="sub">· ${esc(forS.name)}에게 내기</span>` : ""}</h1>
     ${forS ? `<div class="card forbar"><span>변환하면 프린트함에 들어가고 <b>${esc(forS.name)}</b>에게 바로 출제돼요 (출제 대상에 넣어 두었어요).</span>
       <a class="btn ghost small" href="#/tt/students/${forS.id}">← ${esc(forS.name)} 화면</a></div>` : ""}
-    <div class="grid2">
-      <div>
-        <div class="drop" id="drop"><b>PDF를 여기에 끌어다 놓으세요</b><span class="sub">또는 눌러서 고르기 · 여러 개 가능 · 빠른정답 PDF를 같이 놓으면 정답이 채워져요</span>
-          <input type="file" id="fileIn" accept=".pdf,application/pdf" multiple hidden></div>
-        <div class="files" id="files"></div>
-      </div>
-      <div class="card" style="margin:0">
-        <div class="opt">
-          <label class="k">양식</label><div id="oTpl"></div>
-          <label class="k">주관식 표시</label><div id="oLabel"></div>
-          <label class="k" id="kMode">여러 파일</label><div id="oMode"></div>
-          <label class="k">출제 대상</label><div id="oTargets"></div>
-          <label class="k">정답·해설</label><label class="small"><input type="checkbox" id="oAnsDesign" ${d.answer_design === false ? "" : "checked"}> 빠른 정답·해설지도 같은 양식으로 다시 짜기</label>
-        </div>
-        <p class="sub small" style="margin:8px 0 0">PDF에 학생 이름이 적혀 있어도 지운 <b>이름 없는 판</b>으로 저장해요. 이름은 출력할 때 넣어요.</p>
-        <details><summary>제목·윗줄 바꾸기 (비우면 설정.json 값)</summary>
-          <div class="opt">
-            <label class="k">제목</label><input class="tin" id="oTitle" placeholder="비우면 파일 이름에서">
-            <label class="k">부제</label><input class="tin" id="oSub">
-            <label class="k">윗줄</label><input class="tin" id="oUpper" value="${esc(d.upper || "")}" placeholder="예: 2026학년도 2학기">
-            <label class="k">바닥글</label><input class="tin" id="oFooter" value="${esc(d.footer || "")}">
-          </div></details>
-        <div class="row" style="margin-top:12px"><button class="btn big" id="go" disabled>변환하기</button><span class="sub small" id="goHint">PDF를 먼저 넣어 주세요</span></div>
-      </div>
-    </div>
+    <div class="drop" id="drop"><b>PDF를 여기에 끌어다 놓으세요</b><span class="sub">또는 눌러서 고르기 · 여러 개 가능 · 빠른정답 PDF를 같이 놓으면 정답이 채워져요</span>
+      <input type="file" id="fileIn" accept=".pdf,application/pdf" multiple hidden></div>
+    <div class="row cvbar" id="cvbar"></div>
+    <div class="cvstrip" id="blocks"></div>
+    <div class="row" style="margin-top:12px"><button class="btn big" id="go" disabled>변환하기</button><span class="sub small" id="goHint">PDF를 먼저 넣어 주세요</span></div>
+    <p class="sub small" style="margin:8px 0 0">PDF에 학생 이름이 적혀 있어도 지운 <b>이름 없는 판</b>으로 저장해요. 이름은 출력할 때 넣어요. 제목 · 부제는 첫 장 첫머리 글자로 채워요(비우면 그것으로).</p>
     <div id="out"></div>`;
-  seg($("#oTpl"), TEMPLATES, st.template, (v) => (st.template = v));
-  seg($("#oLabel"), [["서답형", "서답형"], ["단답형", "단답형"]], st.label, (v) => (st.label = v));
-  seg($("#oMode"), [["each", "파일마다 따로 (일괄)"], ["merge", "하나로 합치기"]], st.mode, (v) => { st.mode = v; draw(); });
-  const targets = nameChips($("#oTargets"), students, forS ? [forS.name] : []);
   const fileIn = $("#fileIn"), drop = $("#drop");
-  const add = (list) => {
+  const newState = (key) => {
+    if (!bstate.has(key)) bstate.set(key, { title: "", sub: "", upper: def.upper, footer: def.footer, template: def.template, label: "단답형", labelTouched: false,
+      titleTouched: false, subTouched: false, targets: [...def.targets], answer_design: def.answer_design });
+    return bstate.get(key);
+  };
+  // 칸 목록 — 파일마다(each) · 하나로(merge). 아직 파일이 없으면 기본값 칸 하나
+  const blocks = () => {
+    const sheets = st.items.filter((x) => !x.answer);
+    if (!sheets.length) return [{ key: "def", items: [] }];
+    if (st.mode === "merge" && sheets.length > 1) return [{ key: "merge", items: sheets }];
+    return sheets.map((x) => ({ key: x.key, items: [x] }));
+  };
+  // 미리 읽은 제목 · 부제를 칸에(손으로 고친 칸은 그대로)
+  const fillFromPeek = (b) => {
+    const bs = newState(b.key), pk = b.items.length ? b.items[0].peek : null;
+    if (!pk) return;
+    if (!bs.titleTouched) bs.title = pk.title || "";
+    if (!bs.subTouched) bs.sub = b.items.length > 1 ? [...new Set(b.items.map((x) => x.peek && x.peek.sub).filter(Boolean))].slice(0, 2).join(" · ") : pk.sub || "";
+    if (!bs.labelTouched) bs.label = labelFor(bs.title);
+  };
+  const add = async (list) => {
+    const fresh = [];
     for (const f of list) {
       if (!/\.pdf$/i.test(f.name)) { toast(f.name + ": PDF만 넣을 수 있어요"); continue; }
-      if (!st.files.some((x) => x.name === f.name && x.size === f.size)) st.files.push(f);
+      if (st.items.some((x) => x.file.name === f.name && x.file.size === f.size)) continue;
+      const it = { key: "f" + ++seq, file: f, up: null, peek: null, answer: false };
+      st.items.push(it); fresh.push(it);
     }
+    if (st.mode === "merge") fresh.forEach((it) => newState(it.key));
     draw();
+    for (const it of fresh) {
+      try {
+        it.up = await upload(it.file);
+        it.peek = await api("convert/peek", { upload: it.up.id });
+        it.answer = !!it.peek.answer;
+      } catch (e) { it.peek = { title: "", sub: "", from: "", error: e.message }; }
+      if (!st.items.includes(it)) continue;
+      for (const b of blocks()) if (b.items.includes(it)) fillFromPeek(b);
+      draw();
+    }
   };
-  const draw = () => {
-    $("#files").innerHTML = st.files.map((f, i) => `<div class="file">📄 ${esc(f.name)} <span class="muted small">${(f.size / 1048576).toFixed(1)}MB</span><button class="x" data-i="${i}" title="빼기">×</button></div>`).join("");
-    $$("#files .x").forEach((b) => (b.onclick = () => { st.files.splice(+b.dataset.i, 1); draw(); }));
-    const many = st.files.length > 1;
-    $("#kMode").style.display = $("#oMode").style.display = many ? "" : "none";
-    $("#go").disabled = !st.files.length;
-    $("#goHint").textContent = !st.files.length ? "PDF를 먼저 넣어 주세요" : many && st.mode === "each" ? `시험지 ${st.files.length}개 · 코드 ${st.files.length}개` : "시험지 1개 · 코드 1개";
+  const remove = (key) => { st.items = st.items.filter((x) => x.key !== key); bstate.delete(key); draw(); };
+  const fileChip = (x) => `<span class="cvfile">📄 ${esc(x.file.name)} <span class="muted small">${(x.file.size / 1048576).toFixed(1)}MB</span><button type="button" class="x" data-rm="${x.key}" title="빼기">×</button></span>`;
+  const blockHtml = (b, i, n) => {
+    const bs = newState(b.key), none = !b.items.length;
+    const busy = b.items.some((x) => !x.peek);
+    const pk = b.items[0] && b.items[0].peek;
+    const how = none ? "PDF를 넣으면 첫 장 첫머리 글자로 제목 · 부제를 채워요" : busy ? `<span class="busy"></span>첫 장 읽는 중…`
+      : pk && pk.title ? (pk.from === "mathflat" ? "첫 장 머리글(매쓰플랫 제목)에서 읽었어요" : "첫 장 첫머리 글자에서 읽었어요") : "첫 장에서 제목을 못 찾았어요 — 적어 주세요(비우면 파일 이름)";
+    return `<div class="card cvb" data-k="${b.key}">
+      <div class="cvb-h">${n > 1 ? `<b class="cvn">${i + 1} / ${n}</b>` : ""}${b.items.map(fileChip).join("") || `<span class="sub small">기본값 — PDF를 넣으면 프린트마다 칸이 생겨요</span>`}</div>
+      <div class="cvsec">제목 · 윗줄 <span class="sub small">${how}</span></div>
+      <div class="opt">
+        <label class="k">제목</label><input class="tin" data-f="title" value="${esc(bs.title)}" placeholder="${none ? "PDF를 넣으면 채워요" : "비우면 첫 장 머리글 · 파일 이름에서"}"${none ? " disabled" : ""}>
+        <label class="k">부제</label><input class="tin" data-f="sub" value="${esc(bs.sub)}" placeholder="(선택)"${none ? " disabled" : ""}>
+        <label class="k">윗줄</label><input class="tin" data-f="upper" value="${esc(bs.upper)}" placeholder="예: 2026학년도 2학기">
+        <label class="k">바닥글</label><input class="tin" data-f="footer" value="${esc(bs.footer)}">
+      </div>
+      <div class="cvsec">변환 설정</div>
+      <div class="opt">
+        <label class="k">양식</label><div data-seg="template"></div>
+        <label class="k">주관식 표시</label><div><div data-seg="label"></div><div class="sub small" style="margin-top:4px">${bs.labelTouched ? "손으로 골랐어요" : "제목에 「모의고사」가 있으면 서답형, 아니면 단답형"}</div></div>
+        <label class="k">출제 대상</label><div data-chips></div>
+        <label class="k">정답·해설</label><label class="small"><input type="checkbox" data-f="answer_design" ${bs.answer_design ? "checked" : ""}> 빠른 정답·해설지도 같은 양식으로 다시 짜기</label>
+      </div></div>`;
   };
+  function draw() {
+    const bl = blocks(), sheets = st.items.filter((x) => !x.answer), ans = st.items.filter((x) => x.answer);
+    const many = sheets.length > 1;
+    $("#cvbar").innerHTML = `${many ? `<b class="small">여러 파일</b><div id="oMode"></div>` : ""}
+      ${ans.length ? `<span class="small"><b>빠른정답</b> ${ans.map(fileChip).join(" ")}</span>` : ""}
+      ${bl.length > 1 ? `<span class="sub small" style="margin-left:auto">옆으로 넘기거나 끌어서 프린트마다 살펴보세요</span><button type="button" class="btn ghost small" data-nav="-1" aria-label="앞 칸">‹</button><button type="button" class="btn ghost small" data-nav="1" aria-label="다음 칸">›</button>` : ""}`;
+    if (many) seg($("#oMode"), [["each", "파일마다 따로 (일괄)"], ["merge", "하나로 합치기"]], st.mode, (v) => { st.mode = v; for (const b of blocks()) fillFromPeek(b); draw(); });
+    const box = $("#blocks");
+    box.classList.toggle("one", bl.length === 1);
+    box.innerHTML = bl.map((b, i) => blockHtml(b, i, bl.length)).join("");
+    for (const b of bl) {
+      const el = $(`.cvb[data-k="${b.key}"]`, box), bs = newState(b.key), tgt = b.key === "def" ? def : bs;
+      $$("input[data-f]", el).forEach((inp) => {
+        const f = inp.dataset.f;
+        inp.oninput = inp.onchange = () => {
+          const v = inp.type === "checkbox" ? inp.checked : inp.value;
+          if (b.key === "def") { if (f in def) def[f] = v; }
+          bs[f] = v;
+          if (f === "title") { bs.titleTouched = true; if (!bs.labelTouched && bs.label !== labelFor(v)) { bs.label = labelFor(v); drawLabel(); } }
+          if (f === "sub") bs.subTouched = true;
+        };
+      });
+      seg($('[data-seg="template"]', el), TEMPLATES, tgt.template, (v) => { tgt.template = v; bs.template = v; });
+      const drawLabel = () => seg($('[data-seg="label"]', el), [["단답형", "단답형"], ["서답형", "서답형"]], bs.label, (v) => {
+        bs.label = v; bs.labelTouched = true; el.querySelector('[data-seg="label"]').nextElementSibling.textContent = "손으로 골랐어요"; });
+      drawLabel();
+      nameChips($("[data-chips]", el), students, tgt.targets, (names) => { tgt.targets = [...names]; bs.targets = [...names]; });
+    }
+    $$("[data-rm]").forEach((x) => (x.onclick = (e) => { e.stopPropagation(); remove(x.dataset.rm); }));
+    $$("[data-nav]").forEach((x) => (x.onclick = () => { const w = ($(".cvb", box) || {}).offsetWidth || 400; box.scrollBy({ left: Number(x.dataset.nav) * (w + 14), behavior: "smooth" }); }));
+    const busy = st.items.some((x) => !x.peek);
+    $("#go").disabled = !sheets.length || busy;
+    $("#goHint").textContent = !st.items.length ? "PDF를 먼저 넣어 주세요" : busy ? "PDF를 읽는 중이에요…" : !sheets.length ? "시험지 PDF가 없어요 (빠른정답만 있어요)"
+      : `시험지 ${bl.length}개 · 코드 ${bl.length}개`;
+  }
+  // 칸 줄 — 마우스로 끌어 옆으로 넘기기(터치는 손가락으로 그냥 밀면 됨). 입력 칸 · 단추 위에서는 끌지 않음
+  {
+    const box = $("#blocks");
+    let drag = null;
+    box.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" || e.button !== 0 || box.scrollWidth <= box.clientWidth + 2) return;
+      if (e.target.closest("input,button,select,textarea,label,a,.chip,.seg")) return;
+      drag = { x: e.clientX, left: box.scrollLeft, moved: false };
+      box.setPointerCapture(e.pointerId);
+    });
+    box.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (Math.abs(dx) > 3) { drag.moved = true; box.classList.add("dragging"); }
+      box.scrollLeft = drag.left - dx;
+    });
+    const end = () => { if (drag) { drag = null; box.classList.remove("dragging"); } };
+    box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
+  }
   drop.onclick = () => fileIn.click();
-  fileIn.onchange = () => { add(fileIn.files); fileIn.value = ""; };
+  fileIn.onchange = () => { add([...fileIn.files]); fileIn.value = ""; };
   ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", (e) => add(e.dataTransfer.files));
+  drop.addEventListener("drop", (e) => add([...e.dataTransfer.files]));
   draw();
   $("#go").onclick = async () => {
     const btn = $("#go");
     btn.disabled = true;
     const out = $("#out");
     try {
-      const ups = [];
-      for (let i = 0; i < st.files.length; i++) {
-        out.innerHTML = `<div class="card"><span class="busy"></span>올리는 중… (${i + 1}/${st.files.length})</div>`;
-        ups.push(st.files[i].uploaded || await upload(st.files[i]));
-      }
+      for (const x of st.items) if (!x.up) x.up = await upload(x.file);
+      const bl = blocks();
       out.innerHTML = `<div class="card"><span class="busy"></span>변환하는 중… 파일당 몇 초 걸려요</div>`;
       const r = await api("convert", {
-        uploads: ups.map((u) => ({ id: u.id, name: u.name })),
-        options: { template: st.template, label: st.label, mode: st.files.length > 1 ? st.mode : "each", targets: targets.get(),
-          title: $("#oTitle").value, sub: $("#oSub").value, upper: $("#oUpper").value, footer: $("#oFooter").value,
-          answer_design: $("#oAnsDesign").checked },
+        mode: st.mode,
+        groups: bl.map((b) => { const bs = newState(b.key); return { uploads: b.items.map((x) => ({ id: x.up.id, name: x.file.name })), merge: true,
+          options: { template: bs.template, label: bs.label, mode: st.mode, targets: bs.targets, title: bs.title, sub: bs.sub, upper: bs.upper, footer: bs.footer, answer_design: bs.answer_design } }; }),
+        answers: st.items.filter((x) => x.answer).map((x) => ({ id: x.up.id, name: x.file.name })),
       });
       const anonN = r.made.reduce((a, p) => a + (p.anon_removed || 0), 0);
       out.innerHTML = `<h2 style="margin-top:18px">만든 시험지</h2>` + (anonN ? `<div class="card" style="background:#f0fdf4;border-color:#bbf7d0">PDF에 적힌 학생 이름을 지우고 이름 없는 판으로 저장했어요. 이름은 「이름 넣어 출력」에서 넣어요.</div>` : "") +
@@ -509,11 +611,11 @@ async function viewConvert(sub, a) {
         r.errors.map((e) => `<div class="card" style="border-color:#fca5a5"><b>변환 못 함</b> · ${esc(e.files.join(", "))}<div class="sub small">${esc(e.error)}</div></div>`).join("");
       bindPrintCards(out);
       r.made.forEach((p) => assignRow($(`[data-acode="${p.code}"]`, out), p, students, forS));
-      st.files = []; draw();
+      st.items = []; bstate.clear(); draw();
       toast(`${r.made.length}개 만들었어요` + (r.errors.length ? ` · ${r.errors.length}개 실패` : ""));
     } catch (e) {
       out.innerHTML = `<div class="card" style="border-color:#fca5a5"><b>변환 못 함</b><div class="sub">${esc(e.message)}</div></div>`;
-    } finally { btn.disabled = !st.files.length; }
+    } finally { $("#go").disabled = !st.items.some((x) => !x.answer) || st.items.some((x) => !x.peek); }
   };
 }
 
@@ -736,7 +838,7 @@ async function viewRegister(sub, a, b) {
     };
     $("#libQ").oninput = draw; $("#libHide").onchange = draw; draw();
   };
-  $("#libCode").addEventListener("input", (e) => { const c = normCode(e.target.value); e.target.value = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3, 6) : c; });
+  codeInput($("#libCode"));
   $("#libForm").onsubmit = (e) => { e.preventDefault(); const c = normCode($("#libCode").value); if (c.length !== 6) return toast("코드 6글자를 넣어 주세요 (예: 7KQ-3MP)"); libReg(c); };
   $("#libList").onclick = showLib;
   if (sub === "lib") {
@@ -770,7 +872,7 @@ function regReview(d, students, forS = null) {
   const base = d.base;
   const items = d.items.map((it) => ({ ...it, keep: true }));
   let mode = d.method === "pages" ? "pages" : "items";
-  let label = d.label || "서답형";
+  let label = d.label || labelFor(d.title), labelTouched = !!d.label;          // 등록 정보에 적힌 것 > 제목에 「모의고사」면 서답형 · 아니면 단답형
   const msg = { manifest: `등록 정보로 문항 ${items.length}개를 읽었어요.`, auto: `문항 번호를 찾아 ${items.length}개로 나눴어요. 그림이 문항과 맞는지 훑어봐 주세요.`,
     pages: "문항 번호를 찾지 못했어요. 문항 수를 넣으면 그림 없이(쪽 단위로) 채점할 수 있어요." }[d.method];
   const guessed = items.filter((it) => it.answer_guess).length;
@@ -796,7 +898,9 @@ function regReview(d, students, forS = null) {
         <div><button class="btn small ghost" id="rfill">칸에 채우기</button></div></details></div>
       <div class="regitems" id="ritems" style="margin-top:10px"></div></div>
     <div class="row" style="justify-content:flex-end"><button class="btn big" id="rcommit">등록하고 코드 받기</button></div>`;
-  seg($("#rlabel"), [["서답형", "서답형"], ["단답형", "단답형"]], label, (v) => (label = v));
+  const drawRLabel = () => seg($("#rlabel"), [["단답형", "단답형"], ["서답형", "서답형"]], label, (v) => { label = v; labelTouched = true; });
+  drawRLabel();
+  $("#rtitle").addEventListener("input", () => { if (!labelTouched && label !== labelFor($("#rtitle").value)) { label = labelFor($("#rtitle").value); drawRLabel(); } });
   let level = (d.library && ["초등", "중등", "고등"].includes(d.library.level) && d.library.level) || store.get("regLevel", "중등");
   seg($("#rlevel"), [["초등", "초등"], ["중등", "중등"], ["고등", "고등"]], level, (v) => { level = v; store.set("regLevel", v); drawRC(); });
   // 학년 · 학기(· 단원) — 고르면 등록 뒤 프린트에 적고, 학교급도 맞춘다
@@ -917,7 +1021,7 @@ async function gradeHome() {
     <div class="card"><h2>최근 만든 프린트</h2>${prints.length ? `<table class="t"><tr><th>코드</th><th>제목</th><th>대상</th><th>정답</th><th>만든 때</th></tr>
       ${prints.slice(0, 15).map((p) => `<tr class="click" data-href="#/tt/grade/${p.code}"><td class="code">${esc(p.code_fmt)}</td><td>${esc(p.title)}</td>
         <td>${p.targets.map((t) => esc(t.name)).join(", ") || "<span class='muted'>-</span>"}</td><td class="small">${p.n_answers}/${p.n_items}</td><td class="sub small">${shortWhen(p.created_at)}</td></tr>`).join("")}</table>` : `<div class="empty">아직 없어요. 변환 탭에서 만들어 주세요.</div>`}</div>`;
-  $("#gCode").addEventListener("input", (e) => { const c = normCode(e.target.value); e.target.value = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3, 6) : c; });
+  codeInput($("#gCode"));
   $("#gForm").onsubmit = (e) => { e.preventDefault(); const c = normCode($("#gCode").value); if (c.length !== 6) return toast("코드 6글자를 넣어 주세요"); location.hash = "#/tt/grade/" + c; };
   $("#gCode").focus();
   bindRows(view);
@@ -2160,7 +2264,7 @@ function addPrintCard(s, prints, just) {
 function bindAddPrint(s, here) {
   const inp = $("#apCode"), out = $("#apOut");
   if (!inp) return;
-  inp.addEventListener("input", (e) => { const c = normCode(e.target.value); e.target.value = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3, 6) : c; });
+  codeInput(inp);
   const stillHere = () => location.hash === here && inp.isConnected;
   const lock = (on) => $$("#apForm button").forEach((b) => (b.disabled = on));
   const add = async (code, restore = false) => {
