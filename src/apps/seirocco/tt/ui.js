@@ -4,6 +4,7 @@
    맨 위 칸은 프린트 코드면 채점, 학생 이름이면 그 학생 화면 */
 import * as B from "./backend";
 import { importView, pcAutoSync } from "./importer";
+import { factoryView } from "./factory";            // 공장(템플릿 옷장 · 문제 공장 …)
 import { reportView } from "./report";
 import * as R from "./reportdata";
 import { testsView } from "./tests";
@@ -361,7 +362,8 @@ function route() {
     bookcopy: viewBookCopy, ask: viewAsk, gradedata: viewGradeData,
     report: (...a) => reportView({ view, $, $$, esc, toast, modal }, ...a),
     tests: (...a) => testsView({ view, $, $$, esc, toast, modal }, ...a),
-    import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a) }[parts[0]];
+    import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a),
+    factory: (...a) => factoryView({ view, $, $$, esc, toast, modal, api, fmtCode, fileUrl, upload }, ...a) }[parts[0]];
   view.innerHTML = `<div class="card"><span class="busy"></span>불러오는 중…</div>`;
   refreshInboxTab();
   (R || viewConvert)(...parts.slice(1)).catch((e) => { view.innerHTML = `<div class="card"><h2>문제가 생겼어요</h2><p class="sub">${esc(e.message)}</p></div>`; });
@@ -525,7 +527,7 @@ async function viewConvert(sub, a) {
       </div>
       <div class="cvsec">변환 설정</div>
       <div class="opt">
-        <label class="k">양식</label><div data-seg="template"></div>
+        <label class="k">양식</label><div class="row" style="gap:6px;align-items:flex-start"><div data-seg="template"></div><a class="btn ghost small" href="#/tt/factory/closet" title="템플릿 옷장 — 변환기에 걸 양식을 정해요">옷장</a></div>
         <label class="k">주관식 표시</label><div><div data-seg="label"></div><div class="sub small" style="margin-top:4px">${bs.labelTouched ? "손으로 골랐어요" : "제목에 「모의고사」가 있으면 서답형, 아니면 단답형"}</div></div>
         <label class="k">출제 대상</label><div data-chips></div>
         <label class="k">정답·해설</label><label class="small"><input type="checkbox" data-f="answer_design" ${bs.answer_design ? "checked" : ""}> 빠른 정답·해설지도 같은 양식으로 다시 짜기</label>

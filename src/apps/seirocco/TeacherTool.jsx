@@ -22,6 +22,7 @@ const SKELETON = `
     <a href="#/tt/export" data-tab="export">내보내기</a>
     <a href="#/tt/log" data-tab="log">업무 기록</a>
     <a href="#/tt/import" data-tab="import" class="tt-mig">옮겨 오기</a>
+    <a href="#/tt/factory" data-tab="factory" class="tt-mig">공장</a>
     <a href="#/tt/inbox" data-tab="inbox" id="tt-inboxTab" class="tt-inbox" hidden>받은 스캔본</a>
   </nav>
   <form class="codebox" id="tt-codeForm" autocomplete="off">
