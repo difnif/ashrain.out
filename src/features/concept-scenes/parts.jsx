@@ -75,3 +75,24 @@ export function foot(d, at, ang, s, o = {}) {
   );
 }
 
+/** 수학 각(도 · 반시계, 화면은 y 아래) 극좌표 */
+export const polarS = (c, r, a) => [c[0] + r * Math.cos((a * Math.PI) / 180), c[1] - r * Math.sin((a * Math.PI) / 180)];
+/** V 에서 본 Pt 의 수학 각(도) */
+export const angOf = (V, Pt) => (Math.atan2(-(Pt[1] - V[1]), Pt[0] - V[0]) * 180) / Math.PI;
+/** 각 표시(V 에서 A 쪽 → B 쪽, 작은 각) — 칠 · 호 · 이름 */
+export const angMark = (d, V, A, B, o = {}) => {
+  const { r = 46, color = "gold", label, size = 26, op = 1, fo = 0.4 } = o;
+  if (op <= 0.001) return null;
+  const a0 = angOf(V, A);
+  let dd = angOf(V, B) - a0;
+  while (dd > 180) dd -= 360;
+  while (dd < -180) dd += 360;
+  const pts = Array.from({ length: 15 }, (_, i) => polarS(V, r, a0 + (dd * i) / 14));
+  return (
+    <g opacity={op}>
+      {d.art ? d.fillShape([V, ...pts], { color, k: 0.42 }) : d.wash([V, ...pts], { color, op: 1, fo })}
+      {d.curve(pts, { color, w: 3 })}
+      {label && d.label(polarS(V, r + size * 0.95, a0 + dd / 2), label, { size, color })}
+    </g>
+  );
+};

@@ -31,8 +31,9 @@ import { SCENES as M12 } from ${F("features/concept-scenes/m1-2.jsx")};
 import { SCENES as M21 } from ${F("features/concept-scenes/m2-1.jsx")};
 import { SCENES as M22 } from ${F("features/concept-scenes/m2-2.jsx")};
 import { SCENES as M32 } from ${F("features/concept-scenes/m3-2.jsx")};
+import { SCENES as H33 } from ${F("features/concept-scenes/h3-3.jsx")};
 import SceneAv, { capRuns } from ${F("components/SceneAv.jsx")};
-export const UNITS = { "m1-2": M12, "m2-1": M21, "m2-2": M22, "m3-2": M32 };
+export const UNITS = { "m1-2": M12, "m2-1": M21, "m2-2": M22, "m3-2": M32, "h3-3": H33 };
 export { SCENE_KEYS, loadSceneUnit, hasCodeScene, sceneUnitOf, sceneKeyOf, capRuns };
 export const frame = (sc, look, t) => renderToStaticMarkup(<svg><Paper C={PALETTE[look]} uid="t" />{sc.draw(t, kit(look, PALETTE[look]))}</svg>);
 export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} look={look} />);
@@ -118,6 +119,11 @@ export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} 
     assert.deepEqual(it("5% 200g의 소금 10g, 9% 100g의 소금 9g"), []);
     assert.deepEqual(it("30cm 양초, 1분에 0.5cm씩 · 44만 km · 0.1 mm"), []);
     assert.equal(m.capRuns("y절편 6").map((r) => (typeof r === "string" ? r : `<${r.v}>`)).join(""), "<y>절편 6");
+    // 낱글자 변수(l · m · z · t)와 벡터 화살(⃗)은 함께 기울이고, 함수 이름(sin · cos · tan)과 숫자 뒤 단위는 그대로
+    assert.deepEqual(it("p⃗ = a⃗ + t·d⃗ — 벡터 방정식"), ["p⃗", "a⃗", "t", "d⃗"]);
+    assert.deepEqual(it("바닥 위의 직선 l과 공중의 직선 m, 세 수 (x, y, z)"), ["l", "m", "x", "y", "z"]);
+    assert.deepEqual(it("그림자는 L·cosθ, 높이 = d × tanθ"), ["d"]);
+    assert.deepEqual(it("'시속 60km'만으론 반쪽 · 길이 3 m"), []);
   });
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
