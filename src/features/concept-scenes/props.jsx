@@ -872,3 +872,119 @@ export function Arrow(d, a, b, o = {}) {
     </g>
   );
 }
+
+/* ══════════ 고1-2 물건 ══════════ */
+/** 깃발 — at = 깃대 밑, s = 높이, o.wave 펄럭임 위상(0~1), o.color */
+export function Flag(d, at, s, o = {}) {
+  const { op = 1, wave = 0, color = "pig:red" } = o;
+  if (op <= 0.001) return null;
+  const top = [at[0], at[1] - s], w = Math.sin(wave * Math.PI * 2) * s * 0.035;
+  return (
+    <g opacity={op}>
+      {d.poly([top, [top[0] + s * 0.26, top[1] + s * 0.06 + w], [top[0] + s * 0.5, top[1] + s * 0.14 - w], [top[0], top[1] + s * 0.3]], { fill: color, color: "line", w: 2 })}
+      {d.line([at, top], { color: "pig:wood", w: 5 })}
+      {d.circle(top, 5, { fill: "pig:ochre", color: "line", w: 1.6, k: 0.6 })}
+    </g>
+  );
+}
+/** 강아지(옆모습) — at = 발 바닥 가운데, s = 몸길이(px), o.face 1 오른쪽 · −1 왼쪽, o.run 달리기 위상(0~1, 없으면 서 있음) */
+export function Puppy(d, at, s, o = {}) {
+  const { op = 1, face = 1, run = null, color = "pig:ochre" } = o;
+  if (op <= 0.001) return null;
+  const M = (p) => [at[0] + p[0] * s * face, at[1] + p[1] * s];
+  const ph = run == null ? 0 : Math.sin(run * Math.PI * 2), lw = Math.max(3, s * 0.07);
+  const body = [[-0.42, -0.44], [-0.1, -0.52], [0.3, -0.5], [0.44, -0.38], [0.38, -0.24], [-0.1, -0.22], [-0.42, -0.27]].map(M);
+  return (
+    <g opacity={op}>
+      {[[-0.3, 0.1], [-0.18, -0.1], [0.2, -0.1], [0.32, 0.1]].map(([x, k], i) => <g key={i}>{d.line([M([x, -0.3]), M([x + k * ph, 0])], { color: "line", w: lw })}</g>)}
+      {d.line([M([-0.38, -0.42]), M([-0.6, -0.64 + ph * 0.05])], { color, w: lw })}
+      {d.curve(body, { closed: true, fill: color, color: "line", w: 2 })}
+      {d.circle(M([0.5, -0.62]), s * 0.17, { fill: color, color: "line", w: 2 })}
+      {d.poly([M([0.6, -0.66]), M([0.8, -0.6]), M([0.78, -0.5]), M([0.6, -0.5])], { fill: "pig:paper", color: "line", w: 1.6, k: 0.6 })}
+      {d.dot(M([0.79, -0.58]), { r: Math.max(2.4, s * 0.035), color: "pig:dark" })}
+      {d.poly([M([0.4, -0.74]), M([0.5, -0.76]), M([0.42, -0.56])], { fill: "pig:wood", color: "line", w: 1.6, k: 0.5 })}
+      {d.dot(M([0.56, -0.68]), { r: Math.max(2, s * 0.028), color: d.art ? "ink" : "pig:dark" })}
+      {d.line([M([0.36, -0.52]), M([0.4, -0.4])], { color: "pig:red", w: Math.max(3, s * 0.055) })}
+    </g>
+  );
+}
+export const puppyCollar = (at, s, face = 1) => [at[0] + 0.38 * s * face, at[1] - 0.46 * s];
+/** 거울 — a → b 를 따라 세운 거울 띠(무대 좌표), w 두께(px) */
+export function Mirror(d, a, b, o = {}) {
+  const { op = 1, w = 16 } = o;
+  if (op <= 0.001) return null;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+  const q = (p, k) => [p[0] + n[0] * k, p[1] + n[1] * k], at = (k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  return (
+    <g opacity={op}>
+      {d.poly([q(a, w / 2), q(b, w / 2), q(b, -w / 2), q(a, -w / 2)], { fill: "pig:lapis", k: 0.55, fo: d.art ? undefined : 0.35, color: "pig:wood", w: 4 })}
+      {[[0.18, 0.24], [0.56, 0.6]].map(([k0, k1], i) => <g key={i}>{d.line([q(at(k0), -w * 0.3), q(at(k1), w * 0.3)], { color: "#fff", w: 2, op: d.art ? 0.4 : 0.85 })}</g>)}
+    </g>
+  );
+}
+/** 마트료시카 — at = 바닥 가운데, s = 높이, o.color 옷 색 */
+export function Doll(d, at, s, o = {}) {
+  const { op = 1, color = "pig:red" } = o;
+  if (op <= 0.001) return null;
+  const M = frame(at, s);
+  const body = M.all([[-0.3, 0], [-0.37, -0.22], [-0.33, -0.46], [-0.23, -0.62], [-0.21, -0.8], [-0.12, -0.94], [0, -0.98], [0.12, -0.94], [0.21, -0.8], [0.23, -0.62], [0.33, -0.46], [0.37, -0.22], [0.3, 0]]);
+  const oval = (cx, cy, rx, ry) => Array.from({ length: 18 }, (_, i) => { const a = (i / 18) * Math.PI * 2; return M([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); });
+  return (
+    <g opacity={op}>
+      {d.curve(body, { closed: true, fill: color, color: "line", w: 2.2 })}
+      {d.curve(oval(0, -0.3, 0.24, 0.22), { closed: true, fill: "pig:paper", color: "line", w: 1.6, k: 0.72 })}
+      {d.curve(oval(0, -0.76, 0.14, 0.13), { closed: true, fill: "pig:paper", color: "line", w: 1.6, k: 0.78 })}
+      {[-0.05, 0.05].map((x) => <g key={x}>{d.dot(M([x, -0.77]), { r: Math.max(1.6, s * 0.014), color: "pig:dark" })}</g>)}
+      {d.dot(M([0, -0.71]), { r: Math.max(1.6, s * 0.012), color: "pig:red" })}
+    </g>
+  );
+}
+/** 꼬리표 — at = 한가운데, s = 폭, o.label, o.color */
+export function Tag(d, at, s, o = {}) {
+  const { op = 1, label, color = "pig:yellow" } = o;
+  if (op <= 0.001) return null;
+  const h = s * 0.52, x0 = at[0] - s / 2, y0 = at[1] - h / 2;
+  return (
+    <g opacity={op}>
+      {d.poly([[x0 + s * 0.22, y0], [x0 + s, y0], [x0 + s, y0 + h], [x0 + s * 0.22, y0 + h], [x0, at[1]]], { fill: color, k: 0.62, color: "line", w: 1.8 })}
+      {d.circle([x0 + s * 0.17, at[1]], s * 0.05, { color: "line", w: 1.4 })}
+      {label && d.word([at[0] + s * 0.1, at[1]], label, { size: h * 0.62, color: d.art ? "pig:dark" : "ink", halo: false })}
+    </g>
+  );
+}
+/** 조약돌 — at = 한가운데, s = 폭 */
+export function Pebble(d, at, s, o = {}) {
+  const { op = 1, rot = 0 } = o;
+  if (op <= 0.001) return null;
+  const pts = Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * Math.PI * 2, r = 1 + 0.08 * Math.sin(i * 2.3); return [at[0] + (s / 2) * r * Math.cos(a + rot), at[1] + (s / 3) * r * Math.sin(a + rot)]; });
+  return <g opacity={op}>{d.curve(pts, { closed: true, fill: "pig:metal", color: "line", w: 1.8, k: 0.5 })}<ellipse cx={at[0] - s * 0.14} cy={at[1] - s * 0.1} rx={s * 0.12} ry={s * 0.05} fill="#fff" fillOpacity={d.art ? 0.25 : 0.6} /></g>;
+}
+/** 극장 좌석 — at = 바닥 가운데, s = 높이, o.label 번호 */
+export function Seat(d, at, s, o = {}) {
+  const { op = 1, label, color = "pig:red" } = o;
+  if (op <= 0.001) return null;
+  const M = frame(at, s);
+  return (
+    <g opacity={op}>
+      {d.line(M.all([[-0.24, -0.3], [-0.24, 0]]), { color: "pig:metal", w: 5 })}{d.line(M.all([[0.24, -0.3], [0.24, 0]]), { color: "pig:metal", w: 5 })}
+      {d.poly(M.all([[-0.32, -0.42], [0.32, -0.42], [0.36, -1], [-0.36, -1]]), { fill: color, color: "line", w: 2.2 })}
+      {d.poly(M.all([[-0.4, -0.28], [0.4, -0.28], [0.36, -0.46], [-0.36, -0.46]]), { fill: color, k: 0.52, color: "line", w: 2 })}
+      {label && d.word(M([0, -0.72]), label, { size: s * 0.3, color: "ink" })}
+    </g>
+  );
+}
+/** 착즙기 — at = 바닥 가운데, s = 높이, o.label 기계 이름 */
+export function Juicer(d, at, s, o = {}) {
+  const { op = 1, label = "f", spin = 0 } = o;
+  if (op <= 0.001) return null;
+  const M = frame(at, s);
+  return (
+    <g opacity={op}>
+      {d.poly(M.all([[-0.4, 0], [0.4, 0], [0.34, -0.56], [-0.34, -0.56]]), { fill: "pig:verdi", color: "line", w: 2.4 })}
+      {d.poly(M.all([[0.32, -0.32], [0.58, -0.26], [0.58, -0.18], [0.34, -0.2]]), { fill: "pig:metal", color: "line", w: 1.8 })}
+      {d.poly(M.all([[-0.44, -0.56], [0.44, -0.56], [0.3, -0.74], [-0.3, -0.74]]), { fill: "pig:metal", color: "line", w: 2.2 })}
+      {d.poly(M.all([[-0.13, -0.74], [0.13, -0.74], [0.02 * Math.sin(spin), -0.98]]), { fill: "pig:metal", k: 0.62, color: "line", w: 2 })}
+      {label && d.label(M([0, -0.27]), label, { size: s * 0.3, color: "ink" })}
+    </g>
+  );
+}
