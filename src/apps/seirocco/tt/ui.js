@@ -3259,6 +3259,51 @@ async function viewWrong(kind, a, b) {
 }
 
 /* ───────────────────────── 5. 프린트함 */
+/* 프린트 이름 고치기 · 지우기 — 프린트함 줄과 프린트 화면에서 같이 쓴다(잘못 등록했을 때)
+   p: { code, code_fmt, title, sub } · 돌려주는 것: 고쳤으면 true */
+async function renamePrint(p) {
+  let t = p.title || "", sb = p.sub || "";
+  const v = await modal(`<h2>프린트 이름 고치기 <span class="code sub">${esc(p.code_fmt || fmtCode(p.code))}</span></h2>
+    <div class="col" style="gap:8px"><label class="small"><b>이름</b><input class="tin" id="rnT" maxlength="120" value="${esc(t)}" style="width:100%;margin-top:4px"></label>
+    <label class="small"><b>부제</b> <span class="sub">없으면 비워 둬요</span><input class="tin" id="rnS" maxlength="200" value="${esc(sb)}" style="width:100%;margin-top:4px"></label></div>
+    <p class="sub small" style="margin-bottom:0">강사도구 안의 이름만 바뀌어요 — 이미 뽑은 종이 · PDF에 찍힌 제목은 그대로예요.</p>`,
+    [{ label: "그만두기", value: null, cls: "ghost" }, { label: "저장", value: "save" }],
+    { onOpen: (box, done) => {
+      const ti = $("#rnT", box), si = $("#rnS", box);
+      ti.oninput = () => { t = ti.value; }; si.oninput = () => { sb = si.value; };
+      [ti, si].forEach((i) => (i.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); done("save"); } }));
+      setTimeout(() => { ti.focus(); ti.select(); }, 30);
+    } });
+  if (v !== "save") return false;
+  t = t.replace(/\s+/g, " ").trim(); sb = sb.replace(/\s+/g, " ").trim();
+  if (!t) { toast("프린트 이름을 적어 주세요"); return false; }
+  if (t === (p.title || "") && sb === (p.sub || "")) return false;
+  try { await api("prints/" + p.code, { title: t, sub: sb }); } catch (e) { toast(e.message, 4000); return false; }
+  toast(`이름을 「${t}」(으)로 고쳤어요`);
+  return true;
+}
+// 지우기 — 프린트만(되살리기 됨) · 기록까지 모두(되돌릴 수 없음). 채점 기록이 있으면 누구 것인지 한 번 더 보여 준다. 돌려주는 것: 지웠으면 true
+async function deletePrint(code) {
+  let p;
+  try { p = await api("prints/" + normCode(code)); } catch (e) { toast(e.message); return false; }
+  const ng = p.gradings.length;
+  const v = await modal(`<h2>이 프린트를 지울까요? <span class="code sub">${esc(p.code_fmt)}</span></h2><p class="small" style="margin-top:0"><b>${esc(p.title)}</b></p>
+    <p><b>프린트만 지우기</b> — 목록에서만 빠져요. 채점·수업 기록과 파일은 남고, 프린트함 「지운 프린트」에서 되살릴 수 있어요.</p>
+    <p><b>기록까지 모두 지우기</b> — ${ng ? `채점 기록 ${ng}건(모든 차·스캔본), ` : ""}수업 기록, 파일이 모두 지워지고 코드도 비워져요(보관함에서 같은 코드로 다시 등록할 수 있어요). <b>되돌릴 수 없어요.</b></p>`,
+    [{ label: "그만두기", value: null, cls: "ghost" }, { label: "프린트만 지우기", value: "soft", cls: "ghost" }, { label: "기록까지 모두 지우기", value: "purge", cls: "warn" }]);
+  if (!v) return false;
+  if (v === "purge" && ng) {
+    const v2 = await modal(`<h2>정말 모두 지울까요?</h2><p>${p.gradings.map((g) => esc(g.name)).join(", ")}의 채점 기록이 함께 지워져요.</p>`,
+      [{ label: "그만두기", value: null, cls: "ghost" }, { label: "모두 지우기", value: 1, cls: "warn" }]);
+    if (!v2) return false;
+  }
+  try { await api("prints/" + p.code, { delete: true, purge: v === "purge" }); } catch (e) { toast(e.message); return false; }
+  toast(v === "purge" ? "프린트와 기록을 모두 지웠어요" : "지웠어요 (프린트함 「지운 프린트」에서 되살릴 수 있어요)", 3500);
+  return true;
+}
+const ICO_PEN = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`;
+const ICO_BIN = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>`;
+
 async function viewPrints() {
   const q = store.get("printQ", "");
   let trash = false;
@@ -3285,11 +3330,15 @@ async function viewPrints() {
     const v = $("#pq").value.trim();
     store.set("printQ", v);
     const list = await api("prints" + (v ? "?q=" + encodeURIComponent(v) : ""));
-    $("#pl").innerHTML = `<div class="card">${list.length ? `<table class="t"><tr><th>코드</th><th>제목</th><th>양식</th><th>문항</th><th>대상</th><th>정답</th><th>만든 때</th></tr>
-      ${list.map((p) => `<tr class="click" data-href="#/tt/print/${p.code}"><td class="code">${esc(p.code_fmt)}</td><td><b>${esc(p.title)}</b><div class="small muted">${esc(p.sources.join(", "))}</div></td>
+    $("#pl").innerHTML = `<div class="card">${list.length ? `<table class="t"><tr><th>코드</th><th>제목</th><th>양식</th><th>문항</th><th>대상</th><th>정답</th><th>만든 때</th><th></th></tr>
+      ${list.map((p) => `<tr class="click" data-href="#/tt/print/${p.code}"><td class="code">${esc(p.code_fmt)}</td><td><b>${esc(p.title)}</b>${p.sub ? ` <span class="small sub">${esc(p.sub)}</span>` : ""}<div class="small muted">${esc(p.sources.join(", "))}</div></td>
         <td class="small">${KIND_KO[p.kind] || esc(p.template)}·${esc(p.label)}</td><td>${p.n_items} <span class="small muted">(${p.pages}쪽)</span></td><td class="small">${p.targets.map((t) => esc(t.name)).join(", ") || "-"}</td>
-        <td class="small">${p.n_answers ? `${p.n_answers}/${p.n_items}` : `<span class="muted">없음</span>`}</td><td class="sub small">${shortWhen(p.created_at)}</td></tr>`).join("")}</table>` : `<div class="empty">없어요</div>`}</div>`;
+        <td class="small">${p.n_answers ? `${p.n_answers}/${p.n_items}` : `<span class="muted">없음</span>`}</td><td class="sub small">${shortWhen(p.created_at)}</td>
+        <td class="pact"><button type="button" class="icob" data-prn="${p.code}" title="이름 고치기" aria-label="이름 고치기">${ICO_PEN}</button><button type="button" class="icob del" data-pdel="${p.code}" title="지우기" aria-label="지우기">${ICO_BIN}</button></td></tr>`).join("")}</table>` : `<div class="empty">없어요</div>`}</div>`;
     bindRows($("#pl"));
+    const byCode = new Map(list.map((p) => [p.code, p]));
+    $$("#pl [data-prn]").forEach((b) => (b.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); if (await renamePrint(byCode.get(b.dataset.prn))) load(); }));
+    $$("#pl [data-pdel]").forEach((b) => (b.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); if (await deletePrint(b.dataset.pdel)) load(); }));
   };
   let t = 0;
   $("#pq").oninput = () => { trash = false; $("#pTrash").classList.remove("on"); clearTimeout(t); t = setTimeout(load, 250); };
@@ -3398,7 +3447,8 @@ async function viewPrint(code) {
   const students = await api("students");
   const ans = Object.fromEntries(p.items.map((it) => [it.seq, it.answer || ""]));
   const PPM = p.scoring ? pointsMap(p.items, partPointsOf(p.options)) : null;          // 배점 점수(문항 배점이 있는 시험)
-  view.innerHTML = `<h1>${esc(p.title)}</h1>
+  view.innerHTML = `<div class="row ptitle"><h1 style="margin-right:auto">${esc(p.title)}${p.sub ? ` <span class="sub small">${esc(p.sub)}</span>` : ""}</h1>
+      <button type="button" class="btn ghost small" id="pRen">${ICO_PEN} 이름 고치기</button><button type="button" class="btn ghost small warn-t" id="pDel">${ICO_BIN} 프린트 지우기</button></div>
     ${printCard(p)}
     <div class="card"><div class="row"><b>학교급</b><div id="pLevel"></div><span class="sub small">전사용 내보내기에서 가이드를 고를 때 써요</span><span id="pLvHint"></span>
       ${p.n_sols ? `<span class="tag" style="margin-left:auto">해설 그림 ${p.n_sols}문항</span>` : ""}</div>
@@ -3424,7 +3474,7 @@ async function viewPrint(code) {
         <div class="row" style="margin-top:6px"><button class="btn small ghost" id="ansFill">칸에 채우기</button><span class="sub small">채운 뒤 '정답 저장'을 눌러야 저장돼요</span></div></details>
       <div class="keygrid" id="kg" style="margin-top:10px"></div></div>
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">문항 ${p.items.some((it) => splitLabel(it.label).part) ? `<span class="sub small">하위 문제로 나눈 문제 ${new Set(p.items.filter((it) => splitLabel(it.label).part).map((it) => splitLabel(it.label).base)).size}개 · 채점 칸 ${p.items.length}개</span>` : ""}${PPM ? ` <span class="sub small" title="채점 화면 · 결과 · 목록에서 이 배점으로 점수를 환산해요">· 배점 합 ${fmtPts(PPM.max)}점${PPM.est ? " (≈ 하위 문제 배점 어림)" : ""}</span>` : ""}</h2>
-      <div class="row"><a class="btn small ghost" href="#/tt/parts/${p.code}" title="(1)·(2)·(3) 하위 문제가 있는 문제를 하위 문제마다 따로 채점">하위 문제 나누기</a><button class="btn small warn" id="pDel">프린트 지우기</button></div></div>
+      <div class="row"><a class="btn small ghost" href="#/tt/parts/${p.code}" title="(1)·(2)·(3) 하위 문제가 있는 문제를 하위 문제마다 따로 채점">하위 문제 나누기</a></div></div>
       <div class="wrongs" style="margin-top:10px">${p.items.map((it) => `<div class="wrong" style="border-color:var(--line)"><b>${esc(nob(it))}</b> ${PPM && PPM.items.get(it.seq) ? `<span class="tag pts">${fmtPts(PPM.items.get(it.seq).pts)}점${PPM.items.get(it.seq).est ? "≈" : ""}</span> ` : ""}<span class="small muted">${p.kind === "registered" ? "" : p.kind === "wrong" ? `← ${esc(it.src)} ${esc(/^\d+$/.test(String(it.src_no)) ? it.src_no + "번" : it.src_no)}` : `${esc(it.src)} ${esc(it.src_no)}번`}${it.choice ? " · 객관식" : ""}</span>${it.png ? `<img src="${fileUrl(p.code + "/" + it.png)}" alt="">` : ""}</div>`).join("")}</div></div>`;
   bindPrintCards(view);
   bindRows(view);
@@ -3476,22 +3526,8 @@ async function viewPrint(code) {
   $("#addTGo").onclick = async () => { const n = addT.get(); if (!n.length) return; await api("prints/" + p.code, { targets: n }); toast("대상을 넣었어요"); route(); };
   $$("[data-rm]").forEach((b) => (b.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); await api("prints/" + p.code, { remove_target: +b.dataset.rm }); route(); }));
   $$(".wrong img").forEach((im) => (im.onclick = () => zoom(im.src)));
-  $("#pDel").onclick = async () => {
-    const ng = p.gradings.length;
-    const v = await modal(`<h2>이 프린트를 지울까요? <span class="code sub">${esc(p.code_fmt)}</span></h2>
-      <p><b>프린트만 지우기</b> — 목록에서만 빠져요. 채점·수업 기록과 파일은 남고, 프린트함 「지운 프린트」에서 되살릴 수 있어요.</p>
-      <p><b>기록까지 모두 지우기</b> — ${ng ? `채점 기록 ${ng}건(모든 차·스캔본), ` : ""}수업 기록, 파일이 모두 지워지고 코드도 비워져요(보관함에서 같은 코드로 다시 등록할 수 있어요). <b>되돌릴 수 없어요.</b></p>`,
-      [{ label: "그만두기", value: null, cls: "ghost" }, { label: "프린트만 지우기", value: "soft", cls: "ghost" }, { label: "기록까지 모두 지우기", value: "purge", cls: "warn" }]);
-    if (!v) return;
-    if (v === "purge" && ng) {
-      const v2 = await modal(`<h2>정말 모두 지울까요?</h2><p>${p.gradings.map((g) => esc(g.name)).join(", ")}의 채점 기록이 함께 지워져요.</p>`,
-        [{ label: "그만두기", value: null, cls: "ghost" }, { label: "모두 지우기", value: 1, cls: "warn" }]);
-      if (!v2) return;
-    }
-    try { await api("prints/" + p.code, { delete: true, purge: v === "purge" }); } catch (e) { return toast(e.message); }
-    toast(v === "purge" ? "프린트와 기록을 모두 지웠어요" : "지웠어요 (프린트함 「지운 프린트」에서 되살릴 수 있어요)", 3500);
-    location.hash = "#/tt/prints";
-  };
+  $("#pRen").onclick = async () => { if (await renamePrint(p)) route(); };
+  $("#pDel").onclick = async () => { if (await deletePrint(p.code)) location.hash = "#/tt/prints"; };
 }
 
 
@@ -3765,7 +3801,7 @@ async function inboxPick(files) {
 
 const EV = {
   convert: "변환", register: "프린트 등록", student_add: "학생 추가", student_edit: "학생 수정", grading_start: "채점 시작", grading_resume: "채점 이어서",
-  grading_close: "채점 닫음", answers_edit: "정답 입력", answer_attach: "정답 PDF 첨부", targets_add: "대상 추가", print_delete: "프린트 지움",
+  grading_close: "채점 닫음", answers_edit: "정답 입력", answer_attach: "정답 PDF 첨부", targets_add: "대상 추가", print_delete: "프린트 지움", print_rename: "프린트 이름 고침",
   class_used: "수업 사용", class_graded: "채점 기록", class_reviewed: "오답 풀이", class_homework: "숙제",
   print_out: "출력", scan_add: "스캔본 올림", scan_upload: "스캔본 올림", scan_round: "스캔본 차수 바꿈", scan_delete: "스캔본 지움", export_transcribe: "전사용 내보내기", export_analysis: "분석용 내보내기",
   import_transcripts: "전사 결과 가져옴", anon_backfill: "예전 프린트 이름 지움", cloud_conflict: "기록 충돌 보관",
@@ -3789,6 +3825,7 @@ function evDetail(e) {
       return d.undo_of ? `<b>되돌림</b> · ${what} — 전 달로` : `${what} → ${d.month ? esc(ymText(d.month, today)) + " 데이터" : "정한 달 지움"}`;
     }
     case "answers_edit": return `${d.n}칸`;
+    case "print_rename": { const one = (x) => esc((x && x.title) || "") + (x && x.sub ? ` <span class="sub">${esc(x.sub)}</span>` : ""); return `${esc(fmtCode(d.code || ""))} · ${one(d.before)} → ${one(d.after)}`; }
     case "print_curriculum": { const one = (x) => (!x || !x.g ? "정하지 않음" : `${x.g}${x.unit ? ` ${x.no}. ${x.unit}` : ""}`); return `${esc(fmtCode(d.code || ""))} · ${esc(one(d.before))} → ${esc(one(d))}`; }
     case "scan_upload": case "scan_round": case "scan_delete":
       return [esc(d.name || ""), "round" in d ? esc(whenText(d.round)) : "", d.pages ? `${d.pages}쪽` : ""].filter(Boolean).join(" · ");

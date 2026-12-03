@@ -445,3 +445,12 @@
 /* 채점 · 결과 화면의 학생 이름 → 학생 화면 (2026-12-02) */
 .tt-root a.stulink{color:inherit;text-decoration:none;border-bottom:2px dotted #94a3b8}
 .tt-root a.stulink:hover{color:var(--acc);border-bottom-color:var(--acc)}
+
+/* 프린트함 줄 · 프린트 화면 — 이름 고치기 · 지우기 */
+.tt-root td.pact{white-space:nowrap;text-align:right;width:1%}
+.tt-root .icob{width:34px;height:34px;display:inline-grid;place-items:center;padding:0;margin-left:4px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--sub)}
+.tt-root .icob:hover{border-color:var(--mute);color:var(--ink)}
+.tt-root .icob.del:hover{border-color:#fca5a5;color:var(--x);background:#fef2f2}
+.tt-root .ptitle{gap:6px;align-items:center}
+.tt-root .ptitle .btn svg{vertical-align:-3px;margin-right:2px}
+.tt-root #pl td.code{white-space:nowrap}
