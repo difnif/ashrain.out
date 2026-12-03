@@ -1,0 +1,78 @@
+// node tests/gymonitor.test.mjs — 시록고 강의실 모니터: 격언 영상 시간표 · 자막 · 데모 원 60 · 원만 그리기 · 그림 층
+import { readFileSync } from "node:fs";
+import { drawScene, sceneLayers, drawRing } from "../src/apps/seirocco/gyeokeon/gyScene.js";
+import { pickMonths, dominantType, TYPES } from "../src/apps/seirocco/gyeokeon/gyPick.js";
+import { gyTimeline, splitSubs, boardMs, growStepMs } from "../src/apps/seirocco/monitor/gyVideo.js";
+import { DEMO_CIRCLES, DEMO_NAMES, DEMO_KINDS } from "../src/apps/seirocco/monitor/demoCircles.js";
+
+const data = JSON.parse(readFileSync(new URL("../public/gyeokeon/gyeokeon.v2.json", import.meta.url), "utf8"));
+let pass = 0, fail = 0;
+const ok = (c, name) => { if (c) pass++; else { fail++; console.log("FAIL -", name); } };
+const strip = (s) => String(s).replace(/\s+/g, "");
+
+// 1. 영상 시간표: 1,009개 모두 — 자막이 고사를 빠짐없이 담고, 길이는 20~60초
+let short = 0, long = 0, lost = 0, order = 0;
+for (const e of data.entries) {
+  const tl = gyTimeline(e);
+  if (tl.total < 20000) short++;
+  if (tl.total > 60000) long++;
+  if (strip(splitSubs(e.story).join("")) !== strip(e.story)) lost++;
+  const ks = tl.segs.map((s) => s.k);
+  if (ks[0] !== "title" || ks[1] !== "paint" || ks.at(-2) !== "meaning" || ks.at(-1) !== "kid" || !ks.includes("story")) order++;
+  if (tl.segs.some((s, j) => s.dur <= 0 || (j && s.t0 !== tl.segs[j - 1].t0 + tl.segs[j - 1].dur))) order++;
+}
+ok(short === 0 && long === 0, `영상 길이 20~60초 (짧음 ${short} · 김 ${long})`);
+ok(lost === 0, `자막이 고사를 다 담음 (빠짐 ${lost})`);
+ok(order === 0, `구간 차례 표제 → 그림 → 고사 → 원문·뜻 → 아이에게 (어긋남 ${order})`);
+ok(gyTimeline(data.entries[0], 2).total < gyTimeline(data.entries[0], 1).total, "빠르게 하면 짧아짐");
+ok(boardMs(data.entries[0]) >= 14000 && growStepMs(30) >= 420 && growStepMs(1) <= 1200, "정보판 · 원 박자 범위");
+ok(JSON.stringify(gyTimeline(data.entries[5])) === JSON.stringify(gyTimeline(data.entries[5])), "같은 격언이면 같은 영상");
+
+// 2. 데모 원 60
+const REAL = ["하랑", "지후", "소현", "러비", "가원", "지민", "유진", "다인", "도예", "려원", "세은", "수아", "태연"];
+ok(DEMO_CIRCLES.length === 60 && DEMO_NAMES.length === 60 && new Set(DEMO_NAMES).size === 60, "데모 60명 · 이름 겹침 없음");
+ok(!DEMO_NAMES.some((n) => REAL.includes(n)), "실제 학생 이름 없음");
+ok(DEMO_KINDS.length === 12 && DEMO_KINDS.every((k) => DEMO_CIRCLES.filter((s) => s.kind === k.key).length === 5), "흐름 12갈래 × 5명");
+let bad = 0, none = 0, tot = 0;
+const domSeen = new Set();
+for (const s of DEMO_CIRCLES) {
+  s.months.forEach((m, j) => {
+    tot++;
+    const sum = TYPES.reduce((a, k) => a + m.S[k], 0);
+    if (Math.abs(sum - 1) > 1e-9 && m.digits !== "222222222" && Math.abs(sum - 1) > 0.21) bad++;
+    if (m.nth !== j + 1 || m.cum <= m.prevCum || (j && m.prevCum !== s.months[j - 1].cum)) bad++;
+    if (!["P", "O", "AI", "E"].includes(m.who) || m.R < 1 || m.R > 5 || m.vb < 0 || m.vb > 5) bad++;
+    const d = dominantType(m.S); if (d) domSeen.add(d); else none++;
+  });
+  const [y, mo] = s.months.at(-1).label.split(".").map(Number);
+  if (y !== 2026 || (mo !== 11 && mo !== 10)) bad++;
+}
+ok(bad === 0, `데모 달 기록 모양 (어긋남 ${bad})`);
+ok(domSeen.size === 9 && none > 0 && none < tot * 0.2, `아홉 유형 모두 · 주 유형 없음 달도 조금 (${none}/${tot})`);
+ok(DEMO_CIRCLES.some((s) => s.months.length <= 3) && DEMO_CIRCLES.some((s) => s.months.length >= 20), "짧은 기록 · 긴 기록이 섞임");
+
+// 3. 모드 3: 데모마다 그달 격언이 골라지고, 다 자란 원 = 그림 속 원(넘어갈 때 튀지 않음)
+let pickBad = 0, seam = 0;
+for (const s of DEMO_CIRCLES) {
+  const last = s.months.at(-1);
+  const pk = pickMonths(s.name, s.months, data.entries).at(-1);
+  if (!pk?.entry) { pickBad++; continue; }
+  const L = sceneLayers(pk.entry, { months: s.months, cum: last.cum, R: last.R, name: s.name, label: last.label, nth: last.nth });
+  const ringOnly = drawRing({ months: s.months, name: s.name, label: last.label, entryId: pk.entry.id, view: 160, wash: L.wash });
+  const inner = ringOnly.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+  if (inner !== L.ring) seam++;
+}
+ok(pickBad === 0, "데모 60명 모두 그달 격언");
+ok(seam === 0, `다 자란 원과 그림 속 원이 같음 (다름 ${seam})`);
+
+// 4. 층 나누기 = 그림 한 장(격언 도우미 카드와 같은 그림)
+let joinBad = 0;
+for (const e of data.entries.slice(0, 200)) {
+  const L = sceneLayers(e);
+  if (L.open + L.paper + `<g opacity="${L.seen ? 1 : .55}">` + L.back + L.ring + L.front + L.ground + `</g>` + L.words + `</svg>` !== drawScene(e)) joinBad++;
+}
+ok(joinBad === 0, "층을 이으면 drawScene과 같음");
+ok(drawRing({ months: DEMO_CIRCLES[0].months, upto: 1, name: "하늘" }) !== drawRing({ months: DEMO_CIRCLES[0].months, name: "하늘" }), "원이 달마다 자람");
+
+console.log(fail ? `실패 ${fail} · 통과 ${pass}` : `통과 ${pass}`);
+if (fail) process.exit(1);

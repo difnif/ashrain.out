@@ -1309,11 +1309,47 @@ const FONT = "'Noto Serif KR','Noto Serif CJK KR','Gowun Batang',serif";
  *                     R 그달 비율 밴드(1~5) · name 아이 짧은 이름(도장) · label 'YYYY.M' · nth 몇 번째 달 · N 표시 개수(직접)
  */
 export function drawScene(e, o = {}) {
+  const L = sceneLayers(e, o);
+  return L.open + L.paper + `<g opacity="${L.seen ? 1 : .55}">` + L.back + L.ring + L.front + L.ground + `</g>` + L.words + `</svg>`;
+}
+
+/** 원(지나온 달의 결 + 붓으로 그은 바깥 원). seed가 같으면 같은 원 */
+function ringPart(pal, seed, R, months, wash) {
+  const p = pen(pal, () => .5);   // 원은 rs를 쓰지 않는다(disc · fa만)
+  const ro = rng(seedOf(seed + "원"));
+  let ring = p.disc(0, 0, R + 1, "paper", 1);
+  if (wash) ring += p.disc(0, 0, R, wash[0], wash[1]);
+  if (months) {
+    const i = months.length - 1, pa = ro() * 2 * PI, pox = Math.cos(pa) * R * .2, poy = Math.sin(pa) * R * .2;
+    months.forEach((m, j) => {
+      const fq = (j + 1) / (i + 1), q = R * (.1 + .8 * fq), h = R * .8 / (i + 1), mk = dominantType(m.S || {}), op = (m.seen ? .85 : .3) * (mk ? 1 : .5);
+      const ox = pox * (1 - fq), oy = poy * (1 - fq), sw = Math.max(.45, h * (m.who === "P" ? .55 : m.who === "E" ? .3 : .42));
+      const dash = m.who === "P" ? "" : m.who === "E" ? ` stroke-dasharray=".3 2.2"` : ` stroke-dasharray="2.6 1.4"`;
+      const ph = ro() * 2 * PI, amp = Math.min(.6, h * .25);
+      let d = ""; for (let u = 0; u <= 60; u++) { const a = u / 60 * 2 * PI, qq = q + amp * Math.sin(3 * a + ph) + amp * .6 * Math.sin(5 * a + ph * 2); d += (u ? "L" : "M") + P2(ox + Math.cos(a) * qq, oy + Math.sin(a) * qq); }
+      ring += `<path d="${d}Z" fill="none" stroke="${mk ? TYPE_COLOR[mk] : pal.ink}" stroke-opacity="${f1(op * 100) / 100}" stroke-width="${f1(sw * 10) / 10}" stroke-linecap="round"${dash}/>`;
+    });
+  }
+  const a0 = rad(-150 + ro() * 60), nE = 72, ec = [];
+  for (let u = 0; u <= nE; u++) { const t = u / nE, a = a0 + rad(318) * t, q = R + 2.4 + (ro() - .5) * .5 + Math.sin(t * 7 + a0) * .35; ec.push([Math.cos(a) * q, Math.sin(a) * q, a + PI / 2]); }
+  const eh = ec.map((_, u) => { const t = u / nE; return 1.6 * (.3 + 1.1 * Math.pow(1 - t, 1.4) + .14 * Math.sin(t * 13)) * Math.min(1, (1 - t) / .12) * Math.min(1, .7 + t * 14) * (.9 + .2 * ro()); });
+  ring += `<path d="${outline(ec, eh)}" ${p.fa(null, .88)}/>`;
+  return ring;
+}
+
+/** 원 반지름: 누적 문항으로(코드 결이 있을 때), 찾아보기는 32 */
+export const ringRadius = (cum, hasMonths = true) => hasMonths ? Math.min(44, 20 + 5 * Math.log2(1 + Math.max(0, Number(cum) || 0) / 400)) : 32;
+
+/**
+ * 격언 그림을 층으로 나눠 돌려준다(강의실 모니터의 붓 칠하기 연출용). drawScene은 이 층을 그대로 이어 붙인다.
+ * { open, paper, seen, back(배경) , ring(가운데 원), front(원 둘레 꾸밈), ground(땅 · 소품 · 인물 · 늘어나는 표시), words(표제 · 도장 · 날짜) }
+ */
+export function sceneLayers(e, o = {}) {
   const pal = PALETTE[o.theme === "dark" ? "dark" : "light"];
   const months = Array.isArray(o.months) && o.months.length ? o.months : null;
   const cur = months ? months[months.length - 1] : null;
   const cum = Number(o.cum ?? cur?.cum ?? 0) || 0;
-  const R = months ? Math.min(44, 20 + 5 * Math.log2(1 + Math.max(0, cum) / 400)) : 32;
+  const R = o.ringR != null ? o.ringR : ringRadius(cum, !!months);
   const band = clamp(Math.round(Number(o.R ?? cur?.R ?? 3)) || 3, 1, 5);
   const N = o.N != null ? clamp(Math.round(o.N), 1, 12) : months ? [3, 4, 5, 7, 9][band - 1] : 5;
   const dom = months ? dominantType(cur.S || {}) : TYPES.includes(e.primary) ? e.primary : null;
@@ -1333,25 +1369,8 @@ export function drawScene(e, o = {}) {
   if (BESPOKE[e.id]) { const r = BESPOKE[e.id](S); sc = { b: r.b, f: r.f, g: "", wash: e.id === "SN01" ? ["gold", .12] : e.id === "LS01" ? [null, .07] : null }; }
   else sc = compose(S);
 
-  // 원: 지나온 달의 결 + 붓으로 그은 바깥 원
-  const ro = rng(seedOf(seed + "원"));
-  let ring = p.disc(0, 0, R + 1, "paper", 1);
-  if (sc.wash) ring += p.disc(0, 0, R, sc.wash[0], sc.wash[1]);
-  if (months) {
-    const i = months.length - 1, pa = ro() * 2 * PI, pox = Math.cos(pa) * R * .2, poy = Math.sin(pa) * R * .2;
-    months.forEach((m, j) => {
-      const fq = (j + 1) / (i + 1), q = R * (.1 + .8 * fq), h = R * .8 / (i + 1), mk = dominantType(m.S || {}), op = (m.seen ? .85 : .3) * (mk ? 1 : .5);
-      const ox = pox * (1 - fq), oy = poy * (1 - fq), sw = Math.max(.45, h * (m.who === "P" ? .55 : m.who === "E" ? .3 : .42));
-      const dash = m.who === "P" ? "" : m.who === "E" ? ` stroke-dasharray=".3 2.2"` : ` stroke-dasharray="2.6 1.4"`;
-      const ph = ro() * 2 * PI, amp = Math.min(.6, h * .25);
-      let d = ""; for (let u = 0; u <= 60; u++) { const a = u / 60 * 2 * PI, qq = q + amp * Math.sin(3 * a + ph) + amp * .6 * Math.sin(5 * a + ph * 2); d += (u ? "L" : "M") + P2(ox + Math.cos(a) * qq, oy + Math.sin(a) * qq); }
-      ring += `<path d="${d}Z" fill="none" stroke="${mk ? TYPE_COLOR[mk] : pal.ink}" stroke-opacity="${f1(op * 100) / 100}" stroke-width="${f1(sw * 10) / 10}" stroke-linecap="round"${dash}/>`;
-    });
-  }
-  const a0 = rad(-150 + ro() * 60), nE = 72, ec = [];
-  for (let u = 0; u <= nE; u++) { const t = u / nE, a = a0 + rad(318) * t, q = R + 2.4 + (ro() - .5) * .5 + Math.sin(t * 7 + a0) * .35; ec.push([Math.cos(a) * q, Math.sin(a) * q, a + PI / 2]); }
-  const eh = ec.map((_, u) => { const t = u / nE; return 1.6 * (.3 + 1.1 * Math.pow(1 - t, 1.4) + .14 * Math.sin(t * 13)) * Math.min(1, (1 - t) / .12) * Math.min(1, .7 + t * 14) * (.9 + .2 * ro()); });
-  ring += `<path d="${outline(ec, eh)}" ${p.fa(null, .88)}/>`;
+  // 원
+  const ring = ringPart(pal, seed, R, months, sc.wash);
 
   // 표제(세로) · 도장 · 날짜
   const lab = [...String(e.label || "")].slice(0, 8), n = lab.length, step = n <= 4 ? 16 : n === 5 ? 14.6 : n === 6 ? 13 : 11.4, fs = n <= 4 ? 13 : n <= 6 ? 12 : 10.6;
@@ -1364,7 +1383,28 @@ export function drawScene(e, o = {}) {
 
   const seen = cur ? cur.seen !== 0 && cur.seen !== false : true;
   const title = esc(`${e.label_eum || e.label || ""}`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 -160 320 320" role="img" aria-label="${title}">` + paper + `<g opacity="${seen ? 1 : .55}">` + sc.b + ring + sc.f + (sc.g || "") + `</g>` + words + `</svg>`;
+  return {
+    open: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 -160 320 320" role="img" aria-label="${title}">`,
+    paper, seen, back: sc.b, ring, front: sc.f, ground: sc.g || "", words, R, wash: sc.wash || null,
+  };
+}
+
+/**
+ * 가운데 원만(강의실 모니터 모드 1). 바탕 없이 원과 결만 — 화면 바탕이 한지다.
+ * o: months · cum(없으면 그달 cum) · name · label(씨앗) · theme · upto(앞에서 몇 달까지 그릴지 — 원 크기도 그달 누적으로)
+ *    entryId: 주면 그 격언 그림(sceneLayers · drawScene, 같은 name · label · months)과 같은 씨앗 — 다 자란 원이 그림의 원과 똑같다
+ *    view: 보이는 반너비(기본 56). 격언 그림과 겹쳐 넘기려면 160 · wash: 그림의 원 속 옅은 칠(sceneLayers(...).wash)
+ */
+export function drawRing(o = {}) {
+  const pal = PALETTE[o.theme === "dark" ? "dark" : "light"];
+  const all = Array.isArray(o.months) && o.months.length ? o.months : null;
+  const k = all ? clamp(o.upto ?? all.length, 1, all.length) : 0;
+  const months = all ? all.slice(0, k) : null;
+  const cur = months ? months[months.length - 1] : null;
+  const R = ringRadius(o.cum ?? cur?.cum ?? 0, !!months);
+  const seed = (o.name || "") + "|" + (o.entryId || "RING") + "|" + (o.label || "");
+  const view = o.view || 56;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-view} ${-view} ${view * 2} ${view * 2}" role="img" aria-label="${esc(o.name || "")} 원">` + ringPart(pal, seed, R, months, o.wash || null) + `</svg>`;
 }
 
 /** 시험용: 장면을 어떻게 읽었는지 */
