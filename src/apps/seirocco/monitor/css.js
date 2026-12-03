@@ -205,6 +205,45 @@ export const MON_CSS = `
 .mv-cs-kidl{margin:0 0 .8vh;font-size:2.2vh;letter-spacing:.3em;color:#A8321F;animation:mvSay 1s ease-out both}
 .mv-cs-kid{margin:0;font-size:4.2vh;line-height:1.55;font-weight:700;word-break:keep-all;animation:mvSay 1.4s .3s ease-out both}
 
+/* 서막 · 『중용』 23장 */
+.mv-jy{position:absolute;inset:0}
+@keyframes mvChar{from{opacity:0;transform:translateY(.5em);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+.mv-jy-open{display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:8vh}
+.mv-jy-otitle{margin:0 0 4vh;font-size:3vh;letter-spacing:.6em;color:#A8321F;animation:mvSay 1.6s ease-out both}
+.mv-jy-ohan{margin:0;max-width:86vw;text-align:center;font-size:min(6.4vh,3.6vw);line-height:1.7;letter-spacing:.18em;word-break:keep-all}
+.mv-jy-w{display:inline-block;margin:0 .45em}
+.mv-jy-c{display:inline-block;animation:mvChar .9s ease-out both}
+.mv-jy-osub{margin:4vh 0 0;font-size:2.8vh;color:#6B6157;letter-spacing:.3em;animation:mvSay 1.6s 4.4s ease-out both}
+.mv-jy-line{display:flex;align-items:center;gap:5vw;padding:0 6vw 12vh}
+.mv-jy-line.flip{flex-direction:row-reverse}
+.mv-jy-pic{flex:0 0 min(70vh,40vw);height:min(70vh,40vw);border-radius:1.2vh;overflow:hidden;box-shadow:0 .5vh 3vh rgba(60,40,10,.2)}
+.mv-jy-text{flex:1;min-width:0}
+.mv-jy-text p{margin:0}
+.mv-jy-no{font-family:system-ui,sans-serif;font-size:2vh;letter-spacing:.3em;color:#A8321F;margin-bottom:2.4vh!important;animation:mvSay 1s ease-out both}
+.mv-jy-han{font-size:min(11vh,6vw);font-weight:700;line-height:1.15;letter-spacing:.12em}
+.mv-jy-han span{display:inline-block;animation:mvChar 1s ease-out both}
+.mv-jy-eum{margin-top:1.4vh!important;font-size:3.2vh;color:#6B6157;letter-spacing:.4em;animation:mvSay 1s 1.4s ease-out both}
+.mv-jy-ko{margin-top:4.4vh!important;font-size:min(4.6vh,2.6vw);line-height:1.6;font-weight:600;word-break:keep-all;animation:mvSay 1.4s 2.2s ease-out both}
+.mv-jy-chain{position:absolute;left:0;right:0;bottom:4.5vh;display:flex;justify-content:center;align-items:center;gap:.4vw;font-size:3.2vh}
+.mv-jy-k{display:inline-flex;align-items:center;gap:.4vw;color:rgba(42,37,32,.25);transition:color 1s ease}
+.mv-jy-k i{font-style:normal;font-size:2.2vh;color:rgba(42,37,32,.25)}
+.mv-jy-k b{display:inline-flex;align-items:center;justify-content:center;min-width:5.6vh;height:5.6vh;padding:0 .6vh;border-radius:2.8vh;font-weight:700;transition:all 1s ease}
+.mv-jy-k.past{color:#2A2520}
+.mv-jy-k.past i{color:#6B6157}
+.mv-jy-k.now b{background:#A8321F;color:#EFE6D2;transform:scale(1.15)}
+.mv-jy-full{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6vw 12vh;text-align:center}
+.mv-jy-thumbs{display:flex;gap:1vw;margin-bottom:4vh}
+.mv-jy-th{width:min(9vw,15vh);height:min(9vw,15vh);border-radius:.8vh;overflow:hidden;box-shadow:0 .3vh 1.4vh rgba(60,40,10,.16);animation:mvSay 1s ease-out both}
+.mv-jy-th svg{display:block;width:100%;height:100%}
+.mv-jy-fhan{margin:0 0 3vh;font-size:min(3.4vh,1.9vw);letter-spacing:.16em;color:#6B6157;animation:mvSay 1.2s .8s ease-out both}
+.mv-jy-fko{max-width:78vw;font-size:min(3.6vh,2vw);line-height:1.95;font-weight:500;word-break:keep-all}
+.mv-jy-fko span{animation:mvSay 1.2s ease-out both}
+.mv-jy-fko span:last-child{font-weight:800}
+.mv-jy-gloss{ruby-position:under;-webkit-ruby-position:after}
+.mv-jy-gloss rt{font-size:.5em;font-weight:500;color:#A8321F;letter-spacing:.1em}
+.mv-jy-fko{line-height:2.3}
+.mv-jy-src{margin:3vh 0 0;font-size:2.4vh;color:#6B6157;letter-spacing:.2em;animation:mvSay 1.2s 10s ease-out both}
+
 /* 조작 막대 */
 .mv-bar{position:absolute;z-index:5;left:1.6vw;right:1.6vw;top:1.6vh;display:flex;align-items:center;flex-wrap:wrap;gap:.8vh;padding:1vh 1.2vh;border-radius:1.4vh;
   background:rgba(42,37,32,.82);color:#EFE6D2;font-family:system-ui,sans-serif;opacity:0;transform:translateY(-1vh);transition:opacity .35s,transform .35s;pointer-events:none}
