@@ -1010,6 +1010,8 @@ function regReview(d, students, forS = null) {
 const norm1 = (v) => { const t = String(v).trim(); const k = Object.keys(CIRC).find((n) => CIRC[n] === t); return k || t; };
 
 /* ───────────────────────── 2. 채점 */
+// 프린트 이름 → 프린트 화면 (학생 이름 → 학생 화면과 같은 점선 밑줄)
+const prtLink = (code, title) => `<a class="stulink" href="#/tt/print/${code}" title="${esc(title)} 프린트 화면으로">${esc(title)}</a>`;
 // 재응시 — 한 프린트를 다시 풀면 2차 응시 · 3차 응시 …(응시마다 1차 채점부터 따로). 주소: 마지막 응시는 #/tt/grade/코드/학생[/done|/fixN],
 // 앞 응시는 #/tt/grade/코드/학생/a1[/done|/fixN]. gAtt = 지금 주소가 고른 응시(null = 마지막 응시)
 let gAtt = null;
@@ -1058,11 +1060,11 @@ async function gradeHome() {
       <button class="btn big">채점 열기</button><span class="sub small">시험지 오른쪽 위·아래에 적힌 6글자</span></form>
       <div class="row" style="margin-top:10px"><a class="btn ghost small" href="#/tt/gradedata">채점 데이터 정리</a><span class="sub small">채점 기록을 차마다 몇 월 데이터로 넣을지 최신순 · 검색으로 골라 한 번에 정해요</span></div></div>
     <div class="card"><h2>이어서 채점할 것</h2>${unf.length ? `<table class="t"><tr><th>학생</th><th>프린트</th><th>코드</th><th>상태</th><th>지금까지</th><th>마지막</th><th></th></tr>
-      ${unf.map((g) => `<tr class="click" data-href="#/tt/grade/${g.code}/${g.student_id}${attOf(g)}"><td><b>${esc(g.name)}</b></td><td>${esc(g.title)}</td><td class="code">${esc(g.code_fmt)}</td>
+      ${unf.map((g) => `<tr class="click" data-href="#/tt/grade/${g.code}/${g.student_id}${attOf(g)}"><td><a class="stulink" href="#/tt/students/${g.student_id}" title="${esc(g.name)} 학생 화면으로"><b>${esc(g.name)}</b></a></td><td>${prtLink(g.code, g.title)}</td><td class="code">${esc(g.code_fmt)}</td>
         <td>${statusTag(g.status)} ${attTag(g.attempt, g.n_attempts)}${g.n_rounds > 1 ? ` <span class="tag ses">${g.n_rounds}차</span>` : ""}</td><td>${sumText(g.summary)}${scoreTag(g)}</td><td class="sub small">${shortWhen(g.updated_at)}</td>
         <td><button class="btn ghost small warn-t" data-cancel="${g.id}" title="마지막으로 연 채점을 없던 일로 — 처음 연 채점이면 이 목록에서 빠져요">채점 취소</button></td></tr>`).join("")}</table>` : `<div class="empty">없어요. 다 끝냈어요 👏</div>`}</div>
     <div class="card"><h2>최근 만든 프린트</h2>${prints.length ? `<table class="t"><tr><th>코드</th><th>제목</th><th>대상</th><th>정답</th><th>만든 때</th></tr>
-      ${prints.slice(0, 15).map((p) => `<tr class="click" data-href="#/tt/grade/${p.code}"><td class="code">${esc(p.code_fmt)}</td><td>${esc(p.title)}</td>
+      ${prints.slice(0, 15).map((p) => `<tr class="click" data-href="#/tt/grade/${p.code}"><td class="code">${esc(p.code_fmt)}</td><td>${prtLink(p.code, p.title)}</td>
         <td>${p.targets.map((t) => esc(t.name)).join(", ") || "<span class='muted'>-</span>"}</td><td class="small">${p.n_answers}/${p.n_items}</td><td class="sub small">${shortWhen(p.created_at)}</td></tr>`).join("")}</table>` : `<div class="empty">아직 없어요. 변환 탭에서 만들어 주세요.</div>`}</div>`;
   codeInput($("#gCode"));
   $("#gForm").onsubmit = (e) => { e.preventDefault(); const c = normCode($("#gCode").value); if (c.length !== 6) return toast("코드 6글자를 넣어 주세요"); location.hash = "#/tt/grade/" + c; };
@@ -1083,7 +1085,7 @@ async function gradePick(p, manual) {
     return;
   }
   view.innerHTML = `<h1>누구 것을 채점할까요?</h1>
-    <div class="card"><div class="result"><span class="codebig">${esc(p.code_fmt)}</span><div><b>${esc(p.title)}</b><div class="sub small">${p.n_items}문항 · 정답 ${p.n_answers}/${p.n_items} 입력됨</div></div></div></div>
+    <div class="card"><div class="result"><span class="codebig">${esc(p.code_fmt)}</span><div><b>${prtLink(p.code, p.title)}</b><div class="sub small">${p.n_items}문항 · 정답 ${p.n_answers}/${p.n_items} 입력됨</div></div></div></div>
     <div class="card"><h2>이 프린트를 받은 학생</h2><div class="chips" id="tg">${p.targets.length ? p.targets.map((t) => {
       const g = byStu[t.id];
       return `<a class="chip ${g ? "" : "pick"}" style="font-size:16px;padding:8px 14px;text-decoration:none" href="#/tt/grade/${p.code}/${t.id}">${esc(t.name)} ${g ? statusTag(g.status) : ""}</a>`;
@@ -1171,7 +1173,7 @@ async function gradeRun(p, sid, extra) {
   view.innerHTML = `
     <div class="stickybar"><div class="card" style="margin:0">
       <div class="row" style="justify-content:space-between">
-        <div><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로"><b style="font-size:19px">${esc(d.student.name)}</b></a> <span class="sub">· ${esc(p.title)}</span> <span class="code sub">${esc(p.code_fmt)}</span>
+        <div><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로"><b style="font-size:19px">${esc(d.student.name)}</b></a> <span class="sub">· ${prtLink(p.code, p.title)}</span> <span class="code sub">${esc(p.code_fmt)}</span>
           ${attTag(d.grading.attempt, (d.attempts || []).length)} ${cur.round > 1 ? `<span class="tag ses">${cur.round}차</span>` : ""} <span id="stTag"></span></div>
         <div class="row"><div id="modeSeg"></div>
           ${p.sheet_pages && p.sheet_pages.length ? `<button class="btn ghost small" id="showSheet">시험지 보기</button>` : ""}
@@ -1975,7 +1977,7 @@ viewGrade = async function (code, sid, extra) {
   const scCell = (r) => (PM ? `<td><b>${fmtPts(itemsScore(PM, d.items, r).got)}</b></td>` : "");
   const scoreBig = !PM ? "" : `<span class="n s" title="문항 배점으로 환산한 점수 — 맞음 = 배점, 틀림 · 안 풂 = 0, 부분점수 · 감점 반영">${R.length > 1 && s1.got !== sNow.got
     ? `1차 <b>${fmtPts(s1.got)}</b> → 지금 <b>${fmtPts(sNow.got)}</b>` : `<b>${fmtPts(s1.got)}</b>`}<small> / ${fmtPts(PM.max)}점</small></span>`;
-  view.innerHTML = `<h1><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a> · ${esc(d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span> ${attTag(aNo, A.length)}</h1>
+  view.innerHTML = `<h1><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a> · ${prtLink(d.print.code, d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span> ${attTag(aNo, A.length)}</h1>
     ${A.length > 1 ? `<div class="row attnav">${A.map((x) => (x.attempt || 1) === aNo ? `<span class="chip on">${x.attempt || 1}차 응시</span>`
       : `<a class="chip" href="#/tt/grade/${d.print.code}/${sid}${(x.attempt || 1) < aMax ? "/a" + x.attempt : ""}/done" title="${shortWhen(x.created_at)}에 시작">${x.attempt || 1}차 응시 ${x.status === "done" ? "" : statusTag(x.status)}</a>`).join("")}</div>` : ""}
     <div class="card"><div class="gsum">${scoreBig}<span class="n o">O ${d.summary.O}</span>${d.summary.T ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${d.summary.T}</span>` : ""}<span class="n x">X ${d.summary.X}</span>${d.summary.S ? `<span class="n st" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${d.summary.S}</span>` : ""}<span class="n u">안 풂 ${d.summary.U}</span>${d.summary.P ? `<span class="n p">넘어감 ${d.summary.P}</span>` : ""}${d.summary.none ? `<span class="n">남음 ${d.summary.none}</span>` : ""} ${statusTag(d.grading.status)}
@@ -2323,7 +2325,7 @@ function addPrintCard(s, prints, just) {
         ${jp && jp.grading ? statusTag(jp.grading.status) : ""}<span class="row" style="gap:6px;margin-left:auto"><button class="btn small ghost" data-pout="${just.code}" title="${esc(s.name)} 이름을 넣은 시험지">이름 넣어 출력</button>
         <a class="btn small" href="${gradeHref(just.code, s.id, jp && jp.grading)}">${gradeWord(jp && jp.grading)}</a></span></div>`}</div>
     ${todo.length ? `<div class="sub small" style="margin:12px 0 4px">아직 채점을 끝내지 않은 프린트 ${todo.length}</div><table class="t aptodo">
-      ${todo.slice(0, MAX).map((p) => `<tr><td class="code">${esc(p.code_fmt)}</td><td><b>${esc(p.title)}</b> <span class="sub small">${shortWhen(p.issued_at)} 냄</span></td>
+      ${todo.slice(0, MAX).map((p) => `<tr><td class="code">${esc(p.code_fmt)}</td><td><b>${prtLink(p.code, p.title)}</b> <span class="sub small">${shortWhen(p.issued_at)} 냄</span></td>
         <td>${p.grading ? statusTag(p.grading.status) : `<span class="muted small">채점 전</span>`}</td>
         <td><span class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap"><button class="btn small ghost" data-pout="${p.code}" title="${esc(s.name)} 이름을 넣은 시험지">출력</button>
           <a class="btn small" href="${gradeHref(p.code, s.id, p.grading)}">${gradeWord(p.grading)}</a></span></td></tr>`).join("")}</table>
@@ -2464,7 +2466,7 @@ async function studentDetail(id) {
           <td>${b.grading ? bookScanBtn({ gid: b.grading.id, n_scans: b.n_scans }, b.title, s.name) : ""}</td></tr>`).join("")}</table>`
         : `<div class="empty">아직 붙인 교재가 없어요</div>`}</div>
     <div class="card"><h2>받은 프린트</h2>${d.prints.length ? `<table class="t"><tr><th>출제일</th><th>코드</th><th>제목</th><th>채점</th><th>결과</th><th></th></tr>
-      ${d.prints.map((p) => `<tr><td class="sub small">${shortWhen(p.issued_at)}</td><td class="code">${esc(p.code_fmt)}</td><td>${esc(p.title)}</td>
+      ${d.prints.map((p) => `<tr><td class="sub small">${shortWhen(p.issued_at)}</td><td class="code">${esc(p.code_fmt)}</td><td>${prtLink(p.code, p.title)}</td>
         <td>${p.grading ? statusTag(p.grading.status) + " " + attTag(p.grading.attempt, p.grading.n_attempts) : `<span class="muted small">안 함</span>`}${p.n_rounds > 1 ? ` <span class="tag ses">${p.n_rounds}차</span>` : ""}${gdLine(p.graded_days)}</td><td>${sumText(p.summary)}${scoreTag(p)}${roundNote(p)}</td>
         <td class="row" style="gap:4px;flex-wrap:wrap"><button class="btn small ghost" data-pout="${p.code}" title="${esc(s.name)} 이름을 넣은 시험지">출력</button>
           ${p.grading ? `<button class="btn small ghost" data-scan="${p.grading.id}" data-r="${p.n_rounds || 1}" data-t="${esc(p.title)}" title="학생이 푼 종이 스캔본 올리기 · 1차·2차 표시">${scanLabel({ length: p.n_scans || 0 })}</button>` : ""}
