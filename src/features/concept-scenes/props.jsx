@@ -575,3 +575,123 @@ export function Snake(d, pts, w, o = {}) {
     </g>
   );
 }
+
+/* ══════════ 중1-2 물건 ══════════ */
+/** 붓펜(66) — at = 붓끝, s = 길이, rot 도(0 이면 붓끝이 왼쪽 아래, 몸통이 오른쪽 위로 비스듬히) */
+export function BrushPen(d, at, s, o = {}) {
+  const { op = 1, rot = 0 } = o;
+  const M = frame(at, s, -50 + rot);
+  return (
+    <g opacity={op}>
+      {d.poly(M.all([[0.27, -0.05], [1, -0.056], [1, 0.056], [0.27, 0.05]]), { fill: "pig:red", color: "line", w: 2.2 })}
+      {d.poly(M.all([[0.18, -0.062], [0.27, -0.062], [0.27, 0.062], [0.18, 0.062]]), { fill: "pig:metal", color: "line", w: 1.8 })}
+      {d.curve(M.all([[0, 0], [0.07, -0.036], [0.18, -0.058], [0.18, 0.058], [0.07, 0.036]]), { closed: true, fill: "pig:dark", fo: d.art ? 1 : 0.8, color: "line", w: 1.8 })}
+    </g>
+  );
+}
+/** 위에서 본 문짝(67) — at = 경첩, len(px), ang 도(0 = 닫힘 · 오른쪽, + 면 위쪽으로 열림) */
+export function Door(d, at, len, o = {}) {
+  const { ang = 0, op = 1, th = 20 } = o;
+  const M = frame(at, 1, -ang);
+  return (
+    <g opacity={op}>
+      {d.poly(M.all([[0, -th / 2], [len, -th / 2], [len, th / 2], [0, th / 2]]), { fill: "pig:wood", color: "line", w: 2.4 })}
+      {d.circle(M([len - 30, -th / 2 - 9]), 8, { fill: "pig:ochre", color: "line", w: 1.8, k: 0.6 })}
+      {d.circle(at, 10, { fill: "pig:metal", color: "line", w: 2 })}
+    </g>
+  );
+}
+/** 나무 사다리(69) — a → b 를 따라 눕힌 사다리, w 폭(px), n 가로대 수 */
+export function Ladder(d, a, b, o = {}) {
+  const { w = 48, n = 9, op = 1 } = o;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], nn = [-u[1], u[0]];
+  const off = (p, k) => [p[0] + nn[0] * k, p[1] + nn[1] * k];
+  return (
+    <g opacity={op}>
+      {Array.from({ length: n }, (_, i) => {
+        const k = (i + 0.5) / n, p = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+        return <g key={i}>{d.line([off(p, -w / 2), off(p, w / 2)], { color: "pig:wood", w: 7 })}</g>;
+      })}
+      {[-1, 1].map((sg) => <g key={sg}>{d.line([off(a, (sg * w) / 2), off(b, (sg * w) / 2)], { color: "pig:wood", w: 10 })}{d.line([off(a, (sg * w) / 2), off(b, (sg * w) / 2)], { color: "line", w: 1.6, op: 0.8 })}</g>)}
+    </g>
+  );
+}
+/** 별 꼭짓점(바깥 R · 안 r, n 갈래, 위가 꼭짓점) */
+export const starPts = (c, R, r = R * 0.48, n = 5, rot = 0) =>
+  Array.from({ length: n * 2 }, (_, i) => { const a = rad(-90 + rot + (180 / n) * i), rr = i % 2 ? r : R; return [c[0] + rr * Math.cos(a), c[1] + rr * Math.sin(a)]; });
+/** 쿠키 틀(별 · 금속 테) — at = 가운데, R 크기 */
+export function StarCutter(d, at, R, o = {}) {
+  const { op = 1 } = o;
+  return (
+    <g opacity={op}>
+      {d.poly(starPts(at, R), { color: "pig:metal", w: 9 })}
+      {d.poly(starPts(at, R), { color: "line", w: 2.2 })}
+      {d.poly(starPts([at[0], at[1] - 8], R), { color: "line", w: 1.4, op: 0.6 })}
+    </g>
+  );
+}
+/** 별 쿠키 — at = 가운데, R 크기, bake 0~1(구워진 정도) */
+export function StarCookie(d, at, R, o = {}) {
+  const { op = 1, bake = 1 } = o;
+  return <g opacity={op}>{d.poly(starPts(at, R), { fill: bake > 0.5 ? "pig:ochre" : "pig:paper", k: bake > 0.5 ? 0.6 : 0.5, color: "line", w: 2.2 })}</g>;
+}
+/** 접부채(75) — at = 사북(중심), r 반지름, open 펼친 각(도), dir 가운데 방향(도 · 수학 각) */
+export function Fan(d, at, r, o = {}) {
+  const { open = 120, dir = 90, ribs = 11, op = 1, inner = 0.36, leaf = "pig:paper" } = o;
+  const a0 = dir - open / 2;
+  const Pp = (ang, rr) => [at[0] + rr * Math.cos(rad(ang)), at[1] - rr * Math.sin(rad(ang))];
+  const n = Math.max(6, Math.round(open / 5));
+  const outer = Array.from({ length: n + 1 }, (_, i) => Pp(a0 + (open * i) / n, r));
+  const innerA = Array.from({ length: n + 1 }, (_, i) => Pp(a0 + open - (open * i) / n, r * inner));
+  return (
+    <g opacity={op}>
+      {open > 0.5 && d.fillShape([...outer, ...innerA], { color: leaf, k: 0.55, fo: d.art ? undefined : 0.75 })}
+      {open > 0.5 && Array.from({ length: ribs }, (_, i) => { const ang = a0 + (open * i) / (ribs - 1); return <g key={`f${i}`}>{d.line([Pp(ang, r * inner), Pp(ang, r)], { color: "soft", w: 1.2, op: 0.55 })}</g>; })}
+      {Array.from({ length: ribs }, (_, i) => { const ang = a0 + (open * i) / (ribs - 1), edge = i === 0 || i === ribs - 1; return <g key={i}>{d.line([at, Pp(ang, edge ? r : r * inner + 4)], { color: "pig:wood", w: edge ? 5 : 3.4 })}</g>; })}
+      {open > 0.5 && d.curve(outer, { color: "line", w: 2.4 })}
+      {d.circle(at, 8, { fill: "pig:ochre", color: "line", w: 2, k: 0.6 })}
+    </g>
+  );
+}
+/** 종이 원뿔컵(80) — at = 뾰족한 끝(아래), w 입구 폭, h 높이, o.level 0~1 물 높이(부피 아님 · 높이 비율) */
+export function ConeCup(d, at, w, h, o = {}) {
+  const { op = 1, level = 0, liquid = "pig:lapis", tilt = 0 } = o;
+  const M = frame(at, 1, tilt);
+  const rim = Array.from({ length: 17 }, (_, i) => { const a = (Math.PI * 2 * i) / 16; return M([(w / 2) * Math.cos(a), -h + (w * 0.12) * Math.sin(a)]); });
+  const lh = h * level, lw = (w / 2) * level;
+  return (
+    <g opacity={op}>
+      {level > 0.01 && d.fillShape(M.all([[0, 0], [lw, -lh], [-lw, -lh]]), { color: liquid, fo: d.art ? undefined : 0.42 })}
+      {d.line(M.all([[-w / 2, -h], [0, 0], [w / 2, -h]]), { color: "line", w: 2.6 })}
+      {d.curve(rim, { closed: true, color: "line", w: 2.2 })}
+    </g>
+  );
+}
+/** 귤(81) — at = 가운데, s 지름, o.peeled 0~1(껍질 벗김 — 속살 색으로) */
+export function Tangerine(d, at, s, o = {}) {
+  const { op = 1, peeled = 0 } = o;
+  return (
+    <g opacity={op}>
+      {d.circle(at, s / 2, { fill: "pig:ochre", k: lerp(0.62, 0.3, peeled), color: "line", w: 2.6 })}
+      {peeled > 0.05 && Array.from({ length: 8 }, (_, i) => { const a = rad(i * 45); return <g key={i}>{d.line([at, [at[0] + (s / 2) * 0.92 * Math.cos(a), at[1] + (s / 2) * 0.92 * Math.sin(a)]], { color: "line", w: 1.4, op: 0.5 * peeled })}</g>; })}
+      {peeled < 0.95 && d.curve([[at[0] + 2, at[1] - s / 2], [at[0] + s * 0.16, at[1] - s * 0.66], [at[0] + s * 0.3, at[1] - s * 0.6], [at[0] + s * 0.12, at[1] - s * 0.5]], { closed: true, fill: "pig:green", color: "line", w: 1.8, op: 1 - peeled })}
+    </g>
+  );
+}
+/** 줄기(83) — base = 밑동, h 높이 */
+export function Stem(d, base, h, o = {}) {
+  const { op = 1, p = 1 } = o;
+  return <g opacity={op}>{d.line([base, [base[0], base[1] - h]], { color: "pig:green", w: 9, p })}{d.line([base, [base[0], base[1] - h]], { color: "line", w: 1.4, p, op: 0.7 })}</g>;
+}
+/** 잎 한 장(84) — at = 잎자루 끝(줄기에 붙는 곳), s 길이, rot 도(0 = 오른쪽으로) */
+export function Leaf(d, at, s, o = {}) {
+  const { op = 1, rot = 0 } = o;
+  const M = frame(at, s, rot);
+  return (
+    <g opacity={op}>
+      {d.line(M.all([[0, 0], [0.22, 0]]), { color: "line", w: 2.2 })}
+      {d.curve(M.all([[0.2, 0], [0.5, -0.24], [0.86, -0.12], [1, 0], [0.86, 0.12], [0.5, 0.24]]), { closed: true, fill: "pig:green", color: "line", w: 2 })}
+      {d.line(M.all([[0.24, 0], [0.92, 0]]), { color: "line", w: 1.2, op: 0.6 })}
+    </g>
+  );
+}
