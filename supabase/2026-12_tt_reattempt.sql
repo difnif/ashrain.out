@@ -20,11 +20,11 @@ comment on column public.tt_gradings.attempt is '응시 번호 — 같은 프린
 
 -- 채점 열기: p_purpose
 --   null       마지막 응시를 연다(없으면 1차 응시를 만든다) · 'retry' 다음 차(다시 풀기)
---   'reattempt' 마지막 응시가 「채점 완료」면 다음 응시를 새로 만든다(1차 채점부터)
+--   'reattempt' 다음 응시를 새로 만든다(1차 채점부터). 마지막 응시를 다 매기지 못했어도 그대로 둔다(채점 완료로 만들지 않음)
 --   'a<n>'      n차 응시를 연다(앞 응시 고치기) · 'a<n>:retry' 그 응시의 다음 차
 create or replace function public.tt_open_grading(p_print bigint, p_student bigint, p_purpose text default null)
 returns bigint language plpgsql security invoker set search_path = public as $$
-declare g public.tt_gradings; s public.tt_sessions; v_targets integer[]; v_round integer; v_att integer; v_purpose text := p_purpose; v_max integer;
+declare g public.tt_gradings; s public.tt_sessions; v_targets integer[]; v_round integer; v_att integer; v_purpose text := p_purpose; v_max integer; v_prev text;
 begin
   if p_purpose ~ '^a[0-9]+' then
     v_att := substring(p_purpose from '^a([0-9]+)')::integer;
@@ -34,13 +34,18 @@ begin
   if v_purpose = 'reattempt' then
     if v_max = 0 then raise exception '아직 1차 응시 채점이 없어요' using errcode = 'P0001'; end if;
     select * into g from public.tt_gradings where print_id = p_print and student_id = p_student and attempt = v_max;
-    if g.status <> 'done' then
-      raise exception '%차 응시를 「채점 완료」로 끝낸 뒤에 재응시할 수 있어요', v_max using errcode = 'P0001';
+    v_prev := g.status;
+    -- 앞 응시를 다 매기지 못했어도(프린트를 잃어버렸거나 안 가져온 날) 그대로 두고 다음 응시를 연다 — 앞 응시는 채점 완료로 만들지 않는다.
+    -- 열린 회차가 있으면 「채점을 덜 함」으로 닫는다(이번에 연 회차에 매긴 것이 없으면 연 전 상태로 · 아무 기록 없는 응시면 그 응시를 없앤다)
+    if exists (select 1 from public.tt_sessions where grading_id = g.id and ended_at is null) then
+      v_prev := public.tt_close_grading(g.id, 'ungraded', true);
+      select coalesce(max(attempt), 0) into v_max from public.tt_gradings where print_id = p_print and student_id = p_student;
+      select * into g from public.tt_gradings where print_id = p_print and student_id = p_student and attempt = v_max;
     end if;
-    insert into public.tt_gradings(print_id, student_id, attempt, mode) values (p_print, p_student, v_max + 1, g.mode) returning * into g;
+    insert into public.tt_gradings(print_id, student_id, attempt, mode) values (p_print, p_student, v_max + 1, coalesce(g.mode, 'ox')) returning * into g;
     insert into public.tt_targets(print_id, student_id) values (p_print, p_student) on conflict do nothing;
     insert into public.tt_sessions(grading_id, no, round, kind) values (g.id, 1, 1, 'solve');
-    perform public.tt_log('reattempt_start', p_student, p_print, jsonb_build_object('grading', g.id, 'attempt', g.attempt));
+    perform public.tt_log('reattempt_start', p_student, p_print, jsonb_build_object('grading', g.id, 'attempt', g.attempt, 'prev_status', v_prev));
     return g.id;
   end if;
   if v_att is not null then
