@@ -386,7 +386,8 @@ function route() {
   window.scrollTo(0, 0);
   document.onkeydown = null;
   if (!location.hash.startsWith("#/tt")) return;
-  const R = { convert: viewConvert, register: viewRegister, grade: viewGrade, class: viewClass, students: viewStudents, prints: viewPrints, print: viewPrint, log: viewLog,
+  const R = { convert: viewConvert, register: viewRegister, class: viewClass, students: viewStudents, prints: viewPrints, print: viewPrint, log: viewLog,
+    grade: gradeRoute,
     export: viewExport, account: viewAccount, wrong: viewWrong, inbox: viewInbox, parts: viewParts, books: viewBooks, today: viewToday,
     bookcopy: viewBookCopy, ask: viewAsk, gradedata: viewGradeData,
     report: (...a) => reportView({ view, $, $$, esc, toast, modal }, ...a),
@@ -1009,6 +1010,17 @@ function regReview(d, students, forS = null) {
 const norm1 = (v) => { const t = String(v).trim(); const k = Object.keys(CIRC).find((n) => CIRC[n] === t); return k || t; };
 
 /* ───────────────────────── 2. 채점 */
+// 재응시 — 한 프린트를 다시 풀면 2차 응시 · 3차 응시 …(응시마다 1차 채점부터 따로). 주소: 마지막 응시는 #/tt/grade/코드/학생[/done|/fixN],
+// 앞 응시는 #/tt/grade/코드/학생/a1[/done|/fixN]. gAtt = 지금 주소가 고른 응시(null = 마지막 응시)
+let gAtt = null;
+const attSeg = (a = gAtt) => (a ? "/a" + a : "");
+const attOf = (g) => (g && g.attempt && g.latest === false ? "/a" + g.attempt : "");        // 목록 줄 → 그 응시로 가는 주소 조각
+const attTag = (a, n) => ((a || 1) > 1 || (n || 1) > 1 ? `<span class="tag att" title="같은 프린트를 다시 푼 차례 — 응시마다 1차 채점부터 따로">${a || 1}차 응시</span>` : "");
+function gradeRoute(code, sid, x, y) {
+  const m = /^a(\d+)$/.exec(x || "");
+  gAtt = m ? +m[1] : null;
+  return viewGrade(code, sid, m ? y : x);
+}
 async function viewGrade(code, sid, extra) {
   if (!code) return gradeHome();
   code = normCode(code);
@@ -1046,8 +1058,8 @@ async function gradeHome() {
       <button class="btn big">채점 열기</button><span class="sub small">시험지 오른쪽 위·아래에 적힌 6글자</span></form>
       <div class="row" style="margin-top:10px"><a class="btn ghost small" href="#/tt/gradedata">채점 데이터 정리</a><span class="sub small">채점 기록을 차마다 몇 월 데이터로 넣을지 최신순 · 검색으로 골라 한 번에 정해요</span></div></div>
     <div class="card"><h2>이어서 채점할 것</h2>${unf.length ? `<table class="t"><tr><th>학생</th><th>프린트</th><th>코드</th><th>상태</th><th>지금까지</th><th>마지막</th><th></th></tr>
-      ${unf.map((g) => `<tr class="click" data-href="#/tt/grade/${g.code}/${g.student_id}"><td><b>${esc(g.name)}</b></td><td>${esc(g.title)}</td><td class="code">${esc(g.code_fmt)}</td>
-        <td>${statusTag(g.status)}${g.n_rounds > 1 ? ` <span class="tag ses">${g.n_rounds}차</span>` : ""}</td><td>${sumText(g.summary)}${scoreTag(g)}</td><td class="sub small">${shortWhen(g.updated_at)}</td>
+      ${unf.map((g) => `<tr class="click" data-href="#/tt/grade/${g.code}/${g.student_id}${attOf(g)}"><td><b>${esc(g.name)}</b></td><td>${esc(g.title)}</td><td class="code">${esc(g.code_fmt)}</td>
+        <td>${statusTag(g.status)} ${attTag(g.attempt, g.n_attempts)}${g.n_rounds > 1 ? ` <span class="tag ses">${g.n_rounds}차</span>` : ""}</td><td>${sumText(g.summary)}${scoreTag(g)}</td><td class="sub small">${shortWhen(g.updated_at)}</td>
         <td><button class="btn ghost small warn-t" data-cancel="${g.id}" title="마지막으로 연 채점을 없던 일로 — 처음 연 채점이면 이 목록에서 빠져요">채점 취소</button></td></tr>`).join("")}</table>` : `<div class="empty">없어요. 다 끝냈어요 👏</div>`}</div>
     <div class="card"><h2>최근 만든 프린트</h2>${prints.length ? `<table class="t"><tr><th>코드</th><th>제목</th><th>대상</th><th>정답</th><th>만든 때</th></tr>
       ${prints.slice(0, 15).map((p) => `<tr class="click" data-href="#/tt/grade/${p.code}"><td class="code">${esc(p.code_fmt)}</td><td>${esc(p.title)}</td>
@@ -1112,7 +1124,8 @@ const ICO_SAVE = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" st
 const ICO_DONE = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.3l3 3 6-6.3"/></svg>`;
 async function gradeRun(p, sid, extra) {
   let mode = store.get("gradeMode", "ox");
-  let d = await api("gradings", { code: p.code, student_id: sid });
+  const att = gAtt, aseg = attSeg(att);              // 앞 응시를 고치는 중이면 그 응시(주소 /aN)
+  let d = await api("gradings", { code: p.code, student_id: sid, ...(att ? { purpose: "a" + att } : {}) });
   let focus = -1;
   const gid = d.grading.id;
   const cur = d.cur || { round: 1, kind: "solve", targets: null, no: 1 };
@@ -1159,7 +1172,7 @@ async function gradeRun(p, sid, extra) {
     <div class="stickybar"><div class="card" style="margin:0">
       <div class="row" style="justify-content:space-between">
         <div><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로"><b style="font-size:19px">${esc(d.student.name)}</b></a> <span class="sub">· ${esc(p.title)}</span> <span class="code sub">${esc(p.code_fmt)}</span>
-          ${cur.round > 1 ? `<span class="tag ses">${cur.round}차</span>` : ""} <span id="stTag"></span></div>
+          ${attTag(d.grading.attempt, (d.attempts || []).length)} ${cur.round > 1 ? `<span class="tag ses">${cur.round}차</span>` : ""} <span id="stTag"></span></div>
         <div class="row"><div id="modeSeg"></div>
           ${p.sheet_pages && p.sheet_pages.length ? `<button class="btn ghost small" id="showSheet">시험지 보기</button>` : ""}
           ${p.answer_pages.length ? `<button class="btn ghost small" id="showAns">정답해설 보기</button>` : ""}
@@ -1788,7 +1801,7 @@ async function gradeRun(p, sid, extra) {
     leaveGuard = null;
     let ok = false;
     try { ok = await doPass(true, true); } finally { if (!ok) leaveGuard = guard; }
-    if (ok) location.hash = "#/tt/grade/" + p.code + "/" + sid + "/done";
+    if (ok) location.hash = "#/tt/grade/" + p.code + "/" + sid + aseg + "/done";
   };
   // 「채점 완료」 — 맨 위 띠 · 맨 아래 같은 단추
   const finishGo = async () => {
@@ -1797,7 +1810,7 @@ async function gradeRun(p, sid, extra) {
     let ok = false;
     try { ok = await askClose(true); } finally { if (!ok) leaveGuard = guard; }
     if (ok === "deleted") location.hash = "#/tt/grade";
-    else if (ok) location.hash = "#/tt/grade/" + p.code + "/" + sid + "/done";
+    else if (ok) location.hash = "#/tt/grade/" + p.code + "/" + sid + aseg + "/done";
   };
   $("#finish").onclick = finishGo;
   $("#finish2").onclick = finishGo;
@@ -1837,7 +1850,7 @@ async function gradeRun(p, sid, extra) {
     if (flushing) { try { await flushing; } catch { /* */ } }
     const r = await cancelGrading(gid);
     if (!r) { leaveGuard = guard; return; }
-    location.hash = r.result === "deleted" ? "#/tt/grade" : "#/tt/grade/" + p.code + "/" + sid + "/done";
+    location.hash = r.result === "deleted" ? (att || (d.attempts || []).length > 1 ? "#/tt/grade/" + p.code + "/" + sid + "/done" : "#/tt/grade") : "#/tt/grade/" + p.code + "/" + sid + aseg + "/done";
   };
   if ($("#showAns")) $("#showAns").onclick = () => modal(`<h2>정답해설</h2><div class="ansimgs">${p.answer_pages.map((s) => `<img src="${fileUrl(s)}" alt="">`).join("")}</div>`);
   $("#scanBtn").onclick = () => scanModal(gid, `${esc(d.student.name)} · 스캔본`, {
@@ -1878,7 +1891,7 @@ async function cancelGrading(gid, fromList = false) {
 }
 
 /* 다음 차(2차·3차) 채점 시작: 틀리거나 안 푼 문항만 다시 매김 */
-async function startRetry(code, sid, d) {
+async function startRetry(code, sid, d, att = null) {
   const R = d.rounds || [];
   const nextR = (R.length ? R[R.length - 1].round : 1) + 1;
   const cand = d.items.filter((it) => d.retry_candidates.includes(it.seq));
@@ -1887,7 +1900,19 @@ async function startRetry(code, sid, d) {
     <p class="sub small">${nextR - 1}차까지의 결과는 그대로 남고, ${nextR}차에 매긴 결과가 최종이 돼요. 아이에게 이 문항만 모은 종이를 주려면 「오답만 출제」를 쓰세요.</p>`,
     [{ label: "그만두기", value: null, cls: "ghost" }, { label: `${nextR}차 채점 시작`, value: 1 }]);
   if (!v) return;
-  try { await api("gradings", { code, student_id: sid, purpose: "retry" }); } catch (e) { return toast(e.message); }
+  try { await api("gradings", { code, student_id: sid, purpose: att ? `a${att}:retry` : "retry" }); } catch (e) { return toast(e.message); }
+  location.hash = "#/tt/grade/" + code + "/" + sid + attSeg(att);
+}
+
+/* 재응시: 같은 프린트를 처음부터 다시 풀었을 때 — 다음 응시(2차 응시 · 3차 응시 …)를 새로 열고 1차 채점부터. 앞 응시 기록은 그대로 */
+async function startReattempt(code, sid, d) {
+  const n = Math.max(1, ...(d.attempts || []).map((x) => x.attempt || 1)) + 1;
+  const v = await modal(`<h2>${n}차 응시를 시작할까요?</h2>
+    <p>${esc(d.student.name)}이(가) <b>${esc(d.print.title)}</b>를 처음부터 다시 푼 것을 <b>${n}차 응시</b>로 새로 매겨요 — 모든 문항을 1차 채점부터.</p>
+    <p class="sub small">${n - 1}차 응시까지의 채점 기록 · 스캔본은 그대로 남고, 결과 화면에서 응시마다 따로 볼 수 있어요. 보고서에도 응시마다 따로 들어가요.</p>`,
+    [{ label: "그만두기", value: null, cls: "ghost" }, { label: `${n}차 응시 채점 시작`, value: 1 }]);
+  if (!v) return;
+  try { await api("gradings", { code, student_id: sid, purpose: "reattempt" }); } catch (e) { return toast(e.message, 5000); }
   location.hash = "#/tt/grade/" + code + "/" + sid;
 }
 
@@ -1926,11 +1951,14 @@ function scoreTable(PM, d) {
 const _viewGrade = viewGrade;
 viewGrade = async function (code, sid, extra) {
   if (extra !== "done") return _viewGrade(code, sid, extra);
-  const gs = await api("gradings?student=" + sid);
-  const g = gs.find((x) => x.code === normCode(code));
+  const att = gAtt;
+  const g = await api(`gradings/find?code=${encodeURIComponent(normCode(code))}&student=${encodeURIComponent(sid)}${att ? "&attempt=" + att : ""}`);
+  if (!g && att) { location.replace("#/tt/grade/" + normCode(code) + "/" + sid + "/done"); return; }   // 지운 응시면 마지막 응시로
   if (!g) return _viewGrade(code);          // 채점 기록이 없으면(취소했으면) 새로 열지 않고 학생 고르기로
   if (g.book) { location.replace("#/tt/books/" + g.book); return; }
   const d = await api("gradings/" + g.id);
+  const A = d.attempts || [], aNo = d.grading.attempt || 1, aMax = Math.max(1, ...A.map((x) => x.attempt || 1));
+  const aseg = aNo < aMax ? "/a" + aNo : "";        // 이 응시로 가는 주소 조각(마지막 응시면 없음)
   const R = d.rounds || [];
   const last = R[R.length - 1] || { round: 1, kind: "solve" };
   const wrong = d.items.filter((it) => it.mark && it.mark.result === "X");
@@ -1947,7 +1975,9 @@ viewGrade = async function (code, sid, extra) {
   const scCell = (r) => (PM ? `<td><b>${fmtPts(itemsScore(PM, d.items, r).got)}</b></td>` : "");
   const scoreBig = !PM ? "" : `<span class="n s" title="문항 배점으로 환산한 점수 — 맞음 = 배점, 틀림 · 안 풂 = 0, 부분점수 · 감점 반영">${R.length > 1 && s1.got !== sNow.got
     ? `1차 <b>${fmtPts(s1.got)}</b> → 지금 <b>${fmtPts(sNow.got)}</b>` : `<b>${fmtPts(s1.got)}</b>`}<small> / ${fmtPts(PM.max)}점</small></span>`;
-  view.innerHTML = `<h1><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a> · ${esc(d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span></h1>
+  view.innerHTML = `<h1><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a> · ${esc(d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span> ${attTag(aNo, A.length)}</h1>
+    ${A.length > 1 ? `<div class="row attnav">${A.map((x) => (x.attempt || 1) === aNo ? `<span class="chip on">${x.attempt || 1}차 응시</span>`
+      : `<a class="chip" href="#/tt/grade/${d.print.code}/${sid}${(x.attempt || 1) < aMax ? "/a" + x.attempt : ""}/done" title="${shortWhen(x.created_at)}에 시작">${x.attempt || 1}차 응시 ${x.status === "done" ? "" : statusTag(x.status)}</a>`).join("")}</div>` : ""}
     <div class="card"><div class="gsum">${scoreBig}<span class="n o">O ${d.summary.O}</span>${d.summary.T ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${d.summary.T}</span>` : ""}<span class="n x">X ${d.summary.X}</span>${d.summary.S ? `<span class="n st" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${d.summary.S}</span>` : ""}<span class="n u">안 풂 ${d.summary.U}</span>${d.summary.P ? `<span class="n p">넘어감 ${d.summary.P}</span>` : ""}${d.summary.none ? `<span class="n">남음 ${d.summary.none}</span>` : ""} ${statusTag(d.grading.status)}
       ${R.length > 1 ? `<span class="tag ses">${last.round}차까지</span>` : ""}</div>
       ${d.summary.P ? `<p class="sub small" style="margin:6px 0 0">넘어감 ${d.summary.P}문항은 푼 만큼만 매기고 넘긴 문항이에요 — 다시 풀기 · 오답 · 정답률에 넣지 않아요. 나중에 풀어 오면 「1차 채점 수정」에서 매겨요.</p>` : ""}
@@ -1964,10 +1994,11 @@ viewGrade = async function (code, sid, extra) {
           ${d.months_ok ? `<button class="btn ghost small" data-setmo="${r.round}">${r.month ? "바꾸기" : "정하기"}</button>` : ""}`).join(" ")}
         ${d.months_ok ? `<a class="small" href="#/tt/gradedata">채점 데이터 정리</a>` : `<span class="sub small">(DB 준비 뒤에 정할 수 있어요)</span>`}</div>
       <div class="row" style="margin-top:12px">
-        ${!done ? `<a class="btn" href="#/tt/grade/${d.print.code}/${sid}">${last.round > 1 ? last.round + "차 " : ""}이어서 채점</a>` : ""}
+        ${!done ? `<a class="btn" href="#/tt/grade/${d.print.code}/${sid}${aseg}">${last.round > 1 ? last.round + "차 " : ""}이어서 채점</a>` : ""}
         ${done && nextN ? `<button class="btn" id="retryGo" title="틀리거나 안 푼 문항만 다시 풀게 한 뒤 매겨요">${last.round + 1}차 채점 시작 — 틀린·안 푼 ${nextN}문항</button>` : ""}
-        ${(R.length ? R : [last]).filter((r) => done || r.round < last.round).map((r) => `<a class="btn ghost" data-fixr="${r.round}" href="#/tt/grade/${d.print.code}/${sid}${r.round < last.round ? "/fix" + r.round : ""}"
+        ${(R.length ? R : [last]).filter((r) => done || r.round < last.round).map((r) => `<a class="btn ghost" data-fixr="${r.round}" href="#/tt/grade/${d.print.code}/${sid}${aseg}${r.round < last.round ? "/fix" + r.round : ""}"
           title="${r.round}차에 매긴 결과를 바꿔요${r.round < last.round ? ` — 바꾸면 ${r.round + 1}차가 따라 바뀌어요` : ""}">${r.round}차 채점 수정${r.summary && r.summary.none && r.round < last.round ? ` · 남음 ${r.summary.none}` : ""}</a>`).join("")}
+        ${done && aNo === aMax ? `<button class="btn ghost" id="reattGo" title="같은 프린트를 처음부터 다시 풀게 한 뒤 매겨요 — 지금 기록은 ${aNo}차 응시로 그대로 남아요">재응시 — ${aMax + 1}차 응시</button>` : ""}
         <a class="btn ghost" href="#/tt/students/${sid}">학생 기록</a><a class="btn ghost" href="#/tt/grade">다른 프린트 채점</a></div>
       <div class="row" style="margin-top:8px"><span class="sub small">받기</span>
         <a class="btn ghost small" href="/dl/grading/${g.id}.pdf?view=1" target="_blank">채점 결과 PDF</a>
@@ -1984,7 +2015,8 @@ viewGrade = async function (code, sid, extra) {
     ${uns.length ? `<div class="card"><h2>안 푼 문항</h2>${uns.map((it) => `<span class="tag u">${esc(nob(it))}</span>`).join(" ")}</div>` : ""}`;
   $$(".wrong img").forEach((im) => (im.onclick = () => zoom(im.src)));
   scanPanel($("#scanBox"), g.id, d.scans || [], (sc) => { d.scans = sc; }, { rounds: last.round || 1, meta: { title: d.print.title, student: d.student.name } });
-  if ($("#retryGo")) $("#retryGo").onclick = () => startRetry(d.print.code, sid, d);
+  if ($("#retryGo")) $("#retryGo").onclick = () => startRetry(d.print.code, sid, d, aNo < aMax ? aNo : null);
+  if ($("#reattGo")) $("#reattGo").onclick = () => startReattempt(d.print.code, sid, d);
   $$("[data-setmo]").forEach((b) => (b.onclick = async () => {
     const rd = +b.dataset.setmo, ri = R.find((x) => x.round === rd) || {};
     const mo = await pickMonth({ head: `${R.length > 1 ? `${rd}차를 ` : ""}몇 월 데이터로 넣을까요?`, sub: `${esc(d.student.name)} · ${esc(d.print.title)}${ri.graded_first ? ` · 채점 ${dayRange(ri.graded_first, ri.graded_last)}` : ""}`,
@@ -2006,11 +2038,16 @@ viewGrade = async function (code, sid, extra) {
     try { await api(`gradings/${g.id}/delete`, { scope: "last_round" }); toast(`${last.round}차 기록을 지웠어요`); route(); } catch (e) { toast(e.message); }
   };
   $("#delAll").onclick = async () => {
-    const v = await modal(`<h2>${esc(d.student.name)}의 이 프린트 채점 기록을 지울까요?</h2>
+    const v = await modal(`<h2>${esc(d.student.name)}의 이 프린트 ${A.length > 1 ? `<b>${aNo}차 응시</b> ` : ""}채점 기록을 지울까요?</h2>
       <p>${R.length > 1 ? `1~${last.round}차 ` : ""}매긴 기록 전부${(d.scans || []).length ? `와 스캔본 ${d.scans.length}개` : ""}가 지워져요. 프린트와 출제 대상은 그대로 남아요.</p><p class="sub small">되돌릴 수 없어요. 활동 로그에는 지운 사실만 남아요.</p>`,
       [{ label: "그만두기", value: null, cls: "ghost" }, { label: "채점 기록 지우기", value: 1, cls: "warn" }]);
     if (!v) return;
-    try { await api(`gradings/${g.id}/delete`, { scope: "all" }); toast("채점 기록을 지웠어요"); location.hash = "#/tt/students/" + sid; } catch (e) { toast(e.message); }
+    try {
+      await api(`gradings/${g.id}/delete`, { scope: "all" });
+      toast(A.length > 1 ? `${aNo}차 응시 채점 기록을 지웠어요` : "채점 기록을 지웠어요");
+      const to = A.length > 1 ? "#/tt/grade/" + d.print.code + "/" + sid + "/done" : "#/tt/students/" + sid;
+      if (location.hash === to) route(); else location.hash = to;
+    } catch (e) { toast(e.message); }
   };
 };
 
@@ -2045,7 +2082,7 @@ async function viewGradeData() {
   const rowHtml = (r, i) => `<tr class="click ${st.sel.has(r.key) ? "sel" : ""}" data-k="${esc(r.key)}" data-i="${i}">
       <td><input type="checkbox" data-k="${esc(r.key)}" ${st.sel.has(r.key) ? "checked" : ""} aria-label="고르기"></td>
       <td class="sub small nowrap">${whenLocal(r.at)}</td><td class="nowrap"><b>${esc(r.student.name)}</b></td>
-      <td><a href="#/tt/grade/${r.code}/${r.student.id}/done" title="채점 결과 보기">${esc(r.title)}</a> <span class="code sub small">${esc(r.code_fmt)}</span></td>
+      <td><a href="#/tt/grade/${r.code}/${r.student.id}${attOf(r)}/done" title="채점 결과 보기">${esc(r.title)}</a> <span class="code sub small">${esc(r.code_fmt)}</span> ${attTag(r.attempt, r.n_attempts)}</td>
       <td class="nowrap">${r.round}차${r.kind === "retry" ? ` <span class="sub small">다시 풀기</span>` : ""}</td>
       <td class="sub small nowrap">${r.first ? dayRange(r.first, r.last) : "-"}</td><td>${sumText(r.summary)}</td>
       <td class="nowrap">${r.month ? `<span class="tag mo">${esc(ymText(r.month, today))}</span>` : `<span class="muted small">안 정함</span>${r.guess ? ` <span class="sub small">(채점 ${esc(ymText(r.guess, today))})</span>` : ""}`}</td></tr>`;
@@ -2428,7 +2465,7 @@ async function studentDetail(id) {
         : `<div class="empty">아직 붙인 교재가 없어요</div>`}</div>
     <div class="card"><h2>받은 프린트</h2>${d.prints.length ? `<table class="t"><tr><th>출제일</th><th>코드</th><th>제목</th><th>채점</th><th>결과</th><th></th></tr>
       ${d.prints.map((p) => `<tr><td class="sub small">${shortWhen(p.issued_at)}</td><td class="code">${esc(p.code_fmt)}</td><td>${esc(p.title)}</td>
-        <td>${p.grading ? statusTag(p.grading.status) : `<span class="muted small">안 함</span>`}${p.n_rounds > 1 ? ` <span class="tag ses">${p.n_rounds}차</span>` : ""}${gdLine(p.graded_days)}</td><td>${sumText(p.summary)}${scoreTag(p)}${roundNote(p)}</td>
+        <td>${p.grading ? statusTag(p.grading.status) + " " + attTag(p.grading.attempt, p.grading.n_attempts) : `<span class="muted small">안 함</span>`}${p.n_rounds > 1 ? ` <span class="tag ses">${p.n_rounds}차</span>` : ""}${gdLine(p.graded_days)}</td><td>${sumText(p.summary)}${scoreTag(p)}${roundNote(p)}</td>
         <td class="row" style="gap:4px;flex-wrap:wrap"><button class="btn small ghost" data-pout="${p.code}" title="${esc(s.name)} 이름을 넣은 시험지">출력</button>
           ${p.grading ? `<button class="btn small ghost" data-scan="${p.grading.id}" data-r="${p.n_rounds || 1}" data-t="${esc(p.title)}" title="학생이 푼 종이 스캔본 올리기 · 1차·2차 표시">${scanLabel({ length: p.n_scans || 0 })}</button>` : ""}
           ${p.grading ? Array.from({ length: p.n_rounds || 1 }, (_, k) => k + 1).filter((r) => p.grading.status === "done" || r < (p.n_rounds || 1))
@@ -3600,8 +3637,8 @@ async function viewPrint(code) {
         <div id="addT" style="margin-top:8px"></div><button class="btn small" id="addTGo" style="margin-top:6px">대상 추가</button></div>
       <div class="card" style="margin:0"><div class="row" style="justify-content:space-between"><h2 style="margin:0">채점 기록</h2>
           ${p.gradings.some((g) => g.summary && (g.summary.X || g.summary.U)) ? `<a class="btn ghost small" href="#/tt/wrong/p/${p.code}" title="이 프린트를 푼 학생들의 틀린 문항을 모아 새 프린트로">오답 출제</a>` : ""}</div>
-        ${p.gradings.length ? `<table class="t" style="margin-top:8px">${p.gradings.map((g) => `<tr class="click" data-href="#/tt/grade/${p.code}/${g.student_id}${g.status === "done" ? "/done" : ""}"><td style="white-space:nowrap"><b>${esc(g.name)}</b></td>
-          <td>${statusTag(g.status)}${g.n_rounds > 1 ? ` <span class="tag ses">${g.n_rounds}차</span>` : ""}${gdLine(g.graded_days)}</td><td>${sumText(g.summary)}${scoreTag(g)}${roundNote(g)}</td><td class="sub small">${shortWhen(g.updated_at)}</td>
+        ${p.gradings.length ? `<table class="t" style="margin-top:8px">${p.gradings.map((g) => `<tr class="click" data-href="#/tt/grade/${p.code}/${g.student_id}${attOf(g)}${g.status === "done" ? "/done" : ""}"><td style="white-space:nowrap"><b>${esc(g.name)}</b></td>
+          <td>${statusTag(g.status)} ${attTag(g.attempt, g.n_attempts)}${g.n_rounds > 1 ? ` <span class="tag ses">${g.n_rounds}차</span>` : ""}${gdLine(g.graded_days)}</td><td>${sumText(g.summary)}${scoreTag(g)}${roundNote(g)}</td><td class="sub small">${shortWhen(g.updated_at)}</td>
           <td><button class="btn small ghost" style="white-space:nowrap" data-scan="${g.id}" data-r="${g.n_rounds || 1}" data-t="${esc(p.title)}" data-n="${esc(g.name)}" title="학생이 푼 종이 스캔본 올리기 · 1차·2차 표시">${scanLabel({ length: g.n_scans || 0 })}</button></td></tr>`).join("")}</table>` : `<div class="empty">아직 없어요</div>`}</div>
     </div>
     ${printFixRow(p)}
@@ -3888,7 +3925,7 @@ async function inboxUpload(files, target) {
     <div class="card" style="${done.length ? "background:#f0fdf4;border-color:#bbf7d0" : ""}"><h2>${done.length ? `올렸어요 — ${head}` : "올리지 못했어요"}</h2>
       ${done.length ? `<div class="files">${done.map((n) => `<div class="file">${/\.pdf$/i.test(n) ? "📄" : "🖼"} ${esc(n)}</div>`).join("")}</div>` : ""}
       ${fail.length ? `<p class="small" style="color:var(--x)">${fail.map(esc).join("<br>")}</p>` : ""}
-      <div class="row" style="margin-top:10px">${bw ? `<a class="btn" href="${bw}">이 교재의 스캔본 보기</a>` : `<a class="btn" href="#/tt/grade/${d.print.code}/${d.student.id}/done">이 채점의 스캔본 보기</a>`}
+      <div class="row" style="margin-top:10px">${bw ? `<a class="btn" href="${bw}">이 교재의 스캔본 보기</a>` : `<a class="btn" href="#/tt/grade/${d.print.code}/${d.student.id}${d.latest === false ? "/a" + d.grading.attempt : ""}/done">이 채점의 스캔본 보기</a>`}
         ${fail.length ? `<button class="btn ghost" id="ibAgain">남은 것 다시</button>` : ""}${bw ? `<a class="btn ghost" href="#/tt/books">교재로</a>` : `<a class="btn ghost" href="#/tt/grade">채점으로</a>`}</div></div>`;
   if ($("#ibAgain")) $("#ibAgain").onclick = () => route();
 }
@@ -3943,7 +3980,7 @@ const EV = {
   class_used: "수업 사용", class_graded: "채점 기록", class_reviewed: "오답 풀이", class_homework: "숙제",
   print_out: "출력", scan_add: "스캔본 올림", scan_upload: "스캔본 올림", scan_round: "스캔본 차수 바꿈", scan_delete: "스캔본 지움", export_transcribe: "전사용 내보내기", export_analysis: "분석용 내보내기",
   import_transcripts: "전사 결과 가져옴", anon_backfill: "예전 프린트 이름 지움", cloud_conflict: "기록 충돌 보관",
-  grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
+  grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", reattempt_start: "재응시 시작", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
   print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
   grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",

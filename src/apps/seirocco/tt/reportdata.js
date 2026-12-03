@@ -127,7 +127,7 @@ const inMonths = (m, a, b) => !!m && m >= String(a).slice(0, 7) && m <= String(b
 let smCache = null;
 async function studentMarks(sid, fresh = false) {
   if (!fresh && smCache && smCache.sid === sid && Date.now() - smCache.at < 120000) return smCache.v;
-  const gs = must(await T("tt_gradings").select("id,print_id,status,created_at,updated_at").eq("student_id", sid));
+  const gs = must(await T("tt_gradings").select("id,print_id,status,created_at,updated_at,attempt").eq("student_id", sid));
   const pids = [...new Set(gs.map((g) => g.print_id))];
   const prints = pids.length ? must(await T("tt_prints").select("id,code,title,kind,pages,shelf,options").in("id", pids)) : [];
   const pm = new Map(prints.map((p) => [p.id, p]));
@@ -150,7 +150,7 @@ export async function sources(sid, from, to) {
       if (!inMonths(month, from, to) && (d.last < lo || d.first > hi)) continue;
       const n = rm.get(d.round)?.size || 0;
       if (!n) continue;
-      rounds.push({ key: `${gid}:${d.round}`, gid, round: d.round, first: d.first, last: d.last, n, title: p.title, code: p.code, kind: p.kind,
+      rounds.push({ key: `${gid}:${d.round}`, gid, round: d.round, first: d.first, last: d.last, n, title: p.title + ((g.attempt || 1) > 1 ? ` (${g.attempt}차 응시)` : ""), attempt: g.attempt || 1, code: p.code, kind: p.kind,
         status: g.status, month, on: month ? inMonths(month, from, to) : inside(d.last, from, to) });
     }
   }

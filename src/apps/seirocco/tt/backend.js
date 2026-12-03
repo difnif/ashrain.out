@@ -196,7 +196,7 @@ async function pruneRoundMonths(gid) {
 async function gradeDataList(q) {
   const lim = Math.min(300, Math.max(10, Number(q.limit) || 100)), off = Math.max(0, Number(q.offset) || 0);
   const s = String(q.q || "").replace(/[%,()]/g, " ").replace(/\s+/g, " ").trim();
-  const GC = "id,print_id,student_id,status";
+  const GC = "id,print_id,student_id,status,attempt";
   let gs;
   if (s) {
     const c = normCode(s);
@@ -211,6 +211,7 @@ async function gradeDataList(q) {
   const prints = gs.length ? await chunkIn("tt_prints", "id,code,title,n_items,shelf,label", "id", gs.map((g) => g.print_id)) : [];
   const pm = new Map(prints.filter((p) => p.shelf === "active" && p.label !== "교재").map((p) => [p.id, p]));
   gs = gs.filter((g) => pm.has(g.print_id));
+  await markLatest(gs);
   const gm = new Map(gs.map((g) => [g.id, g]));
   const ss = gs.length ? await sessionsOfMany(gs.map((g) => g.id)) : [];
   const months = await roundMonthsOf(gs.map((g) => g.id));
@@ -225,12 +226,43 @@ async function gradeDataList(q) {
     const gss = ss.filter((x) => x.grading_id === r.grading_id), gms = marks.filter((m) => m.grading_id === r.grading_id);
     const rm = roundMarks(gms, gss).get(r.round) || new Map();
     const days = gradedDays(gms, gss).find((x) => x.round === r.round) || null;
-    return { key: `${r.grading_id}:${r.round}`, gid: r.grading_id, round: r.round, kind: r.kind, status: g.status,
+    return { key: `${r.grading_id}:${r.round}`, gid: r.grading_id, round: r.round, kind: r.kind, status: g.status, attempt: g.attempt, latest: g.latest, n_attempts: g.n_attempts,
       student: { id: g.student_id, name: sm.get(g.student_id)?.name || "?" }, code: p.code, code_fmt: fmtCode(p.code), title: p.title,
       n_items: r.kind === "retry" && r.targets ? r.targets.length : p.n_items, summary: summarize([...rm.values()].map((m) => ({ mark: m }))),
       first: days?.first || null, last: days?.last || null, at: r.at, month: r.month, guess: ymOf(days?.first || localDay(r.started)) || null };
   });
   return { ok: rmTable, total: rounds.length, offset: off, limit: lim, rows, today: todayStr() };
+}
+// 재응시 — 같은 학생 · 프린트를 다시 풀면 2차 응시 · 3차 응시 … (채점 기록이 응시마다 하나, supabase/2026-12_tt_reattempt.sql)
+// 학생 · 프린트마다 마지막 응시 하나만(목록에 한 줄) · 응시 수
+export function lastAttempts(gs) {
+  const m = new Map(), n = new Map();
+  for (const g of gs) {
+    const k = g.print_id + ":" + g.student_id, o = m.get(k);
+    n.set(k, (n.get(k) || 0) + 1);
+    if (!o || (g.attempt || 1) > (o.attempt || 1) || ((g.attempt || 1) === (o.attempt || 1) && g.id > o.id)) m.set(k, g);
+  }
+  for (const [k, g] of m) g.n_attempts = n.get(k);
+  return m;
+}
+// 채점 줄마다 latest(그 학생 · 프린트의 마지막 응시인지) · n_attempts — 목록에 일부만 있어도 DB에서 2차 응시 이상을 읽어 맞춘다
+async function markLatest(gs) {
+  if (!gs.length) return gs;
+  const pids = [...new Set(gs.map((g) => g.print_id))];
+  const more = await chunkIn("tt_gradings", "id,print_id,student_id,attempt", "print_id", pids).then((r) => r.filter((x) => (x.attempt || 1) > 1)).catch(() => []);
+  const mx = new Map(), cnt = new Map();
+  for (const x of more) {
+    const k = x.print_id + ":" + x.student_id;
+    mx.set(k, Math.max(mx.get(k) || 1, x.attempt));
+    cnt.set(k, (cnt.get(k) || 1) + 1);
+  }
+  for (const g of gs) {
+    const k = g.print_id + ":" + g.student_id;
+    g.attempt = g.attempt || 1;
+    g.latest = g.attempt >= (mx.get(k) || 1);
+    g.n_attempts = cnt.get(k) || 1;
+  }
+  return gs;
 }
 export async function sessionsOf(gids) {
   if (!gids.length) return [];
@@ -310,8 +342,11 @@ export async function gradingDetail(gid) {
   const pm = pointsMap(items, partPointsOf(p.options));
   const sc = gradingScores(pm, marks, sessions);
   const rmm = await roundMonthsOf([gid]);         // 차마다 넣은 달(「몇 월 데이터」)
+  // 이 학생 · 프린트의 응시들(1차 응시 · 2차 응시 …) — 결과 화면에서 오가기 · 재응시
+  const attempts = must(await T("tt_gradings").select("id,attempt,status,created_at,updated_at").eq("print_id", g.print_id).eq("student_id", g.student_id).order("attempt"));
+  g.attempt = g.attempt || 1;
   return {
-    pass,
+    pass, attempts, latest: g.attempt >= Math.max(1, ...attempts.map((a) => a.attempt || 1)),
     grading: g, print: p, student: st, items, sessions,
     rounds: roundsInfo(sessions, marks, items.map((i) => i.seq)).map((r) => ({ ...r, ...(sc ? { score: sc.rounds.find((x) => x.round === r.round) || null } : {}),
       month: rmm.get(`${gid}:${r.round}`)?.month || null })),
@@ -361,7 +396,8 @@ async function studentDetail(sid) {
   const pids = tg.map((t) => t.print_id);
   const prints = pids.length ? must(await T("tt_prints").select("id,code,title,n_items,shelf,options,created_at").in("id", pids)) : [];
   const pm = new Map(prints.map((p) => [p.id, p]));
-  const gs = must(await T("tt_gradings").select("id,print_id,status").eq("student_id", sid));
+  const gs = must(await T("tt_gradings").select("id,print_id,student_id,status,attempt").eq("student_id", sid));
+  const lastG = lastAttempts(gs);                 // 프린트마다 마지막 응시(재응시했으면 2차 응시 …)
   const gids = gs.map((g) => g.id);
   const [marks, sessions, pms] = await Promise.all([marksOf(gids), sessionsOf(gids), pointsMaps(prints.filter((p) => gs.some((g) => g.print_id === p.id)))]);
   const scans = gids.length ? await all(() => T("tt_scans").select("grading_id,created_at").in("grading_id", gids).eq("deleted", false)) : [];
@@ -369,7 +405,7 @@ async function studentDetail(sid) {
   for (const t of tg) {
     const p = pm.get(t.print_id);
     if (!p || p.shelf !== "active") continue;
-    const g = gs.find((x) => x.print_id === p.id);
+    const g = lastG.get(p.id + ":" + sid);
     const bk = bookOf(p);
     if (bk) {             // 교재: 학생마다 교재 하나 = 채점 기록 하나 (스캔본은 프린트처럼) — 진도 · 채점 · 해설지는 아래에서
       if (bk.role === "student") books.push({ p, g, row: { id: p.id, code: p.code, code_fmt: fmtCode(p.code), title: p.title, master_code: bk.master_code || "",
@@ -378,7 +414,7 @@ async function studentDetail(sid) {
     }
     const row = { id: p.id, code: p.code, code_fmt: fmtCode(p.code), title: p.title, n_items: p.n_items, issued_at: t.issued_at, grading: null };
     if (g) {
-      row.grading = { id: g.id, status: g.status };
+      row.grading = { id: g.id, status: g.status, attempt: g.attempt || 1, n_attempts: g.n_attempts || 1 };
       const gm = marks.filter((m) => m.grading_id === g.id), gss = sessions.filter((s) => s.grading_id === g.id);
       Object.assign(row, gradingStats(gm, gss, p.n_items), scoreBrief(pms.get(p.id), gm, gss));
       row.n_scans = scans.filter((s) => s.grading_id === g.id).length;
@@ -1328,13 +1364,14 @@ async function bookEdit(code, b) {
 
 async function gradingsList(q) {
   let qq = () => {
-    let x = T("tt_gradings").select("id,status,updated_at,print_id,student_id").order("updated_at", { ascending: false }).limit(100);
+    let x = T("tt_gradings").select("id,status,updated_at,print_id,student_id,attempt").order("updated_at", { ascending: false }).limit(100);
     if (q.status === "unfinished") x = x.neq("status", "done");
     if (q.student) x = x.eq("student_id", Number(q.student));
     return x;
   };
   const gs = must(await qq());
   if (!gs.length) return [];
+  await markLatest(gs);
   const prints = must(await T("tt_prints").select("id,code,title,n_items,shelf,options").in("id", [...new Set(gs.map((g) => g.print_id))]));
   const pm = new Map(prints.map((p) => [p.id, p]));
   const sm = await studentsMap(gs.map((g) => g.student_id));
@@ -1362,7 +1399,8 @@ async function classView(date, sids, days) {
       .gte("issued_at", from + "T00:00:00").lte("issued_at", date + "T23:59:59.999").order("issued_at", { ascending: false }));
     const prints = tg.length ? must(await T("tt_prints").select("id,code,title,n_items,shelf,options").in("id", tg.map((t) => t.print_id))) : [];
     const pm = new Map(prints.filter((p) => !bookOf(p)).map((p) => [p.id, p]));        // 교재는 수업 기록의 「받은 프린트」에서 뺌
-    const gs = tg.length ? must(await T("tt_gradings").select("id,print_id,status").eq("student_id", sid).in("print_id", tg.map((t) => t.print_id))) : [];
+    const gs = tg.length ? must(await T("tt_gradings").select("id,print_id,student_id,status,attempt").eq("student_id", sid).in("print_id", tg.map((t) => t.print_id))) : [];
+    const lastG = lastAttempts(gs);
     const marks = await marksOf(gs.map((g) => g.id));
     const sessions = await sessionsOf(gs.map((g) => g.id));
     const pms = await pointsMaps([...pm.values()].filter((p) => gs.some((g) => g.print_id === p.id)));
@@ -1373,9 +1411,9 @@ async function classView(date, sids, days) {
       const d = new Date(t.issued_at);
       const row = { id: p.id, code: p.code, code_fmt: fmtCode(p.code), title: p.title, n_items: p.n_items,
                     issued: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, grading: null };
-      const g = gs.find((x) => x.print_id === p.id);
+      const g = lastG.get(p.id + ":" + sid);
       if (g) {
-        row.grading = { id: g.id, status: g.status };
+        row.grading = { id: g.id, status: g.status, attempt: g.attempt || 1, n_attempts: g.n_attempts || 1 };
         const gm = marks.filter((m) => m.grading_id === g.id), gss = sessions.filter((s) => s.grading_id === g.id);
         row.summary = summarize([...currentMarks(gm, gss).values()].map((m) => ({ mark: m })));
         Object.assign(row, scoreBrief(pms.get(p.id), gm, gss));
@@ -1509,7 +1547,7 @@ export async function gradingData(gid) {
   const pm = d.scoring ? pointsMap(d.items, partPointsOf(p.options)) : null;
   return {
     kind: "ashrain.grading", version: 1, made: nowIso(), student: d.student.name, code: p.code_fmt, title: p.title,
-    status: d.grading.status, started: d.grading.created_at, updated: d.grading.updated_at,
+    status: d.grading.status, started: d.grading.created_at, updated: d.grading.updated_at, attempt: d.grading.attempt || 1,
     rounds: d.rounds.map((r) => ({ round: r.round, kind: r.kind, targets: r.targets, sessions: r.sessions, started_at: r.started_at, ended_at: r.ended_at, summary: r.summary,
       ...(r.month ? { month: r.month } : {}), ...(r.score ? { score: scoreOut(r.score) } : {}) })),
     summary: d.summary, scans: d.scans.length, ...(d.scans.length ? { scans_when: scanRoundsCount(d.scans) } : {}),
@@ -1640,7 +1678,8 @@ export async function api(path, body) {
     if (!post) {
       const d = await printBrief(pr.id);
       d.items = await itemsOf(pr.id);
-      const gs = must(await T("tt_gradings").select("id,status,updated_at,student_id").eq("print_id", pr.id).order("id", { ascending: false }));
+      const gs = must(await T("tt_gradings").select("id,status,updated_at,print_id,student_id,attempt").eq("print_id", pr.id).order("id", { ascending: false }));
+      await markLatest(gs);
       const sm = await studentsMap(gs.map((g) => g.student_id));
       const marks = await marksOf(gs.map((g) => g.id)), sessions = await sessionsOf(gs.map((g) => g.id));
       const scans = gs.length ? await all(() => T("tt_scans").select("grading_id").in("grading_id", gs.map((g) => g.id)).eq("deleted", false)) : [];
@@ -1729,6 +1768,17 @@ export async function api(path, body) {
     return (await booksList(mst.id))[0];
   }
   if (p === "gradings" && !post) return gradingsList(q);
+  // 학생 · 프린트(· 응시)의 채점 기록 찾기 — 결과 화면. attempt 없으면 마지막 응시. 없으면 null
+  if (p === "gradings/find" && !post) {
+    const pr = await printRow(q.code);
+    if (!pr) return null;
+    let x = T("tt_gradings").select("id,attempt,status").eq("print_id", pr.id).eq("student_id", Number(q.student));
+    x = Number(q.attempt) ? x.eq("attempt", Number(q.attempt)) : x.order("attempt", { ascending: false });
+    const g = must(await x.limit(1))[0];
+    if (!g) return null;
+    const bk = bookOf(pr);
+    return { ...g, code: pr.code, book: bk ? bk.master_code || pr.code : null };
+  }
   if (p === "gradings" && post) {
     const pr = await printRow(body.code);
     if (!pr || pr.shelf !== "active") throw new Error("그런 코드의 프린트가 없어요");
