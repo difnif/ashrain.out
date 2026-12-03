@@ -8,6 +8,7 @@ import { CONCEPT_UNIT_NAMES, CONCEPT_UNIT_ORDER, CONCEPT_LEVELS, levelOfUnit } f
 import { readLastResult } from "../lib/setplay";
 import { getRecentConcepts } from "../lib/review";
 import { loadReads, progressOf } from "../lib/conceptRead";
+import { initReads, syncReads } from "../lib/conceptReadSync";
 import { TEST_TYPES, describeTimer, presetOf, isExamOpen } from "../lib/exam";
 import { swrConcepts } from "../lib/studyCache";
 import { koFilter } from "../lib/koSearch";
@@ -55,7 +56,7 @@ const CSS = `
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-item .tag { flex: none; font-size: 10.5px; font-weight: 800; color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 999px; padding: 3px 8px; }
-/* 읽기 자취(lib/conceptRead.js — 이 기기) — 끝까지 읽음 ✓ · 읽다 만 개념은 본 단락 수 */
+/* 읽기 자취(lib/conceptRead.js + 서버 concept_reads — 다른 기기에서 읽은 것도) — 끝까지 읽음 ✓ · 읽다 만 개념은 본 단락 수 */
 .st-item .tag.rd { color: #0D9488; background: color-mix(in srgb, #14B8A6 14%, transparent); }
 .st-item .tag.part { color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); }
 .st-sec { font-size: 12.5px; font-weight: 800; color: var(--muted); margin: 16px 2px 8px; }
@@ -178,7 +179,14 @@ function ConceptSub() {
   const [q, setQ] = useState("");
   const [moreU, setMoreU] = useState(false);
   const last = useMemo(readLastConcept, []);
-  const reads = useMemo(() => loadReads(), []);
+  // 읽기 자취 — 이 기기 것을 먼저 그리고, 서버(다른 기기에서 읽은 것)를 받아 합친 뒤 다시 그린다
+  const [reads, setReads] = useState(() => loadReads());
+  useEffect(() => {
+    let ok = true;
+    initReads().then(() => { if (ok) setReads(loadReads()); return syncReads(); })
+      .then(() => { if (ok) setReads(loadReads()); }).catch(() => {});
+    return () => { ok = false; };
+  }, []);
   const lastUnit = last?.id ? last.id.split("-").slice(0, 2).join("-") : null;
   const [lv, setLv] = useState(() => {
     const v = lsGet("ash.study.concept.lv", "");
@@ -228,7 +236,7 @@ function ConceptSub() {
       <span className="num">{String(c.sort_order ?? "").padStart(2, "0")}</span>
       <span className="nm"><b>{c.title}</b>{(c.subtitle || withUnit) && <small>{withUnit ? `${CONCEPT_UNIT_NAMES[c.unit_id] || c.unit_id}${c.subtitle ? " · " : ""}` : ""}{c.subtitle || ""}</small>}</span>
       {(() => { const r = reads[c.id]; if (!r) return null; const p = progressOf({ seen: Array.isArray(r.seen) ? r.seen : [], n: r.n, done: r.done });
-        return p.done ? <span className="tag rd" title="이 기기에서 끝까지 읽은 개념">✓ 읽음</span> : p.seen > 0 && p.n ? <span className="tag part" title="이 기기에서 본 단락">{p.seen}/{p.n}</span> : null; })()}
+        return p.done ? <span className="tag rd" title="끝까지 읽은 개념">✓ 읽음</span> : p.seen > 0 && p.n ? <span className="tag part" title="본 단락 / 전체 단락">{p.seen}/{p.n}</span> : null; })()}
       {last?.id === c.id && <span className="tag">이어보기</span>}
     </button>
   );

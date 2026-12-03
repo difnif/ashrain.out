@@ -15,6 +15,7 @@ import { CONCEPT_UNIT_NAMES } from "../lib/items";
 import { loadView, saveView, normView, nextRot, stepScale, WIDE_MIN, fsActive, fsSupported, toggleFs,
   setScrollHost, hostScrollTo, hostScrollTop, hostViewH, localEdges } from "../lib/screenView";
 import { getRead, markSeen, setLast, markDone, progressOf, readingStats, DONE_FRAC } from "../lib/conceptRead";
+import { initReads, pullRead, queuePush } from "../lib/conceptReadSync";
 
 // 움직이는 예시(해설 액자와 같은 판서 재생기) — 예시가 붙은 단락이 있을 때만 그림 엔진을 받는다
 const ConceptAv = lazy(() => import("./ConceptAv"));
@@ -30,7 +31,8 @@ function AvSlot({ ids, theme }) {
 // 「🖥 화면」(ScreenMenu · lib/screenView.js): 전체 화면 · 넓게 보기(모니터 폭에 단락을 여러 줄로) · 눕히기(통째로 90° — 세운 모니터용) · 글자 크기
 // 읽기 길잡이(lib/conceptRead.js · 12-04): 맨 위 읽은 만큼 막대 · 표지의 읽는 시간 · 「지난번엔 ○○까지」 이어 읽기 ·
 //   오른쪽 아래 📖 단락 차례(본 단락 ✓ · 지금 단락 · 누르면 그 단락으로) · 끝 카드(읽은 만큼 고리 → 예제·유제 · 복습 퀴즈 · 다음 개념).
-//   단락은 화면에 반 넘게 1.5초 머물면 「봄」, 단락의 60% 이상을 보고 끝 카드까지 오면 「끝까지 읽음」(개념 목록에 ✓). 이 기기에만 둔다.
+//   단락은 화면에 반 넘게 1.5초 머물면 「봄」, 단락의 60% 이상을 보고 끝 카드까지 오면 「끝까지 읽음」(개념 목록에 ✓).
+//   이 기기에 먼저 적고 몇 초 모아 서버(concept_reads)로 보낸다(lib/conceptReadSync.js · 12-04) — 다른 기기에서 본 단락 · 더 나중에 읽던 자리도 받아 보여 준다.
 //   단축키 J / K = 다음 / 앞 단락
 
 const TONES = {
@@ -632,18 +634,34 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
     });
   }, []);
 
+  const loadedId = useRef(null);   // 서버 자취가 늦게 와도 지금 연 개념에만 붙이려고
   const load = useCallback(async () => {
     try {
-      const [c, q, def] = await Promise.all([getConcept(conceptId), getAdoptedQna(conceptId), defBlockFor(conceptId)]);
+      // initReads — 자취를 이 계정 칸에서 읽도록(개념을 받는 동안 함께)
+      const [c, q, def] = await Promise.all([getConcept(conceptId), getAdoptedQna(conceptId), defBlockFor(conceptId), initReads().catch(() => {})]);
       // 「📘 교과서 정의」 단락(public/concept-defs/<학기>.json — defgen 생성기)을 핵심 정의 뒤에 끼운다(lib/conceptDefs.js)
       const full = c && def ? { ...c, blocks: withDefBlock(c.blocks, def) } : c;
       setConcept(full); setQna(q);
       setCurId(null); setTocOpen(false); setProg(0);
+      loadedId.current = full?.id ?? null;
       if (full) {
         const rec = getRead(full.id), ids = (full.blocks || []).map((b) => b.id);
         setSeenIds(rec ? rec.seen.filter((x) => ids.includes(x)) : []); setDoneNow(!!rec?.done);
         const lb = rec?.last && rec.last !== ids[0] && !rec.done ? full.blocks.find((b) => b.id === rec.last) : null;
         setResume(lb ? { id: lb.id, label: lb.label || "" } : null);
+        // 서버 자취(다른 기기) — 본 단락 · 끝까지 읽음을 더하고, 더 나중에 읽던 자리면 아직 이 화면에서 움직이기 전에만 이어 읽기로 알린다
+        pullRead(full.id).then((srv) => {
+          if (!srv || loadedId.current !== full.id) return;
+          const r = getRead(full.id);
+          if (r) {
+            const add = r.seen.filter((x) => ids.includes(x));
+            setSeenIds((v) => (add.every((x) => v.includes(x)) ? v : [...v, ...add.filter((x) => !v.includes(x))]));
+            if (r.done) setDoneNow(true);
+          }
+          const there = !srv.done && srv.last && srv.last !== ids[0] && srv.at > (rec?.at || 0) && readAt.current < 0.1
+            ? full.blocks.find((b) => b.id === srv.last) : null;
+          if (there) setResume((cur) => (cur && cur.id === there.id ? cur : { id: there.id, label: there.label || "" }));
+        }).catch(() => {});
       }
       if (c) {
         // 홈 "이어서" 카드용 — 마지막으로 본 개념
@@ -684,16 +702,19 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
     }, { threshold: [0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1] });
     els.forEach((el) => io.observe(el));
     let saved = null;
+    const marked = new Set();   // 이번에 이미 적은(또는 전에 본) 단락 — 0.5초마다 저장 칸을 다시 열지 않게
     const tick = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       let best = null, bf = 0;
       for (const [id, f] of vis) if (f > bf + 0.02 || (best && Math.abs(f - bf) <= 0.02 && order.get(id) < order.get(best))) { best = id; bf = f; }
-      if (best && bf >= 0.25) { setCurId(best); if (best !== saved) { saved = best; setLast(conceptId, best, n); } }
+      if (best && bf >= 0.25) { setCurId(best); if (best !== saved) { saved = best; if (setLast(conceptId, best, n)) queuePush(conceptId); } }
       for (const [id, f] of vis) {
-        if (f < 0.55) continue;
+        if (f < 0.55 || marked.has(id)) continue;
         const ms = (dwell.get(id) || 0) + 500;
         dwell.set(id, ms);
-        if (ms >= 1500 && markSeen(conceptId, id, n)) setSeenIds((v) => (v.includes(id) ? v : [...v, id]));
+        if (ms < 1500) continue;
+        marked.add(id);
+        if (markSeen(conceptId, id, n)) { setSeenIds((v) => (v.includes(id) ? v : [...v, id])); queuePush(conceptId); }
       }
     }, 500);
     return () => { io.disconnect(); clearInterval(tick); };
@@ -705,7 +726,7 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
     const io = new IntersectionObserver((ents) => {
       if (!ents.some((e) => e.isIntersecting)) return;
       const p = progressOf(getRead(conceptId), ids);
-      if (p.seen >= Math.ceil(DONE_FRAC * ids.length) && markDone(conceptId, ids.length)) setDoneNow(true);
+      if (p.seen >= Math.ceil(DONE_FRAC * ids.length) && markDone(conceptId, ids.length)) { setDoneNow(true); queuePush(conceptId, 1500); }
     }, { threshold: 0.35 });
     io.observe(finRef.current);
     return () => io.disconnect();
