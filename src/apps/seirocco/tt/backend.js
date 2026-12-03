@@ -415,6 +415,8 @@ async function studentDetail(sid) {
     const row = { id: p.id, code: p.code, code_fmt: fmtCode(p.code), title: p.title, n_items: p.n_items, issued_at: t.issued_at, grading: null };
     if (g) {
       row.grading = { id: g.id, status: g.status, attempt: g.attempt || 1, n_attempts: g.n_attempts || 1 };
+      // 앞 응시 가운데 아직 다 매기지 못한 것(재응시를 먼저 한 경우) — 이어서 채점 링크
+      row.open_attempts = gs.filter((x) => x.print_id === p.id && x.id !== g.id && x.status !== "done").map((x) => ({ attempt: x.attempt || 1, status: x.status })).sort((a, b) => a.attempt - b.attempt);
       const gm = marks.filter((m) => m.grading_id === g.id), gss = sessions.filter((s) => s.grading_id === g.id);
       Object.assign(row, gradingStats(gm, gss, p.n_items), scoreBrief(pms.get(p.id), gm, gss));
       row.n_scans = scans.filter((s) => s.grading_id === g.id).length;

@@ -70,6 +70,7 @@
 .tt-root .tag.prev{background:#ffe4e6;color:#9f1239}
 .tt-root .tag.ses{background:#e0e7ff;color:#3730a3}
 .tt-root .tag.att{background:#fce7f3;color:#9d174d}
+.tt-root a.tag.att{text-decoration:none}
 .tt-root .attnav{gap:6px;margin:-4px 0 10px}
 .tt-root .attnav .chip{text-decoration:none}
 .tt-root .attnav .chip.on{background:#9d174d;color:#fff;border-color:#9d174d;font-weight:800}
