@@ -27,18 +27,47 @@ const view = $("#tt-view");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const CODE_ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const normCode = (s) => String(s || "").toUpperCase().split("").filter((c) => CODE_ALPHA.includes(c)).join("");
-// 프린트 코드 칸 — 한글 자판으로 쳐도 그 자리 알파벳으로 바꿔 넣고(ㅅ→T), 대문자 · 3-3 꼴로. 한글 조합 중에도 바로 바꾼다
+/* 프린트 코드 칸 — 글자 칸 6개(3 - 3)로 보인다. 실제로는 입력란 하나를 칸들 위에 투명하게 겹쳐 두고, 친 글자를 바꿔 칸에 그린다:
+   한글 자판으로 쳐도 같은 자리 알파벳(ㅅ→T, 「사」→T K), 코드에 없는 글자 · 기호는 칸에 안 나옴.
+   한글 조합 중에는 입력란 글자를 절대 고치지 않는다(고치면 조합이 꼬여 끝 글자가 바뀌던 문제) — 조합이 끝난 뒤에만 정리.
+   el.value 는 늘 정리된 「ABC-DEF」 꼴을 돌려주고, el.value = … 로 넣어도 칸에 보인다 */
 function codeInput(el) {
-  if (!el) return;
-  el.setAttribute("autocapitalize", "characters"); el.setAttribute("autocorrect", "off"); el.setAttribute("autocomplete", "off");
+  if (!el || el.dataset.boxed) return;
+  el.dataset.boxed = "1";
+  const wrap = document.createElement("span");
+  wrap.className = "cboxes";
+  wrap.innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `${i === 3 ? `<span class="cdash">-</span>` : ""}<span class="cbox" data-i="${i}"></span>`).join("");
+  el.replaceWith(wrap);
+  wrap.appendChild(el);
+  el.classList.add("cinput");
+  el.removeAttribute("maxlength"); el.removeAttribute("style"); el.removeAttribute("placeholder");
+  el.setAttribute("autocomplete", "off"); el.setAttribute("autocapitalize", "characters"); el.setAttribute("autocorrect", "off");
   el.spellcheck = false; el.lang = "en";
-  const fix = () => {
-    const c = normCode(hangulToKeys(el.value)), v = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3, 6) : c;
-    if (el.value !== v) el.value = v;
+  if (!el.getAttribute("aria-label")) el.setAttribute("aria-label", "프린트 코드 6글자");
+  const boxes = [...wrap.querySelectorAll(".cbox")];
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  const raw = () => desc.get.call(el);
+  const conv = () => normCode(hangulToKeys(raw())).slice(0, 6);
+  let composing = false;
+  const paint = () => {
+    const c = conv(), on = document.activeElement === el;
+    boxes.forEach((b, i) => { b.textContent = c[i] || ""; b.classList.toggle("cur", on && i === Math.min(c.length, 5)); });
+    wrap.classList.toggle("full", c.length === 6);
+    wrap.classList.toggle("on", on);
   };
-  el.addEventListener("input", fix);
-  el.addEventListener("compositionupdate", () => setTimeout(fix, 0));
-  el.addEventListener("compositionend", fix);
+  const tidy = () => { if (composing) return; const c = conv(); if (raw() !== c) desc.set.call(el, c); paint(); };      // 조합이 아닐 때만 입력란을 정리
+  Object.defineProperty(el, "value", { configurable: true, get: () => { const c = conv(); return c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3) : c; },
+    set: (v) => { desc.set.call(el, normCode(hangulToKeys(v)).slice(0, 6)); paint(); } });
+  el.addEventListener("compositionstart", () => { composing = true; });
+  el.addEventListener("compositionend", () => { composing = false; setTimeout(tidy, 0); });
+  el.addEventListener("input", (e) => { if (e.isComposing) composing = true; paint(); if (!e.isComposing) tidy(); });
+  el.addEventListener("focus", paint);
+  el.addEventListener("blur", () => { composing = false; tidy(); });
+  // 커서는 늘 끝에(칸 가운데를 눌러도) — 지우기는 끝 글자부터
+  const toEnd = () => { if (composing) return; const n = raw().length; try { el.setSelectionRange(n, n); } catch { /* */ } };
+  el.addEventListener("click", toEnd);
+  el.addEventListener("keyup", (e) => { if (e.key && e.key.startsWith("Arrow")) toEnd(); });
+  paint();
 }
 const fmtCode = (c) => (c && c.length === 6 ? c.slice(0, 3) + "-" + c.slice(3) : c || "");
 // 저장 공간 파일은 비공개라 서명 주소가 필요 — 일단 빈 그림 + #tt=경로 로 두고 아래 풀이기가 바꾼다
