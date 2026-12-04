@@ -1,5 +1,5 @@
 // 컨셉 문제 초등부(elem) — 세트 자료 · 답 판정 노드 테스트.  node tests/conceptsets-elem.test.mjs
-//   세트 = 수업 프린트 한 장(printav/cbuild.py — 시청각 해설 꼴 문항 av), 17세트 595문항.
+//   세트 = 수업 프린트 한 장(printav/cbuild.py — 시청각 해설 꼴 문항 av), 19세트 675문항.
 //   ① index · 세트 파일 · 묶음 ② 문항 꼴(수준 · 답 꼴 · 해설 문항 · 단계) ③ 답 판정(정답 · 오답 · 칸 여럿 · 스스로 확인)
 //   ④ 학생 이름이 자료에 없고 이름 자리(＿＿)는 보는 사람 이름으로 채워진다.
 import assert from "node:assert/strict";
@@ -21,11 +21,11 @@ const CAT = IDX.categories[0];
 const SETS = CAT.sets.map((s) => JSON.parse(fs.readFileSync(path.join(DIR, `${String(s.no).padStart(2, "0")}.json`), "utf8")));
 const KINDS = new Set(["opt", "int", "txt", "multi", "open"]);
 
-test("index: 범주 elem(초등부 · 시청각 해설 꼴) · 17세트 595문항 · 묶음이 세트를 한 번씩 · 세트 파일과 머리 정보가 같다", () => {
+test("index: 범주 elem(초등부 · 시청각 해설 꼴) · 19세트 675문항 · 묶음이 세트를 한 번씩 · 세트 파일과 머리 정보가 같다", () => {
   assert.equal(CAT.id, "elem");
   assert.ok(catInfo("elem")?.av, "CATEGORIES 에 초등부(av)");
-  assert.equal(CAT.sets.length, 17);
-  assert.equal(CAT.sets.reduce((a, s) => a + s.n, 0), 595);
+  assert.equal(CAT.sets.length, 19);
+  assert.equal(CAT.sets.reduce((a, s) => a + s.n, 0), 675);
   const inG = CAT.groups.flatMap((g) => g.sets);
   assert.deepEqual([...inG].sort((a, b) => a - b), CAT.sets.map((s) => s.no));
   for (const [i, s] of CAT.sets.entries()) {
