@@ -14,6 +14,8 @@ import { UNIT_NAMES, summarizeAttempts } from "../lib/items";
 import { loadRunsLocal, mergeRuns, describeRun, presetOf } from "../lib/exam";
 import { mcLabel } from "../lib/misconceptions";
 import { getRecentConcepts } from "../lib/review";
+import { latestRead } from "../lib/conceptRead";
+import { syncReads } from "../lib/conceptReadSync";
 import { getWx } from "../lib/wx";
 import ReviewCard from "./ReviewCard";
 import AssessCard from "../pages/assess/AssessCard";
@@ -289,12 +291,25 @@ export default function HomeDash({ theme = "light", onToggleTheme }) { // eslint
   const [uid, setUid] = useState(null);
   const [prof, setProf] = useState(null);
   const [bal, setBal] = useState(null);         // { ash, drop, ready } · null = 아직/실패
-  const lastConcept = readLastConcept();
+  // 이어서 공부하기 — 이 기기에서 마지막으로 연 개념. 다른 기기에서 더 나중에 읽은 개념이 있으면(서버 읽기 자취 · lib/conceptReadSync.js) 그쪽으로
+  const [syncedLast, setSyncedLast] = useState(null);
+  const lastConcept = syncedLast || readLastConcept();
   const lastSet = readLastResult();
   const now = new Date();
   const hi = skyOf(now.getHours())[1];
   const days = ["월", "화", "수", "목", "금", "토", "일"];
   const todayIdx = (now.getDay() + 6) % 7;
+
+  useEffect(() => {
+    let alive = true;
+    syncReads().then(async () => {
+      const lr = latestRead(), lc = readLastConcept();
+      if (!alive || !lr || lr.id === lc?.id || lr.at <= (lc?.at || 0) + 60000) return;
+      const { data } = await supabase.from("concepts").select("id, title").eq("id", lr.id).maybeSingle();
+      if (alive && data?.id) setSyncedLast({ id: data.id, title: data.title, at: lr.at });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     let alive = true;
