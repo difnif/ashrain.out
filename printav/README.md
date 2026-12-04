@@ -15,7 +15,7 @@
 PRINTS_REPO=../ashrainout_prints   # 기본값(이 레포 옆)
 python3 printav/build.py <코드> … [--preview N] [--no-write]   # eprint · mprint 문항 파일 + printav/built.json
 python3 printav/export.py                                     # src/features/display/prints/sig2.js (머리 정보 · 들여오기)
-python3 printav/cbuild.py [코드 …]                            # 컨셉 문제 초등부 세트 JSON (17세트)
+python3 printav/cbuild.py [코드 …]                            # 컨셉 문제 초등부 세트 JSON (19세트)
 python3 printav/tools/regress.py [코드 …]                     # lib 를 고친 뒤 — 만든 프린트가 바뀌었는지(파일은 안 씀)
 NODE_PATH=… node printav/tools/render.mjs /tmp/printav/<코드>.json out.png --n 4   # 해설 판 미리 보기(노드 SSR — 기울인 글자 앞 빈칸이 빠져 보이는 건 미리 보기만)
 ```
@@ -28,7 +28,8 @@ NODE_PATH=… node printav/tools/render.mjs /tmp/printav/<코드>.json out.png -
 `solve(c)` → `dict(st, q, plan, lines, ans, fig?, chk?, lab?, cs?)`.
 
 - `c` (lib/core.Ctx): `c.x`(문항 자리에서 읽은 글자 · 선 · 칠 — lib/item.py), `c.q` 발문, `c.fig()` 그림 DSL, `c.ans0` 등록 정보의 답, `c.text()` 이름 자리 · 다듬기.
-- 공용: `_kut`(학력평가 대비) · `_long`(긴 문장 꼼꼼히 읽기) · `_ppr`(빼빼로데이) · `_mission`(추석 미션) · `_shade`(색칠한 부분) · `_prop` · `_lingraph` · `_cal2` · `_perim` · `_words` …
+- 공용: `_kut`(학력평가 대비) · `_long`(긴 문장 꼼꼼히 읽기) · `_ppr`(빼빼로데이) · `_mission`(추석 미션) · `_shade`(색칠한 부분) · `_prop` · `_lingraph` · `_cal2` · `_perim` · `_words` · `_read40`(바르게 읽은 친구 찾기) …
+- `_read40`(2026-12-04 — 평균 4WZ9KD · 가능성 Q7HM3V, 초5): 친구 5명의 풀이 중 문제를 바르게 읽고 푼 친구 고르기(보기 ① ~ ⑤). 문항 글 · 보기 · 틀린 까닭은 프린트를 만든 생성기에서 옮긴 `p/data/<코드>.json`(이름 없는 판)을 쓰고, 프린트에서는 「친구들이 이렇게 풀었어요」 띠 위쪽 그림(표 · 주머니 · 회전판)만 읽는다. 등록 정보의 답 · 프린트 글의 친구 이름과 자료가 맞아야 만든다. 흑백 회전판의 빗금 · 점무늬는 그림 DSL 에서 옅은 칠로만 남아서 칸마다 이름을 적고 진하기를 달리한다(`spin_fix`).
 - 컨셉 문제 초등부(`FRAME "concept"`)는 `cs` 에 수준 `lv`(하 · 중 · 상) · 단원 `cat` · 유형 `ty` · `sp` · 답 꼴 `a` · 확인 `check`(· 발문 `stem`)를 더 준다.
   답 꼴: `opt`(보기 ① ~ ⑤ — `o:[{m,t}]`) · `int`(수 + 단위 `u`) · `txt`(받는 답 여럿 `v`, `x` 면 글 그대로만) · `multi`(칸마다 `parts:[{l,k,…}]`) · `open`(스스로 확인).
 
