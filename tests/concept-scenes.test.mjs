@@ -1,7 +1,7 @@
 // node tests/concept-scenes.test.mjs — 개념 장면(「움직이는 그림」 · features/concept-scenes) 검산. 실패 시 exit 1.
 // ① 목록(index.js SCENE_KEYS)과 학기 파일의 SCENES 가 같은 씬을 담고, 씬마다 art(다크) · math(라이트) 두 판이 있다.
 // ② 판마다: 제목 · 길이(6~20초) · 자막(0부터 · 차례대로 · 마지막 자막 뒤로 2.4초 이상 머묾 · 너무 길지 않음).
-// ③ 그리기 훑기: 판마다 고른 간격 24곳 + 자막이 바뀌는 때 앞뒤 + 끝 — 오류 · NaN · undefined 없음, 중2 장면에 √ 없음.
+// ③ 그리기 훑기: 판마다 고른 간격 24곳 + 자막이 바뀌는 때 앞뒤 + 끝 — 오류 · NaN · undefined 없음, 중1 · 중2 장면에 √ 없음.
 // ④ 재생 카드(components/SceneAv.jsx)가 두 그림체로 그려지고(제목 · 첫 자막 · 진행 막대 눈금), 자막 기울임은 변수 글자만.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -27,10 +27,21 @@ try {
 import { renderToStaticMarkup } from "react-dom/server";
 import { kit, PALETTE, Paper } from ${F("features/concept-scenes/kit.jsx")};
 import { SCENE_KEYS, loadSceneUnit, hasCodeScene, sceneUnitOf, sceneKeyOf } from ${F("features/concept-scenes/index.js")};
+import { SCENES as M11 } from ${F("features/concept-scenes/m1-1.jsx")};
+import { SCENES as M12 } from ${F("features/concept-scenes/m1-2.jsx")};
 import { SCENES as M21 } from ${F("features/concept-scenes/m2-1.jsx")};
 import { SCENES as M22 } from ${F("features/concept-scenes/m2-2.jsx")};
+import { SCENES as M31 } from ${F("features/concept-scenes/m3-1.jsx")};
+import { SCENES as M32 } from ${F("features/concept-scenes/m3-2.jsx")};
+import { SCENES as H11 } from ${F("features/concept-scenes/h1-1.jsx")};
+import { SCENES as H12 } from ${F("features/concept-scenes/h1-2.jsx")};
+import { SCENES as H21 } from ${F("features/concept-scenes/h2-1.jsx")};
+import { SCENES as H22 } from ${F("features/concept-scenes/h2-2.jsx")};
+import { SCENES as H31 } from ${F("features/concept-scenes/h3-1.jsx")};
+import { SCENES as H32 } from ${F("features/concept-scenes/h3-2.jsx")};
+import { SCENES as H33 } from ${F("features/concept-scenes/h3-3.jsx")};
 import SceneAv, { capRuns } from ${F("components/SceneAv.jsx")};
-export const UNITS = { "m2-1": M21, "m2-2": M22 };
+export const UNITS = { "m1-1": M11, "m1-2": M12, "m2-1": M21, "m2-2": M22, "m3-1": M31, "m3-2": M32, "h1-1": H11, "h1-2": H12, "h2-1": H21, "h2-2": H22, "h3-1": H31, "h3-2": H32, "h3-3": H33 };
 export { SCENE_KEYS, loadSceneUnit, hasCodeScene, sceneUnitOf, sceneKeyOf, capRuns };
 export const frame = (sc, look, t) => renderToStaticMarkup(<svg><Paper C={PALETTE[look]} uid="t" />{sc.draw(t, kit(look, PALETTE[look]))}</svg>);
 export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} look={look} />);
@@ -52,13 +63,13 @@ export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} 
       assert.ok(S, `${u}: 학기 파일 없음`);
       assert.deepEqual(Object.keys(S).sort(), keys.map((k) => `${u}-${k}`).sort(), `${u}: 목록과 SCENES 가 다름`);
       for (const [key, pack] of Object.entries(S)) {
-        assert.match(key, /^[a-z]\d-\d-\d{2}:[a-z]+$/, `${key}: 열쇠 모양`);
+        assert.match(key, /^[a-z]\d-\d-\d{2}:[a-z][a-z0-9]*$/, `${key}: 열쇠 모양`);
         assert.equal(m.sceneUnitOf(key), u);
         for (const look of LOOKS) assert.equal(typeof pack[look]?.draw, "function", `${key}: ${look} 판 없음`);
       }
     }
     assert.ok(m.hasCodeScene("m2-1-07", "g") && m.hasCodeScene("m2-2-05", "pr"));
-    assert.ok(!m.hasCodeScene("m2-1-07", "zz") && !m.hasCodeScene("m1-1-01", "a"));
+    assert.ok(!m.hasCodeScene("m2-1-07", "zz") && !m.hasCodeScene("m1-1-99", "a"));
     assert.equal(m.sceneKeyOf("m2-1-07", "k"), "m2-1-07:k");
   });
 
@@ -75,7 +86,7 @@ export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} 
     }
   });
 
-  await test("그리기 훑기: 판마다 고른 간격 24곳 + 자막 바뀌는 때 앞뒤 + 끝 — 오류 · NaN 없음 · 중2 장면에 √ 없음", () => {
+  await test("그리기 훑기: 판마다 고른 간격 24곳 + 자막 바뀌는 때 앞뒤 + 끝 — 오류 · NaN 없음 · 중1 · 중2 장면에 √ 없음", () => {
     let cnt = 0;
     for (const [u, S] of Object.entries(m.UNITS)) for (const [key, pack] of Object.entries(S)) for (const look of LOOKS) {
       const sc = pack[look];
@@ -88,7 +99,7 @@ export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} 
         cnt++;
         assert.ok(!BAD.test(s), `${key} ${look} t=${t}: ${bad(s)}`);
         assert.ok(s.length > 400, `${key} ${look} t=${t}: 그림이 비었음`);
-        if (u.startsWith("m2")) assert.ok(!s.includes("√"), `${key} ${look} t=${t}: 중2 장면에 √`);
+        if (/^m[12]/.test(u)) assert.ok(!s.includes("√"), `${key} ${look} t=${t}: 중1 · 중2 장면에 √`);
       }
     }
     assert.ok(cnt > 2000, `훑은 순간 ${cnt}`);
@@ -116,6 +127,11 @@ export const card = (key, look) => renderToStaticMarkup(<SceneAv sceneKey={key} 
     assert.deepEqual(it("5% 200g의 소금 10g, 9% 100g의 소금 9g"), []);
     assert.deepEqual(it("30cm 양초, 1분에 0.5cm씩 · 44만 km · 0.1 mm"), []);
     assert.equal(m.capRuns("y절편 6").map((r) => (typeof r === "string" ? r : `<${r.v}>`)).join(""), "<y>절편 6");
+    // 낱글자 변수(l · m · z · t)와 벡터 화살(⃗)은 함께 기울이고, 함수 이름(sin · cos · tan)과 숫자 뒤 단위는 그대로
+    assert.deepEqual(it("p⃗ = a⃗ + t·d⃗ — 벡터 방정식"), ["p⃗", "a⃗", "t", "d⃗"]);
+    assert.deepEqual(it("바닥 위의 직선 l과 공중의 직선 m, 세 수 (x, y, z)"), ["l", "m", "x", "y", "z"]);
+    assert.deepEqual(it("그림자는 L·cosθ, 높이 = d × tanθ"), ["d"]);
+    assert.deepEqual(it("'시속 60km'만으론 반쪽 · 길이 3 m"), []);
   });
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

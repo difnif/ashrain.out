@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { getConcept, getAdoptedQna, askQuestion, listConcepts } from "../lib/concepts";
 import { supabase } from "../supabaseClient";
 import { qcode } from "../lib/qcode";
@@ -13,7 +13,8 @@ import { avForBlock, avMarker } from "../lib/conceptAv";
 import { defBlockFor, withDefBlock } from "../lib/conceptDefs";
 import { CONCEPT_UNIT_NAMES } from "../lib/items";
 import { loadView, saveView, normView, nextRot, stepScale, WIDE_MIN, fsActive, fsSupported, toggleFs,
-  setScrollHost, hostScrollTo, hostScrollTop, hostViewH } from "../lib/screenView";
+  setScrollHost, hostScrollTo, hostScrollTop, hostViewH, localEdges } from "../lib/screenView";
+import { getRead, markSeen, setLast, markDone, progressOf, readingStats, DONE_FRAC } from "../lib/conceptRead";
 
 // 움직이는 예시(해설 액자와 같은 판서 재생기) — 예시가 붙은 단락이 있을 때만 그림 엔진을 받는다
 const ConceptAv = lazy(() => import("./ConceptAv"));
@@ -27,6 +28,10 @@ function AvSlot({ ids, theme }) {
 // 움직이는 예시: lib/conceptAv.js 가 정한 단락 끝(접기 칸 위)에 재생 카드(ConceptAv) · 글줄 「[[av:예시 id]]」 한 줄이면 그 자리에
 // 그림설명 모드는 테마 귀속(다크=그림/라이트=수식) — 09-18 확정, A/B 토글 없음
 // 「🖥 화면」(ScreenMenu · lib/screenView.js): 전체 화면 · 넓게 보기(모니터 폭에 단락을 여러 줄로) · 눕히기(통째로 90° — 세운 모니터용) · 글자 크기
+// 읽기 길잡이(lib/conceptRead.js · 12-04): 맨 위 읽은 만큼 막대 · 표지의 읽는 시간 · 「지난번엔 ○○까지」 이어 읽기 ·
+//   오른쪽 아래 📖 단락 차례(본 단락 ✓ · 지금 단락 · 누르면 그 단락으로) · 끝 카드(읽은 만큼 고리 → 예제·유제 · 복습 퀴즈 · 다음 개념).
+//   단락은 화면에 반 넘게 1.5초 머물면 「봄」, 단락의 60% 이상을 보고 끝 카드까지 오면 「끝까지 읽음」(개념 목록에 ✓). 이 기기에만 둔다.
+//   단축키 J / K = 다음 / 앞 단락
 
 const TONES = {
   teal:  { l: ["#F0FDFA","#99F6E4","#0F766E","#0D9488","#CCFBF1"], d: ["#0E2B27","#1E4C44","#5EEAD4","#14B8A6","#134E48"] },
@@ -35,7 +40,8 @@ const TONES = {
   violet:{ l: ["#F5F3FF","#DDD6FE","#6D28D9","#8B5CF6","#EDE9FE"], d: ["#1E1533","#3E2D63","#C4B5FD","#8B5CF6","#332557"] },
   slate: { l: ["#FFFFFF","#E2E8F0","#334155","#475569","#E2E8F0"], d: ["#16181D","#2A2E36","#CBD5E1","#64748B","#262B33"] },
 };
-const SIZES = { sm: { pad: 12, body: 13, head: 15 }, md: { pad: 16, body: 14.5, head: 17 }, lg: { pad: 24, body: 16.5, head: 20 } };
+// 본문 16px(휴대폰에서 한글 긴 글을 읽는 바탕 크기) · 행간 1.75 — 12-04 가독성 점검(전엔 14.5px · 1.65)
+const SIZES = { sm: { pad: 14, body: 14.5, head: 16 }, md: { pad: 18, body: 16, head: 18 }, lg: { pad: 24, body: 18, head: 21 } };
 
 function tone(t, theme) {
   const [bg, border, text, solid, hl] = (TONES[t] || TONES.slate)[theme === "dark" ? "d" : "l"];
@@ -55,9 +61,9 @@ const CSS = `
    글은 넘칠 때만 아무 데서나 끊고(anywhere — 한글 줄바꿈은 그대로), 표는 표 칸 안에서만 옆으로 민다. */
 .cv-root.cv-review { padding-bottom: 110px; }   /* 복습 모드 고정 하단 바가 꼬리를 가리지 않게 */
 .cv-root * { box-sizing: border-box; }
-.cv-light { background: #EDEFF2; --surface: #F8FAFC; --surface-bd: #E2E8F0; --ink: #1F2937; --mut: #94A3B8;
+.cv-light { background: #EDEFF2; --surface: #F8FAFC; --surface-bd: #E2E8F0; --ink: #1F2937; --mut: #64748B;
   --head-bg: linear-gradient(135deg, #115E59, #0F766E 55%, #134E4A); --bubble: #1E293B; --bubble-tx: #F1F5F9; }
-.cv-dark { background: #0B0C0F; --surface: #111318; --surface-bd: #23262D; --ink: #E2E8F0; --mut: #6B7280;
+.cv-dark { background: #0B0C0F; --surface: #111318; --surface-bd: #23262D; --ink: #E2E8F0; --mut: #8B95A3;
   --head-bg: linear-gradient(135deg, #0D2B28, #123B36 55%, #0A1F1C); --bubble: #262B33; --bubble-tx: #E5E9F0; }
 .cv-wrap { max-width: 768px; margin: 0 auto; min-width: 0; }
 .cv-cover { position: relative; border-radius: 16px 16px 0 0; overflow: hidden; background: var(--head-bg); }
@@ -76,33 +82,33 @@ const CSS = `
 .cv-pnbtn.r { text-align: right; border-left: 1px solid rgba(127,127,127,.3); }
 .cv-pnbtn:disabled { opacity: .35; cursor: default; }
 .cv-title { font-size: 25px; font-weight: 800; margin: 4px 0 0; }
-.cv-subtitle { font-size: 13px; color: rgba(240,253,250,.85); margin: 4px 0 0; }
+.cv-subtitle { font-size: 14px; color: rgba(240,253,250,.85); margin: 4px 0 0; }
 .cv-main { background: var(--surface); border: 1px solid var(--surface-bd); border-top: none;
-  border-radius: 0 0 16px 16px; padding: 20px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  border-radius: 0 0 16px 16px; padding: 22px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .cv-main > * { min-width: 0; }
 /* 1행 1박스 원칙 — 반쪽 배치 제거 */
 .cv-bh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .cv-bh-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cv-icon { width: 28px; height: 28px; border-radius: 9999px; display: flex; align-items: center; justify-content: center;
   font-size: 15px; flex-shrink: 0; border: 1px solid; }
-.cv-label { font-size: 12px; font-weight: 700; letter-spacing: 1px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-label { font-size: 12.5px; font-weight: 800; letter-spacing: .6px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-card { overflow: hidden; border-radius: 12px; border: 1px solid; overflow-wrap: break-word; overflow-wrap: anywhere; }
-.cv-p { line-height: 1.65; margin: 0 0 8px; } .cv-p:last-child { margin-bottom: 0; }
+.cv-p { line-height: 1.75; margin: 0 0 10px; word-break: keep-all; overflow-wrap: anywhere; } .cv-p:last-child { margin-bottom: 0; }
 .cv-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .cv-chip { min-width: 32px; min-height: 30px; padding: 5px 10px; border-radius: 6px; color: #fff; box-sizing: border-box;
-  font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
   line-height: 1.35; text-align: center; max-width: 100%; }   /* 긴 칩은 칩 안에서 줄을 바꾼다(전엔 한 줄 고정이라 오른쪽으로 삐져나왔다) */
-.cv-chiplab { margin: 12px 0 0; font-size: 11px; color: var(--mut); }
+.cv-chiplab { margin: 12px 0 0; font-size: 12px; color: var(--mut); }
 .cv-warn { display: flex; gap: 10px; margin-bottom: 10px; } .cv-warn:last-child { margin-bottom: 0; }
 .cv-warn > .cv-p { flex: 1; min-width: 0; }
 .cv-bang { margin-top: 3px; flex-shrink: 0; width: 20px; height: 20px; border-radius: 9999px; color: #fff;
   font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .cv-avwait { margin: 14px 0 2px; height: 120px; border-radius: 14px; background: rgba(127,127,127,.08); }
 .cv-fig { margin: 12px 0 0; } .cv-fig img { width: 100%; max-height: 256px; object-fit: contain; border-radius: 8px; display: block; }
-.cv-fig figcaption { margin-top: 4px; font-size: 11px; color: var(--mut); text-align: center; }
+.cv-fig figcaption { margin-top: 4px; font-size: 12px; color: var(--mut); text-align: center; }
 .cv-panelbar { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .cv-pbtn { background: transparent; border-style: solid; border-radius: 999px;
-  font-size: 12.5px; font-weight: 700; padding: 7px 13px; cursor: pointer; transition: all .15s ease; }
+  font-size: 13.5px; font-weight: 700; padding: 8px 14px; cursor: pointer; transition: all .15s ease; }
 .cv-pbtn.on { font-weight: 800; }
 .cv-panel { margin-top: 10px; border-style: solid; border-radius: 12px; padding: 12px 14px 13px;
   background: rgba(127,127,127,.03); }
@@ -114,22 +120,22 @@ const CSS = `
 .cv-panel .cv-p { margin: 0 0 9px; }
 .cv-panel .cv-p:last-child { margin-bottom: 0; }
 .cv-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-.cv-gitem { border: 1px solid var(--bd); border-radius: 8px; padding: 5px 9px; font-size: 12.5px;
+.cv-gitem { border: 1px solid var(--bd); border-radius: 8px; padding: 5px 9px; font-size: 13.5px;
   color: var(--ink); background: var(--card); line-height: 1.5; }
 .cv-plinks { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
 .cv-plink { background: var(--card); border: 1.5px solid var(--ac); border-radius: 10px; color: var(--ac);
-  font-size: 12.5px; font-weight: 800; padding: 8px 12px; cursor: pointer; }
+  font-size: 13.5px; font-weight: 800; padding: 8px 12px; cursor: pointer; }
 .cv-extwrap { margin: 18px auto 0; max-width: 768px; }
 .cv-twrap { overflow-x: auto; margin-top: 8px; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
-.cv-table { width: 100%; border-collapse: collapse; font-size: 12.5px; overflow-wrap: break-word; }
-.cv-table th, .cv-table td { border: 1px solid var(--bd); padding: 5px 9px; color: var(--ink); text-align: left; line-height: 1.5; }
+.cv-table { width: 100%; border-collapse: collapse; font-size: 13.5px; overflow-wrap: break-word; }
+.cv-table th, .cv-table td { border: 1px solid var(--bd); padding: 6px 9px; color: var(--ink); text-align: left; line-height: 1.55; }
 /* 머리줄 · 첫 열(용어)은 낱말을 쪼개지 않는다 — 전엔 한 줄 고정(nowrap)이라 47자짜리 첫 칸이 표를 600px 로 늘렸다 */
 .cv-table th { background: rgba(127,127,127,.07); font-weight: 800; word-break: keep-all; }
 .cv-table td:first-child { word-break: keep-all; min-width: 3.2em; }
 .cv-sp { height: 10px; }
 .cv-qcode { font-size: 10.5px; font-weight: 800; letter-spacing: .5px; color: var(--mut);
   opacity: .8; align-self: center; margin-right: 7px; white-space: nowrap; }
-.cv-qmark { position: relative; width: 28px; height: 28px; border-radius: 9999px; font-size: 14px; font-weight: 700;
+.cv-qmark { position: relative; width: 34px; height: 34px; border-radius: 9999px; font-size: 15px; font-weight: 700;
   text-decoration: none; box-sizing: border-box;
   flex-shrink: 0; cursor: pointer; display: flex; align-items: center; justify-content: center;
   background: transparent; color: #14B8A6; border: 2px solid #2DD4BF; }
@@ -141,7 +147,7 @@ const CSS = `
 .cv-bubble { border-radius: 12px; background: var(--bubble); color: var(--bubble-tx); padding: 16px; }
 .cv-btag { font-size: 11px; letter-spacing: 1px; color: #5EEAD4; font-weight: 700; }
 .cv-close { background: none; border: none; color: #94A3B8; cursor: pointer; font-size: 14px; padding: 2px 4px; }
-.cv-q { font-weight: 700; font-size: 14px; margin: 0; } .cv-a { margin: 4px 0 12px; font-size: 13.5px; line-height: 1.6; opacity: .88; }
+.cv-q { font-weight: 700; font-size: 15px; margin: 0; } .cv-a { margin: 4px 0 12px; font-size: 14.5px; line-height: 1.7; opacity: .9; }
 .cv-ask { display: flex; gap: 6px; margin-top: 10px; }
 .cv-ask input { flex: 1; min-width: 0; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15);
   border-radius: 8px; color: inherit; font-size: 13px; padding: 8px 10px; outline: none; }
@@ -151,7 +157,7 @@ const CSS = `
   font-size: 13px; font-weight: 700; cursor: pointer; }
 .cv-anschips { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
 .cv-anschip { padding: 8px 12px; border-radius: 8px; border: 1px solid; font-size: 13.5px; max-width: 100%; box-sizing: border-box; }
-.cv-footer { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--mut); padding-top: 4px; overflow-wrap: anywhere; }
+.cv-footer { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mut); padding-top: 4px; overflow-wrap: anywhere; }
 mark.cv-hl { border-radius: 4px; padding: 1px 4px; }
 /* ── 「🖥 화면」 ── 눕히기: 평소에는 상자를 만들지 않는 두 겹(display: contents)이, 눕히면 화면을 덮는 돌린 틀(바깥) ·
    그 안에서 스크롤되는 칸(안쪽)이 된다. 바깥이 돌아가 있어 안의 position: fixed(질문창 · 복습 하단 바 · 그림 크게 보기)도
@@ -170,6 +176,52 @@ mark.cv-hl { border-radius: 4px; padding: 1px 4px; }
 .cv-wide:not(.cv-review) .cv-main { grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); align-items: start; gap: 18px 20px; padding: 24px 22px; }
 .cv-wide:not(.cv-review) .cv-main > .cv-full { grid-column: 1 / -1; }
 .cv-wide.cv-review .cv-wrap { max-width: 980px; }
+/* ── 읽기 길잡이 — 맨 위 읽은 만큼 막대 · 표지의 읽는 시간 · 이어 읽기 · 📖 단락 차례 · 끝 카드 ── */
+.cv-prog { position: fixed; top: 0; left: 0; height: 3px; z-index: 70; pointer-events: none;
+  background: linear-gradient(90deg, #14B8A6, #F59E0B); border-radius: 0 3px 3px 0; transition: width .25s linear; }
+.cv-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
+.cv-meta span { font-size: 12.5px; font-weight: 700; color: #F0FDFA; background: rgba(255,255,255,.14);
+  border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 4px 10px; }
+.cv-meta span.done { background: rgba(250,204,21,.24); border-color: rgba(250,204,21,.65); }
+.cv-resume { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px;
+  border: 1.5px dashed #14B8A6; background: rgba(20,184,166,.08); color: var(--ink); font-size: 14.5px; line-height: 1.5; }
+.cv-resume b { color: #0D9488; } .cv-dark .cv-resume b { color: #5EEAD4; }
+.cv-resume .go { margin-left: auto; background: #0D9488; color: #fff; border: none; border-radius: 999px; padding: 9px 15px;
+  font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.cv-resume .x { background: none; border: none; color: var(--mut); font-size: 15px; cursor: pointer; padding: 6px 8px; }
+.cv-toc { position: fixed; right: 14px; bottom: 16px; z-index: 66; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  font-family: 'Pretendard Variable', Pretendard, system-ui, sans-serif; }
+.cv-tocbtn { display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 15px; border-radius: 999px; cursor: pointer;
+  background: var(--surface); color: var(--ink); border: 1.5px solid var(--surface-bd); box-shadow: 0 6px 18px rgba(0,0,0,.18);
+  font-size: 14px; font-weight: 800; font-family: inherit; }
+.cv-tocbtn i { font-style: normal; color: #0D9488; } .cv-dark .cv-tocbtn i { color: #5EEAD4; }
+.cv-tocbar { width: 48px; height: 5px; border-radius: 9px; background: rgba(127,127,127,.25); overflow: hidden; }
+.cv-tocbar b { display: block; height: 100%; background: #14B8A6; transition: width .3s ease; }
+.cv-toclist { width: min(300px, calc(100vw - 28px)); max-height: min(62vh, 520px); overflow-y: auto; padding: 8px;
+  background: var(--surface); border: 1.5px solid var(--surface-bd); border-radius: 16px; box-shadow: 0 12px 32px rgba(0,0,0,.24); }
+.cv-tochead { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 8px 8px; font-size: 13px; color: var(--mut); font-weight: 700; }
+.cv-tocit { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 42px; padding: 8px 10px; border: none; border-radius: 10px;
+  background: transparent; color: var(--ink); font-size: 14px; text-align: left; cursor: pointer; line-height: 1.35; font-family: inherit; }
+.cv-tocit:hover { background: rgba(127,127,127,.1); }
+.cv-tocit.cur { background: rgba(20,184,166,.13); font-weight: 800; }
+.cv-tocit .st { flex: none; width: 24px; height: 24px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 800; border: 1.5px solid rgba(127,127,127,.4); color: var(--mut); }
+.cv-tocit .st.seen { background: #14B8A6; border-color: #14B8A6; color: #fff; }
+.cv-tocit .lb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-fin { border-radius: 16px; padding: 20px 18px; border: 1.5px solid #14B8A6; color: var(--ink);
+  background: linear-gradient(160deg, rgba(20,184,166,.10), rgba(245,158,11,.08)); }
+.cv-fin-top { display: flex; align-items: center; gap: 16px; }
+.cv-fin-ring { flex: none; width: 64px; height: 64px; }
+.cv-fin h3 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.35; word-break: keep-all; }
+.cv-fin p { margin: 4px 0 0; font-size: 14px; color: var(--mut); line-height: 1.55; word-break: keep-all; }
+.cv-fin-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px; margin-top: 16px; }
+.cv-fin-acts a, .cv-fin-acts button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 50px; padding: 10px 12px;
+  border-radius: 12px; font-size: 15px; font-weight: 800; text-decoration: none; cursor: pointer; border: 1.5px solid var(--surface-bd);
+  background: var(--surface); color: var(--ink); text-align: center; line-height: 1.3; font-family: inherit; word-break: keep-all; }
+.cv-fin-acts .pri { background: #0D9488; border-color: #0D9488; color: #fff; }
+.cv-fin .cv-fin-tip { margin-top: 12px; font-size: 12.5px; }
+@media (prefers-reduced-motion: reduce) { .cv-prog, .cv-tocbar b { transition: none; } }
+@media print { .cv-prog, .cv-toc, .cv-resume { display: none; } }
 `;
 
 function Rich({ text, tn, theme }) {
@@ -291,7 +343,7 @@ function TextBlock({ b, sz, t, theme, conceptId, isAdmin }) {
 function DefinitionBlock({ b, sz, t, theme, conceptId, isAdmin }) {
   return (
     <div className="cv-card" style={{ background: t.bg, borderColor: t.border, padding: sz.pad }}>
-      <p style={{ fontSize: sz.head, lineHeight: 1.45, color: "var(--ink)", margin: 0 }}>
+      <p style={{ fontSize: sz.head, lineHeight: 1.55, color: "var(--ink)", margin: 0, wordBreak: "keep-all", overflowWrap: "anywhere" }}>
         <b style={{ color: t.text }}>{b.term}</b>
         <span style={{ color: "var(--mut)", fontSize: 12, marginLeft: 4 }}>{b.hanja}</span>
         <span style={{ margin: "0 6px", color: "var(--mut)" }}>:</span>
@@ -416,7 +468,7 @@ function BlockShell({ b, qna, theme, conceptId, isAdmin, onAsk }) {
   };
 
   return (
-    <section ref={ref} className={st.width === "half" ? "" : "cv-span2"} style={{ position: "relative" }}>
+    <section ref={ref} data-bid={b.id} className={st.width === "half" ? "" : "cv-span2"} style={{ position: "relative" }}>
       <div className="cv-bh">
         <div className="cv-bh-l">
           {b.icon && (b.icon.kind === "image" && b.icon.src
@@ -475,6 +527,15 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
   const [fs, setFs] = useState(() => fsActive());
   const [vp, setVp] = useState(() => ({ w: typeof window === "undefined" ? 0 : window.innerWidth, h: typeof window === "undefined" ? 0 : window.innerHeight }));
   const scrollRef = useRef(null);
+  // 읽기 길잡이 — 본 단락 · 지금 단락 · 읽은 만큼(스크롤) · 차례 열림 · 이어 읽기 자리 · 끝까지 읽음
+  const mainRef = useRef(null), finRef = useRef(null);
+  const [seenIds, setSeenIds] = useState([]);
+  const [curId, setCurId] = useState(null);
+  const [prog, setProg] = useState(0);
+  const [tocOpen, setTocOpen] = useState(false);
+  const [resume, setResume] = useState(null);
+  const [doneNow, setDoneNow] = useState(false);
+  const guide = useRef({ blocks: [], cur: null, review: false });
   const changeView = useCallback((patch) => {
     setView((v) => { const n = normView({ ...v, ...patch }); saveView(n); return n; });
   }, []);
@@ -494,6 +555,7 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
   }, []);
   // 눕히기를 켜고 끌 때 — 스크롤 칸이 문서 ↔ 돌린 틀로 바뀌므로, 읽던 자리(전체 길이의 몇 %)를 새 칸에서 이어 준다
   const readAt = useRef(0);
+  const tocOpenRef = useRef(false);
   const prevRot = useRef(view.rot);
   useLayoutEffect(() => {
     const el = view.rot ? scrollRef.current : null;
@@ -510,13 +572,15 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
     return () => setScrollHost(null, 0);
   }, [view.rot, concept]);
   useEffect(() => {
+    let raf = 0;
     const remember = () => {
       const el = view.rot ? scrollRef.current : null;
       const H = el ? el.scrollHeight - el.clientHeight : document.documentElement.scrollHeight - window.innerHeight;
       readAt.current = H > 0 ? Math.min(1, Math.max(0, hostScrollTop() / H)) : 0;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; setProg(readAt.current); });
     };
     window.addEventListener("scroll", remember, { passive: true, capture: true });
-    return () => window.removeEventListener("scroll", remember, { capture: true });
+    return () => { window.removeEventListener("scroll", remember, { capture: true }); if (raf) cancelAnimationFrame(raf); };
   }, [view.rot]);
   // 단축키(입력칸 밖): F 전체 화면 · W 넓게 보기 · R 눕히기 · − / + 글자 크기.
   // 눕힌 화면에서는 문서가 스크롤되지 않으므로 PageDown · PageUp · 스페이스 · 화살표 · Home · End 를 돌린 틀의 칸에 넘긴다(발표용 리모컨 포함)
@@ -532,6 +596,13 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
       if (c === "KeyR") { e.preventDefault(); changeView({ rot: nextRot(view.rot) }); return; }
       if (c === "Equal" || c === "NumpadAdd") { e.preventDefault(); changeView({ scale: stepScale(view.scale, 1) }); return; }
       if (c === "Minus" || c === "NumpadSubtract") { e.preventDefault(); changeView({ scale: stepScale(view.scale, -1) }); return; }
+      if ((c === "KeyJ" || c === "KeyK") && !guide.current.review && guide.current.blocks.length) {   // 다음 / 앞 단락
+        e.preventDefault();
+        const ids = guide.current.blocks.map((b) => b.id), i = Math.max(0, ids.indexOf(guide.current.cur));
+        guide.current.jump?.(ids[Math.min(ids.length - 1, Math.max(0, i + (c === "KeyJ" ? 1 : -1)))]);
+        return;
+      }
+      if (c === "Escape" && tocOpenRef.current) { setTocOpen(false); return; }
       if (!view.rot || !scrollRef.current) return;
       if (tag === "BUTTON" && (c === "Space" || c === "Enter")) return;   // 단추 누르기는 그대로
       const page = Math.round(hostViewH() * 0.85);
@@ -565,7 +636,15 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
     try {
       const [c, q, def] = await Promise.all([getConcept(conceptId), getAdoptedQna(conceptId), defBlockFor(conceptId)]);
       // 「📘 교과서 정의」 단락(public/concept-defs/<학기>.json — defgen 생성기)을 핵심 정의 뒤에 끼운다(lib/conceptDefs.js)
-      setConcept(c && def ? { ...c, blocks: withDefBlock(c.blocks, def) } : c); setQna(q);
+      const full = c && def ? { ...c, blocks: withDefBlock(c.blocks, def) } : c;
+      setConcept(full); setQna(q);
+      setCurId(null); setTocOpen(false); setProg(0);
+      if (full) {
+        const rec = getRead(full.id), ids = (full.blocks || []).map((b) => b.id);
+        setSeenIds(rec ? rec.seen.filter((x) => ids.includes(x)) : []); setDoneNow(!!rec?.done);
+        const lb = rec?.last && rec.last !== ids[0] && !rec.done ? full.blocks.find((b) => b.id === rec.last) : null;
+        setResume(lb ? { id: lb.id, label: lb.label || "" } : null);
+      }
       if (c) {
         // 홈 "이어서" 카드용 — 마지막으로 본 개념
         try { localStorage.setItem("ash.lastConcept", JSON.stringify({ id: c.id, title: c.title, at: Date.now() })); } catch { /* 무시 */ }
@@ -577,6 +656,68 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
   }, [conceptId]);
   useEffect(() => { load(); }, [load]);
 
+  // ── 읽기 길잡이 ──
+  const stats = useMemo(() => readingStats(concept?.blocks), [concept]);
+  tocOpenRef.current = tocOpen;
+  guide.current.blocks = concept?.blocks || []; guide.current.cur = curId; guide.current.review = review;
+  const jumpTo = useCallback((id) => {
+    setTocOpen(false); setResume(null); setCurId(id);
+    // 이어 읽기 알림이 접히면 본문이 위로 당겨지므로, 다시 그린 뒤에 자리를 잰다
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = [...(mainRef.current?.querySelectorAll("section[data-bid]") || [])].find((x) => x.dataset.bid === id);
+      if (el) hostScrollTo(localEdges(el).top - 76, true);
+    }));
+  }, []);
+  guide.current.jump = jumpTo;
+  // 화면에 반 넘게 든 단락 = 지금 단락(이어 읽기 자리로 기억), 반 넘게 1.5초 머문 단락 = 「봄」.
+  // 넓이로 잰다 — 눕힌 화면(돌린 틀)에서도 가로 · 세로가 바뀔 뿐 넓이는 같다
+  useEffect(() => {
+    if (!concept || review || typeof IntersectionObserver === "undefined" || !mainRef.current) return;
+    const els = [...mainRef.current.querySelectorAll("section[data-bid]")];
+    const n = concept.blocks.length, vis = new Map(), dwell = new Map(), order = new Map(els.map((e, i) => [e.dataset.bid, i]));
+    const area = (r) => Math.max(0, r.width) * Math.max(0, r.height);
+    const io = new IntersectionObserver((ents) => {
+      for (const e of ents) {
+        const rb = e.rootBounds || { width: window.innerWidth, height: window.innerHeight };
+        vis.set(e.target.dataset.bid, e.isIntersecting ? area(e.intersectionRect) / Math.max(1, Math.min(area(e.boundingClientRect), 0.7 * area(rb))) : 0);
+      }
+    }, { threshold: [0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1] });
+    els.forEach((el) => io.observe(el));
+    let saved = null;
+    const tick = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      let best = null, bf = 0;
+      for (const [id, f] of vis) if (f > bf + 0.02 || (best && Math.abs(f - bf) <= 0.02 && order.get(id) < order.get(best))) { best = id; bf = f; }
+      if (best && bf >= 0.25) { setCurId(best); if (best !== saved) { saved = best; setLast(conceptId, best, n); } }
+      for (const [id, f] of vis) {
+        if (f < 0.55) continue;
+        const ms = (dwell.get(id) || 0) + 500;
+        dwell.set(id, ms);
+        if (ms >= 1500 && markSeen(conceptId, id, n)) setSeenIds((v) => (v.includes(id) ? v : [...v, id]));
+      }
+    }, 500);
+    return () => { io.disconnect(); clearInterval(tick); };
+  }, [concept, review, conceptId, view.rot, wide]);
+  // 끝 카드가 보일 때 단락의 60% 이상을 봤으면 「끝까지 읽음」
+  useEffect(() => {
+    if (!concept || review || !finRef.current || typeof IntersectionObserver === "undefined") return;
+    const ids = concept.blocks.map((b) => b.id);
+    const io = new IntersectionObserver((ents) => {
+      if (!ents.some((e) => e.isIntersecting)) return;
+      const p = progressOf(getRead(conceptId), ids);
+      if (p.seen >= Math.ceil(DONE_FRAC * ids.length) && markDone(conceptId, ids.length)) setDoneNow(true);
+    }, { threshold: 0.35 });
+    io.observe(finRef.current);
+    return () => io.disconnect();
+  }, [concept, review, conceptId, seenIds.length]);
+  // 이어 읽기 알림 — 12초가 지나거나 글의 30%를 넘게 내려가면 접는다
+  useEffect(() => {
+    if (!resume) return;
+    const tm = setTimeout(() => setResume(null), 12000);
+    return () => clearTimeout(tm);
+  }, [resume]);
+  useEffect(() => { if (resume && prog > 0.3) setResume(null); }, [prog, resume]);
+
   const frame = (children) => (
     <div className={"sv-frame" + (view.rot ? ` sv-rot ${view.rot === 90 ? "sv-r90" : "sv-r270"} cv-${theme}` : "")}>
       <div className="sv-scroll" ref={scrollRef} tabIndex={view.rot ? -1 : undefined}>{children}</div>
@@ -586,6 +727,10 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
   if (err) return frame(<div className={`cv-root cv-${theme}`}><style>{CSS}</style><p style={{ color: "var(--mut)", textAlign: "center" }}>{err}</p></div>);
   if (!concept) return frame(<div className={`cv-root cv-${theme}`}><style>{CSS}</style></div>);
 
+  const ids = concept.blocks.map((b) => b.id), N = ids.length;
+  const seenN = seenIds.filter((x) => ids.includes(x)).length, pf = N ? seenN / N : 0;
+  const curIdx = Math.max(0, ids.indexOf(curId));
+  const sIdx = sibs.findIndex((x) => x.id === concept.id), nextC = sIdx >= 0 && sIdx < sibs.length - 1 ? sibs[sIdx + 1] : null;
   const byBlock = (id) => qna.filter((q) => q.block_id === id);
   const renderBlock = (b) => <BlockShell key={b.id} b={b} qna={byBlock(b.id)} theme={theme} conceptId={conceptId} isAdmin={isAdmin} onAsk={setChatBlock} />;
   const onReviewDone = ({ reward, drop_balance } = {}) => {
@@ -603,6 +748,32 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
       </>} />
     <div className={`cv-root cv-${theme}${review ? " cv-review" : ""}${wide ? " cv-wide" : ""}`}>
       <style>{CSS}</style>
+      <div className="cv-prog" style={{ width: `${Math.round(prog * 1000) / 10}%` }} />
+      {!review && N >= 3 && (
+        <div className="cv-toc">
+          {tocOpen && (
+            <div className="cv-toclist" role="dialog" aria-label="단락 차례">
+              <div className="cv-tochead"><span>단락 차례</span><span>{seenN}/{N} 봄</span></div>
+              {concept.blocks.map((b, i) => {
+                const sn = seenIds.includes(b.id);
+                return (
+                  <button key={b.id} type="button" className={"cv-tocit" + (b.id === curId ? " cur" : "")} onClick={() => jumpTo(b.id)}>
+                    <span className={"st" + (sn ? " seen" : "")}>{sn ? "✓" : i + 1}</span>
+                    <span className="lb">{b.icon && b.icon.kind !== "image" && b.icon.value ? `${b.icon.value} ` : ""}{b.label || "단락"}</span>
+                  </button>
+                );
+              })}
+              <button type="button" className="cv-tocit" onClick={() => { hostScrollTo(0, true); setTocOpen(false); }}>
+                <span className="st">↑</span><span className="lb">맨 위로</span>
+              </button>
+            </div>
+          )}
+          <button type="button" className="cv-tocbtn" aria-expanded={tocOpen} aria-label={`단락 차례 — ${curIdx + 1}번째 단락, ${N}개 중 ${seenN}개 봄`}
+            onClick={() => setTocOpen((v) => !v)}>
+            📖 <span><i>{curIdx + 1}</i>/{N}</span><span className="cv-tocbar"><b style={{ width: `${pf * 100}%` }} /></span>
+          </button>
+        </div>
+      )}
       <div className="cv-wrap" style={zoom}>
         <header className="cv-cover">
           {concept.cover?.src && <img src={concept.cover.src} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: .45 }} />}
@@ -614,20 +785,47 @@ export default function ConceptViewer({ conceptId: rawId, theme = "light" }) {
             </p>
             <h1 className="cv-title">{concept.title}</h1>
             <p className="cv-subtitle">{concept.subtitle}</p>
+            <div className="cv-meta">
+              <span>⏱ 약 {stats.min}분</span><span>📑 단락 {N}개</span>
+              {stats.figs > 0 && <span>🎞 움직이는 그림 {stats.figs}</span>}
+              {doneNow ? <span className="done">✓ 끝까지 읽은 개념</span> : seenN > 0 ? <span>👀 {seenN}/{N} 단락 봄</span> : null}
+            </div>
           </div>
         </header>
-        <main className="cv-main">
+        <main className="cv-main" ref={mainRef}>
           {review ? (
             <ReviewMode key={concept.id} concept={concept} blocks={concept.blocks} renderBlock={renderBlock} uid={uid} theme={theme}
               recent={recentBefore} onExit={() => setReview(false)} onCompleted={onReviewDone} />
           ) : (
             <>
+              {resume && (
+                <div className="cv-resume cv-span2 cv-full" role="status">
+                  <span>📌 지난번엔 <b>「{resume.label || "단락"}」</b>까지 봤어요</span>
+                  <button type="button" className="go" onClick={() => jumpTo(resume.id)}>이어 읽기</button>
+                  <button type="button" className="x" aria-label="닫기" onClick={() => setResume(null)}>✕</button>
+                </div>
+              )}
               {concept.blocks.map(renderBlock)}
-              <a className="cv-span2 cv-full" href={`#/p/${encodeURIComponent(concept.id)}`}
-                style={{ display: "block", textAlign: "center", padding: "14px 0", borderRadius: 12,
-                  background: "#0D9488", color: "#fff", fontWeight: 800, fontSize: 15, textDecoration: "none" }}>
-                ✏️ 예제·유제 풀러 가기
-              </a>
+              <section ref={finRef} className="cv-fin cv-span2 cv-full" aria-label="다 읽었으면">
+                <div className="cv-fin-top">
+                  <svg className="cv-fin-ring" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(127,127,127,.25)" strokeWidth="6" />
+                    <circle cx="32" cy="32" r="26" fill="none" stroke={doneNow ? "#F59E0B" : "#14B8A6"} strokeWidth="6" strokeLinecap="round"
+                      strokeDasharray="163.36" strokeDashoffset={163.36 * (1 - (doneNow ? 1 : pf))} transform="rotate(-90 32 32)" style={{ transition: "stroke-dashoffset .6s ease" }} />
+                    <text x="32" y={doneNow ? 39 : 37} textAnchor="middle" fontSize={doneNow ? 22 : 14} fontWeight="800" fill="currentColor">{doneNow ? "✓" : `${Math.round(pf * 100)}%`}</text>
+                  </svg>
+                  <div>
+                    <h3>{doneNow ? "끝까지 읽었어요!" : seenN >= N - 1 ? "거의 다 왔어요" : `단락 ${seenN}/${N}개를 봤어요`}</h3>
+                    <p>{doneNow ? "읽은 걸 바로 써 보면 오래 남아요 — 다음 걸음을 골라 보세요." : "건너뛴 단락은 오른쪽 아래 📖 차례에서 골라 볼 수 있어요."}</p>
+                  </div>
+                </div>
+                <div className="cv-fin-acts">
+                  <a className="pri" href={`#/p/${encodeURIComponent(concept.id)}`}>✏️ 예제·유제 풀기</a>
+                  <button type="button" onClick={() => { setReview(true); hostScrollTo(0); }}>🔁 복습 퀴즈로 Ⓓ 받기</button>
+                  {nextC && <button type="button" onClick={() => (location.hash = `#/c/${encodeURIComponent(nextC.id)}`)}>다음 개념 → {nextC.title}</button>}
+                </div>
+                <p className="cv-fin-tip">헷갈린 단락은 단락 이름 옆 <b>?</b> 를 눌러 질문을 남겨 두세요.</p>
+              </section>
               <footer className="cv-footer cv-span2 cv-full">
                 <span>물음표 ? 를 누르면 질문을 보거나 보낼 수 있어요</span><span>{concept.id}</span>
               </footer>

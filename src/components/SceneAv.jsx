@@ -37,6 +37,8 @@ const CSS = `
 .csv.art .csv-cap { font-family: "EBS Hunminjeongeum Saeron", "Gowun Batang", serif; font-size: 16.5px; letter-spacing: .01em; }
 .csv.math .csv-cap { font-family: 'Pretendard Variable', Pretendard, 'Malgun Gothic', system-ui, sans-serif; font-weight: 600; }
 .csv-cap i { font-family: 'Times New Roman', 'Liberation Serif', 'Noto Serif', serif; font-style: italic; font-weight: 500; font-size: 1.1em; padding: 0 .05em; }
+.csv-cap i.vec { position: relative; display: inline-block; }
+.csv-cap i.vec::after { content: "→"; position: absolute; left: 0; right: 0; top: -.46em; font-size: .62em; font-style: normal; text-align: center; line-height: 1; }
 @keyframes csvcap { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 .csv-ghost { aspect-ratio: 3 / 2; display: flex; align-items: center; justify-content: center; color: var(--csv-mut); font-size: 13px; font-weight: 700; }
 .csv-big { position: fixed; inset: 0; z-index: 2147483000; background: var(--csv-bg); overflow: hidden; touch-action: none; overscroll-behavior: contain; }
@@ -105,16 +107,24 @@ export function bigBox(vw, vh, pref = 0) {
 const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** 자막 한 줄 — 변수 글자 덩이(x · y · ax · f …)만 기울인다(cm · mm · km · g 같은 단위는 그대로) */
+const MARKS = /[\u0300-\u036f\u20d0-\u20ff]/g;
+const UNIT = /^(mm|cm|km|m|g|kg|mg|L|mL|s|h)$/;
+const FN = /^(sin|cos|tan|log|lim|ln|max|min)$/;
+/** 자막 한 줄 → [글자 | { v: 기울일 변수 }] — 짧은 변수 덩이(x · ax · f)와 낱글자 변수(l · m · z · t, 벡터 a⃗ 의 화살 포함)만 기울인다.
+ *  함수 이름(sin · cos …)과 숫자 바로 뒤 단위(3 m · 60km · 10g)는 그대로 둔다. */
 export function capRuns(s) {
-  const out = [];
+  const str = String(s), out = [];
   let last = 0;
-  for (const m of String(s).matchAll(/[A-Za-z]+/g)) {
-    if (m[0].length > 3 || !/^[abfknpqrxy]+$/.test(m[0])) continue;
-    if (m.index > last) out.push(s.slice(last, m.index));
+  for (const m of str.matchAll(/[A-Za-z]+[\u0300-\u036f\u20d0-\u20ff]*/g)) {
+    const w = m[0].replace(MARKS, "");
+    const unit = UNIT.test(w) && /\d\s?$/.test(str.slice(0, m.index));
+    const ok = !unit && !FN.test(w) && ((w.length <= 3 && /^[abfknpqrxy]+$/.test(w)) || /^[a-z]$/.test(w));
+    if (!ok) continue;
+    if (m.index > last) out.push(str.slice(last, m.index));
     out.push({ v: m[0] });
     last = m.index + m[0].length;
   }
-  if (last < s.length) out.push(s.slice(last));
+  if (last < str.length) out.push(str.slice(last));
   return out;
 }
 
@@ -232,7 +242,8 @@ function Player({ pack, look, sceneKey, onOld }) {
       {hint && <span key={hint} className="csv-hint">{hint}</span>}
     </div>
   );
-  const capLine = <div className="csv-cap" key={ci}>{capRuns(cap).map((r, i) => (typeof r === "string" ? r : <i key={i}>{r.v}</i>))}</div>;
+  // 벡터 화살(⃗ U+20D7)은 글꼴마다 없을 수 있어 글자 위에 CSS 화살로 얹는다
+  const capLine = <div className="csv-cap" key={ci}>{capRuns(cap).map((r, i) => (typeof r === "string" ? r : r.v.includes("\u20D7") ? <i key={i} className="vec">{r.v.replace(/\u20D7/g, "")}</i> : <i key={i}>{r.v}</i>))}</div>;
   const ctl = (
     <div className="csv-ctl">
       <button type="button" className="csv-btn" onClick={toggle} aria-label={playing ? "멈춤" : "재생"} title={playing ? "멈춤" : "재생"}>{playing ? ICON.pause : ICON.play}</button>

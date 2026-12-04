@@ -1,6 +1,7 @@
 // 개념 장면(「움직이는 그림」 · features/concept-scenes) 눈 확인판 — 장면마다 두 그림체 × 여러 순간을 한 장의 사진으로 늘어놓는다.
 //   node tests/smoke/concept-scenes.smoke.mjs <학기 m2-1> [씬 거르기 "07:g,12:k"] [순간 수 5] [그림체 art|math]
 //   → tests/smoke/shots/scenes/<학기>[-거르기][-그림체].png (칸마다 아래에 시각 · 그때 자막)
+//   가까이 볼 때는 DSF=2(화면 배율)로 — 칸 하나가 960 × 640 이 된다.
 // 글자 폭이 실제와 같도록 브라우저(Chromium)에서 그린다 — 준비: playwright(전역) · public/fonts 의 새론체 · 시스템 Pretendard.
 // 새 학기를 옮길 때: 장면 파일을 쓰고 → 이 사진으로 겹침 · 화면 밖 · 어색한 움직임을 보고 → 고친다(tests/concept-scenes.test.mjs 는 숫자 검산만 한다).
 import fs from "node:fs";
@@ -51,7 +52,7 @@ fs.writeFileSync(html, `<!doctype html><html><head><meta charset="utf-8"><style>
 body{margin:0;background:#888;font:13px Pretendard,sans-serif} .row{display:flex;gap:6px;padding:6px;align-items:flex-start} .k{width:110px;color:#fff;font-weight:700}
 .cell{display:flex;flex-direction:column;gap:2px} .cap{font-size:12px;color:#fff;max-width:480px}</style></head><body><div id="root"></div><script src="bundle.js"></script></body></html>`);
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 120 + NT * 486, height: 400 }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: 120 + NT * 486, height: 400 }, deviceScaleFactor: +(process.env.DSF || 1) });
 const errs = [];
 page.on("pageerror", (e) => errs.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
