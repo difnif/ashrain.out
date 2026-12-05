@@ -97,6 +97,10 @@
 .tt-root .item .no{font-size:20px;font-weight:900;text-align:center;padding-top:2px}
 .tt-root .item img{max-width:min(100%,640px);max-height:240px;display:block;cursor:zoom-in;border-radius:6px}
 .tt-root .item .side{display:flex;flex-direction:column;gap:8px}
+.tt-root .item .solbtn{align-self:flex-start}
+.tt-root .item .solbtn.on{background:#ecfdf5;border-color:#6ee7b7;color:#065f46}
+.tt-root .item .solbox{grid-column:1/-1;border-top:1px dashed var(--line);padding-top:8px;margin-top:2px}
+.tt-root .item .solbox img.solimg{max-width:min(100%,820px);max-height:none;margin-top:4px;background:#fff}
 .tt-root .key{font-size:14px;color:var(--sub)}
 .tt-root .key b{color:var(--ink);font-size:16px}
 .tt-root .marks{display:flex;gap:6px}

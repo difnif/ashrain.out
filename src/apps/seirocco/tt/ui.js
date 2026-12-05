@@ -1360,20 +1360,29 @@ async function gradeRun(p, sid, extra) {
     const given = rm && rm.answer ? `<div class="small sub">적은 답: <b>${esc(rm.answer)}</b></div>` : "";
     const inputUi = "";              // 답 입력은 위 OMR 카드에서
     const ptsUi = ip ? ptsRow(it, rm, ip) : "";
+    // 학교별 모의고사(융합형 · 기본형 — 제목에 「모의고사」)의 서답형 — 답만 보지 말고 해설지를 펴 보며 부분점수를 매기게.
+    // 문항 해설 그림이 있으면 그 문항 아래에 펼치고, 없으면 해설지 전체(정답 PDF). KUT 기출 · 연습 테스트 등은 해당 없음
+    const solOk = mockExam && !it.choice && (it.sol_png || p.answer_pages.length);
+    const solShow = solOk && it.sol_png && solOpen.has(it.seq);
+    const solBtn = solOk ? `<button type="button" class="btn ghost small solbtn${solShow ? " on" : ""}" data-sol title="${it.sol_png ? "이 문항 해설을 아래에 펼쳐요 — 보면서 부분점수를 매겨요" : "해설지(정답 PDF)를 열어요"}">${solShow ? "해설지 닫기" : "해설지 보기"}</button>` : "";
+    const solBox = solShow ? `<div class="solbox"><div class="sub small">${esc(nolab(it))} 해설</div><img class="solimg" loading="lazy" src="${fileUrl(p.code + "/" + it.sol_png)}" alt="${esc(nob(it))} 해설"></div>` : "";
     // 앞 차를 고칠 때: 최종 결과가 어느 차 것인지
     const fin = past() ? `<div class="small sub">최종 <b>${RK[f] || "안 매김"}</b>${it.mark && it.mark.round && it.mark.round !== edRound ? ` · ${it.mark.round}차 결과` : ""}</div>` : "";
     return `<div class="item ${r} ${i === focus ? "focus" : ""}${cont ? " cont" : ""}" data-i="${i}">
       <div class="no ${/^\d+$/.test(nolab(it)) ? "" : "lab"}">${esc(nolab(it))}</div>
       <div>${img}</div>
-      <div class="side">${key}
+      <div class="side">${key}${solBtn}
         <div class="badges">${badges}</div>
         ${inputUi}${given}${fin}
         <div class="marks"><button class="mo ${r === "O" ? "on" : ""}" data-r="O">O</button><button class="mx ${r === "X" ? "on" : ""}" data-r="X">X</button><button class="mu ${r === "U" ? "on" : ""}" data-r="U" title="깜빡하고 안 푼 문제 · 단축키 U">안 풂</button><button class="ms ${r === "S" ? "on" : ""}${colOk("S") ? "" : " off"}" data-r="S" title="${colOk("S") ? "학생이 몰라서 스스로 별표 친 문제 — 틀림으로 세고(점수 0 · 다시 풀기 · 오답) 따로도 셈 · 단축키 S" : esc(COL_NOTE.S)}">★ 별표</button><button class="mt ${r === "T" ? "on" : ""}${colOk("T") ? "" : " off"}" data-r="T" title="${colOk("T") ? "선생님이 풀어 준 문제(번호에 박스) — 맞음으로 세고 따로도 셈 · 단축키 B" : esc(COL_NOTE.T)}">풀어 줌</button></div>
         ${ptsUi}
-      </div></div>`;
+      </div>${solBox}</div>`;
   }
   // 배점 점수 줄 — 받은 점수 + 부분점수 · 감점 칸(맞음 · 틀림으로 매긴 문항). 객관식은 「부분 · 감점」을 눌러 열고, 서답형은 늘 보임
   const ptsOpen = new Set();
+  const solOpen = new Set();            // 해설지를 펼친 문항(seq) — 다시 그려도 그대로
+  const mockExam = /모의\s*고사/.test(p.title || "");      // 해설지 보기는 학교별 모의고사만
+  const showAnsPages = () => modal(`<h2>정답해설</h2><div class="ansimgs">${p.answer_pages.map((s) => `<img src="${fileUrl(s)}" alt="">`).join("")}</div>`);
   let redrawing = false;
   function ptsRow(it, rm, ip) {
     const v = itemScore(ip, rm);
@@ -1443,6 +1452,14 @@ async function gradeRun(p, sid, extra) {
       });
       const po = $("[data-ptsopen]", el);
       if (po) po.onclick = () => { ptsOpen.add(it.seq); drawItems(); const x = $(`#items .item[data-i="${i}"] .pin`); if (x) x.focus(); };
+      const sb = $("[data-sol]", el);
+      if (sb) sb.onclick = () => {
+        if (!it.sol_png) return showAnsPages();
+        if (solOpen.has(it.seq)) solOpen.delete(it.seq); else solOpen.add(it.seq);
+        drawItems();
+      };
+      const si = $("img.solimg", el);
+      if (si) si.onclick = (e) => zoom(e.target.src);
     });
     if (keepIn) {
       const x = $(`#items .item[data-i="${keepIn.i}"] .pin[data-k="${keepIn.k}"]`);
@@ -1863,7 +1880,7 @@ async function gradeRun(p, sid, extra) {
     if (!r) { leaveGuard = guard; return; }
     location.hash = r.result === "deleted" ? (att || (d.attempts || []).length > 1 ? "#/tt/grade/" + p.code + "/" + sid + "/done" : "#/tt/grade") : "#/tt/grade/" + p.code + "/" + sid + aseg + "/done";
   };
-  if ($("#showAns")) $("#showAns").onclick = () => modal(`<h2>정답해설</h2><div class="ansimgs">${p.answer_pages.map((s) => `<img src="${fileUrl(s)}" alt="">`).join("")}</div>`);
+  if ($("#showAns")) $("#showAns").onclick = showAnsPages;
   $("#scanBtn").onclick = () => scanModal(gid, `${esc(d.student.name)} · 스캔본`, {
     rounds: Math.max(cur.round || 1, ...d.sessions.map((s) => s.round || 1)), scans: d.scans || [], meta: { title: p.title, student: d.student.name },
     onChange: (sc) => { d.scans = sc; if ($("#scanBtn")) $("#scanBtn").textContent = scanLabel(sc); } });
