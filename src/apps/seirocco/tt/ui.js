@@ -1360,8 +1360,9 @@ async function gradeRun(p, sid, extra) {
     const given = rm && rm.answer ? `<div class="small sub">적은 답: <b>${esc(rm.answer)}</b></div>` : "";
     const inputUi = "";              // 답 입력은 위 OMR 카드에서
     const ptsUi = ip ? ptsRow(it, rm, ip) : "";
-    // 서답형 — 답만 보지 말고 해설지를 펴 보며 부분점수를 매기게: 문항 해설 그림이 있으면 그 문항 아래에 펼치고, 없으면 해설지 전체(정답 PDF)
-    const solOk = !it.choice && (it.sol_png || p.answer_pages.length);
+    // 학교별 모의고사(융합형 · 기본형 — 제목에 「모의고사」)의 서답형 — 답만 보지 말고 해설지를 펴 보며 부분점수를 매기게.
+    // 문항 해설 그림이 있으면 그 문항 아래에 펼치고, 없으면 해설지 전체(정답 PDF). KUT 기출 · 연습 테스트 등은 해당 없음
+    const solOk = mockExam && !it.choice && (it.sol_png || p.answer_pages.length);
     const solShow = solOk && it.sol_png && solOpen.has(it.seq);
     const solBtn = solOk ? `<button type="button" class="btn ghost small solbtn${solShow ? " on" : ""}" data-sol title="${it.sol_png ? "이 문항 해설을 아래에 펼쳐요 — 보면서 부분점수를 매겨요" : "해설지(정답 PDF)를 열어요"}">${solShow ? "해설지 닫기" : "해설지 보기"}</button>` : "";
     const solBox = solShow ? `<div class="solbox"><div class="sub small">${esc(nolab(it))} 해설</div><img class="solimg" loading="lazy" src="${fileUrl(p.code + "/" + it.sol_png)}" alt="${esc(nob(it))} 해설"></div>` : "";
@@ -1380,6 +1381,7 @@ async function gradeRun(p, sid, extra) {
   // 배점 점수 줄 — 받은 점수 + 부분점수 · 감점 칸(맞음 · 틀림으로 매긴 문항). 객관식은 「부분 · 감점」을 눌러 열고, 서답형은 늘 보임
   const ptsOpen = new Set();
   const solOpen = new Set();            // 해설지를 펼친 문항(seq) — 다시 그려도 그대로
+  const mockExam = /모의\s*고사/.test(p.title || "");      // 해설지 보기는 학교별 모의고사만
   const showAnsPages = () => modal(`<h2>정답해설</h2><div class="ansimgs">${p.answer_pages.map((s) => `<img src="${fileUrl(s)}" alt="">`).join("")}</div>`);
   let redrawing = false;
   function ptsRow(it, rm, ip) {
