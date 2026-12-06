@@ -106,7 +106,8 @@ function SetHome({ catId, set, cat, files, uid, say }) {
         <span className="ic" aria-hidden="true">{set.icon}</span>
         <div className="tx">
           <h1>{set.title}</h1>
-          <div className="sub">{set.sub} · {LEVELS.map((l) => `${l} ${set.items.filter((it) => it.lv === l).length}`).join(" · ")}</div>
+          <div className="sub">{set.sub} · {LEVELS.map((l) => `${l} ${set.items.filter((it) => it.lv === l).length}`).join(" · ")}
+            {set.code && <span className="cs-pcode" title="프린트 코드 — 강사도구에서 이 코드로 채점해요">{`${set.code.slice(0, 3)}-${set.code.slice(3)}`}</span>}</div>
           <div className="cs-pbar" aria-label={`푼 문항 ${sum.done}/${sum.n}`}><i style={{ width: `${pct}%` }} /></div>
           <div className="cs-pt">푼 문항 <b>{sum.done}</b>/{sum.n} · 맞힘 <b>{sum.ok}</b>{lastOmr ? ` · 최근 채점 ${lastOmr.score}/${lastOmr.n}` : ""}</div>
         </div>
