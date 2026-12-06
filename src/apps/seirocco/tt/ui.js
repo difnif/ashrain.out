@@ -1797,7 +1797,8 @@ async function gradeRun(p, sid, extra) {
     await flushMarks();
     const b = blanks();
     if (d.grading.status !== "open") return true;
-    if (marked() === 0) {     // 열어 보기만 했으면(앞 차만 고쳤어도) 원래 상태로 되돌려 닫음 — 빈 회차는 서버가 없앰
+    if (marked() === 0 && !(byButton && b > 0 && !past())) {     // 열어 보기만 했으면(앞 차만 고쳤어도) 원래 상태로 되돌려 닫음 — 빈 회차는 서버가 없앰
+      // (남은 문항이 있는데 「채점 완료」를 눌렀으면 아래에서 어떻게 끝낼지 묻는다 — 안 푼 채로 채점 완료 등)
       const mo = byButton && b === 0 ? await askRoundMonth() : "later";
       if (mo === null) return false;
       const r = await api(`gradings/${gid}/close`, { reason: b === 0 ? "done" : (prevSess && prevSess.end_reason) || "ungraded", untouched: true });
@@ -1832,17 +1833,22 @@ async function gradeRun(p, sid, extra) {
         <p>고른 대로 기록해 두고, 다음에 이 코드로 다시 열면 <b>${cur.round}차를 이어서</b> 매길 수 있어요.</p>
         <ul class="sub small"><li><b>아이가 덜 풀었어요</b> → 남은 ${b}문항은 ${cur.round - 1}차 결과 그대로 두고 멈춰요.</li>
         <li><b>제가 채점을 덜 했어요</b> → 남은 문항은 비워 둔 채로 멈춰요.</li>
-        <li><b>푼 만큼만 · 넘어가기</b> → 남은 ${b}문항은 ${cur.round}차에서 빼고(${cur.round - 1}차 결과가 최종) ${cur.round}차를 끝내요.</li></ul>`,
-        [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "푼 만큼만 · 넘어가기", value: "pass", cls: "ghost" }, { label: "아이가 덜 풀었어요", value: "unsolved", cls: "warn" }])
+        <li><b>푼 만큼만 · 넘어가기</b> → 남은 ${b}문항은 ${cur.round}차에서 빼고(${cur.round - 1}차 결과가 최종) ${cur.round}차를 끝내요.</li>
+        <li><b>안 푼 채로 채점 완료</b> → 아이가 실수로 안 풀고 넘어간 문항이에요. 남은 ${b}문항을 ${cur.round}차 '안 풂'(틀림으로 셈)으로 두고 ${cur.round}차를 끝내요.</li></ul>`,
+        [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "푼 만큼만 · 넘어가기", value: "pass", cls: "ghost" }, { label: "아이가 덜 풀었어요", value: "unsolved", cls: "warn" },
+          { label: "안 푼 채로 채점 완료", value: "u_done" }])
       : await modal(`<h2>아직 안 매긴 문항이 ${b}개 있어요</h2>${prevSess ? `<p class="small sub">지난번 '안 풂'으로 남았는데 이번에 아직 안 매긴 문항도 포함이에요.</p>` : ""}
         <p>어떤 상황인가요? 고른 대로 기록해 두고, 다음에 이 코드로 다시 열면 <b>이어서</b> 채점할 수 있어요.</p>
         <ul class="sub small"><li><b>아이가 덜 풀었어요</b> → 남은 ${b}문항을 '안 풂'으로 남겨요. 나중에 풀어 오면 다음 회차로 이어서 매기고, 언제 무엇을 풀었는지 기록이 남아요.</li>
         <li><b>제가 채점을 덜 했어요</b> → 남은 문항은 비워 둔 채로 멈춰요.</li>
-        <li><b>푼 만큼만 · 넘어가기</b> → 문항이 많거나 학습 계획상 일부만 풀게 했을 때. 남은 ${b}문항을 '넘어감'으로 두고 채점을 끝내요(다시 풀기 · 오답 · 정답률에 넣지 않음).</li></ul>`,
-        [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "푼 만큼만 · 넘어가기", value: "pass", cls: "ghost" }, { label: "아이가 덜 풀었어요", value: "unsolved", cls: "warn" }]);
+        <li><b>푼 만큼만 · 넘어가기</b> → 문항이 많거나 학습 계획상 일부만 풀게 했을 때. 남은 ${b}문항을 '넘어감'으로 두고 채점을 끝내요(다시 풀기 · 오답 · 정답률에 넣지 않음).</li>
+        <li><b>안 푼 채로 채점 완료</b> → 아이가 실수로 안 풀고 넘어간 문항이에요. 남은 ${b}문항을 '안 풂'(틀림으로 셈 — 다시 풀기 · 오답에 들어감)으로 두고 채점을 끝내요.</li></ul>`,
+        [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "푼 만큼만 · 넘어가기", value: "pass", cls: "ghost" }, { label: "아이가 덜 풀었어요", value: "unsolved", cls: "warn" },
+          { label: "안 푼 채로 채점 완료", value: "u_done" }]);
     if (!v) return false;
     if (v === "pass") return doPass(false, byButton);
-    await api(`gradings/${gid}/close`, { reason: v });
+    if (v === "u_done") return doUnsolvedDone(byButton);
+    await api(`gradings/${gid}/close`, { reason: v, ...(marked() === 0 ? { untouched: true } : {}) });
     toast(v === "unsolved" ? (retry ? `멈춰 두었어요. 다음에 ${cur.round}차를 이어서 매기세요.` : `안 푼 ${b}문항을 기록했어요. 다음에 이어서 채점하세요.`) : "멈춰 두었어요. 이어서 채점할 수 있어요.");
     return true;
   }
@@ -1854,6 +1860,23 @@ async function gradeRun(p, sid, extra) {
     if (d.grading.status === "open" && marked() === 0) await api(`gradings/${gid}/close`, { reason: blanks() === 0 ? "done" : (prevSess && prevSess.end_reason) || "ungraded", untouched: true });
   };
   // 푼 만큼만 매기고 넘어가기 — 1차: 남은 문항(안 매김 · 지난번 안 풂)을 넘어감으로, 2차부터: 남은 다시 풀 문항을 이번 차에서 뺌. 채점은 끝남
+  // 안 푼 채로 채점 완료 — 아이가 실수로 안 풀고 넘어간 문항: 남은 문항을 이번 차 '안 풂'(틀림으로 셈)으로 매기고 「채점 완료」
+  // (지난번 '안 풂'으로 남아 이번에 다시 매길 문항은 그 '안 풂' 그대로 — 매긴 것이 있으니 서버는 채점 완료로 본다)
+  async function doUnsolvedDone(byButton = false) {
+    await flushMarks();
+    const todo = d.items.filter(isTodo);
+    const mo = byButton ? await askRoundMonth() : "later";
+    if (mo === null) return false;
+    flushErr = false;
+    for (const it of todo) if (retry || !it.mark || !it.mark.result) queue.push({ seq: it.seq, result: "U", answer: "", mode });
+    await flushMarks();
+    if (flushErr) return false;
+    const r = await api(`gradings/${gid}/close`, { reason: "done" });
+    const ml = await saveRoundMonth(mo);
+    if (r && r.status !== "done") { toast(`아직 안 매긴 문항(${leftText()})이 있어 '채점 덜 함'(미완성)으로 두었어요`, 5000); return true; }
+    toast(`${d.student.name} · ${retry ? cur.round + "차 " : ""}채점 완료 — 안 푼 ${todo.length}문항은 '안 풂'(틀림)으로${ml}`, 5000);
+    return true;
+  }
   async function doPass(ask, byButton = false) {
     await flushMarks();
     const todo = d.items.filter(isTodo);
