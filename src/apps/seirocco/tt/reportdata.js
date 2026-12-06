@@ -148,7 +148,7 @@ export async function sources(sid, from, to) {
     for (const d of gradedDays(ms, ss)) {
       const month = months.get(`${gid}:${d.round}`)?.month || null;
       if (!inMonths(month, from, to) && (d.last < lo || d.first > hi)) continue;
-      const n = rm.get(d.round)?.size || 0;
+      const n = [...(rm.get(d.round) || new Map()).values()].filter((x) => x.result !== "P").length;      // 넘어감 빼고
       if (!n) continue;
       rounds.push({ key: `${gid}:${d.round}`, gid, round: d.round, first: d.first, last: d.last, n, title: p.title + ((g.attempt || 1) > 1 ? ` (${g.attempt}차 응시)` : ""), attempt: g.attempt || 1, code: p.code, kind: p.kind,
         status: g.status, month, on: month ? inMonths(month, from, to) : inside(d.last, from, to) });
@@ -207,7 +207,7 @@ export async function monthHistory(sid, months, skipId = null) {
     const rm = roundMarks(mBy.get(g.id), sBy.get(g.id) || []);
     const seen = new Set();
     for (const r of [...rm.keys()].sort((a, b) => a - b)) for (const [seq, x] of rm.get(r)) {
-      if (seen.has(seq)) continue;
+      if (seen.has(seq) || x.result === "P") continue;         // 넘어감은 푼 것이 아님 — 나중 차에 처음 푼 달로 셈
       seen.add(seq);
       add(rms.get(`${g.id}:${r}`)?.month || String(localDay(x.at) || "").slice(0, 7), 1);
     }
