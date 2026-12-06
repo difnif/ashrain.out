@@ -289,6 +289,12 @@ function modal(html, actions = [{ label: "닫기", value: null, cls: "ghost" }],
   });
 }
 const zoom = (src) => modal(`<img src="${esc(src)}" alt="">`, [], { cls: "zoom" });
+// 그리기 정답(문제 그림 + 빨간 정답 선)을 크게 — 다 그린 모습으로
+const zoomDraw = (box) => {
+  const img = box.querySelector("img"), svg = box.querySelector("svg");
+  const sv = svg ? svg.outerHTML.replace(/ style="stroke-dash[^"]*"| style="opacity[^"]*"/g, "") : "";
+  return modal(`<div class="drawq big"><img src="${esc(img ? img.src : "")}" alt="">${sv}</div>`, [], { cls: "zoom" });
+};
 // 몇 월 데이터로 넣을지 고르기(채점 완료 때 · 결과 화면) — 지난달 · 이번 달 + 채점한 달 · 정한 달, 다른 달은 칸에.
 // 돌려주는 것: "YYYY-MM" · "later"(나중에 정함) · ""(정한 달 지우기) · null(그만두기)
 function pickMonth({ head, sub = "", current = null, guess = null, later = true, clear = false }) {
@@ -1347,7 +1353,9 @@ async function gradeRun(p, sid, extra) {
       r === "P" ? `<span class="tag pass" title="푼 만큼만 매기고 넘긴 문항 — O · X로 매기면 바뀌어요">넘어감</span>` : "",
     ].join("");
     const sl = splitLabel(it.label);
+    const dw = !cont && drawOf(it);
     const img = cont ? `<div class="pcont">${esc(sl.base)}번 문제의 하위 문제 ${esc(partLabel(sl.part))} — 문제 그림은 위에</div>`
+      : dw ? drawHtml(dw, it)
       : it.png ? `<img loading="lazy" src="${fileUrl(p.code + "/" + it.png)}" alt="${esc(nob(it))}">` : `<div class="noimg">${esc(nob(it))} — 그림 없이 등록 (위 '시험지 보기')</div>`;
     const key = `<div class="key">${it.answer ? `정답 <b>${esc(CIRC[it.answer] && (it.choice || it.answer_png) ? CIRC[it.answer] : it.answer)}</b>` : it.answer_png ? (cont ? `<span class="muted">정답은 위 그림</span>` : "정답") : `<span class="muted">정답 미입력</span>`}
           ${it.answer_png && !cont ? `<img class="ansimg" src="${fileUrl(p.code + "/" + it.answer_png)}" alt="정답">` : ""}</div>`;
@@ -1381,6 +1389,60 @@ async function gradeRun(p, sid, extra) {
   // 배점 점수 줄 — 받은 점수 + 부분점수 · 감점 칸(맞음 · 틀림으로 매긴 문항). 객관식은 「부분 · 감점」을 눌러 열고, 서답형은 늘 보임
   const ptsOpen = new Set();
   const solOpen = new Set();            // 해설지를 펼친 문항(seq) — 다시 그려도 그대로
+  // 그리기 정답 — 같이 만든 프린트의 「직접 그려서 나타내는」 문항: 문제 그림 위에 정답을 빨간 선으로(보관함 등록 정보 items[].draw).
+  // 지금 매길 문항(포커스 · 아직 안 매김)만 그리는 모습을 되풀이하고, 매기면 멈춰 다 그린 그림으로 둔다.
+  const DRAWS = new Map((((p.options || {}).library || {}).manifest || {}).items?.filter((x) => x && x.draw && x.draw.img).map((x) => [String(x.no), x.draw]) || []);
+  const drawOf = (it) => (DRAWS.size ? DRAWS.get(String(it.src_no || "")) || DRAWS.get(String(splitLabel(it.label).base)) : null) || null;
+  const drawHtml = (dw, it) => {
+    const sw = dw.sw || 3.2;
+    const paths = (dw.s || []).map((pl) => `<path d="M${pl.slice(0, 2).join(" ")}${pl.length > 2 ? "L" + pl.slice(2).join(" ") : "l0.01 0"}"/>`).join("");
+    const dots = (dw.pt || []).map(([x, y, r]) => `<circle class="pt" cx="${x}" cy="${y}" r="${r || sw * 1.4}"/>`).join("");
+    const rings = (dw.c || []).map(([x, y, r]) => `<circle class="ring" cx="${x}" cy="${y}" r="${r}"/>`).join("");
+    return `<div class="drawq" title="빨간 선 = 정답 — 누르면 크게" style="width:min(100%, ${dw.w}px)"><img loading="lazy" width="${dw.w}" height="${dw.h}" src="${fileUrl(p.code + "/" + dw.img)}" alt="${esc(nob(it))}">
+      <svg viewBox="0 0 ${dw.w} ${dw.h}" preserveAspectRatio="xMidYMid meet" style="--sw:${sw}">${paths}${rings}${dots}</svg><span class="drawtag">정답 그리기</span></div>`;
+  };
+  let drawAnim = null;              // { el, raf } — 지금 되풀이하는 문항
+  const drawStop = () => {
+    if (!drawAnim) return;
+    cancelAnimationFrame(drawAnim.raf);
+    for (const x of drawAnim.parts) { x.el.style.strokeDashoffset = "0"; x.el.style.opacity = ""; }
+    drawAnim.box.classList.remove("play");
+    drawAnim = null;
+  };
+  const drawPlay = (box) => {
+    if (drawAnim && drawAnim.box === box) return;
+    drawStop();
+    const svg = $("svg", box);
+    if (!svg) return;
+    const parts = [...svg.querySelectorAll("path, circle")].map((el) => {
+      let len = 0;
+      try { len = el.getTotalLength(); } catch { len = 0; }
+      const dot = el.classList.contains("pt");
+      if (!dot) { el.style.strokeDasharray = `${len + 1} ${len + 1}`; el.style.strokeDashoffset = `${len + 1}`; }
+      return { el, len, dot, ms: dot ? 260 : Math.max(260, Math.min(1400, len * 2.2)) };
+    });
+    const total = parts.reduce((a, x) => a + x.ms + 120, 0), hold = 1300, cyc = total + hold;
+    box.classList.add("play");
+    const t0 = performance.now();
+    const step = (now) => {
+      let t = (now - t0) % cyc;
+      for (const x of parts) {
+        const f = Math.max(0, Math.min(1, t / x.ms));
+        if (x.dot) x.el.style.opacity = f >= 1 ? "1" : String(f);
+        else x.el.style.strokeDashoffset = String((x.len + 1) * (1 - f));
+        t -= x.ms + 120;
+      }
+      drawAnim.raf = requestAnimationFrame(step);
+    };
+    drawAnim = { box, parts, raf: requestAnimationFrame(step) };
+  };
+  // 포커스 문항이 그리기 정답 문항이고 아직 안 매겼으면 되풀이, 아니면 멈춤
+  const drawSync = () => {
+    if (!DRAWS.size) return;
+    const it = d.items[focus];
+    const box = it && !rk(it.mark) ? $(`#items .item[data-i="${focus}"] .drawq`) : null;
+    if (box) drawPlay(box); else drawStop();
+  };
   const mockExam = /모의\s*고사/.test(p.title || "");      // 해설지 보기는 학교별 모의고사만
   const showAnsPages = () => modal(`<h2>정답해설</h2><div class="ansimgs">${p.answer_pages.map((s) => `<img src="${fileUrl(s)}" alt="">`).join("")}</div>`);
   let redrawing = false;
@@ -1438,7 +1500,9 @@ async function gradeRun(p, sid, extra) {
     $$("#items .item").forEach((el) => {
       const i = +el.dataset.i, it = d.items[i];
       el.onclick = (e) => { if (!e.target.closest("button,input,img")) setFocus(i, false); };
-      if ($("img", el)) $("img", el).onclick = (e) => zoom(e.target.src);
+      if ($("img", el) && !$("img", el).closest(".drawq")) $("img", el).onclick = (e) => zoom(e.target.src);
+      const dq = $(".drawq", el);
+      if (dq) dq.onclick = (e) => { e.stopPropagation(); zoomDraw(dq); };
       $$(".marks button", el).forEach((b) => (b.onclick = () => mark(i, res(it) === b.dataset.r ? "" : b.dataset.r)));
       $$("[data-ans]", el).forEach((b) => (b.onclick = () => mark(i, "auto", b.dataset.ans)));
       const f = $("form.ansin", el);
@@ -1465,6 +1529,8 @@ async function gradeRun(p, sid, extra) {
       const x = $(`#items .item[data-i="${keepIn.i}"] .pin[data-k="${keepIn.k}"]`);
       if (x) { x.value = keepIn.v; x.focus({ preventScroll: true }); try { x.setSelectionRange(keepIn.at, keepIn.at); } catch { /* */ } }
     }
+    if (drawAnim && !document.contains(drawAnim.box)) { cancelAnimationFrame(drawAnim.raf); drawAnim = null; }
+    drawSync();
   }
   function setFocus(i, scroll = true) {
     const vis = visible().filter((k) => isTarget(d.items[k]));
@@ -1475,6 +1541,7 @@ async function gradeRun(p, sid, extra) {
     if (scroll && el) el.scrollIntoView({ block: "center", behavior: "smooth" });
     const inp = el && $("input:not(.pin)", el);
     if (inp && mode === "input") inp.focus({ preventScroll: true });
+    drawSync();
   }
   function move(step) {
     const vis = visible().filter((k) => isTarget(d.items[k]));

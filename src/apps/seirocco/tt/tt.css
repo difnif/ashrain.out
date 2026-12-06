@@ -541,3 +541,17 @@ html.tt-full .tt-root .top{border-radius:0;padding-top:max(10px,env(safe-area-in
 .tt-root .cboxes .cinput{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;outline:0;background:transparent;color:transparent;caret-color:transparent;font-size:16px;letter-spacing:0;text-transform:none;cursor:text;-webkit-text-fill-color:transparent}
 .tt-root .cboxes .cinput::selection{background:transparent}
 @media (max-width:420px){.tt-root .cbox{width:34px;height:44px;font-size:20px}}
+
+/* 그리기 정답 — 문제 그림 위에 빨간 정답 선(지금 매길 문항은 그리는 모습을 되풀이) */
+.tt-root .drawq{position:relative;display:block;max-width:100%;cursor:zoom-in;line-height:0}
+.tt-root .drawq img{display:block;width:100%;max-width:100%;height:auto;max-height:none;background:#fff}
+.tt-root .drawq svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.tt-root .drawq svg path,.tt-root .drawq svg circle.ring{fill:none;stroke:#e11d2a;stroke-width:var(--sw,3.2);stroke-linecap:round;stroke-linejoin:round;opacity:.92}
+.tt-root .drawq svg circle.pt{fill:#e11d2a;stroke:none;opacity:.95}
+.tt-root .drawq .drawtag{position:absolute;right:4px;bottom:4px;line-height:1.2;font-size:10.5px;font-weight:800;color:#b91c1c;background:#fff1f2;border:1px solid #fecdd3;border-radius:999px;padding:1px 7px}
+.tt-root .drawq.play .drawtag{background:#e11d2a;color:#fff;border-color:#e11d2a}
+.tt-root .modal-box.zoom .drawq.big{position:relative;display:inline-block;line-height:0}
+.tt-root .modal-box.zoom .drawq.big img{display:block;max-width:100%;height:auto}
+.tt-root .modal-box.zoom .drawq.big svg{position:absolute;inset:0;width:100%;height:100%}
+.tt-root .modal-box.zoom .drawq.big svg path,.tt-root .modal-box.zoom .drawq.big svg circle.ring{fill:none;stroke:#e11d2a;stroke-width:var(--sw,3.2);stroke-linecap:round;stroke-linejoin:round}
+.tt-root .modal-box.zoom .drawq.big svg circle.pt{fill:#e11d2a}
