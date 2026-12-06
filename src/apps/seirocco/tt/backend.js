@@ -6,6 +6,7 @@ import {
   everWrong, autoJudge, guessLevel, safeName, cleanName, stripNames,
   localDay, daysBetween, parsePages, fmtPages, mergeRanges, parseProgress, uncheckedPages,
   monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions, resCode,
+  effectiveMarks, roundOfSession, partsOf,
 } from "./logic";
 import { groupProblems, relayout, partsFromAnswer, splitLabel, partLabel, baseHash } from "./parts";
 import { GRADES as TERMS, unitName } from "./curriculum";        // 프린트 학년 · 학기 · 단원
@@ -229,7 +230,8 @@ async function gradeDataList(q) {
     return { key: `${r.grading_id}:${r.round}`, gid: r.grading_id, round: r.round, kind: r.kind, status: g.status, attempt: g.attempt, latest: g.latest, n_attempts: g.n_attempts,
       student: { id: g.student_id, name: sm.get(g.student_id)?.name || "?" }, code: p.code, code_fmt: fmtCode(p.code), title: p.title,
       n_items: r.kind === "retry" && r.targets ? r.targets.length : p.n_items, summary: summarize([...rm.values()].map((m) => ({ mark: m }))),
-      first: days?.first || null, last: days?.last || null, at: r.at, month: r.month, guess: ymOf(days?.first || localDay(r.started)) || null };
+      first: days?.first || null, last: days?.last || null, at: r.at, month: r.month, guess: ymOf(days?.first || localDay(r.started)) || null,
+      parts: partsOf(gms, gss).filter((x) => x.round === r.round) };
   });
   return { ok: rmTable, total: rounds.length, offset: off, limit: lim, rows, today: todayStr() };
 }
@@ -346,6 +348,8 @@ export async function gradingDetail(gid) {
   const pm = pointsMap(items, partPointsOf(p.options));
   const sc = gradingScores(pm, marks, sessions);
   const rmm = await roundMonthsOf([gid]);         // 차마다 넣은 달(「몇 월 데이터」)
+  const parts = partsOf(marks, sessions);           // 「거기까지 기록」 — 회차 달로 넣은 몫
+  const split = splitInfo(items, marks, sessions);
   // 이 학생 · 프린트의 응시들(1차 응시 · 2차 응시 …) — 결과 화면에서 오가기 · 재응시
   const attempts = must(await T("tt_gradings").select("id,attempt,status,created_at,updated_at").eq("print_id", g.print_id).eq("student_id", g.student_id).order("attempt"));
   g.attempt = g.attempt || 1;
@@ -353,8 +357,8 @@ export async function gradingDetail(gid) {
     pass, attempts, latest: g.attempt >= Math.max(1, ...attempts.map((a) => a.attempt || 1)),
     grading: g, print: p, student: st, items, sessions,
     rounds: roundsInfo(sessions, marks, items.map((i) => i.seq)).map((r) => ({ ...r, ...(sc ? { score: sc.rounds.find((x) => x.round === r.round) || null } : {}),
-      month: rmm.get(`${gid}:${r.round}`)?.month || null })),
-    months_ok: rmTable,
+      month: rmm.get(`${gid}:${r.round}`)?.month || null, parts: parts.filter((x) => x.round === r.round) })),
+    months_ok: rmTable, part_ok: sessions.some((x) => "month" in x), split,
     mark_cols: { taught: taughtCol, starred: starCol },          // 풀어 줌 · 별표 칸이 DB에 있는지(없으면 그 단추는 안내만)
     cur: { round: last.round || 1, kind: last.kind || "solve", targets: last.targets || null, no: last.no || 1 },
     summary: summarize(items), scans,
@@ -362,6 +366,55 @@ export async function gradingDetail(gid) {
     ...(pm ? { scoring: { max: pm.max, est: pm.est, ok: ptsCol }, score: sc.score, score1: sc.score1 } : {}),
   };
 }
+
+// 「거기까지 기록」하고 덜 풀어 멈춘 채점을 다시 열 때 — 나눠 이어 채점을 고를 수 있는지. {round, months, n_wrong, n_left} | null
+async function splitOffer(gid) {
+  const [marks, sessions] = await Promise.all([marksOf([gid]), sessionsOf([gid])]);
+  const last = sessions[sessions.length - 1];
+  if (!last || !last.ended_at || !("month" in last)) return null;
+  const k = last.round || 1, sk = sessions.filter((x) => (x.round || 1) === k);
+  const months = [...new Set(sk.map((x) => x.month).filter(Boolean))].sort();
+  if (!months.length) return null;
+  const rs = roundOfSession(sessions), lastK = new Map();
+  for (const m of [...effectiveMarks(marks, sessions)].sort((a, b) => a.id - b.id)) if ((rs.get(m.session_no) || 1) === k) lastK.set(m.seq, m);
+  const n_wrong = [...lastK.values()].filter((m) => m.result === "X" || (last.kind === "retry" && m.result === "U")).length;
+  return { round: k, months, n_wrong };
+}
+// 나눠 이어 채점(supabase/2026-12_tt_split_months.sql 의 tt_open_split) 중인지 — k차를 마저 매기면서 k+1차(다시 풀기)를 함께 매기는 때.
+// → {round: k, no: 나눈 회차, left: [아직 안 매긴 k차 문항], all: [나눈 뒤 k차로 매기는 문항 전부]} | null
+function splitInfo(items, marks, sessions) {
+  const last = sessions[sessions.length - 1];
+  const sp = [...sessions].reverse().find((x) => x.end_reason === "split");
+  if (!last || !sp || last.kind !== "retry" || (last.round || 1) !== (sp.round || 1) + 1) return null;
+  const k = sp.round || 1, rs = roundOfSession(sessions), lastK = new Map();
+  for (const m of [...effectiveMarks(marks, sessions)].sort((a, b) => a.id - b.id)) if ((rs.get(m.session_no) || 1) === k) lastK.set(m.seq, m);
+  const tk = sp.kind === "retry" ? new Set(sp.targets || []) : null;
+  const left = [], all = [];
+  for (const it of items) {
+    if (tk && !tk.has(it.seq)) continue;
+    const m = lastK.get(it.seq);
+    if (tk ? !m : !m || (m.result === "U" && m.session_no < sp.no)) { left.push(it.seq); all.push(it.seq); }
+    else if (m && m.session_no >= sp.no) all.push(it.seq);
+  }
+  return { round: k, no: sp.no, left, all };
+}
+// 「거기까지 기록」 — 그 차에서 달이 없는 회차(지금까지)를 이 달로. from 이 있으면 그 달로 넣은 회차를 month 로(""이면 지움)
+async function setPartMonth(gid, round, month, from = null) {
+  month = String(month || "");
+  if (month && !validYm(month)) throw new Error("달을 골라 주세요");
+  const g = must(await T("tt_gradings").select("id,print_id,student_id").eq("id", gid).maybeSingle());
+  if (!g) throw new Error("채점 기록이 없어요 (지웠을 수 있어요)");
+  const ss = must(await T("tt_sessions").select("*").eq("grading_id", gid).eq("round", round).order("no"));
+  if (ss.length && !("month" in ss[0])) throw new Error(PART_SQL);
+  const pick = ss.filter((x) => (from ? x.month === from : !x.month));
+  if (!pick.length) return { ok: true, n: 0, events: [] };
+  try { must(await T("tt_sessions").update({ month: month || null }).in("id", pick.map((x) => x.id))); }
+  catch (e) { if (/month/.test(String(e.message)) && /column|schema cache/i.test(String(e.message))) throw new Error(PART_SQL); throw e; }
+  const eid = await logRow("part_month", g.student_id, g.print_id, { grading: gid, round, month: month || null,
+    rows: pick.map((x) => ({ id: x.id, no: x.no, before: x.month || null })) });
+  return { ok: true, n: pick.length, events: eid ? [eid] : [] };
+}
+const PART_SQL = "「거기까지 기록」 칸이 DB에 아직 없어요 — supabase/2026-12_tt_split_months.sql 을 넣어야 해요";
 
 // 이름으로 학생 찾기 · 없으면 만들기. grade = 함께 적을 학년(새 학생 · 학년이 빈 학생에게만 — 있는 학년은 그대로)
 async function ensureStudents(names, grade = "") {
@@ -1182,7 +1235,14 @@ async function undoEvent(id) {
     const r = await passFn(() => rpc("tt_unpass_grading", { p_event: ev.id }));
     return r && r.event;
   }
-  if (ev.kind === "item_unpass" && !d.undo_of) return repassEvent(ev);      // 넘어감 풀기 되돌리기 — 다시 넘어감으로
+  if (ev.kind === "item_unpass" && !d.undo_of) return repassEvent(ev);
+  if (ev.kind === "part_month" && !d.undo_of) {           // 「거기까지 기록」 되돌리기 — 그 회차들의 달을 전으로
+    const rows = (d.rows || []).filter((r) => Number.isInteger(r.id));
+    for (const r of rows) must(await T("tt_sessions").update({ month: r.before || null }).eq("id", r.id));
+    const nid = await logRow("part_month", ev.student_id, ev.print_id, { grading: d.grading, round: d.round, month: null, undo_of: ev.id, n: rows.length });
+    must(await T("tt_events").update({ detail: { ...d, undone_by: nid || -1, undone_at: nowIso() } }).eq("id", ev.id));
+    return nid;
+  }      // 넘어감 풀기 되돌리기 — 다시 넘어감으로
   const rows = d.table === "multi" ? d.rows || [] : [{ table: d.table, row_id: d.row_id, before: d.before, after: d.after }];
   if (!rows.length || rows.some((r) => !UNDO[r.table])) throw new Error("이 기록은 되돌릴 수 없어요");
   try {
@@ -1601,7 +1661,8 @@ export async function gradingData(gid) {
     kind: "ashrain.grading", version: 1, made: nowIso(), student: d.student.name, code: p.code_fmt, title: p.title,
     status: d.grading.status, started: d.grading.created_at, updated: d.grading.updated_at, attempt: d.grading.attempt || 1,
     rounds: d.rounds.map((r) => ({ round: r.round, kind: r.kind, targets: r.targets, sessions: r.sessions, started_at: r.started_at, ended_at: r.ended_at, summary: r.summary,
-      ...(r.month ? { month: r.month } : {}), ...(r.score ? { score: scoreOut(r.score) } : {}) })),
+      ...(r.month ? { month: r.month } : {}), ...(r.parts && r.parts.length ? { part_months: r.parts.map((x) => ({ month: x.month, n: x.n })) } : {}),
+      ...(r.score ? { score: scoreOut(r.score) } : {}) })),
     summary: d.summary, scans: d.scans.length, ...(d.scans.length ? { scans_when: scanRoundsCount(d.scans) } : {}),
     // 배점 점수(문항 배점이 있는 시험): score = 지금(다시 풀기까지), score1 = 1차(처음 푼 점수)
     ...(pm ? { score: scoreOut(d.score), score1: scoreOut(d.score1), ...(pm.est ? { points_note: "하위 문제 배점을 몰라 문제 배점을 고르게 나눈 문항이 있어요(points_est)" } : {}) } : {}),
@@ -1829,7 +1890,7 @@ export async function api(path, body) {
     const g = must(await x.limit(1))[0];
     if (!g) return null;
     const bk = bookOf(pr);
-    return { ...g, code: pr.code, book: bk ? bk.master_code || pr.code : null };
+    return { ...g, code: pr.code, book: bk ? bk.master_code || pr.code : null, ...(g.status === "paused_unsolved" ? { split_offer: await splitOffer(g.id) } : {}) };
   }
   if (p === "gradings" && post) {
     const pr = await printRow(body.code);
@@ -1837,6 +1898,16 @@ export async function api(path, body) {
     let sid = body.student_id;
     if (!sid && body.student_name) sid = (await ensureStudents([body.student_name]))[0];
     if (!sid) throw new Error("학생을 골라 주세요");
+    const sp = /^(?:a(\d+):)?split$/.exec(String(body.purpose || ""));
+    if (sp) {            // 나눠 이어 채점 — 거기까지 기록한 몫의 틀린 문항은 다음 차로, 남은 문항은 이번 차를 마저
+      let x = T("tt_gradings").select("id").eq("print_id", pr.id).eq("student_id", Number(sid));
+      x = sp[1] ? x.eq("attempt", Number(sp[1])) : x.order("attempt", { ascending: false });
+      const g = must(await x.limit(1))[0];
+      if (!g) throw new Error("채점 기록이 없어요");
+      try { await rpc("tt_open_split", { p_grading: g.id }); }
+      catch (e) { if (/tt_open_split/.test(String(e.message)) && /function|schema cache|Could not find/i.test(String(e.message))) throw new Error(PART_SQL); throw e; }
+      return gradingDetail(g.id);
+    }
     const gid = await rpc("tt_open_grading", { p_print: pr.id, p_student: Number(sid), p_purpose: body.purpose || null });
     return gradingDetail(gid);
   }
@@ -1873,6 +1944,20 @@ export async function api(path, body) {
     return setRoundMonths([{ gid, round: Number(body.round) || 1 }], body.month, { sid: g.student_id, pid: g.print_id,
       single: { title: pr ? pr.title : "", name: st.get(g.student_id)?.name || "", round: Number(body.round) || 1 } });
   }
+  // 나눠 이어 채점 — k차로 마저 매긴 것 지우기(다시 남은 문항으로). 그 매김으로 k+1차에 들어간 문항은 k+1차에 아직 안 매겼으면 뺀다
+  if ((m = /^gradings\/(\d+)\/splitundo$/.exec(p)) && post) {
+    const gid = Number(m[1]), seq = Number(body.seq);
+    const ss = await sessionsOf([gid]);
+    const last = ss[ss.length - 1], sp = [...ss].reverse().find((x) => x.end_reason === "split");
+    if (!last || !sp || (last.round || 1) !== (sp.round || 1) + 1) throw new Error("나눠 이어 채점 중이 아니에요");
+    must(await T("tt_marks").delete().eq("grading_id", gid).eq("session_no", sp.no).eq("seq", seq));
+    const nx = ss.filter((x) => (x.round || 1) === (last.round || 1));
+    const has = must(await T("tt_marks").select("id").eq("grading_id", gid).eq("seq", seq).in("session_no", nx.map((x) => x.no)).limit(1)).length;
+    if (!has) for (const x of nx) if ((x.targets || []).includes(seq)) must(await T("tt_sessions").update({ targets: x.targets.filter((t) => t !== seq) }).eq("id", x.id));
+    return gradingDetail(gid);
+  }
+  // 「거기까지 기록」 — 그 차의 지금까지(달 없는 회차)를 몇 월 데이터로 · from 이면 그 달로 넣은 몫을 바꾸기(month "" = 지우기)
+  if ((m = /^gradings\/(\d+)\/partmonth$/.exec(p)) && post) return setPartMonth(Number(m[1]), Number(body.round) || 1, body.month, body.from || null);
   // 채점 데이터 정리 — 읽기: 차마다 최신순(검색 · 안 정한 것만), 보내기: 고른 것들을 한 달로 {keys:["채점id:차"], month}
   if (p === "gradedata") {
     if (!post) return gradeDataList(q);
@@ -1917,7 +2002,16 @@ export async function api(path, body) {
   // 다 끝난 채점이면 '채점 덜 함'으로 바뀌어 이어서 매긴다. DB 함수 없이 표만(소유자 정책)
   if ((m = /^gradings\/(\d+)\/unpass$/.exec(p)) && post) return unpassItems(Number(m[1]), body.seqs);
   if ((m = /^gradings\/(\d+)\/close$/.exec(p))) {
-    const st = await rpc("tt_close_grading", { p_grading: Number(m[1]), p_reason: body.reason || "done", p_untouched: !!body.untouched });
+    const gid = Number(m[1]);
+    let st = await rpc("tt_close_grading", { p_grading: gid, p_reason: body.reason || "done", p_untouched: !!body.untouched });
+    if (body.untouched && st !== "deleted") {      // 나눠 이어 채점을 열어 보기만 했으면 나누기 전(아이가 덜 풂)으로
+      const ls = must(await T("tt_sessions").select("id,no,end_reason").eq("grading_id", gid).order("no", { ascending: false }).limit(1))[0];
+      if (ls && ls.end_reason === "split" && !must(await T("tt_marks").select("id").eq("grading_id", gid).eq("session_no", ls.no).limit(1)).length) {
+        must(await T("tt_sessions").delete().eq("id", ls.id));
+        st = "paused_unsolved";
+        must(await T("tt_gradings").update({ status: st, updated_at: nowIso() }).eq("id", gid));
+      }
+    }
     return { status: st };
   }
   if ((m = /^scans\/(\d+)$/.exec(p)) && post && "round" in body && !body.delete) {      // 언제 스캔한 것인지 바꾸기

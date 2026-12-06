@@ -252,7 +252,7 @@ async function editor(ctx, { sid, id }) {
       <span class="small">프린트 ${nOn}문항 골랐어요 <button class="btn ghost small" id="rpInside">기간 안 것만</button></span></div>
       ${rows.length ? `<table class="rp-tbl rp-src">${rows.map((rs) => `<tr><td><b>${esc(rs[0].title)}</b> <span class="small sub code">${esc(fmtCode(rs[0].code))}</span>${rs[0].kind === "wrong" ? ` <span class="tag">오답</span>` : ""}${dupOf(rs[0].title) ? ` <span class="tag" title="고른 외부 보고서의 학습지 목록에 같은 이름이 있어요">매쓰플랫과 겹침 · 학습량에서 뺌</span>` : ""}</td>
         <td>${rs.map((r) => `<label class="rp-rd ${on(r.key) ? "on" : ""} ${outR(r) ? "out" : ""}" title="${r.first === r.last ? r.first : r.first + " ~ " + r.last}에 채점${r.month ? ` · ${ymLabel(r.month)} 데이터로 넣음` : " · 넣은 달 안 정함"}">
-          <input type="checkbox" data-rd="${r.key}" ${on(r.key) ? "checked" : ""}>${r.round}차 ${md(r.first)}${r.last !== r.first ? "~" + md(r.last) : ""} · ${r.n}${r.month ? ` · <b>${ymLabel(r.month)}</b>` : ""}</label>`).join("")}</td></tr>`).join("")}</table>`
+          <input type="checkbox" data-rd="${r.key}" ${on(r.key) ? "checked" : ""}>${r.round}차${r.part ? " 거기까지" : ""} ${md(r.first)}${r.last !== r.first ? "~" + md(r.last) : ""} · ${r.n}${r.month ? ` · <b>${ymLabel(r.month)}</b>` : ""}</label>`).join("")}</td></tr>`).join("")}</table>`
         : `<div class="empty">이 기간 앞뒤로 채점한 프린트가 없어요</div>`}
       <h4 style="margin:14px 0 6px">교재 채점</h4>
       ${src.books === null ? `<p class="small" style="color:var(--warn)">${esc(src.bookNote)}</p>`

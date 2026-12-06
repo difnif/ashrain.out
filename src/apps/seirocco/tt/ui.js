@@ -297,15 +297,15 @@ const zoomDraw = (box) => {
 };
 // 몇 월 데이터로 넣을지 고르기(채점 완료 때 · 결과 화면) — 지난달 · 이번 달 + 채점한 달 · 정한 달, 다른 달은 칸에.
 // 돌려주는 것: "YYYY-MM" · "later"(나중에 정함) · ""(정한 달 지우기) · null(그만두기)
-function pickMonth({ head, sub = "", current = null, guess = null, later = true, clear = false }) {
+function pickMonth({ head, sub = "", current = null, guess = null, later = true, clear = false, laterLabel = "나중에 정하기", note = "" }) {
   const opts = monthChoices(today, guess, current);
   const sug = current || guess || ymOf(today);
   return modal(`<h2>${head}</h2>${sub ? `<p class="small" style="margin:0 0 6px"><b>${sub}</b></p>` : ""}
-    <p class="sub small" style="margin-top:0">보고서에 이 달의 학습으로 들어가요. 채점한 날과 달라도 돼요 — 지난달에 푼 것을 이번 달에 채점했다면 지난달로.</p>
+    <p class="sub small" style="margin-top:0">${note || "보고서에 이 달의 학습으로 들어가요. 채점한 날과 달라도 돼요 — 지난달에 푼 것을 이번 달에 채점했다면 지난달로."}</p>
     <div class="mchips">${opts.map((m) => `<button type="button" class="btn ${m === sug ? "" : "ghost"}" data-m="${m}">${esc(ymText(m, today))} 데이터${m === current ? " (지금)" : ""}</button>`).join("")}</div>
     <div class="row" style="margin-top:10px"><span class="sub small">다른 달</span><input type="month" class="tin" id="pmOther" value="${sug}" style="min-width:0;width:170px"><button type="button" class="btn ghost small" id="pmGo">이 달로</button></div>`,
     [{ label: "그만두기", value: null, cls: "ghost" }, ...(clear && current ? [{ label: "정한 달 지우기", value: "", cls: "ghost" }] : []),
-      ...(later ? [{ label: "나중에 정하기", value: "later", cls: "ghost" }] : [])],
+      ...(later ? [{ label: laterLabel, value: "later", cls: "ghost" }] : [])],
     { cls: "pmodal", onOpen: (box, done) => {
       $$("[data-m]", box).forEach((b) => (b.onclick = () => done(b.dataset.m)));
       const go = () => { const v = $("#pmOther", box).value; if (!validYm(v)) return toast("달을 골라 주세요"); done(v); };
@@ -1139,7 +1139,25 @@ const ICO_DONE = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" st
 async function gradeRun(p, sid, extra) {
   let mode = store.get("gradeMode", "ox");
   const att = gAtt, aseg = attSeg(att);              // 앞 응시를 고치는 중이면 그 응시(주소 /aN)
-  let d = await api("gradings", { code: p.code, student_id: sid, ...(att ? { purpose: "a" + att } : {}) });
+  // 「거기까지 기록」하고 아이가 덜 풀어 멈춘 채점을 다시 열 때 — 그냥 이어서 채점 · 넘긴 몫의 틀린 문항은 다음 차로 함께(나눠 이어 채점)
+  let purpose = att ? "a" + att : null;
+  if (!/^fix\d+$/.test(extra || "")) {
+    let f = null;
+    try { f = await api(`gradings/find?code=${encodeURIComponent(p.code)}&student=${sid}${att ? "&attempt=" + att : ""}`); } catch { f = null; }
+    const so = f && f.split_offer;
+    if (so && so.n_wrong > 0) {
+      const k = so.round, mt = so.months.map((m) => ymText(m, today)).join(" · ");
+      const v = await modal(`<h2>이미 ${esc(mt)} 데이터로 넘긴 채점이 있어요</h2>
+        <p>아이가 덜 풀어 ${k}차를 멈출 때 거기까지 매긴 것을 ${esc(mt)} 데이터로 넣었어요. 어떻게 이어서 채점할까요?</p>
+        <ul class="sub small"><li><b>그냥 이어서 채점</b> → 남은 문항만 ${k}차로 이어서 매겨요. 넘긴 몫의 틀린 문항은 ${k}차를 다 끝낸 뒤 ${k + 1}차(다시 풀기)에서 매겨요.</li>
+        <li><b>틀린 문항은 ${k + 1}차로 함께</b> → 넘긴 몫에서 틀린 ${so.n_wrong}문항을 고쳐 왔으면 지금 ${k + 1}차로 매기고, 남은 문항은 ${k}차로 마저 매겨요.
+          ${k}차를 다 매기고 몇 월 데이터인지 정하면, 이미 매긴 ${k + 1}차를 안고 ${k + 1}차 채점이 이어져요(새로 틀린 문항이 ${k + 1}차에 들어가요).</li></ul>`,
+        [{ label: "그만두기", value: null, cls: "ghost" }, { label: "그냥 이어서 채점", value: "plain", cls: "ghost" }, { label: `틀린 문항은 ${k + 1}차로 함께`, value: "split" }]);
+      if (!v) { location.hash = `#/tt/grade/${p.code}/${sid}${aseg}/done`; return; }
+      if (v === "split") purpose = (att ? `a${att}:` : "") + "split";
+    }
+  }
+  let d = await api("gradings", { code: p.code, student_id: sid, ...(purpose ? { purpose } : {}) });
   let focus = -1;
   const gid = d.grading.id;
   const cur = d.cur || { round: 1, kind: "solve", targets: null, no: 1 };
@@ -1151,7 +1169,13 @@ async function gradeRun(p, sid, extra) {
   const syncPM = () => { PM = d.scoring ? pointsMap(d.items, partPointsOf(d.print && d.print.options)) : null; };
   syncPM();
   const ptsOk = () => !!(PM && d.scoring && d.scoring.ok);
-  const syncT = () => { tset = new Set(retry ? (d.cur && d.cur.targets) || [] : []); syncPM(); };      // 앞 차를 고치면 이번 차 다시 풀 문항이 바뀔 수 있음
+  // 나눠 이어 채점(「거기까지 기록」한 채점을 다시 열며 「틀린 문항은 다음 차로 함께」) — k차 남은 문항을 k차로 마저 매기면서 k+1차를 함께 매긴다.
+  // spAll = 나눈 뒤 k차로 매기는 문항(남은 문항 + 이미 마저 매긴 것), spLeft = 아직 안 매긴 k차 문항. k차를 다 매기면 splitPhase 가 끝난다
+  let spl = d.split || null, spAll = new Set(spl ? spl.all : []), spLeft = new Set(spl ? spl.left : []), spMarked = 0;
+  let splitPhase = !!(spl && spl.left.length);
+  const syncSP = () => { spl = d.split || null; spAll = new Set(spl ? spl.all : []); spLeft = new Set(spl ? spl.left : []); if (!spl) splitPhase = false; };
+  const inSplit = (it) => splitPhase && !!spl && spAll.has(it.seq);
+  const syncT = () => { tset = new Set(retry ? (d.cur && d.cur.targets) || [] : []); syncPM(); syncSP(); };      // 앞 차를 고치면 이번 차 다시 풀 문항이 바뀔 수 있음
   const sameRound = d.sessions.filter((s) => (s.round || 1) === cur.round);
   const prevSess = sameRound.length > 1 ? sameRound[sameRound.length - 2] : null;     // 같은 차의 지난 회차(이어서 채점)
   const REASON = { done: "다 채점함", unsolved: "아이가 덜 풂", ungraded: "채점을 덜 함" };
@@ -1166,12 +1190,13 @@ async function gradeRun(p, sid, extra) {
   const roundMark = (it, r = cur.round) => (it.rounds || []).find((x) => x.round === r);
   const rk = resCode;                    // 풀어 줌 = 맞음 + taught → "T", 별표 = 틀림 + starred → "S"
   const resCur = (it) => (retry ? rk(roundMark(it)) : rk(it.mark));      // 이번 차 결과
-  const res = (it) => (past() ? rk(roundMark(it, edRound)) : resCur(it));                 // 보고 있는 차 결과
-  const isTarget = (it) => (past() ? !edSet() || edSet().has(it.seq) : !retry || tset.has(it.seq));
+  const spRes = (it) => (spLeft.has(it.seq) ? "" : rk(roundMark(it, spl.round)));        // 나눠 이어 채점 — k차로 마저 매긴 결과
+  const res = (it) => (past() ? rk(roundMark(it, edRound)) : inSplit(it) ? spRes(it) : resCur(it));                 // 보고 있는 차 결과
+  const isTarget = (it) => (past() ? !edSet() || edSet().has(it.seq) : inSplit(it) || !retry || tset.has(it.seq));
   // 다 끝난 채점을 다시 연 회차(고치기) — 지난 회차의 '안 풂'은 할 일로 치지 않는다
   const reopened = !!(prevSess && prevSess.end_reason === "done");
   // 할 일 = 아직 안 매긴 문항 + 지난 회차에 '안 풂'으로 남은 문항 (다시 풀기 차에서는 이번 차에 아직 안 매긴 다시 풀 문항) — 늘 이번 차 기준
-  const isTodo = (it) => (retry ? tset.has(it.seq) && !resCur(it)
+  const isTodo = (it) => (inSplit(it) ? spLeft.has(it.seq) : retry ? tset.has(it.seq) && !resCur(it)
     : !it.mark || !it.mark.result || (!reopened && it.mark.result === "U" && it.mark.session_no < sessNo));
   // 앞 차들에 아직 안 매긴 문항(앞 차를 고쳐 새로 들어간 것) — [{round, none}]
   const pastLeft = () => (d.rounds || []).filter((r) => r.round < cur.round && r.summary && r.summary.none > 0);
@@ -1179,7 +1204,7 @@ async function gradeRun(p, sid, extra) {
   const blanks = () => d.items.filter(isTodo).length;
   // 다 끝난 차를 다시 연 것(남은 문항 없음)이면 「N차 채점 수정」, 앞 차를 고쳐 남은 문항이 생겨 이어서 매기는 것이면 「N차 채점」
   const fixingLast = reopened && blanks() === 0;
-  const marked = () => d.items.filter((it) => it.mark && it.mark.result && it.mark.session_no === sessNo).length;
+  const marked = () => d.items.filter((it) => it.mark && it.mark.result && it.mark.session_no === sessNo).length + spMarked;
   const visible = () => d.items.map((it, i) => i).filter((i) => isTarget(d.items[i]) || showAll);
 
   view.innerHTML = `
@@ -1253,6 +1278,9 @@ async function gradeRun(p, sid, extra) {
       ? `<b>${edRound}차 채점 수정</b> — ${edRound}차에 매긴 결과를 O · X · 안 풂으로 바꿔요${ri && ri.kind === "retry" ? ` (${edRound}차에 다시 푼 ${(ri.targets || []).length}문항)` : ""}.
         <span class="sub small">바꾸면 ${nx}차가 따라 바뀌어요: 틀림 · 안 풂으로 바꾼 문항은 ${nx}차 다시 풀 문항에 들어가 아직 안 매긴 문항이 되고(${nx}차 미완성),
         맞음으로 바꾼 문항은 ${nx}차에서 빠져요.${mode === "input" ? " OMR 카드는 이번 차에서만 써요." : ""}</span>`
+      : splitPhase ? `<b>${spl.round}차 마저 채점 · ${cur.round}차 함께</b> — ${spl.round}차 남은 <b>${spLeft.size}문항</b>은 ${spl.round}차로 마저 매기고,
+        넘긴 몫에서 틀린 <b>${[...tset].filter((q) => !spAll.has(q)).length}문항</b>은 ${cur.round}차(다시 풀기)로 매겨요.
+        <span class="sub small">${spl.round}차를 다 매기면 몇 월 데이터인지 정하고, 이미 매긴 ${cur.round}차를 안고 ${cur.round}차가 이어져요(새로 틀린 문항이 ${cur.round}차에 들어가요).</span>`
       : `<b>${cur.round}차 채점 · 다시 풀기</b> — 지난번에 틀리거나 안 푼 <b>${tset.size}문항</b>만 매겨요.
         여기서 매긴 결과가 최종이 되고, 앞 차 결과는 그대로 남아요. 앞 차를 고치려면 위 「${cur.round - 1}차 채점 수정」.`}
       ${warn.length ? `<div class="small" style="margin-top:4px;color:#b91c1c">${warn.map((r) => `${r.round}차에 아직 안 매긴 문항 ${r.summary.none}개`).join(" · ")} — 앞 차를 고쳐 새로 들어간 문항이에요. 위 「${warn[0].round}차 채점 수정」에서 매겨 주세요.</div>` : ""}
@@ -1325,7 +1353,7 @@ async function gradeRun(p, sid, extra) {
       $("#gfFinish").title = all ? "채점 완료 — 다 매겼어요" : `채점 완료 — 아직 안 매긴 문항이 있어요`;
     }
     $("#stTag").innerHTML = statusTag(d.grading.status);
-    if ($("#passG")) $("#passG").hidden = past() || blanks() === 0 || d.grading.status === "done";
+    if ($("#passG")) $("#passG").hidden = past() || splitPhase || blanks() === 0 || d.grading.status === "done";
     // 맨 아래 「채점 완료」 옆 한 줄
     if ($("#gEndNote")) {
       const left = leftText(), sc = PM ? itemsScore(PM, d.items) : null;
@@ -1352,7 +1380,8 @@ async function gradeRun(p, sid, extra) {
   function itemHtml(it, i, cont = false) {
     const r = res(it);
     const lastSess = it.mark && it.mark.session_no;
-    const hist = (it.rounds || []).filter((x) => (past() ? x.round !== edRound : x.round < cur.round)).map((x) => `<span class="tag ${x.result === "O" ? (x.taught ? "taught" : "o") : x.result === "X" ? (x.starred ? "star" : "x") : x.result === "P" ? "pass" : "u"}">${x.round}차 ${RK[rk(x)] || x.result}</span>`).join("");
+    const sIt = inSplit(it);
+    const hist = (it.rounds || []).filter((x) => (past() ? x.round !== edRound : sIt ? x.round < spl.round : x.round < cur.round)).map((x) => `<span class="tag ${x.result === "O" ? (x.taught ? "taught" : "o") : x.result === "X" ? (x.starred ? "star" : "x") : x.result === "P" ? "pass" : "u"}">${x.round}차 ${RK[rk(x)] || x.result}</span>`).join("");
     // 앞 차를 고칠 때: 다음 차 다시 풀 문항인데 그 차에 아직 안 매겼으면 「2차 남음」
     const nxt = past() ? (d.rounds || []).find((x) => x.round === edRound + 1) : null;
     const nextLeft = nxt && nxt.targets && nxt.targets.includes(it.seq) && !roundMark(it, nxt.round) ? `<span class="tag left">${nxt.round}차 남음</span>` : "";
@@ -1362,6 +1391,7 @@ async function gradeRun(p, sid, extra) {
       it.choice ? `<span class="tag">객관식</span>` : `<span class="tag">${esc(p.label || "서답형")}</span>`,
       it.repeat ? `<span class="tag rep">반복 오답</span>` : it.wrong_before ? `<span class="tag prev">전에 ${it.wrong_before}번 틀림</span>` : "",
       hist, nextLeft,
+      sIt ? `<span class="tag split" title="나눠 이어 채점 — ${spl.round}차를 마저 매기는 문항이에요(틀리면 ${cur.round}차 다시 풀 문항에 들어가요)">${spl.round}차${spLeft.has(it.seq) ? " 남은 문항" : " 마저 매김"}</span>` : "",
       !retry && !reopened && prevSess && lastSess && lastSess < sessNo && r === "U" ? `<span class="tag u">지난번 안 풂</span>` : "",
       !retry && prevSess && lastSess === sessNo ? `<span class="tag ses">이번 회차</span>` : "",
       r === "P" ? `<span class="tag pass" title="푼 만큼만 매기고 넘긴 문항 — O · X로 매기면 바뀌어요">넘어감</span>` : "",
@@ -1378,10 +1408,10 @@ async function gradeRun(p, sid, extra) {
       return `<div class="item off${cont ? " cont" : ""}" data-i="${i}"><div class="no ${/^\d+$/.test(nolab(it)) ? "" : "lab"}">${esc(nolab(it))}</div><div>${img}</div>
         <div class="side">${key}<div class="badges">${badges}</div><div class="small sub">${past() ? `${edRound}차에 다시 푼 문항이 아니에요` : "이번 차에 다시 풀 문항이 아니에요"} · 최종 <b>${RK[f] || "안 매김"}</b></div></div></div>`;
     }
-    const rm = past() ? roundMark(it, edRound) : retry ? roundMark(it) : it.mark;
+    const rm = past() ? roundMark(it, edRound) : sIt ? roundMark(it, spl.round) : retry ? roundMark(it) : it.mark;
     const given = rm && rm.answer ? `<div class="small sub">적은 답: <b>${esc(rm.answer)}</b></div>` : "";
     const inputUi = "";              // 답 입력은 위 OMR 카드에서
-    const ptsUi = ip ? ptsRow(it, rm, ip) : "";
+    const ptsUi = ip && !sIt ? ptsRow(it, rm, ip) : "";
     // 학교별 모의고사(융합형 · 기본형 — 제목에 「모의고사」)의 서답형 — 답만 보지 말고 해설지를 펴 보며 부분점수를 매기게.
     // 문항 해설 그림이 있으면 그 문항 아래에 펼치고, 없으면 해설지 전체(정답 PDF). KUT 기출 · 연습 테스트 등은 해당 없음
     const solOk = mockExam && !it.choice && (it.sol_png || p.answer_pages.length);
@@ -1701,8 +1731,9 @@ async function gradeRun(p, sid, extra) {
             try {
               if (job.fix) {           // 앞 차 고치기 — 다음 차가 따라 바뀜
                 const r = await api(`gradings/${gid}/fix`, { round: job.fix, seq: job.seq, result: job.result, light: true });
-                if (r && r.added_round) follow.added.push({ seq: job.seq, round: r.added_round });
-                if (r && r.removed_rounds && r.removed_rounds.length) follow.removed.push({ seq: job.seq, rounds: r.removed_rounds });
+                if (job.split) { /* 나눠 이어 채점 — k차를 다 매긴 뒤 k+1차로 한꺼번에 알림 */ }
+                else if (r && r.added_round) follow.added.push({ seq: job.seq, round: r.added_round });
+                if (!job.split && r && r.removed_rounds && r.removed_rounds.length) follow.removed.push({ seq: job.seq, rounds: r.removed_rounds });
               } else if (job.pts) await api(`gradings/${gid}/points`, { round: job.pts, seq: job.seq, score: job.score, deduct: job.deduct, light: true });
               else await api(`gradings/${gid}/mark`, job);
             } catch (e) {
@@ -1757,8 +1788,69 @@ async function gradeRun(p, sid, extra) {
     queue.push({ fix: edRound, seq: it.seq, result });
     flushMarks();
   }
+  // 나눠 이어 채점 — k차 남은 문항을 k차로(앞 차 고치기와 같은 길 · 다음 차가 따라 바뀜). k차를 다 매기면 달을 묻고 k+1차로
+  async function splitMark(i, result, opt = {}) {
+    const it = d.items[i], k = spl.round;
+    const pm = spLeft.has(it.seq) ? null : roundMark(it, k);
+    const was = pm ? rk(pm) : "";
+    if (result === "" || result === was) {            // 같은 단추를 다시 누름 = 마저 매긴 것 지우기(다시 남은 문항으로)
+      if (!was) return setFocus(i, false);
+      return splitClear(i, opt);
+    }
+    if (!["O", "X", "U", "T", "S"].includes(result)) return;
+    if ((result === "T" || result === "S") && !colOk(result)) return toast(COL_NOTE[result], 5000);
+    if (!opt.noUndo) undoPush({ kind: "split", seq: it.seq, prev: was, label: `${nob(it)} ${k}차 ${RK[result]} 매긴 것` });
+    lastI = i;
+    const ans = (pm && pm.answer) || "";
+    const R0 = baseRes(result), tg = result === "T", sr = result === "S";
+    it.rounds = (it.rounds || []).filter((x) => x.round !== k).concat([{ round: k, result: R0, answer: ans, taught: tg, starred: sr, score: null, deduct: null }]).sort((a, b) => a.round - b.round);
+    if (!it.mark || !it.mark.round || it.mark.round <= k) it.mark = { ...(it.mark || {}), seq: it.seq, result: R0, answer: ans, taught: tg, starred: sr, round: k, session_no: spl.no, score: null, deduct: null };
+    spLeft.delete(it.seq);
+    spMarked++;
+    sumLocal();
+    drawItems();
+    const next = d.items.findIndex((x, j) => j > i && isTodo(x));
+    if (opt.stay) setFocus(i, false); else setFocus(next >= 0 ? next : Math.min(i + 1, d.items.length - 1));
+    queue.push({ fix: k, seq: it.seq, result, split: true });
+    if (!spLeft.size && !opt.noUndo) { await flushMarks(); if (!flushErr && !spLeft.size) await splitDone(); }
+    else flushMarks();
+  }
+  async function splitClear(i, opt = {}) {
+    const it = d.items[i];
+    const pm = roundMark(it, spl.round);
+    if (!opt.noUndo) undoPush({ kind: "split", seq: it.seq, prev: pm ? rk(pm) : "", label: `${nob(it)} ${spl.round}차 매긴 것을 지운 것` });
+    flushErr = false;
+    await flushMarks();
+    if (flushErr) return;
+    try {
+      d = await api(`gradings/${gid}/splitundo`, { seq: it.seq });
+      syncT(); spMarked++;
+      if (spl && spl.left.length) splitPhase = true;
+      drawBar(); drawItems(); setFocus(i, false);
+    } catch (e) { toast(e.message, 5000); }
+  }
+  // k차를 다 매김 — 그 차(남은 몫)를 몇 월 데이터로 넣을지 묻고, 이미 매긴 k+1차를 안고 k+1차 채점으로
+  async function splitDone() {
+    const k = spl.round, ri = (d.rounds || []).find((x) => x.round === k) || {};
+    const done = [...spAll].length;
+    const mo = d.months_ok ? await pickMonth({ head: `${k}차를 다 매겼어요 — 마저 매긴 ${done}문항을 몇 월 데이터로 넣을까요?`,
+      sub: `${esc(d.student.name)} · ${esc(p.title)} · ${k}차 남은 몫${(ri.parts || []).length ? ` (앞 몫은 ${ri.parts.map((x) => ymText(x.month, today)).join(" · ")} 데이터)` : ""}`,
+      current: ri.month || null, guess: ymOf(today) }) : "later";
+    let ml = "";
+    if (mo && mo !== "later") {
+      try { await api(`gradings/${gid}/month`, { round: k, month: mo }); ml = ` · ${k}차 남은 몫 ${ymText(mo, today)} 데이터`; } catch (e) { toast(e.message, 5000); }
+    }
+    splitPhase = false;
+    try { d = await api("gradings/" + gid); syncT(); } catch { /* 다음에 */ }
+    drawBar(); drawItems();
+    const nw = d.items.filter((it) => tset.has(it.seq) && !resCur(it)).length;
+    toast(`${k}차 채점을 마쳤어요${ml}. 이제 ${cur.round}차를 이어서 매겨요${nw ? ` — 남은 ${nw}문항` : ""}`, 6000);
+    const todo = d.items.findIndex(isTodo);
+    setFocus(todo >= 0 ? todo : Math.max(0, d.items.findIndex(isTarget)));
+  }
   async function mark(i, result, answer, opt = {}) {
     if (past()) return fixMark(i, result, opt);
+    if (inSplit(d.items[i])) return splitMark(i, result === "auto" ? (autoJudge(d.items[i].answer, answer) || "") : result, opt);
     const it = d.items[i];
     const rm = retry ? roundMark(it) : it.mark;
     const ans = answer ?? (rm ? rm.answer : "");
@@ -1814,7 +1906,12 @@ async function gradeRun(p, sid, extra) {
       await flushMarks();
       if (flushErr) return;
       const idx = () => d.items.findIndex((x) => x.seq === u.seq);
-      if (u.kind === "unpass") {
+      if (u.kind === "split") {
+        if (!spl) { drop(); return toast("나눠 이어 채점이 끝나서 되돌릴 수 없어요 — 「1차 채점 수정」에서 고쳐 주세요", 5000); }
+        const i0 = idx();
+        if (!u.prev) await splitClear(i0, { noUndo: true });
+        else if (MARKABLE.includes(u.prev)) { await splitMark(i0, u.prev, { noUndo: true, stay: true }); await flushMarks(); }
+      } else if (u.kind === "unpass") {
         await api("undo", { events: [u.event] });
         d = await api("gradings/" + gid); syncT(); drawBar(); drawItems();
       } else if (u.kind === "fix") {
@@ -1891,6 +1988,17 @@ async function gradeRun(p, sid, extra) {
       sub: `${esc(d.student.name)} · ${esc(p.title)}${cur.round > 1 ? ` · ${cur.round}차(다시 풀기)` : ""}${ri.graded_first ? ` · 채점 ${dayRange(ri.graded_first, ri.graded_last)}` : ""}`,
       current: ri.month || null, guess: ymOf(ri.graded_first) || null });
   }
+  // 「거기까지 기록」 — 이번 차에 매긴 것(안 풂 · 넘어감 말고)이 있을 때만 묻는다. 돌려주는 것: 달 · "later"(기록 안 함) · null(그만두기)
+  async function askPartMonth(left) {
+    if (!d.part_ok || !d.months_ok || splitPhase) return "later";
+    const done = d.items.filter((it) => { const r = retry ? resCur(it) : it.mark && it.mark.result ? rk(it.mark) : ""; return r && !["U", "P"].includes(r); }).length;
+    if (!done) return "later";
+    const ri = (d.rounds || []).find((x) => x.round === cur.round) || {};
+    return pickMonth({ head: `거기까지 매긴 ${done}문항을 데이터로 기록할까요?`,
+      sub: `${esc(d.student.name)} · ${esc(p.title)}${cur.round > 1 ? ` · ${cur.round}차(다시 풀기)` : ""} · 남은 ${left}문항은 다음에 마저`,
+      note: `거기까지만 이 달의 학습으로 보고서에 넣어요. 남은 문항은 다음에 마저 풀어 오면 ${cur.round}차를 다 매긴 뒤 그때 달을 정해요(다음 달이어도 돼요).`,
+      current: null, guess: ymOf(ri.graded_last || ri.graded_first) || null, laterLabel: "기록하지 않기" });
+  }
   async function saveRoundMonth(mo) {
     if (!mo || mo === "later") return "";
     try { await api(`gradings/${gid}/month`, { round: cur.round, month: mo }); return ` · ${ymText(mo, today)} 데이터`; }
@@ -1933,7 +2041,13 @@ async function gradeRun(p, sid, extra) {
       }
       return true;
     }
-    const v = retry
+    const v = splitPhase
+      ? await modal(`<h2>${spl.round}차 남은 문항이 ${spLeft.size}개${b > spLeft.size ? ` · ${cur.round}차 안 매긴 문항이 ${b - spLeft.size}개` : ""} 있어요</h2>
+        <p>고른 대로 기록해 두고, 다음에 이 코드로 다시 열면 <b>이어서</b> 매길 수 있어요(${spl.round}차 남은 문항도 그대로).</p>
+        <ul class="sub small"><li><b>아이가 덜 풀었어요</b> → 남은 문항을 그대로 두고 멈춰요.</li>
+        <li><b>제가 채점을 덜 했어요</b> → 남은 문항은 비워 둔 채로 멈춰요.</li></ul>`,
+        [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "아이가 덜 풀었어요", value: "unsolved", cls: "warn" }])
+      : retry
       ? await modal(`<h2>${cur.round}차에서 아직 안 매긴 문항이 ${b}개 있어요</h2>
         <p>고른 대로 기록해 두고, 다음에 이 코드로 다시 열면 <b>${cur.round}차를 이어서</b> 매길 수 있어요.</p>
         <ul class="sub small"><li><b>아이가 덜 풀었어요</b> → 남은 ${b}문항은 ${cur.round - 1}차 결과 그대로 두고 멈춰요.</li>
@@ -1953,8 +2067,16 @@ async function gradeRun(p, sid, extra) {
     if (!v) return false;
     if (v === "pass") return doPass(false, byButton);
     if (v === "u_done") return doUnsolvedDone(byButton);
+    // 아이가 덜 풀었으면 — 거기까지 매긴 것을 먼저 몇 월 데이터로 넣을지(나머지는 다음 달에 마저 풀 수 있게)
+    const pmo = v === "unsolved" ? await askPartMonth(b) : "later";
+    if (pmo === null) return false;
     await api(`gradings/${gid}/close`, { reason: v, ...(marked() === 0 ? { untouched: true } : {}) });
-    toast(v === "unsolved" ? (retry ? `멈춰 두었어요. 다음에 ${cur.round}차를 이어서 매기세요.` : `안 푼 ${b}문항을 기록했어요. 다음에 이어서 채점하세요.`) : "멈춰 두었어요. 이어서 채점할 수 있어요.");
+    let pml = "";
+    if (pmo && pmo !== "later") {
+      try { await api(`gradings/${gid}/partmonth`, { round: cur.round, month: pmo }); pml = ` 거기까지 ${ymText(pmo, today)} 데이터로 넣었어요.`; }
+      catch (e) { toast(e.message, 6000); }
+    }
+    toast((v === "unsolved" ? (retry ? `멈춰 두었어요. 다음에 ${cur.round}차를 이어서 매기세요.` : `안 푼 ${b}문항을 기록했어요. 다음에 이어서 채점하세요.`) : "멈춰 두었어요. 이어서 채점할 수 있어요.") + pml, pml ? 5000 : undefined);
     return true;
   }
   leaveGuard = askClose;
@@ -2229,7 +2351,9 @@ viewGrade = async function (code, sid, extra) {
         <tr style="font-weight:800"><td>최종</td><td></td><td>${d.summary.total}</td>${sm(d.summary)}${PM ? `<td>${fmtPts(sNow.got)}</td>` : ""}<td></td></tr></table>` : ""}
       ${PM ? scoreTable(PM, d) : ""}
       <div class="row gmonth" style="margin-top:8px"><span class="sub small" title="보고서에 이 달의 학습으로 들어가요(채점한 날과 따로)">넣은 달</span>
-        ${(R.length ? R : [last]).map((r) => `<span class="tag ${r.month ? "mo" : ""}">${R.length > 1 ? r.round + "차 " : ""}${r.month ? esc(ymText(r.month, today)) + " 데이터" : "안 정함"}</span>
+        ${(R.length ? R : [last]).map((r) => `${(r.parts || []).map((x) => `<span class="tag mo part" title="아이가 덜 풀어 멈출 때 거기까지 매긴 ${x.n}문항을 이 달로 넣었어요(「거기까지 기록」)">${R.length > 1 ? r.round + "차 " : ""}거기까지 ${x.n}문항 ${esc(ymText(x.month, today))}</span>
+          ${d.part_ok ? `<button class="btn ghost small" data-setpm="${r.round}:${x.month}">바꾸기</button>` : ""}`).join(" ")}
+          <span class="tag ${r.month ? "mo" : ""}">${R.length > 1 ? r.round + "차 " : ""}${(r.parts || []).length ? "나머지 " : ""}${r.month ? esc(ymText(r.month, today)) + " 데이터" : "안 정함"}</span>
           ${d.months_ok ? `<button class="btn ghost small" data-setmo="${r.round}">${r.month ? "바꾸기" : "정하기"}</button>` : ""}`).join(" ")}
         ${d.months_ok ? `<a class="small" href="#/tt/gradedata">채점 데이터 정리</a>` : `<span class="sub small">(DB 준비 뒤에 정할 수 있어요)</span>`}</div>
       <div class="row" style="margin-top:12px">
@@ -2264,6 +2388,19 @@ viewGrade = async function (code, sid, extra) {
     try {
       const r = await api(`gradings/${g.id}/month`, { round: rd, month: mo });
       undoToast(mo ? `${R.length > 1 ? rd + "차를 " : ""}${ymText(mo, today)} 데이터로 넣었어요` : "정한 달을 지웠어요", r.events || []);
+      route();
+    } catch (e) { toast(e.message, 5000); }
+  }));
+  // 「거기까지 기록」한 몫의 달 바꾸기 · 지우기(지우면 그 차의 달을 따름)
+  $$("[data-setpm]").forEach((b) => (b.onclick = async () => {
+    const [rd, from] = [+b.dataset.setpm.split(":")[0], b.dataset.setpm.split(":")[1]];
+    const pt = ((R.find((x) => x.round === rd) || {}).parts || []).find((x) => x.month === from) || { n: 0 };
+    const mo = await pickMonth({ head: `${R.length > 1 ? `${rd}차 ` : ""}거기까지 매긴 ${pt.n}문항을 몇 월 데이터로 넣을까요?`, sub: `${esc(d.student.name)} · ${esc(d.print.title)}`,
+      note: "아이가 덜 풀어 멈출 때 거기까지 매긴 몫이에요. 지우면 그 차의 달(나머지와 같은 달)을 따라요.", current: from, later: false, clear: true });
+    if (mo === null || mo === from) return;
+    try {
+      const r = await api(`gradings/${g.id}/partmonth`, { round: rd, month: mo, from });
+      undoToast(mo ? `거기까지 매긴 몫을 ${ymText(mo, today)} 데이터로 바꿨어요` : "거기까지 기록을 지웠어요 — 그 차의 달을 따라요", r.events || []);
       route();
     } catch (e) { toast(e.message, 5000); }
   }));
@@ -2339,7 +2476,7 @@ async function viewGradeData() {
       <td><a href="#/tt/grade/${r.code}/${r.student.id}${attOf(r)}/done" title="채점 결과 보기">${esc(r.title)}</a> <span class="code sub small">${esc(r.code_fmt)}</span> ${attTag(r.attempt, r.n_attempts)}</td>
       <td class="nowrap">${r.round}차${r.kind === "retry" ? ` <span class="sub small">다시 풀기</span>` : ""}</td>
       <td class="sub small nowrap">${r.first ? dayRange(r.first, r.last) : "-"}</td><td>${sumText(r.summary)}</td>
-      <td class="nowrap">${r.month ? `<span class="tag mo">${esc(ymText(r.month, today))}</span>` : `<span class="muted small">안 정함</span>${r.guess ? ` <span class="sub small">(채점 ${esc(ymText(r.guess, today))})</span>` : ""}`}</td></tr>`;
+      <td class="nowrap">${(r.parts || []).map((x) => `<span class="tag mo part" title="거기까지 기록 — 아이가 덜 풀어 멈출 때 매긴 ${x.n}문항">거기까지 ${x.n} · ${esc(ymText(x.month, today))}</span> `).join("")}${r.month ? `<span class="tag mo">${(r.parts || []).length ? "나머지 " : ""}${esc(ymText(r.month, today))}</span>` : `<span class="muted small">${(r.parts || []).length ? "나머지 " : ""}안 정함</span>${r.guess ? ` <span class="sub small">(채점 ${esc(ymText(r.guess, today))})</span>` : ""}`}</td></tr>`;
   const drawList = () => {
     const box = $("#gdList");
     const all = st.rows.length > 0 && st.rows.every((r) => st.sel.has(r.key));
@@ -4237,7 +4374,7 @@ const EV = {
   grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", reattempt_start: "재응시 시작", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
   print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
-  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
+  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", part_month: "거기까지 기록", grading_split: "나눠 이어 채점", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
   book_add: "교재 등록", book_edit: "교재 고침", book_assign: "교재 붙임", book_unassign: "교재 뺌", book_delete: "교재 지움", book_log: "교재 기록", student_month: "재원 · 원비", fee_plan: "원비표", attendance: "결석부", book_import: "교재 분석 넣음", book_mark: "교재 채점", question: "물어볼 것", export_book: "교재 분석 맡기기",
 };
 function evDetail(e) {
@@ -4249,6 +4386,8 @@ function evDetail(e) {
     case "grading_resume": return `이전 상태: ${(STATUS[d.was] || [d.was])[0]}`;
     case "grading_pass": return `${d.kind === "retry" ? `${d.round}차에서 안 매긴 ${d.n}문항 뺌` : `남은 ${d.n}문항 넘어감`} · ${(STATUS[d.status] || [d.status || ""])[0]}${d.undone_by ? " · 되돌림" : ""}`;
     case "grading_unpass": return `${d.n || 0}문항 되돌림 · 넘기기 전 상태로`;
+    case "part_month": return d.undo_of ? `<b>되돌림</b> · 거기까지 기록한 달을 전으로` : `${d.round || 1}차 거기까지 → ${d.month ? ymText(d.month, today) + " 데이터" : "기록 지움(차의 달을 따름)"}${d.undone_by ? " · 되돌림" : ""}`;
+    case "grading_split": return `${d.round || 1}차 남은 ${d.left || 0}문항은 마저 · 넘긴 몫의 틀린 ${d.targets || 0}문항은 ${(d.round || 1) + 1}차로 함께`;
     case "item_unpass": return d.undo_of ? `<b>되돌림</b> · ${(d.seqs || []).length || d.n || 0}문항 다시 넘어감` : `${(d.seqs || []).length || d.n || 0}문항 넘어감 → 안 매김${d.undone_by ? " · 되돌림" : ""}`;
     case "round_month": {
       const what = d.table === "multi" ? `채점 데이터 ${(d.rows || []).length}개` : `${esc(d.name || "")} · ${esc(d.title || "")} ${d.round || ""}차`;
@@ -4318,7 +4457,7 @@ async function viewLog() {
     $("#lt").innerHTML = list.length ? `<table class="t"><tr><th>때</th><th>무엇</th><th>학생</th><th>프린트</th><th>내용</th><th></th></tr>${list.map((e) => `<tr${e.detail && e.detail.undone_by ? ` style="opacity:.55"` : ""}>
       <td class="sub small" style="white-space:nowrap">${shortWhen(e.at)}</td><td><b>${esc(EV[e.kind] || e.kind)}</b></td><td>${esc(e.student || "")}</td>
       <td class="small">${e.code ? `<a href="#/tt/print/${e.code}">${esc(e.title || "")}</a>` : ""}</td><td class="small sub">${evDetail(e)}</td>
-      <td>${e.detail && (e.detail.table || e.kind === "grading_pass" || (e.kind === "item_unpass" && !e.detail.undo_of)) ? (e.detail.undone_by ? `<span class="tag">되돌림</span>` : `<button class="btn ghost small nowrap" data-undo="${e.id}" title="이 입력 전으로 되돌려요">되돌리기</button>`) : ""}</td></tr>`).join("")}</table>` : `<div class="empty">없어요</div>`;
+      <td>${e.detail && (e.detail.table || e.kind === "grading_pass" || (["item_unpass", "part_month"].includes(e.kind) && !e.detail.undo_of)) ? (e.detail.undone_by ? `<span class="tag">되돌림</span>` : `<button class="btn ghost small nowrap" data-undo="${e.id}" title="이 입력 전으로 되돌려요">되돌리기</button>`) : ""}</td></tr>`).join("")}</table>` : `<div class="empty">없어요</div>`;
     $$("[data-undo]", $("#lt")).forEach((b) => (b.onclick = async () => {
       b.disabled = true;
       try { await api("undo", { events: [+b.dataset.undo] }); toast("되돌렸어요"); route(); } catch (e) { toast(e.message, 6000); b.disabled = false; }

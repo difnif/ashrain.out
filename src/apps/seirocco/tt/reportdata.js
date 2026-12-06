@@ -2,8 +2,8 @@
 // 표: tt_ext_reports(외부 보고서) · tt_reports(보고서) — supabase/2026-12_tt_reports.sql. 없으면 알려 주고 할 수 있는 것만 한다.
 import { T, all, must, put, get, uid, remove } from "./sb";
 import { itemsOf, marksOf, sessionsOf, scanList, bookOf, roundMonthsOf } from "./backend";
-import { roundMarks, gradedDays, localDay, nowIso, newCode } from "./logic";
-import { parseExtText, summarize, keepRounds, itemStates, monthPlan, monthLine, pickCandidates, sameSheet } from "./reportcore";
+import { roundMarks, gradedDays, localDay, nowIso, newCode, partMonths } from "./logic";
+import { parseExtText, summarize, itemStates, monthPlan, monthLine, pickCandidates, sameSheet } from "./reportcore";
 import { mergeRules } from "./commentgen";
 import { trendFor } from "./tests";
 import { ownMonth } from "./reportcore";
@@ -144,14 +144,25 @@ export async function sources(sid, from, to) {
   for (const gid of gids) {
     const g = gs.find((x) => x.id === gid), p = pm.get(g.print_id);
     const ms = marks.filter((m) => m.grading_id === gid), ss = sessions.filter((s) => s.grading_id === gid);
-    const rm = roundMarks(ms, ss);
+    const rm = roundMarks(ms, ss), pmr = partMonths(ms, ss);
     for (const d of gradedDays(ms, ss)) {
-      const month = months.get(`${gid}:${d.round}`)?.month || null;
-      if (!inMonths(month, from, to) && (d.last < lo || d.first > hi)) continue;
-      const n = rm.get(d.round)?.size || 0;
-      if (!n) continue;
-      rounds.push({ key: `${gid}:${d.round}`, gid, round: d.round, first: d.first, last: d.last, n, title: p.title + ((g.attempt || 1) > 1 ? ` (${g.attempt}차 응시)` : ""), attempt: g.attempt || 1, code: p.code, kind: p.kind,
-        status: g.status, month, on: month ? inMonths(month, from, to) : inside(d.last, from, to) });
+      const rmo = months.get(`${gid}:${d.round}`)?.month || null;
+      // 「거기까지 기록」한 몫(회차 달)은 따로 한 줄 — 「채점id:차@달」. 나머지는 그 차의 달 — 「채점id:차」
+      const pr = pmr.get(d.round) || new Map(), units = new Map();
+      for (const [seq, x] of rm.get(d.round) || new Map()) {
+        const pmo = pr.get(seq) || null, k = pmo ? `${gid}:${d.round}@${pmo}` : `${gid}:${d.round}`;
+        if (!units.has(k)) units.set(k, { key: k, month: pmo || rmo, part: !!pmo, days: [] });
+        const u = units.get(k); u.days.push(localDay(x.at));
+      }
+      const whole = units.size === 1 && !units.values().next().value.part;
+      for (const u of [...units.values()].sort((a, b) => a.part === b.part ? String(a.month).localeCompare(String(b.month)) : a.part ? -1 : 1)) {
+        const ds = u.days.filter(Boolean).sort(), first = whole ? d.first : ds[0] || d.first, last = whole ? d.last : ds[ds.length - 1] || d.last;
+        if (!inMonths(u.month, from, to) && (last < lo || first > hi)) continue;
+        const n = u.days.length;
+        if (!n) continue;
+        rounds.push({ key: u.key, gid, round: d.round, part: u.part, first, last, n, title: p.title + ((g.attempt || 1) > 1 ? ` (${g.attempt}차 응시)` : ""), attempt: g.attempt || 1, code: p.code, kind: p.kind,
+          status: g.status, month: u.month, on: u.month ? inMonths(u.month, from, to) : inside(last, from, to) });
+      }
     }
   }
   rounds.sort((a, b) => a.last.localeCompare(b.last) || a.round - b.round);
@@ -204,12 +215,12 @@ export async function monthHistory(sid, months, skipId = null) {
   for (const g of gs) {
     const p = pm.get(g.print_id);
     if (!p || bookOf(p) || !mBy.has(g.id) || sheets.some((x) => sameSheet(x.name, p.title))) continue;
-    const rm = roundMarks(mBy.get(g.id), sBy.get(g.id) || []);
+    const rm = roundMarks(mBy.get(g.id), sBy.get(g.id) || []), pmr = partMonths(mBy.get(g.id), sBy.get(g.id) || []);
     const seen = new Set();
     for (const r of [...rm.keys()].sort((a, b) => a - b)) for (const [seq, x] of rm.get(r)) {
       if (seen.has(seq)) continue;
       seen.add(seq);
-      add(rms.get(`${g.id}:${r}`)?.month || String(localDay(x.at) || "").slice(0, 7), 1);
+      add(pmr.get(r)?.get(seq) || rms.get(`${g.id}:${r}`)?.month || String(localDay(x.at) || "").slice(0, 7), 1);
     }
   }
   const bm = await bq(() => T("tt_book_marks").select("print_id,item_id,round,day,report_day").eq("student_id", sid).gte("day", need[0] + "-01").lte("day", need[need.length - 1] + "-31"));
@@ -236,7 +247,7 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
   const extAll = (await extList(sid)) || [];
   const ext = extAll.filter((e) => (picks.ext || []).includes(e.id));
   const chosen = new Set(picks.rounds || []);
-  const gids = [...new Set([...chosen].map((k) => Number(k.split(":")[0])))];
+  const gids = [...new Set([...chosen].map((k) => Number(k.split(":")[0])))].filter(Number.isInteger);
   const gs = gids.length ? must(await T("tt_gradings").select("id,print_id,student_id").in("id", gids)) : [];
   const prints = gs.length ? must(await T("tt_prints").select("id,code,title,sub,level,options,kind,pages,files").in("id", [...new Set(gs.map((g) => g.print_id))])) : [];
   const pm = new Map(prints.map((p) => [p.id, p]));
@@ -246,12 +257,17 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
   for (const g of gs) {
     const p = pm.get(g.print_id);
     if (!itemCache.has(p.id)) itemCache.set(p.id, await itemsOf(p.id));
-    const rm = roundMarks(marks.filter((m) => m.grading_id === g.id), sessions.filter((s) => s.grading_id === g.id));
+    const gms = marks.filter((m) => m.grading_id === g.id), gss = sessions.filter((s) => s.grading_id === g.id);
+    const rm = roundMarks(gms, gss), pmr = partMonths(gms, gss);
     const byRound = new Map();
-    for (const [r, m] of keepRounds(rm, g.id, chosen)) {
-      const mm = new Map();
-      for (const [seq, x] of m) mm.set(seq, { result: x.result, taught: !!x.taught, starred: !!x.starred, day: localDay(x.at) });
-      byRound.set(r, mm);
+    for (const [r, m] of rm) {             // 고른 것만 — 차(「채점id:차」) 또는 거기까지 기록한 몫(「채점id:차@달」)
+      const mm = new Map(), pr = pmr.get(r) || new Map(), rmo = rmonths.get(`${g.id}:${r}`)?.month || null;
+      for (const [seq, x] of m) {
+        const pmo = pr.get(seq) || null;
+        if (!chosen.has(pmo ? `${g.id}:${r}@${pmo}` : `${g.id}:${r}`)) continue;
+        mm.set(seq, { result: x.result, taught: !!x.taught, starred: !!x.starred, day: localDay(x.at), month: pmo || rmo });
+      }
+      if (mm.size) byRound.set(r, mm);
     }
     // 매쓰플랫에서도 채점해 외부 보고서에 이미 들어간 프린트 — 학습량에서는 뺀다
     const dup = ext.some((e) => (e.sheets || []).some((x) => sameSheet(x.name, p.title)));
@@ -306,7 +322,7 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
   const rows = [];
   for (const e of ext) rows.push({ day: (e.month ? e.month + "-15" : e.period_end), src: "ext", n: e.totals?.n_items || 0 });   // 외부 보고서는 한 달 몫
   for (const g of G) if (!g.dup) for (const s of itemStates(g)) {
-    const mo = s.first ? g.months.get(s.firstRound) : null;
+    const mo = s.first ? s.firstMonth || g.months.get(s.firstRound) : null;
     if (s.first && (mo || s.firstDay)) rows.push({ day: mo ? mo + "-15" : s.firstDay, src: "prints", n: 1 });
   }
   for (const b of books) for (const it of b.items) if (it.first) rows.push({ day: it.day, src: "books", n: 1 });

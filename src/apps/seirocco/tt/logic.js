@@ -87,6 +87,31 @@ export function roundMarks(marks, sessions) {
   }
   return out;
 }
+// 「거기까지 기록」(supabase/2026-12_tt_split_months.sql) — 회차(tt_sessions.month)마다 넣은 달. 차마다 문항이 어느 회차 몫인지:
+// 그 차에서 처음 '안 풂' · '넘어감'이 아닌 결과를 매긴 회차(없으면 처음 매긴 회차). 그 회차에 달이 있으면 그 달, 없으면 null(= 그 차의 달)
+// → Map(round → Map(seq → month | null))
+export function partMonths(marks, sessions) {
+  const sm = new Map((sessions || []).map((x) => [x.no, x.month || null]));
+  const rs = roundOfSession(sessions || []);
+  const out = new Map(), real = new Set();
+  for (const m of [...effectiveMarks(marks, sessions || [])].sort((a, b) => a.id - b.id)) {
+    const r = rs.get(m.session_no) || 1, k = r + ":" + m.seq, ok = !["U", "P"].includes(m.result);
+    if (!out.has(r)) out.set(r, new Map());
+    const o = out.get(r);
+    if (!o.has(m.seq) || (ok && !real.has(k))) { o.set(m.seq, sm.get(m.session_no) || null); if (ok) real.add(k); }
+  }
+  return out;
+}
+// 차마다 회차 달로 넣은 몫 — [{round, month, n}] (회차 달이 있는 것만, 달마다 하나)
+export function partsOf(marks, sessions) {
+  const out = [];
+  for (const [r, m] of partMonths(marks, sessions)) {
+    const c = new Map();
+    for (const mo of m.values()) if (mo) c.set(mo, (c.get(mo) || 0) + 1);
+    for (const [mo, n] of [...c].sort()) out.push({ round: r, month: mo, n });
+  }
+  return out.sort((a, b) => a.round - b.round || a.month.localeCompare(b.month));
+}
 export function roundsInfo(sessions, marks, seqs) {
   const rm = roundMarks(marks, sessions);
   const out = new Map();

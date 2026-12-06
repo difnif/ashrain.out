@@ -135,7 +135,7 @@ export function itemStates(g) {
     return { ...it, gid: g.id, first: first ? first.m.result : null, firstRound: first ? first.round : null,
       final: last ? last.m.result : null, finalRound: last ? last.round : null, taught: per.some((x) => x.m.taught),
       starred: per.some((x) => x.m.starred), firstStarred: !!(first && first.m.starred),
-      everX: per.some((x) => x.m.result === "X"), firstDay: first ? first.m.day || null : null };
+      everX: per.some((x) => x.m.result === "X"), firstDay: first ? first.m.day || null : null, firstMonth: first ? first.m.month || null : null };
   });
 }
 
