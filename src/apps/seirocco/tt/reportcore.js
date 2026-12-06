@@ -126,16 +126,19 @@ const typeKey = (s) => String(s || "").replace(/\s+/g, " ").replace(/^[\d.\s·\-
 // 프린트 채점 한 건 → 문항마다 차별 결과
 // g = {id, print:{title, code, kind}, items:[{seq,label,tag,topic,rate,hash,png,page,bbox}], byRound: Map(round → Map(seq → {result, taught, starred, at}))}
 // taught = 풀어 줌(맞음으로 셈), starred = 별표(몰라서 스스로 별표 친 문제 — 틀림으로 셈). firstStarred = 처음 풀 때 별표
+// 넘어감(푼 데까지만 채점하고 다음 번에 풀 문제로 넘김)은 결과가 아니라 빼고 본다 — 넘어갔다가 2차에 처음 풀어 맞히면 「처음에 맞힘」.
+// 안 풂(실수로 안 풀고 넘어감)은 틀림으로 센다(first · final 을 "X"로, firstU · finalU 로 따로 앎). n_graded = 넘어감을 빼고 매긴 횟수
 export function itemStates(g) {
   const rounds = [...g.byRound.keys()].sort((a, b) => a - b);
+  const R = (m) => (m.result === "U" ? "X" : m.result);
   return g.items.map((it) => {
-    const per = rounds.map((r) => ({ round: r, m: g.byRound.get(r)?.get(it.seq) || null })).filter((x) => x.m);
+    const per = rounds.map((r) => ({ round: r, m: g.byRound.get(r)?.get(it.seq) || null })).filter((x) => x.m && x.m.result !== "P");
     const first = per.length ? per[0] : null;
     const last = per.length ? per[per.length - 1] : null;
-    return { ...it, gid: g.id, first: first ? first.m.result : null, firstRound: first ? first.round : null,
-      final: last ? last.m.result : null, finalRound: last ? last.round : null, taught: per.some((x) => x.m.taught),
+    return { ...it, gid: g.id, first: first ? R(first.m) : null, firstRound: first ? first.round : null, firstU: !!(first && first.m.result === "U"),
+      final: last ? R(last.m) : null, finalRound: last ? last.round : null, finalU: !!(last && last.m.result === "U"), n_graded: per.length, taught: per.some((x) => x.m.taught),
       starred: per.some((x) => x.m.starred), firstStarred: !!(first && first.m.starred),
-      everX: per.some((x) => x.m.result === "X"), firstDay: first ? first.m.day || null : null };
+      everX: per.some((x) => x.m.result === "X" || x.m.result === "U"), firstDay: first ? first.m.day || null : null };
   });
 }
 
@@ -312,6 +315,7 @@ export function normBox(bbox, pad = 0.012) {
 }
 function scoreState(s, repeatN) {
   if (s.first === "X" && s.final === "O") return { reason: "fixed", score: 6 };
+  if (s.finalU) return null;                    // 안 푼 문항은 종이에 풀이가 없어 발췌하지 않음
   if (s.final === "X") return { reason: repeatN >= 1 ? "repeat" : "still", score: 5 + (repeatN >= 1 ? 2 : 0) };
   if (s.taught) return { reason: "taught", score: 2 };
   if (s.first === "O") return { reason: "praise", score: 1 };

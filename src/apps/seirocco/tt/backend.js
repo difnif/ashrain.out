@@ -332,7 +332,7 @@ export async function gradingDetail(gid) {
     it.repeat = it.wrong_before + (it.rounds.some((x) => x.result === "X") ? 1 : 0) >= 2;
   }
   const last = sessions[sessions.length - 1] || {};
-  // 마지막 넘어가기(푼 만큼만) — 그 뒤 다시 열지 않았으면 결과 화면에서 되돌릴 수 있음
+  // 마지막 넘어가기(푼 데까지만 채점 완료) — 그 뒤 다시 열지 않았으면 결과 화면에서 되돌릴 수 있음
   const pe = must(await T("tt_events").select("id,at,detail").eq("kind", "grading_pass").eq("print_id", g.print_id).eq("student_id", g.student_id)
     .order("id", { ascending: false }).limit(1))[0];
   const pd = (pe && pe.detail) || {};
@@ -361,7 +361,7 @@ export async function gradingDetail(gid) {
     mark_cols: { taught: taughtCol, starred: starCol },          // 풀어 줌 · 별표 칸이 DB에 있는지(없으면 그 단추는 안내만)
     cur: { round: last.round || 1, kind: last.kind || "solve", targets: last.targets || null, no: last.no || 1 },
     summary: summarize(items), scans,
-    retry_candidates: items.filter((i) => ["X", "U"].includes(i.mark?.result)).map((i) => i.seq),
+    retry_candidates: items.filter((i) => ["X", "U", "P"].includes(i.mark?.result)).map((i) => i.seq),      // 넘어간 문항도 다음 차에 풀 문제
     ...(pm ? { scoring: { max: pm.max, est: pm.est, ok: ptsCol }, score: sc.score, score1: sc.score1 } : {}),
   };
 }
@@ -1910,7 +1910,7 @@ export async function api(path, body) {
     if (post && r && r.result !== "deleted") await pruneRoundMonths(Number(m[1]));
     return r;
   }
-  // 푼 만큼만 매기고 넘어가기(패스) — 남은 문항을 넘어감(1차) · 이번 차에서 뺌(2차부터)으로 두고 끝냄 (supabase/2026-11_tt_pass.sql)
+  // 푼 데까지만 채점 완료(넘어가기 · 패스) — 남은 문항은 다음 차에 풀 문제 — 남은 문항을 넘어감(1차) · 이번 차에서 뺌(2차부터)으로 두고 끝냄 (supabase/2026-11_tt_pass.sql)
   if ((m = /^gradings\/(\d+)\/pass$/.exec(p)) && post) {
     const seqs = [...new Set((body.seqs || []).map(Number).filter(Number.isInteger))];
     if (!seqs.length) throw new Error("넘길 문항이 없어요");

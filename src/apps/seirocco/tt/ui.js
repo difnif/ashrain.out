@@ -326,7 +326,7 @@ const statusTag = (s) => { const [t, c] = STATUS[s] || [s, ""]; return `<span cl
 const sumText = (s) => !s ? "" : `<span class="tag o">O ${s.O}</span> <span class="tag x">X ${s.X}</span>` +
   (s.T ? ` <span class="tag taught" title="O 가운데 선생님이 풀어 준 문제(번호에 박스)">풀어 줌 ${s.T}</span>` : "") +
   (s.S ? ` <span class="tag star" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${s.S}</span>` : "") +
-  (s.U ? ` <span class="tag u">안 풂 ${s.U}</span>` : "") + (s.P ? ` <span class="tag pass" title="푼 만큼만 매기고 넘긴 문항">넘어감 ${s.P}</span>` : "") + (s.none ? ` <span class="tag">남음 ${s.none}</span>` : "");
+  (s.U ? ` <span class="tag u">안 풂 ${s.U}</span>` : "") + (s.P ? ` <span class="tag pass" title="푼 데까지만 채점하고 다음 번에 풀 문제로 넘긴 문항(다음 차에 들어감)">넘어감 ${s.P}</span>` : "") + (s.none ? ` <span class="tag">남음 ${s.none}</span>` : "");
 // 배점 점수(모의고사 · 시험) 딱지 — 1차 점수, 다시 풀어 달라졌으면 「1차 → 지금」
 const scoreTag = (g) => {
   if (!g || !g.score) return "";
@@ -1192,7 +1192,13 @@ async function gradeRun(p, sid, extra) {
   // 다 끝난 차를 다시 연 것(남은 문항 없음)이면 「N차 채점 수정」, 앞 차를 고쳐 남은 문항이 생겨 이어서 매기는 것이면 「N차 채점」
   const fixingLast = reopened && blanks() === 0;
   const marked = () => d.items.filter((it) => it.mark && it.mark.result && it.mark.session_no === sessNo).length;
-  const visible = () => d.items.map((it, i) => i).filter((i) => isTarget(d.items[i]) || showAll);
+  // 다시 풀기 차: 지난 차에 넘어간 문항(이번에 처음 푸는 문항)을 앞에 — 넘어간 문제부터 매기고 틀린 문제를 고친 것은 그다음
+  const passedBefore = (it) => { const pr = (it.rounds || []).filter((x) => x.round < cur.round); return pr.length > 0 && pr[pr.length - 1].result === "P"; };
+  const visible = () => {
+    const v = d.items.map((it, i) => i).filter((i) => isTarget(d.items[i]) || showAll);
+    return retry && !past() ? [...v.filter((i) => tset.has(d.items[i].seq) && passedBefore(d.items[i])), ...v.filter((i) => !(tset.has(d.items[i].seq) && passedBefore(d.items[i])))] : v;
+  };
+  const firstTodo = () => { const k = visible().find((i) => isTodo(d.items[i])); return k === undefined ? -1 : k; };      // 보이는 차례로 처음 할 일
 
   view.innerHTML = `
     <div class="stickybar"><div class="card" style="margin:0">
@@ -1208,7 +1214,7 @@ async function gradeRun(p, sid, extra) {
           <a class="btn ghost small" href="#/tt/grade/${p.code}/pick">다른 학생</a>
           ${d.latest !== false && (d.sessions.length > 1 || d.items.some((it) => it.mark && it.mark.result)) ? `<button class="btn ghost small" id="reattG" title="같은 프린트를 처음부터 다시 푼 것을 새 응시로 — 이 응시는 지금 상태 그대로 남아요(채점 완료로 만들지 않음)">재응시</button>` : ""}
           <button class="btn ghost small warn-t" id="cancelG" title="이번에 연 채점을 없던 일로 — 이어서 채점할 것에 남지 않아요">채점 취소</button>
-          <button class="btn ghost" id="passG" hidden title="아이가 푼 만큼만 매기고, 남은 문항은 넘어감으로 두고 끝내요(다시 풀기 · 오답 · 정답률에 넣지 않음)">푼 만큼만 · 넘어가기</button>
+          <button class="btn ghost" id="passG" hidden title="아이가 푼 데까지만 매기고 이번 차를 끝내요 — 남은 문항은 다음 차에 풀 문제로 넘겨요(틀림으로 세지 않음)">푼 데까지만 채점 완료</button>
           <button class="btn" id="finish">채점 완료</button></div>
       </div>
       ${retry ? `<div class="row rbtns" id="roundBtns"></div>` : ""}
@@ -1277,7 +1283,7 @@ async function gradeRun(p, sid, extra) {
     edRound = r;
     drawBar();
     drawItems();
-    const todo = d.items.findIndex(isTodo);
+    const todo = firstTodo();
     setFocus(!past() && todo >= 0 ? todo : Math.max(0, d.items.findIndex(isTarget)));
   }
 
@@ -1325,7 +1331,7 @@ async function gradeRun(p, sid, extra) {
     } else {
       fl = `${jchip("O", "o", "O", s.O)}${chipT(s.T)}${jchip("X", "x", "X", s.X)}${chipS(s.S)}${jchip("U", "u", "안 풂", s.U)}${s.P ? jchip("P", "p", "넘어감", s.P) : ""}${jchip("N", "", "남음", s.none, "아직 안 매긴 문제")}`;
       html = `${scoreHtml()}${fl}
-        <span class="sub small">/ ${s.total}문항 · ${s.O + s.X ? Math.round((100 * s.O) / (s.O + s.X)) + "% 정답 (푼 것 기준)" : ""}</span>
+        <span class="sub small">/ ${s.total}문항 · ${s.O + s.X + (s.U || 0) ? Math.round((100 * s.O) / (s.O + s.X + (s.U || 0))) + `% 정답${s.U ? " (안 풂은 틀림으로)" : ""}` : ""}</span>
         ${d.items.some((it) => it.repeat) ? `<span class="tag rep">반복 오답 ${d.items.filter((it) => it.repeat).length}</span>` : ""}`;
     }
     $("#gsum").innerHTML = html;
@@ -1375,9 +1381,10 @@ async function gradeRun(p, sid, extra) {
       it.choice ? `<span class="tag">객관식</span>` : `<span class="tag">${esc(p.label || "서답형")}</span>`,
       it.repeat ? `<span class="tag rep">반복 오답</span>` : it.wrong_before ? `<span class="tag prev">전에 ${it.wrong_before}번 틀림</span>` : "",
       hist, nextLeft,
+      retry && !past() && tset.has(it.seq) && passedBefore(it) ? `<span class="tag first" title="지난번에 넘어간 문항 — 이번에 처음 풀어요">처음 풂</span>` : "",
       !retry && !reopened && prevSess && lastSess && lastSess < sessNo && r === "U" ? `<span class="tag u">지난번 안 풂</span>` : "",
       !retry && prevSess && lastSess === sessNo ? `<span class="tag ses">이번 회차</span>` : "",
-      r === "P" ? `<span class="tag pass" title="푼 만큼만 매기고 넘긴 문항 — O · X로 매기면 바뀌어요">넘어감</span>` : "",
+      r === "P" ? `<span class="tag pass" title="푼 데까지만 채점하고 다음 번에 풀 문제로 넘긴 문항 — 다음 차에 들어가요(여기서 O · X로 매겨도 돼요)">넘어감</span>` : "",
     ].join("");
     const sl = splitLabel(it.label);
     const dw = !cont && drawOf(it);
@@ -1795,8 +1802,8 @@ async function gradeRun(p, sid, extra) {
     it.rounds = (it.rounds || []).filter((x) => x.round !== cur.round).concat([{ round: cur.round, result: R0, answer: ans, taught: tg, starred: sr, ...SD }]).sort((a, b) => a.round - b.round);
     sumLocal();
     drawItems();
-    const next = d.items.findIndex((x, k) => k > i && isTodo(x));
-    if (opt.stay) setFocus(i, false); else setFocus(next >= 0 ? next : Math.min(i + 1, d.items.length - 1));
+    const vo = visible(), at = vo.indexOf(i), nx = vo.slice(at + 1).find((k) => isTodo(d.items[k]));
+    if (opt.stay) setFocus(i, false); else setFocus(nx ?? vo[at + 1] ?? i);
     queue.push({ seq: it.seq, result, answer: ans, mode });
     if (keep) queue.push({ pts: cur.round, seq: it.seq, ...keep });
     flushMarks();
@@ -1949,21 +1956,20 @@ async function gradeRun(p, sid, extra) {
     }
     const v = retry
       ? await modal(`<h2>${cur.round}차에서 아직 안 매긴 문항이 ${b}개 있어요</h2>
-        <p>고른 대로 기록해 두고, 다음에 이 코드로 다시 열면 <b>${cur.round}차를 이어서</b> 매길 수 있어요.</p>
-        <ul class="sub small"><li><b>아이가 덜 풀었어요</b> → 남은 ${b}문항은 ${cur.round - 1}차 결과 그대로 두고 멈춰요.</li>
-        <li><b>제가 채점을 덜 했어요</b> → 남은 문항은 비워 둔 채로 멈춰요.</li>
-        <li><b>푼 만큼만 · 넘어가기</b> → 남은 ${b}문항은 ${cur.round}차에서 빼고(${cur.round - 1}차 결과가 최종) ${cur.round}차를 끝내요.</li>
-        <li><b>안 푼 채로 채점 완료</b> → 아이가 실수로 안 풀고 넘어간 문항이에요. 남은 ${b}문항을 ${cur.round}차 '안 풂'(틀림으로 셈)으로 두고 ${cur.round}차를 끝내요.</li></ul>`,
-        [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "푼 만큼만 · 넘어가기", value: "pass", cls: "ghost" }, { label: "아이가 덜 풀었어요", value: "unsolved", cls: "warn" },
-          { label: "안 푼 채로 채점 완료", value: "u_done" }])
+        <p>어떤 상황인가요?</p>
+        <ul class="sub small"><li><b>푼 데까지만 채점 완료</b> → 아이가 여기까지만 풀었어요(문항이 많거나 수업 진행상). 남은 ${b}문항은 ${cur.round + 1}차에 풀 문제로 넘기고 ${cur.round}차를 끝내요 — 틀림으로 세지 않아요.</li>
+        <li><b>안 푼 채로 채점 완료</b> → 아이가 실수로 안 풀고 넘어간 문항이에요. 남은 ${b}문항을 ${cur.round}차 '안 풂'(틀림으로 셈)으로 두고 ${cur.round}차를 끝내요.</li>
+        <li><b>제가 채점을 덜 했어요</b> → 남은 문항은 비워 둔 채로 멈춰요. 다시 열면 ${cur.round}차를 이어서 매겨요.</li></ul>`,
+        [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "안 푼 채로 채점 완료", value: "u_done", cls: "warn" },
+          { label: "푼 데까지만 채점 완료", value: "pass" }])
       : await modal(`<h2>아직 안 매긴 문항이 ${b}개 있어요</h2>${prevSess ? `<p class="small sub">지난번 '안 풂'으로 남았는데 이번에 아직 안 매긴 문항도 포함이에요.</p>` : ""}
-        <p>어떤 상황인가요? 고른 대로 기록해 두고, 다음에 이 코드로 다시 열면 <b>이어서</b> 채점할 수 있어요.</p>
-        <ul class="sub small"><li><b>아이가 덜 풀었어요</b> → 남은 ${b}문항을 '안 풂'으로 남겨요. 나중에 풀어 오면 다음 회차로 이어서 매기고, 언제 무엇을 풀었는지 기록이 남아요.</li>
-        <li><b>제가 채점을 덜 했어요</b> → 남은 문항은 비워 둔 채로 멈춰요.</li>
-        <li><b>푼 만큼만 · 넘어가기</b> → 문항이 많거나 학습 계획상 일부만 풀게 했을 때. 남은 ${b}문항을 '넘어감'으로 두고 채점을 끝내요(다시 풀기 · 오답 · 정답률에 넣지 않음).</li>
-        <li><b>안 푼 채로 채점 완료</b> → 아이가 실수로 안 풀고 넘어간 문항이에요. 남은 ${b}문항을 '안 풂'(틀림으로 셈 — 다시 풀기 · 오답에 들어감)으로 두고 채점을 끝내요.</li></ul>`,
-        [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "푼 만큼만 · 넘어가기", value: "pass", cls: "ghost" }, { label: "아이가 덜 풀었어요", value: "unsolved", cls: "warn" },
-          { label: "안 푼 채로 채점 완료", value: "u_done" }]);
+        <p>어떤 상황인가요?</p>
+        <ul class="sub small"><li><b>푼 데까지만 채점 완료</b> → 아이가 여기까지만 풀었어요(문항이 많거나 수업 진행상). 남은 ${b}문항은 2차에 풀 문제(넘어감)로 넘기고 1차를 끝내요 — 틀림으로 세지 않아요.
+          2차 채점 때 넘어간 문항부터 보여 줘요.</li>
+        <li><b>안 푼 채로 채점 완료</b> → 아이가 실수로 안 풀고 넘어간 문항이에요. 남은 ${b}문항을 '안 풂'(틀림으로 셈 — 다시 풀기 · 오답에 들어감)으로 두고 채점을 끝내요.</li>
+        <li><b>제가 채점을 덜 했어요</b> → 남은 문항은 비워 둔 채로 멈춰요. 다시 열면 이어서 매겨요.</li></ul>`,
+        [{ label: "계속 채점하기", value: null, cls: "ghost" }, { label: "제가 채점을 덜 했어요", value: "ungraded", cls: "ghost" }, { label: "안 푼 채로 채점 완료", value: "u_done", cls: "warn" },
+          { label: "푼 데까지만 채점 완료", value: "pass" }]);
     if (!v) return false;
     if (v === "pass") return doPass(false, byButton);
     if (v === "u_done") return doUnsolvedDone(byButton);
@@ -1978,7 +1984,7 @@ async function gradeRun(p, sid, extra) {
     await flushMarks();
     if (d.grading.status === "open" && marked() === 0) await api(`gradings/${gid}/close`, { reason: blanks() === 0 ? "done" : (prevSess && prevSess.end_reason) || "ungraded", untouched: true });
   };
-  // 푼 만큼만 매기고 넘어가기 — 1차: 남은 문항(안 매김 · 지난번 안 풂)을 넘어감으로, 2차부터: 남은 다시 풀 문항을 이번 차에서 뺌. 채점은 끝남
+  // 푼 데까지만 채점 완료(넘어가기) — 1차: 남은 문항(안 매김 · 지난번 안 풂)을 넘어감으로(다음 차에 풀 문제), 2차부터: 남은 다시 풀 문항을 이번 차에서 뺌. 채점은 끝남
   // 안 푼 채로 채점 완료 — 아이가 실수로 안 풀고 넘어간 문항: 남은 문항을 이번 차 '안 풂'(틀림으로 셈)으로 매기고 「채점 완료」
   // (지난번 '안 풂'으로 남아 이번에 다시 매길 문항은 그 '안 풂' 그대로 — 매긴 것이 있으니 서버는 채점 완료로 본다)
   async function doUnsolvedDone(byButton = false) {
@@ -2004,16 +2010,16 @@ async function gradeRun(p, sid, extra) {
     if (ask) {
       const none = !retry && !d.items.some((it) => it.mark && ["O", "X"].includes(it.mark.result));
       const v = await modal(retry
-        ? `<h2>${cur.round}차를 여기까지만 매기고 끝낼까요?</h2>
-          <p>${cur.round}차에 아직 안 매긴 <b>${todo.length}문항</b>(${labs})은 ${cur.round}차에서 빼요 — ${cur.round - 1}차 결과(틀림 · 안 풂)가 그대로 최종이에요.</p>
+        ? `<h2>${cur.round}차를 푼 데까지만 매기고 끝낼까요?</h2>
+          <p>${cur.round}차에 아직 안 매긴 <b>${todo.length}문항</b>(${labs})은 ${cur.round}차에서 빼고 ${cur.round + 1}차에 풀 문제로 넘겨요 — 지금은 ${cur.round - 1}차 결과 그대로예요.</p>
           <p class="sub small">잘못 눌렀으면 알림이나 업무 기록의 「되돌리기」로 되돌려요.</p>`
-        : `<h2>푼 만큼만 매기고 넘어갈까요?</h2>
-          <p>남은 <b>${todo.length}문항</b>(${labs})을 <b>넘어감</b>으로 두고 채점을 끝내요.</p>
+        : `<h2>푼 데까지만 채점을 완료할까요?</h2>
+          <p>남은 <b>${todo.length}문항</b>(${labs})은 <b>넘어감</b> — 다음 번에 풀 문제로 넘기고 1차를 끝내요.</p>
           ${none ? `<p class="warn-t small"><b>아직 맞음 · 틀림으로 매긴 문항이 없어요</b> — 모두 넘어감이 돼요. 이번 채점을 없애려면 「채점 취소」를 쓰세요.</p>` : ""}
-          <ul class="sub small"><li>넘어간 문항은 다시 풀기(2차) · 오답 프린트 · 정답률에 넣지 않아요.</li>
-          <li>나중에 풀어 오면 결과 화면의 「1차 채점 수정」에서 O · X로 매기면 돼요.</li>
+          <ul class="sub small"><li>넘어간 문항은 틀림으로 세지 않아요. 2차 채점에 틀린 문항과 함께 들어가고, 넘어간 문항부터 보여 줘요.</li>
+          <li>2차를 다른 달 데이터로 넣으면 여기까지만 이번 달, 마저 푼 것은 다음 달로 나뉘어요.</li>
           <li>잘못 눌렀으면 알림이나 업무 기록의 「되돌리기」로 되돌려요.</li></ul>`,
-        [{ label: "그대로 있기", value: null, cls: "ghost" }, { label: "넘어가기", value: 1 }]);
+        [{ label: "그대로 있기", value: null, cls: "ghost" }, { label: "푼 데까지만 채점 완료", value: 1 }]);
       if (!v) return false;
     }
     const mo = byButton ? await askRoundMonth() : "later";
@@ -2021,7 +2027,7 @@ async function gradeRun(p, sid, extra) {
     try {
       const r = await api(`gradings/${gid}/pass`, { seqs: todo.map((it) => it.seq) });
       const ml = await saveRoundMonth(mo);
-      undoToast((retry ? `${cur.round}차에서 안 매긴 ${r.n}문항을 빼고 끝냈어요` : `남은 ${r.n}문항을 넘어감으로 두고 채점을 끝냈어요`) + ml, r.event ? [r.event] : []);
+      undoToast((retry ? `${cur.round}차를 끝냈어요 — 안 매긴 ${r.n}문항은 ${cur.round + 1}차에 풀 문제로` : `1차를 끝냈어요 — 남은 ${r.n}문항은 2차에 풀 문제(넘어감)로`) + ml, r.event ? [r.event] : []);
       return true;
     } catch (e) { toast(e.message, 6000); return false; }
   }
@@ -2110,7 +2116,7 @@ async function gradeRun(p, sid, extra) {
   }
   drawBar();
   drawItems();
-  const firstBlank = d.items.findIndex(isTodo);
+  const firstBlank = firstTodo();
   if (past()) setFocus(Math.max(0, d.items.findIndex(isTarget)), false);
   else setFocus(firstBlank >= 0 ? firstBlank : 0, firstBlank > 0);
 }
@@ -2143,7 +2149,8 @@ async function startRetry(code, sid, d, att = null) {
   const nextR = (R.length ? R[R.length - 1].round : 1) + 1;
   const cand = d.items.filter((it) => d.retry_candidates.includes(it.seq));
   const v = await modal(`<h2>${nextR}차 채점을 시작할까요?</h2>
-    <p>틀리거나 안 푼 <b>${cand.length}문항</b>만 다시 매겨요: <span class="small">${cand.map((it) => esc(nob(it))).join(", ")}</span></p>
+    <p>틀리거나 안 푼 · 넘어간 <b>${cand.length}문항</b>만 매겨요: <span class="small">${cand.map((it) => esc(nob(it))).join(", ")}</span></p>
+    ${cand.some((it) => it.mark && it.mark.result === "P") ? `<p class="sub small">넘어간 ${cand.filter((it) => it.mark && it.mark.result === "P").length}문항은 이번에 처음 풀어요 — 앞에 모아 보여 줘요.</p>` : ""}
     <p class="sub small">${nextR - 1}차까지의 결과는 그대로 남고, ${nextR}차에 매긴 결과가 최종이 돼요. 아이에게 이 문항만 모은 종이를 주려면 「오답만 출제」를 쓰세요.</p>`,
     [{ label: "그만두기", value: null, cls: "ghost" }, { label: `${nextR}차 채점 시작`, value: 1 }]);
   if (!v) return;
@@ -2234,7 +2241,7 @@ viewGrade = async function (code, sid, extra) {
       : `<a class="chip" href="#/tt/grade/${d.print.code}/${sid}${(x.attempt || 1) < aMax ? "/a" + x.attempt : ""}/done" title="${shortWhen(x.created_at)}에 시작">${x.attempt || 1}차 응시 ${x.status === "done" ? "" : statusTag(x.status)}</a>`).join("")}</div>` : ""}
     <div class="card"><div class="gsum">${scoreBig}<span class="n o">O ${d.summary.O}</span>${d.summary.T ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${d.summary.T}</span>` : ""}<span class="n x">X ${d.summary.X}</span>${d.summary.S ? `<span class="n st" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${d.summary.S}</span>` : ""}<span class="n u">안 풂 ${d.summary.U}</span>${d.summary.P ? `<span class="n p">넘어감 ${d.summary.P}</span>` : ""}${d.summary.none ? `<span class="n">남음 ${d.summary.none}</span>` : ""} ${statusTag(d.grading.status)}
       ${R.length > 1 ? `<span class="tag ses">${last.round}차까지</span>` : ""}</div>
-      ${d.summary.P ? `<p class="sub small" style="margin:6px 0 0">넘어감 ${d.summary.P}문항은 푼 만큼만 매기고 넘긴 문항이에요 — 다시 풀기 · 오답 · 정답률에 넣지 않아요. 나중에 풀어 오면 「1차 채점 수정」에서 매겨요.</p>` : ""}
+      ${d.summary.P ? `<p class="sub small" style="margin:6px 0 0">넘어감 ${d.summary.P}문항은 푼 데까지만 채점하고 다음 번에 풀 문제로 넘긴 문항이에요 — 틀림으로 세지 않고, 다음 차 채점에 들어가요(넘어간 문항부터).</p>` : ""}
       ${pz ? `<div class="row" style="margin-top:6px"><span class="sub small">${pz.kind === "retry" ? `${pz.round}차에서 ${pz.n}문항을 빼고 끝냈어요` : `${pz.n}문항을 넘어감으로 두고 끝냈어요`} (${shortWhen(pz.at)})</span>
         <button class="btn ghost small" id="unpassGo" title="넘어가기 전 상태로 되돌려요">넘어가기 되돌리기</button></div>`
         : d.summary.P ? `<div class="row" style="margin-top:6px"><button class="btn ghost small" id="unpassAll" title="잘못 넘겼으면 — 넘어감 ${d.summary.P}문항을 다시 매길 문항(안 매김)으로 돌려요. 문항 하나씩은 채점 화면의 「넘어감 풀기」로">넘어감 ${d.summary.P}문항 풀기</button></div>` : ""}
@@ -2250,7 +2257,7 @@ viewGrade = async function (code, sid, extra) {
         ${d.months_ok ? `<a class="small" href="#/tt/gradedata">채점 데이터 정리</a>` : `<span class="sub small">(DB 준비 뒤에 정할 수 있어요)</span>`}</div>
       <div class="row" style="margin-top:12px">
         ${!done ? `<a class="btn" href="#/tt/grade/${d.print.code}/${sid}${aseg}">${last.round > 1 ? last.round + "차 " : ""}이어서 채점</a>` : ""}
-        ${done && nextN ? `<button class="btn" id="retryGo" title="틀리거나 안 푼 문항만 다시 풀게 한 뒤 매겨요">${last.round + 1}차 채점 시작 — 틀린·안 푼 ${nextN}문항</button>` : ""}
+        ${done && nextN ? `<button class="btn" id="retryGo" title="틀리거나 안 푼 문항 · 넘어간 문항만 풀게 한 뒤 매겨요">${last.round + 1}차 채점 시작 — ${d.summary.P ? "넘어간·" : ""}틀린·안 푼 ${nextN}문항</button>` : ""}
         ${(R.length ? R : [last]).filter((r) => done || r.round < last.round).map((r) => `<a class="btn ghost" data-fixr="${r.round}" href="#/tt/grade/${d.print.code}/${sid}${aseg}${r.round < last.round ? "/fix" + r.round : ""}"
           title="${r.round}차에 매긴 결과를 바꿔요${r.round < last.round ? ` — 바꾸면 ${r.round + 1}차가 따라 바뀌어요` : ""}">${r.round}차 채점 수정${r.summary && r.summary.none && r.round < last.round ? ` · 남음 ${r.summary.none}` : ""}</a>`).join("")}
         ${aNo === aMax ? `<button class="btn ghost" id="reattGo" title="같은 프린트를 처음부터 다시 풀게 한 뒤 매겨요 — 지금 기록은 ${aNo}차 응시로 그대로 남아요${done ? "" : "(채점 완료로 만들지 않음)"}">재응시 — ${aMax + 1}차 응시</button>` : ""}
@@ -4254,7 +4261,7 @@ const EV = {
   grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", reattempt_start: "재응시 시작", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
   print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
-  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", print_variant: "동물 버전 출력", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
+  grading_pass: "푼 데까지만 채점 완료", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", print_variant: "동물 버전 출력", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
   book_add: "교재 등록", book_edit: "교재 고침", book_assign: "교재 붙임", book_unassign: "교재 뺌", book_delete: "교재 지움", book_log: "교재 기록", student_month: "재원 · 원비", fee_plan: "원비표", attendance: "결석부", book_import: "교재 분석 넣음", book_mark: "교재 채점", question: "물어볼 것", export_book: "교재 분석 맡기기",
 };
 function evDetail(e) {

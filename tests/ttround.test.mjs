@@ -77,7 +77,7 @@ test("앞 차까지의 결과", () => {
   assert.equal(resultBefore([], 2), "");
 });
 
-test("넘어감(P) — 셈에서 따로, 다시 풀 문항(n_retry)에 넣지 않음, 나중에 매기면 그 결과", async () => {
+test("넘어감(P) — 셈에서 따로, 다음 차에 풀 문제(n_retry에 넣음), 나중에 매기면 그 결과", async () => {
   const { summarize, gradingStats } = await import("../src/apps/seirocco/tt/logic.js");
   const s = summarize([{ result: "O" }, { result: "X" }, { result: "P" }, { result: "P" }, { result: "U" }, {}]);
   assert.deepEqual([s.O, s.X, s.U, s.P, s.none, s.total], [1, 1, 1, 2, 1, 6]);
@@ -89,7 +89,7 @@ test("넘어감(P) — 셈에서 따로, 다시 풀 문항(n_retry)에 넣지 �
   ];
   const st = gradingStats(marks, sessions, 4);
   assert.deepEqual([st.summary.O, st.summary.X, st.summary.P, st.summary.none], [2, 1, 1, 0]);
-  assert.equal(st.n_retry, 1);                                // 넘어감은 다시 풀 문항이 아님
+  assert.equal(st.n_retry, 2);                                // 틀림 1 + 넘어감 1 — 넘어감은 다음 차에 풀 문제
 });
 
 test("풀어 줌(T) — 맞음(O)에 들어가고 따로도 셈, 다시 풀 문항이 아님", async () => {
@@ -100,4 +100,18 @@ test("풀어 줌(T) — 맞음(O)에 들어가고 따로도 셈, 다시 풀 문�
   const marks = [{ id: 1, seq: 1, result: "O", taught: true, session_no: 1 }, { id: 2, seq: 2, result: "X", session_no: 1 }, { id: 3, seq: 2, result: "O", taught: true, session_no: 1 }];
   const st = gradingStats(marks, sessions, 2);
   assert.deepEqual([st.summary.O, st.summary.T, st.summary.X, st.n_retry], [2, 2, 0, 0]);
+});
+
+test("보고서 문항 상태 — 넘어감은 빼고 처음 결과, 안 풂은 틀림으로", async () => {
+  const { itemStates } = await import("../src/apps/seirocco/tt/reportcore.js");
+  const m = (result) => ({ result });
+  const g = { id: 1, items: [{ seq: 1 }, { seq: 2 }, { seq: 3 }, { seq: 4 }, { seq: 5 }],
+    byRound: new Map([[1, new Map([[1, m("O")], [2, m("X")], [3, m("P")], [4, m("U")], [5, m("P")]])],
+                      [2, new Map([[2, m("O")], [3, m("O")], [4, m("O")]])]]) };
+  const st = Object.fromEntries(itemStates(g).map((s) => [s.seq, s]));
+  assert.deepEqual([st[1].first, st[1].n_graded], ["O", 1]);
+  assert.deepEqual([st[2].first, st[2].final, st[2].n_graded], ["X", "O", 2]);       // 틀렸다가 고침 — 두 번
+  assert.deepEqual([st[3].first, st[3].firstRound, st[3].n_graded], ["O", 2, 1]);    // 넘어갔다가 2차에 처음 풀어 맞힘 — 한 번
+  assert.deepEqual([st[4].first, st[4].firstU, st[4].final, st[4].n_graded], ["X", true, "O", 2]);   // 안 풂 = 틀림
+  assert.deepEqual([st[5].first, st[5].n_graded], [null, 0]);                        // 아직 안 푼 넘어감 — 결과 없음
 });
