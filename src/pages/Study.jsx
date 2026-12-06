@@ -110,6 +110,7 @@ const CSS = `
   justify-content: center; font-size: 24px; }
 .st-item .nm small.wrap { white-space: normal; line-height: 1.5; }
 .st-item .nm small.unit { color: var(--accent); font-weight: 700; margin-top: 2px; }
+.st-item .nm b small.pcode { display: inline; margin-left: 6px; font-size: 10.5px; font-weight: 600; color: var(--muted); letter-spacing: .3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-lv { display: flex; gap: 6px; margin: 4px 0 10px; padding: 4px; border-radius: 14px; background: var(--surface2); }
 .st-lv button { flex: 1; border: 0; border-radius: 11px; padding: 9px 4px; font: inherit; font-size: 14px; font-weight: 800; color: var(--muted);
   background: transparent; cursor: pointer; }
@@ -544,7 +545,7 @@ function SolList() {
               <button key={it.key} type="button" className={"st-item st-print wpk-able" + (wp.pressing === it.key ? " wpk-press" : "") + (done ? " done" : "")}
                 {...wp.bind(unitCard(it), () => go(it))}>
                 <span className="st-avic" aria-hidden="true">{it.icon}</span>
-                <span className="nm"><b>{it.title}</b>{it.unit && <small className="unit">{unitLabel(it.unit)}</small>}<small className="wrap">{it.desc}</small></span>
+                <span className="nm"><b>{it.title}{it.code && <small className="pcode" title="프린트 코드 — 강사도구에서 이 코드로 채점해요">{it.code}</small>}</b>{it.unit && <small className="unit">{unitLabel(it.unit)}</small>}<small className="wrap">{it.desc}</small></span>
                 <span className="tag">{it.grade || it.kind}<em>{done ? "✓ " : ""}{it.n ? `${it.n}제` : ""}</em></span>
                 {part && <span className="pg" aria-label={`${r.max}/${r.n}`}><i style={{ width: `${Math.round((r.max / r.n) * 100)}%` }} /></span>}
               </button>

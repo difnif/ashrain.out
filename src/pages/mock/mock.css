@@ -248,6 +248,7 @@
 .mx-eic .nm { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 13px; }
 .mx-eic .nm small { font-size: 10px; font-weight: 700; color: var(--muted); }
 .mx-eic .nm small.sc { color: var(--good); }
+.mx-eic .nm small.cd { font-size: 9px; font-weight: 600; letter-spacing: .2px; opacity: .85; white-space: nowrap; }
 .mx-avsch { margin-bottom: 14px; }
 .mx-avsch .mx-edtabs { margin-top: 8px; }
 

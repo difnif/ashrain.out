@@ -553,7 +553,7 @@ function AvGallery({ C, mode, av, onClose, onExit }) {
                   {(!f || it.set) && <text x={W / 2} y={560} textAnchor="middle" fontSize="220">{it.icon}</text>}
                 </svg>
                 <span className="k">{it.kind}</span>
-                <span className="t">{it.title}{av.key === it.key && <small>지금 보는 중</small>}</span>
+                <span className="t">{it.title}{it.code && <small className="pc">{it.code}</small>}{av.key === it.key && <small>지금 보는 중</small>}</span>
                 <span className="d">{it.desc}</span>
               </button>
             );
