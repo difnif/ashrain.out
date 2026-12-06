@@ -150,31 +150,12 @@ export const SIG2 = {
     "orig": 0
    },
    {
-    "key": "4K7TE2",
-    "code": "4K7-TE2",
-    "icon": "🗂️",
-    "n": 11,
-    "title": "표와 그래프 — 낱말 분류 11",
-    "short": "낱말 분류 11",
-    "desc": "국어사전의 낱말 뜻을 읽고 낱말 카드를 분류해 표로 — 센 카드마다 표시하며 세고, 합계와 차이까지.",
-    "grade": "초2",
-    "level": "초등",
-    "unit": "e2-2:표와 그래프",
-    "after": "e-avg",
-    "stage": {
-     "1": "동물 · 식물 · 먹을거리",
-     "2": "흉내 내는 말 · 옛 물건 · 사람",
-     "3": "몸 · 탈것 · 악기와 날씨",
-     "4": "세는 말 · 길 · 관계와 절기"
-    }
-   },
-   {
     "key": "XMU3G4",
     "code": "XMU-3G4",
     "icon": "🗂️",
     "n": 12,
-    "title": "표와 그래프 — 낱말 분류 12",
-    "short": "낱말 분류 12",
+    "title": "표와 그래프 — 낱말 분류",
+    "short": "낱말 분류",
     "desc": "국어사전의 낱말 뜻을 읽고 낱말 카드를 분류해 표로 — 센 카드마다 표시하며 세고, 합계와 차이까지.",
     "grade": "초2",
     "level": "초등",
@@ -1449,7 +1430,6 @@ export const SIG2_LOADERS = {
   "eprint:3JP2ZU": () => avPrint("eprint-3JP2ZU"),
   "eprint:43U3SW": () => avPrint("eprint-43U3SW"),
   "eprint:4DYFMQ": () => avPrint("eprint-4DYFMQ"),
-  "eprint:4K7TE2": () => avPrint("eprint-4K7TE2"),
   "eprint:589Z9T": () => avPrint("eprint-589Z9T"),
   "eprint:58VB3V": () => avPrint("eprint-58VB3V"),
   "eprint:5QB95Z": () => avPrint("eprint-5QB95Z"),

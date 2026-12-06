@@ -1,4 +1,4 @@
-# 2학년 표와 그래프 — 낱말 분류(4K7-TE2 · XMU-3G4 공용): 낱말 카드를 뜻에 따라 나누고 표의 수 세기
+# 2학년 표와 그래프 — 낱말 분류(XMU-3G4 — 4K7-TE2(11문제판)은 2026-12-06 지움): 낱말 카드를 뜻에 따라 나누고 표의 수 세기
 import re
 from lib.kit import *
 from lib.pdfx import doc, page_data
