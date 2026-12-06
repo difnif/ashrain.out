@@ -596,3 +596,5 @@ html.tt-full .tt-root .top{border-radius:0;padding-top:max(10px,env(safe-area-in
 .tt-root .avq{font-size:16px;line-height:1.7;padding:10px 12px;background:#fbfdfc;border:1px dashed #a7d8cf;border-radius:10px}
 .tt-root .avq .fr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:.82em;line-height:1.05;margin:0 1px}
 .tt-root .avq .fr span:first-child{border-bottom:1px solid currentColor;padding:0 2px}
+.tt-root .aptile.off{opacity:.38;cursor:not-allowed;filter:grayscale(1)}
+.tt-root .aptag.f{background:#fef2f2;color:#b91c1c}

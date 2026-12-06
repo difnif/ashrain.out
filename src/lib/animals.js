@@ -4,6 +4,7 @@
 // 한 줄: id · name 이름 · g 무리 · size 몸집(S · M · L — 레이아웃 크기) · img 그림(pet = 미드저니 · svg = 선 그림) · asp [앞모습, 옆모습] 가로 ÷ 세로
 //   (+ 무리 기본값을 덮는 것) base 문제 글에 쓰는 이름(「아기 펭귄」 → 펭귄 — 아빠 · 아기 같은 가족 말과 함께 쓰므로) · text 문제 표현
 //   (true 종 이름 · "group" 무리 이름만 · false 레이아웃만) · legs 다리 수 · F 먹이(개수로 세는 말) · P 맛(젤리 · 케이크 · 잼 · 쿠키 앞) · H 사는 곳 · gname 무리 이름
+//   faint 흑백으로 뽑으면 흐린 그림(하얗거나 아주 옅은 종 19 — 진하게 찍히는 부분이 12% 아래) — 프린트에서는 빼 둠(그림을 고쳐 넣으면 지움). 화면(컬러)에서는 그대로
 // 문제 표현은 키위새판 글(키위새 · 키위 · 둥지)을 바꿔 만든다 — kiwiTo(). 조금이라도 어색한 종은 text false / "group".
 
 export const GROUPS = [
@@ -21,24 +22,24 @@ const GMAP = Object.fromEntries(GROUPS.map((g) => [g.id, g]));
 export const ANIMALS = [
   {"id": "golden-retriever", "name": "골든 리트리버", "g": "dog", "size": "M", "img": "pet", "asp": [0.87, 0.98]},
   {"id": "dachshund", "name": "닥스훈트", "g": "dog", "size": "M", "img": "pet", "asp": [0.95, 1.52]},
-  {"id": "maltese", "name": "말티즈", "g": "dog", "size": "S", "img": "pet", "asp": [0.71, 0.91]},
+  {"id": "maltese", "name": "말티즈", "g": "dog", "size": "S", "img": "pet", "asp": [0.71, 0.91], "faint": true},
   {"id": "schnauzer", "name": "미니어처 슈나우저", "g": "dog", "size": "M", "img": "pet", "asp": [0.71, 1.06]},
   {"id": "border-collie", "name": "보더콜리", "g": "dog", "size": "M", "img": "pet", "asp": [0.84, 0.81]},
   {"id": "black-lab", "name": "블랙 래브라도", "g": "dog", "size": "M", "img": "pet", "asp": [0.87, 0.98]},
   {"id": "beagle", "name": "비글", "g": "dog", "size": "M", "img": "pet", "asp": [0.71, 0.83]},
   {"id": "bichon", "name": "비숑 프리제", "g": "dog", "size": "M", "img": "pet", "asp": [0.84, 0.93]},
-  {"id": "samoyed", "name": "사모예드", "g": "dog", "size": "M", "img": "pet", "asp": [0.8, 0.99]},
+  {"id": "samoyed", "name": "사모예드", "g": "dog", "size": "M", "img": "pet", "asp": [0.8, 0.99], "faint": true},
   {"id": "sapsali", "name": "삽살개", "g": "dog", "size": "M", "img": "pet", "asp": [0.84, 1.0]},
   {"id": "shiba", "name": "시바견", "g": "dog", "size": "M", "img": "pet", "asp": [0.78, 0.93]},
   {"id": "husky", "name": "시베리안 허스키", "g": "dog", "size": "M", "img": "pet", "asp": [0.69, 0.81]},
-  {"id": "shih-tzu", "name": "시츄", "g": "dog", "size": "M", "img": "pet", "asp": [0.8, 0.84]},
+  {"id": "shih-tzu", "name": "시츄", "g": "dog", "size": "M", "img": "pet", "asp": [0.8, 0.84], "faint": true},
   {"id": "yorkshire", "name": "요크셔테리어", "g": "dog", "size": "S", "img": "pet", "asp": [0.64, 0.77]},
   {"id": "corgi", "name": "웰시코기", "g": "dog", "size": "M", "img": "pet", "asp": [0.69, 0.79]},
   {"id": "jindo", "name": "진돗개", "g": "dog", "size": "M", "img": "pet", "asp": [0.77, 0.86]},
   {"id": "chihuahua", "name": "치와와", "g": "dog", "size": "S", "img": "pet", "asp": [0.84, 0.64]},
-  {"id": "poodle", "name": "토이 푸들", "g": "dog", "size": "S", "img": "pet", "asp": [0.84, 0.83]},
+  {"id": "poodle", "name": "토이 푸들", "g": "dog", "size": "S", "img": "pet", "asp": [0.84, 0.83], "faint": true},
   {"id": "pug", "name": "퍼그", "g": "dog", "size": "M", "img": "pet", "asp": [0.76, 0.9]},
-  {"id": "pomeranian", "name": "포메라니안", "g": "dog", "size": "S", "img": "pet", "asp": [0.85, 0.99]},
+  {"id": "pomeranian", "name": "포메라니안", "g": "dog", "size": "S", "img": "pet", "asp": [0.85, 0.99], "faint": true},
   {"id": "french-bulldog", "name": "프렌치 불도그", "g": "dog", "size": "M", "img": "pet", "asp": [0.77, 0.82]},
   {"id": "ragdoll", "name": "랙돌", "g": "cat", "size": "M", "img": "pet", "asp": [0.73, 0.88]},
   {"id": "russian-blue", "name": "러시안 블루", "g": "cat", "size": "M", "img": "pet", "asp": [0.71, 0.74]},
@@ -53,7 +54,7 @@ export const ANIMALS = [
   {"id": "orange-tabby", "name": "치즈 태비", "g": "cat", "size": "M", "img": "pet", "asp": [0.65, 0.72]},
   {"id": "korean-shorthair", "name": "코리안 쇼트헤어", "g": "cat", "size": "M", "img": "pet", "asp": [0.87, 0.83]},
   {"id": "tuxedo", "name": "턱시도 고양이", "g": "cat", "size": "M", "img": "pet", "asp": [0.63, 0.62]},
-  {"id": "persian", "name": "페르시안", "g": "cat", "size": "M", "img": "pet", "asp": [0.86, 0.86]},
+  {"id": "persian", "name": "페르시안", "g": "cat", "size": "M", "img": "pet", "asp": [0.86, 0.86], "faint": true},
   {"id": "gcc", "name": "그린칙 코뉴어", "g": "bird", "size": "S", "img": "pet", "asp": [0.65, 0.77]},
   {"id": "gcc-turquoise", "name": "그린칙 코뉴어 터콰이즈", "g": "bird", "size": "S", "img": "pet", "asp": [0.78, 0.86], "base": "그린칙 코뉴어"},
   {"id": "gcc-pineapple", "name": "그린칙 코뉴어 파인애플", "g": "bird", "size": "S", "img": "pet", "asp": [0.63, 0.73], "base": "그린칙 코뉴어"},
@@ -67,16 +68,16 @@ export const ANIMALS = [
   {"id": "eagle", "name": "아기 독수리", "g": "bird", "size": "M", "img": "pet", "asp": [0.72, 0.77], "base": "독수리", "F": "열매", "P": "사과", "gname": "새"},
   {"id": "penguin", "name": "아기 펭귄", "g": "bird", "size": "M", "img": "pet", "asp": [0.84, 0.76], "base": "펭귄", "F": "생선 과자", "P": "우유", "H": "집", "gname": "새", "fly": false},
   {"id": "owl", "name": "올빼미", "g": "bird", "size": "S", "img": "pet", "asp": [0.79, 0.84], "F": "열매", "P": "사과", "gname": "새"},
-  {"id": "cockatiel", "name": "왕관앵무", "g": "bird", "size": "S", "img": "pet", "asp": [0.61, 0.75]},
+  {"id": "cockatiel", "name": "왕관앵무", "g": "bird", "size": "S", "img": "pet", "asp": [0.61, 0.75], "faint": true},
   {"id": "parrotlet-green", "name": "유리앵무 그린", "g": "bird", "size": "S", "img": "pet", "asp": [0.69, 0.8], "base": "유리앵무"},
   {"id": "parrotlet-blue", "name": "유리앵무 블루", "g": "bird", "size": "S", "img": "pet", "asp": [0.67, 0.87], "base": "유리앵무"},
   {"id": "parrotlet-yellow", "name": "유리앵무 옐로", "g": "bird", "size": "S", "img": "pet", "asp": [0.76, 0.88], "base": "유리앵무"},
-  {"id": "parrotlet-white", "name": "유리앵무 화이트", "g": "bird", "size": "S", "img": "pet", "asp": [0.7, 0.78], "base": "유리앵무"},
+  {"id": "parrotlet-white", "name": "유리앵무 화이트", "g": "bird", "size": "S", "img": "pet", "asp": [0.7, 0.78], "base": "유리앵무", "faint": true},
   {"id": "cockatoo", "name": "유황앵무", "g": "bird", "size": "M", "img": "pet", "asp": [0.55, 0.7]},
   {"id": "jenday", "name": "젠다이 코뉴어", "g": "bird", "size": "S", "img": "pet", "asp": [0.77, 0.89]},
   {"id": "parrot", "name": "초록 앵무", "g": "bird", "size": "S", "img": "pet", "asp": [0.64, 0.67]},
   {"id": "quaker-green", "name": "퀘이커 그린", "g": "bird", "size": "S", "img": "pet", "asp": [0.81, 0.89], "base": "퀘이커 앵무"},
-  {"id": "quaker-lutino", "name": "퀘이커 루티노", "g": "bird", "size": "S", "img": "pet", "asp": [0.72, 0.9], "base": "퀘이커 앵무"},
+  {"id": "quaker-lutino", "name": "퀘이커 루티노", "g": "bird", "size": "S", "img": "pet", "asp": [0.72, 0.9], "base": "퀘이커 앵무", "faint": true},
   {"id": "quaker-blue", "name": "퀘이커 블루", "g": "bird", "size": "S", "img": "pet", "asp": [0.7, 0.81], "base": "퀘이커 앵무"},
   {"id": "donkey", "name": "당나귀", "g": "horse", "size": "L", "img": "pet", "asp": [0.54, 0.57]},
   {"id": "western", "name": "서양 망아지", "g": "horse", "size": "L", "img": "pet", "asp": [0.51, 0.74], "base": "서양 말", "text": "group"},
@@ -88,34 +89,34 @@ export const ANIMALS = [
   {"id": "clydesdale", "name": "클라이즈데일 망아지", "g": "horse", "size": "L", "img": "pet", "asp": [0.55, 0.76], "base": "클라이즈데일 말"},
   {"id": "friesian", "name": "프리지안 망아지", "g": "horse", "size": "L", "img": "pet", "asp": [0.74, 1.04], "base": "프리지안 말"},
   {"id": "moon-bear", "name": "반달가슴곰", "g": "bear", "size": "L", "img": "pet", "asp": [0.74, 0.62]},
-  {"id": "polar", "name": "북극곰", "g": "bear", "size": "L", "img": "pet", "asp": [0.68, 0.66]},
+  {"id": "polar", "name": "북극곰", "g": "bear", "size": "L", "img": "pet", "asp": [0.68, 0.66], "faint": true},
   {"id": "black-bear", "name": "아메리칸 흑곰", "g": "bear", "size": "L", "img": "pet", "asp": [0.67, 0.74]},
   {"id": "panda", "name": "판다", "g": "bear", "size": "L", "img": "pet", "asp": [0.68, 0.69]},
   {"id": "pizzly", "name": "피즐리 곰", "g": "bear", "size": "L", "img": "pet", "asp": [0.72, 0.74]},
   {"id": "grizzly", "name": "회색곰", "g": "bear", "size": "L", "img": "pet", "asp": [0.76, 0.73]},
   {"id": "dromedary", "name": "단봉낙타", "g": "farm", "size": "L", "img": "pet", "asp": [0.65, 0.76], "gname": "낙타"},
-  {"id": "merino", "name": "메리노 양", "g": "farm", "size": "M", "img": "pet", "asp": [0.73, 0.62], "gname": "양"},
+  {"id": "merino", "name": "메리노 양", "g": "farm", "size": "M", "img": "pet", "asp": [0.73, 0.62], "gname": "양", "faint": true},
   {"id": "suffolk", "name": "서퍽 양", "g": "farm", "size": "M", "img": "pet", "asp": [0.82, 0.64], "gname": "양"},
   {"id": "calf", "name": "송아지", "g": "farm", "size": "L", "img": "pet", "asp": [0.9, 0.81], "base": "소", "gname": "소"},
   {"id": "bactrian", "name": "쌍봉낙타", "g": "farm", "size": "L", "img": "pet", "asp": [0.69, 0.9], "gname": "낙타"},
   {"id": "chick", "name": "아기 닭", "g": "farm", "size": "S", "img": "pet", "asp": [0.75, 0.76], "base": "닭", "legs": 2, "F": "옥수수", "P": "사과", "gname": "닭"},
-  {"id": "piglet", "name": "아기 돼지", "g": "farm", "size": "M", "img": "pet", "asp": [0.9, 0.87], "base": "돼지", "gname": "돼지"},
+  {"id": "piglet", "name": "아기 돼지", "g": "farm", "size": "M", "img": "pet", "asp": [0.9, 0.87], "base": "돼지", "gname": "돼지", "faint": true},
   {"id": "lamb", "name": "아기 양", "g": "farm", "size": "M", "img": "pet", "asp": [0.81, 0.64], "base": "양", "gname": "양"},
   {"id": "goat", "name": "아기 염소", "g": "farm", "size": "M", "img": "pet", "asp": [0.73, 0.72], "base": "염소", "gname": "염소"},
   {"id": "alpaca", "name": "알파카", "g": "farm", "size": "M", "img": "pet", "asp": [0.62, 0.72], "gname": "알파카"},
-  {"id": "frog", "name": "개구리", "g": "wild", "size": "S", "img": "pet", "asp": [0.73, 0.69], "text": false},
-  {"id": "hamster", "name": "골든 햄스터", "g": "wild", "size": "S", "img": "pet", "asp": [0.75, 0.78], "F": "해바라기씨", "P": "사과", "gname": "햄스터"},
+  {"id": "frog", "name": "개구리", "g": "wild", "size": "S", "img": "pet", "asp": [0.73, 0.69], "text": false, "faint": true},
+  {"id": "hamster", "name": "골든 햄스터", "g": "wild", "size": "S", "img": "pet", "asp": [0.75, 0.78], "F": "해바라기씨", "P": "사과", "gname": "햄스터", "faint": true},
   {"id": "chipmunk", "name": "다람쥐", "g": "wild", "size": "S", "img": "pet", "asp": [0.66, 0.73], "F": "도토리", "P": "밤", "gname": "다람쥐"},
   {"id": "fennec", "name": "사막여우", "g": "wild", "size": "M", "img": "pet", "asp": [0.86, 0.63], "gname": "사막여우"},
-  {"id": "mouse", "name": "생쥐", "g": "wild", "size": "S", "img": "pet", "asp": [0.88, 0.8], "F": "치즈", "P": "치즈", "gname": "생쥐"},
-  {"id": "snake", "name": "아기 뱀", "g": "wild", "size": "S", "img": "pet", "asp": [0.67, 0.73], "base": "뱀", "text": false, "legs": 0},
+  {"id": "mouse", "name": "생쥐", "g": "wild", "size": "S", "img": "pet", "asp": [0.88, 0.8], "F": "치즈", "P": "치즈", "gname": "생쥐", "faint": true},
+  {"id": "snake", "name": "아기 뱀", "g": "wild", "size": "S", "img": "pet", "asp": [0.67, 0.73], "base": "뱀", "text": false, "legs": 0, "faint": true},
   {"id": "dragon", "name": "아기 용", "g": "wild", "size": "M", "img": "pet", "asp": [0.76, 0.8], "base": "용", "F": "별사탕", "P": "별사탕", "H": "동굴", "gname": "용"},
   {"id": "monkey", "name": "아기 원숭이", "g": "wild", "size": "M", "img": "pet", "asp": [0.88, 0.72], "base": "원숭이", "F": "바나나", "P": "바나나", "gname": "원숭이"},
-  {"id": "elephant", "name": "아기 코끼리", "g": "wild", "size": "L", "img": "pet", "asp": [1.04, 0.81], "base": "코끼리", "gname": "코끼리"},
-  {"id": "hippo", "name": "아기 하마", "g": "wild", "size": "L", "img": "pet", "asp": [0.74, 0.85], "base": "하마", "F": "수박", "P": "수박", "gname": "하마"},
+  {"id": "elephant", "name": "아기 코끼리", "g": "wild", "size": "L", "img": "pet", "asp": [1.04, 0.81], "base": "코끼리", "gname": "코끼리", "faint": true},
+  {"id": "hippo", "name": "아기 하마", "g": "wild", "size": "L", "img": "pet", "asp": [0.74, 0.85], "base": "하마", "F": "수박", "P": "수박", "gname": "하마", "faint": true},
   {"id": "tiger", "name": "아기 호랑이", "g": "wild", "size": "M", "img": "pet", "asp": [0.84, 0.85], "base": "호랑이", "gname": "호랑이"},
   {"id": "squirrel", "name": "청설모", "g": "wild", "size": "S", "img": "pet", "asp": [0.61, 0.92], "F": "도토리", "P": "밤", "gname": "청설모"},
-  {"id": "bunny", "name": "토끼", "g": "wild", "size": "S", "img": "pet", "asp": [0.54, 0.6], "F": "당근", "P": "당근", "gname": "토끼"},
+  {"id": "bunny", "name": "토끼", "g": "wild", "size": "S", "img": "pet", "asp": [0.54, 0.6], "F": "당근", "P": "당근", "gname": "토끼", "faint": true},
   {"id": "kiwi", "name": "키위새", "g": "extra", "size": "S", "img": "svg", "asp": [1.18, 1.18], "F": "키위", "P": "키위", "H": "둥지"},
   {"id": "dodo", "name": "도도새", "g": "extra", "size": "M", "img": "svg", "asp": [0.9, 1.1]},
   {"id": "ostrich", "name": "타조", "g": "extra", "size": "L", "img": "svg", "asp": [0.6, 0.75], "F": "씨앗", "P": "씨앗"},
@@ -194,11 +195,14 @@ export function kiwiItemTo(it, a, opt = {}) {
   return { ...it, q: t(it.q), plan: t(it.plan), ans: t(it.ans),
     lines: (it.lines || []).map((l) => ({ ...l, s: t(l.s), ...(l.memo ? { memo: t(l.memo) } : {}), ...(l.pre ? { pre: t(l.pre) } : {}) })) };
 }
-/** 무작위 — 문제 표현까지 되는 종에서 주인공 하나 + 함께 나올 동물 n 마리(아무 종). rand = () => 0 … 1 */
-export function randomCombo(rand = Math.random, n = 2, mode = "species") {
-  const pool = ANIMALS.filter((a) => canText(a, mode));
+/** 프린트에 쓸 수 있는 그림인지(흑백으로 흐린 그림은 아직 뺌) */
+export const printable = (a) => !!a && !a.faint;
+/** 무작위 — 문제 표현까지 되는 종에서 주인공 하나 + 함께 나올 동물 n 마리(아무 종). rand = () => 0 … 1 · opt.print 이면 흑백으로 흐린 그림은 빼고 */
+export function randomCombo(rand = Math.random, n = 2, mode = "species", opt = {}) {
+  const ok = (a) => !opt.print || printable(a);
+  const pool = ANIMALS.filter((a) => canText(a, mode) && ok(a));
   const main = pool[Math.floor(rand() * pool.length)];
-  const rest = ANIMALS.filter((a) => a.id !== main.id), pals = [];
+  const rest = ANIMALS.filter((a) => a.id !== main.id && ok(a)), pals = [];
   while (pals.length < n && rest.length) pals.push(rest.splice(Math.floor(rand() * rest.length), 1)[0]);
   return { main, pals };
 }

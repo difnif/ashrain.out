@@ -5,7 +5,8 @@
 //   머리: 주인공 앞모습, 아래 띠: 트리 · 함께 나오는 동물 둘(옆모습) · 주인공 — 몸집(S · M · L)과 그림 비율(asp)로 크기 · 자리를 미리 셈.
 //   🎲 랜덤 조합: 모니터로 아이들에게 보여 주며 — 동물이 돌다가 멈추고 이름이 크게.
 //   받는 학생을 고르면 업무 기록 print_variant 로 남겨 채점 화면이 같은 버전 글을 보여 준다.
-import { ANIMALS, GROUPS, animalById, animalImg, canText, textName, kiwiItemTo, randomCombo } from "../../../lib/animals";
+//   흑백으로 뽑으면 흐린 그림(animals.js 의 faint — 하얗거나 아주 옅은 종)은 고를 수 없게 빼 둔다(그림을 고쳐 넣으면 풀림).
+import { ANIMALS, GROUPS, animalById, animalImg, canText, textName, kiwiItemTo, randomCombo, printable } from "../../../lib/animals";
 import { art, treeSvg, lightsSvg } from "../../../lib/animalArt";
 import { ANIMAL_SETS, animalSetOf } from "./animalsets";
 
@@ -161,7 +162,7 @@ export async function printHtml(S, main, pals, mode, sheets = ["q"]) {
 // ───────────────────────────── 화면
 const GROUP_TABS = [["all", "전체"], ...GROUPS.map((g) => [g.id, g.id === "extra" ? "키위새 · 그 밖" : g.name])];
 const thumb = (a, h = 64) => (a.img === "pet" ? `<img src="${animalImg(a, "f")}" alt="" loading="lazy" style="height:${h}px;width:auto">` : art(a.id, { h: h + "px" }));
-const tag = (a, mode) => (mode === "layout" ? "" : a.text === false ? `<span class="aptag">레이아웃만</span>` : a.text === "group" || mode === "group" ? `<span class="aptag g">${escH(a.gname)}</span>` : "");
+const tag = (a, mode) => (!printable(a) ? `<span class="aptag f">흑백 흐림</span>` : mode === "layout" ? "" : a.text === false ? `<span class="aptag">레이아웃만</span>` : a.text === "group" || mode === "group" ? `<span class="aptag g">${escH(a.gname)}</span>` : "");
 
 export async function animalView(ctx, code) {
   const { view, $, $$, esc, toast, api } = ctx;
@@ -175,6 +176,10 @@ export async function animalView(ctx, code) {
   try { p = await api("prints/" + S.code); } catch { p = null; }
   const st = { mode: "species", main: animalById("kiwi"), pals: [animalById("golden-retriever"), animalById("calico")], tab: "all", q: "", sheets: new Set(["q"]), who: new Set() };
   try { const s0 = JSON.parse(localStorage.getItem("tt:animal") || "null"); if (s0) { st.mode = s0.mode || st.mode; st.main = animalById(s0.main) || st.main; st.pals = (s0.pals || []).map(animalById).filter(Boolean).slice(0, 2); if (st.pals.length < 2) st.pals = [animalById("golden-retriever"), animalById("calico")]; } } catch { /* */ }
+  const okP = (a) => (a && printable(a) ? a : null);
+  st.main = okP(st.main) || animalById("kiwi");
+  st.pals = st.pals.map(okP).filter(Boolean);
+  while (st.pals.length < 2) st.pals.push(randomCombo(Math.random, 1, "species", { print: true }).pals[0]);
   const save = () => { try { localStorage.setItem("tt:animal", JSON.stringify({ mode: st.mode, main: st.main.id, pals: st.pals.map((a) => a.id) })); } catch { /* */ } };
   view.innerHTML = `
     <div class="row ptitle"><h1 style="margin-right:auto">🐾 동물 버전 출력 <span class="sub small">${esc(S.title.replace("키위새 ", ""))} · 코드 ${fmt(S.code)}</span></h1>
@@ -220,12 +225,13 @@ export async function animalView(ctx, code) {
   const drawGrid = () => {
     const q = st.q.trim();
     const list = ANIMALS.filter((a) => (st.tab === "all" || a.g === st.tab) && (!q || a.name.includes(q) || a.gname.includes(q)));
-    $("#apGrid").innerHTML = list.map((a) => `<button type="button" class="aptile ${a.id === st.main.id ? "on" : ""} ${st.pals.some((x) => x.id === a.id) ? "pal" : ""}" data-a="${a.id}" title="${esc(a.name)}">
+    $("#apGrid").innerHTML = list.map((a) => `<button type="button" class="aptile ${a.id === st.main.id ? "on" : ""} ${st.pals.some((x) => x.id === a.id) ? "pal" : ""} ${printable(a) ? "" : "off"}" data-a="${a.id}"
+      title="${esc(a.name)}${printable(a) ? "" : " — 흑백으로 뽑으면 흐려서 프린트에서는 빼 두었어요(그림을 고쳐 넣으면 고를 수 있어요)"}" ${printable(a) ? "" : "disabled"}>
       <div class="apimg">${thumb(a, 58)}</div><div class="apnm">${esc(a.name)}</div>${tag(a, st.mode)}</button>`).join("") || `<div class="empty">찾는 동물이 없어요</div>`;
     $$("#apGrid [data-a]").forEach((b) => (b.onclick = (e) => {
       const a = animalById(b.dataset.a);
       if (e.shiftKey) { st.pals = [a, ...st.pals.filter((x) => x.id !== a.id && x.id !== st.main.id)].slice(0, 2); }
-      else { st.main = a; st.pals = st.pals.filter((x) => x.id !== a.id); while (st.pals.length < 2) st.pals.push(randomCombo(Math.random, 1).pals[0]); }
+      else { st.main = a; st.pals = st.pals.filter((x) => x.id !== a.id); while (st.pals.length < 2) st.pals.push(randomCombo(Math.random, 1, "species", { print: true }).pals[0]); }
       save(); draw();
     }));
   };
@@ -258,10 +264,10 @@ export async function animalView(ctx, code) {
   $("#apRand").onclick = () => spin(st.mode === "layout" ? "species" : st.mode, false);
   $("#apPals").onclick = () => spin(null, true);
   function spin(textMode, palsOnly) {
-    const combo = randomCombo(Math.random, 2, textMode || "species");
+    const combo = randomCombo(Math.random, 2, textMode || "species", { print: true });
     if (!palsOnly) st.main = combo.main;
     st.pals = combo.pals.filter((a) => a.id !== st.main.id).slice(0, 2);
-    while (st.pals.length < 2) st.pals.push(randomCombo(Math.random, 1).pals[0]);
+    while (st.pals.length < 2) st.pals.push(randomCombo(Math.random, 1, "species", { print: true }).pals[0]);
     const box = $("#apShow");
     box.hidden = false;
     box.innerHTML = `<div class="apshow-in"><div class="apslots">${(palsOnly ? [1, 2] : [0, 1, 2]).map((i) => `<div class="apslot ${i === 0 ? "main" : ""}" data-i="${i}"><div class="apimg"></div><div class="apnm"></div></div>`).join("")}</div>
@@ -272,7 +278,7 @@ export async function animalView(ctx, code) {
       const t0 = performance.now();
       const step = () => {
         const done = performance.now() - t0 > stop;
-        const a = done ? final[i] : ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
+        const P = ANIMALS.filter(printable), a = done ? final[i] : P[Math.floor(Math.random() * P.length)];
         $(".apimg", el).innerHTML = thumb(a, i === 0 ? 220 : 150);
         $(".apnm", el).textContent = a.name;
         el.classList.toggle("stop", done);

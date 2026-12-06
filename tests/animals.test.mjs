@@ -91,3 +91,16 @@ test("시청각 해설 「동물」 재생 옵션 — 키위새판 단원만 · 
   assert.equal(new Set(A.animalSet(meta, SET, "mix").set.items.map((it) => A.ANIMALS.find((a) => a.text === true && a.id !== "kiwi" && it.q.includes(a.base))?.id)).size > 10, true);
   assert.ok(A.AV_ANIMAL_OPT.when("m-kwsav") && !A.AV_ANIMAL_OPT.when("m-eqsav"));
 });
+
+test("흑백으로 흐린 그림(faint 19종)은 프린트 랜덤 조합에서 빠짐 · 화면(시청각)에서는 그대로", () => {
+  const faint = A.ANIMALS.filter((a) => a.faint);
+  assert.equal(faint.length, 19);
+  assert.ok(faint.every((a) => !A.printable(a)) && A.printable(A.KIWI));
+  let s = 11;
+  const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 300; k++) {
+    const { main, pals } = A.randomCombo(rand, 2, "species", { print: true });
+    assert.ok([main, ...pals].every(A.printable), main.id);
+  }
+  assert.ok(new Set(A.ANIMALS.map((a, i) => A.animalFor("mix", i + 1)?.id)).size > 30);
+});
