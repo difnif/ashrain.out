@@ -153,7 +153,7 @@ function ExamTile({ e, uid, href, icon }) {
       onClick={() => (location.hash = href)}>
       <span className="no">{String(e.no).padStart(2, "0")}</span>
       <span className="em" aria-hidden="true">{icon || edInfo(e.ed).icon}</span>
-      <span className="nm">{e.no}회{last ? <small className="sc">{last.score}점</small> : done ? <small>{done}/{n}</small> : null}</span>
+      <span className="nm">{e.no}회{last ? <small className="sc">{last.score}점</small> : done ? <small>{done}/{n}</small> : null}{e.code && <small className="cd" title="프린트 코드">{e.code}</small>}</span>
       <span className="pg" aria-label={last ? `채점 ${last.score}/${last.max}` : `${done}/${n}`}><i style={{ width: `${pct}%` }} /></span>
     </button>
   );

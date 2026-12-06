@@ -181,6 +181,7 @@ export const DSP_CSS = `
 .dsp-fcard svg { width: 100%; aspect-ratio: 1600 / 700; display: block; background: rgba(127,127,127,.09); border-bottom: 1px solid var(--chipbd); }
 .dsp-fcard .t { padding: .6cqw 1.1cqw 0; font-size: 1.4cqw; font-weight: 800; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .7cqw; }
 .dsp-fcard .t small { font-size: .9cqw; color: var(--gold); font-weight: 700; }
+.dsp-fcard .t small.pc { color: var(--soft); font-weight: 600; letter-spacing: .05cqw; }
 .dsp-fcard .d { padding: 0 1.1cqw; font-size: 1.02cqw; color: var(--soft); line-height: 1.45;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dsp-fcard .k { margin: 0 1.1cqw; align-self: flex-start; font-size: .82cqw; font-weight: 800; letter-spacing: .04em; color: var(--soft);
