@@ -35,7 +35,7 @@ export const todayStr = () => {
 };
 export const normName = (s) => String(s || "").replace(/\s+/g, " ").trim();
 
-// 결과: O 맞음 · X 틀림 · U 안 풂 · P 넘어감(푼 만큼만 매기고 넘긴 문항 — 다시 풀기 · 오답 · 정답률에 넣지 않음) · none 안 매김
+// 결과: O 맞음 · X 틀림 · U 안 풂(실수로 안 풀고 넘어감 — 틀림으로 셈) · P 넘어감(푼 데까지만 채점하고 다음 번에 풀 문제로 넘김 — 틀림으로 세지 않고 다음 차에 들어감) · none 안 매김
 // T = 맞음 중 선생님이 풀어 준 문제(종이에는 번호에 박스, 기록은 O + taught) — O에 들어 있고 따로도 셈
 // S = 틀림 중 학생이 몰라서 스스로 별표 친 문제(기록은 X + starred) — X에 들어 있고 따로도 셈(깜빡하고 안 푼 것은 U)
 export function summarize(marksOrItems) {
@@ -117,7 +117,7 @@ export function gradingStats(marks, sessions, nItems) {
   const r1 = roundMarks(marks, sessions).get(1) || new Map();
   const s1 = summarize(pad(r1));
   const nr = Math.max(1, ...sessions.map((s) => s.round || 1));
-  return { summary: fin, summary1: s1, n_rounds: nr, n_retry: fin.X + fin.U, graded_days: gradedDays(marks, sessions) };
+  return { summary: fin, summary1: s1, n_rounds: nr, n_retry: fin.X + fin.U + (fin.P || 0), graded_days: gradedDays(marks, sessions) };
 }
 // 어느 차에서든 그 차 결과가 X였던 문항(2차에서 고쳤어도 그 채점에서 한 번 틀린 것).
 // 차 결과 = 그 차의 마지막 기록 — X를 잘못 눌렀다가 고친 것 · 앞 차 결과를 고친 것은 고친 결과로 본다.
