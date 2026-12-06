@@ -193,7 +193,19 @@
 .tt-root .gsum .pos{font-size:12px;font-weight:700;margin-left:6px;opacity:.75}
 .tt-root .stickybar.flt{position:static}
 .tt-root .gfloat{position:fixed;top:84px;z-index:20;box-sizing:border-box;width:94px;background:#fff;border:1px solid var(--line);border-radius:26px;padding:10px 6px;
-  box-shadow:0 6px 18px rgba(15,23,42,.12);max-height:calc(100vh - 190px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;display:flex;flex-direction:column;align-items:center;gap:6px}
+  box-shadow:0 6px 18px rgba(15,23,42,.12);max-height:calc(100vh - 110px);overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:6px}
+.tt-root .gfloat .gf-main{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;min-height:0;flex:1 1 auto;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.tt-root .gfloat .gf-nav{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;border-top:1px solid var(--line);padding-top:8px;width:100%}
+.tt-root .gfloat .gf-nav .gf-ico{width:38px;height:38px}
+.tt-root .gfloat .gf-ico.off{opacity:.38}
+.tt-root .gfloat.navonly .gf-main,.tt-root .gfloat.mini .gf-main{display:none}
+.tt-root .gfloat.navonly .gf-nav,.tt-root .gfloat.mini .gf-nav{border-top:0;padding-top:0}
+.tt-root .gfloat.navonly{width:auto;padding:6px}
+.tt-root .gfloat.mini{top:auto;bottom:14px;right:8px;width:auto;padding:5px;border-radius:22px;background:rgba(255,255,255,.94)}
+.tt-root .gfloat.mini .gf-nav .gf-ico{width:36px;height:36px}
+.tt-root .item .unpassb{align-self:flex-start;margin:-2px 0 0}
+/* 채점 화면은 오른쪽 띠에 「맨 위로」가 있으니 공통 ↑ 단추는 감춤 */
+.tt-root:has(#gfloat:not([hidden])) .tt-top{display:none}
 .tt-root .gfloat[hidden]{display:none}
 .tt-root .gfloat .gsum{flex-direction:column;align-items:stretch;gap:4px;flex-wrap:nowrap;width:100%}
 .tt-root .gfloat .gsum .n{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:4px;font-size:16px;line-height:1.2;padding:5px 2px;border-radius:12px;white-space:nowrap}

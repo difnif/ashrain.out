@@ -336,8 +336,12 @@ export async function gradingDetail(gid) {
   const pe = must(await T("tt_events").select("id,at,detail").eq("kind", "grading_pass").eq("print_id", g.print_id).eq("student_id", g.student_id)
     .order("id", { ascending: false }).limit(1))[0];
   const pd = (pe && pe.detail) || {};
-  const pass = pe && Number(pd.grading) === g.id && Number(pd.session) === last.no && last.ended_at
+  let pass = pe && Number(pd.grading) === g.id && Number(pd.session) === last.no && last.ended_at
     ? { id: pe.id, at: pe.at, kind: pd.kind, round: pd.round, n: pd.n, undone: !!pd.undone_by } : null;
+  if (pass && !pass.undone) {      // 넘긴 뒤 문항을 하나씩 「넘어감 풀기」 했으면 통째 되돌리기는 감춤(문항마다 되돌림)
+    const ups = must(await T("tt_events").select("id,detail").eq("kind", "item_unpass").eq("print_id", g.print_id).eq("student_id", g.student_id).gt("id", pe.id));
+    if (ups.some((x) => x.detail && Number(x.detail.grading) === g.id && !x.detail.undone_by && !x.detail.undo_of)) pass = null;
+  }
   // 배점 점수(문항 배점이 있는 시험) — 1차 · 차마다 · 지금. ok = 부분점수 · 감점을 적을 수 있음(DB 칸이 있음)
   const pm = pointsMap(items, partPointsOf(p.options));
   const sc = gradingScores(pm, marks, sessions);
@@ -1178,6 +1182,7 @@ async function undoEvent(id) {
     const r = await passFn(() => rpc("tt_unpass_grading", { p_event: ev.id }));
     return r && r.event;
   }
+  if (ev.kind === "item_unpass" && !d.undo_of) return repassEvent(ev);      // 넘어감 풀기 되돌리기 — 다시 넘어감으로
   const rows = d.table === "multi" ? d.rows || [] : [{ table: d.table, row_id: d.row_id, before: d.before, after: d.after }];
   if (!rows.length || rows.some((r) => !UNDO[r.table])) throw new Error("이 기록은 되돌릴 수 없어요");
   try {
@@ -1199,6 +1204,51 @@ async function undoEvent(id) {
     if (U) throw new Error(U.sql);
     throw e;
   }
+}
+// 넘어감 풀기(문항) — 지금 결과가 넘어감인 문항의 그 넘어감 기록을 지운다. 돌려주는 것: 채점 화면 정보 + unpass {event, seqs}
+async function unpassItems(gid, seqsIn) {
+  const seqs = [...new Set((seqsIn || []).map(Number).filter(Number.isInteger))];
+  if (!seqs.length) throw new Error("넘어감을 풀 문항을 골라 주세요");
+  const g = must(await T("tt_gradings").select("id,status,print_id,student_id").eq("id", gid).maybeSingle());
+  if (!g) throw new Error("채점 기록이 없어요 (지웠을 수 있어요)");
+  const ms = must(await T("tt_marks").select("id,seq,session_no,result").eq("grading_id", gid).in("seq", seqs).order("id"));
+  const lastBy = new Map();
+  for (const x of ms) lastBy.set(x.seq, x);
+  const rows = [...lastBy.values()].filter((x) => x.result === "P").sort((a, b) => a.seq - b.seq);
+  if (!rows.length) throw new Error("넘어감인 문항이 아니에요 — 그 뒤에 매겼을 수 있어요");
+  must(await T("tt_marks").delete().in("id", rows.map((x) => x.id)));
+  let st = g.status;
+  if (st === "done" && (await rpc("tt_blank_count", { p_grading: gid })) > 0) {
+    st = "paused_ungraded";
+    must(await T("tt_gradings").update({ status: st, updated_at: nowIso() }).eq("id", gid));
+  }
+  const ev = await logRow("item_unpass", g.student_id, g.print_id, { grading: gid, n: rows.length, seqs: rows.map((x) => x.seq),
+    rows: rows.map((x) => ({ seq: x.seq, session_no: x.session_no, id: x.id })), was: g.status, status: st });
+  return { ...(await gradingDetail(gid)), unpass: { event: ev, seqs: rows.map((x) => x.seq), status: st } };
+}
+// 넘어감 풀기 되돌리기 — 푼 뒤 그 문항에 아무것도 매기지 않았을 때만 다시 넘어감으로
+async function repassEvent(ev) {
+  const d = ev.detail || {};
+  const gid = Number(d.grading);
+  const g = must(await T("tt_gradings").select("id,status,print_id,student_id").eq("id", gid).maybeSingle());
+  if (!g) throw new Error("그 채점 기록이 지워져서 되돌릴 수 없어요");
+  const rows = (d.rows || []).filter((r) => Number.isInteger(r.seq) && Number.isInteger(r.session_no));
+  if (!rows.length) throw new Error("이 기록은 되돌릴 수 없어요");
+  const pid = new Map(rows.map((r) => [r.seq, r.id || 0]));
+  const after = must(await T("tt_marks").select("id,seq").eq("grading_id", gid).in("seq", rows.map((r) => r.seq)).gt("id", Math.min(...pid.values())));
+  const busy = new Set(after.filter((x) => x.id > pid.get(x.seq)).map((x) => x.seq));
+  if (busy.size) throw new Error("넘어감을 푼 뒤에 매긴 문항이 있어서 되돌릴 수 없어요 — 채점 화면에서 고쳐 주세요");
+  const sess = new Set(must(await T("tt_sessions").select("no").eq("grading_id", gid)).map((x) => x.no));
+  if (rows.some((r) => !sess.has(r.session_no))) throw new Error("그 회차가 지워져서 되돌릴 수 없어요");
+  must(await T("tt_marks").insert(rows.map((r) => ({ grading_id: gid, session_no: r.session_no, seq: r.seq, result: "P" }))));
+  let st = g.status;
+  if (d.was === "done" && st === "paused_ungraded" && (await rpc("tt_blank_count", { p_grading: gid })) === 0) {
+    st = "done";
+    must(await T("tt_gradings").update({ status: st, updated_at: nowIso() }).eq("id", gid));
+  }
+  const nid = await logRow("item_unpass", ev.student_id, ev.print_id, { grading: gid, n: rows.length, seqs: rows.map((r) => r.seq), undo_of: ev.id, status: st });
+  must(await T("tt_events").update({ detail: { ...d, undone_by: nid || -1, undone_at: nowIso() } }).eq("id", ev.id));
+  return nid;
 }
 async function undoEvents(ids) {
   const list = [...new Set((ids || []).map(Number).filter(Boolean))].sort((a, b) => b - a);       // 나중 것부터
@@ -1863,6 +1913,9 @@ export async function api(path, body) {
     if (!seqs.length) throw new Error("넘길 문항이 없어요");
     return passFn(() => rpc("tt_pass_grading", { p_grading: Number(m[1]), p_seqs: seqs }));
   }
+  // 넘어감 풀기 — 1차에 넘어감(P)으로 둔 문항을 다시 「안 매김」으로(그 넘어감 기록만 지움 · 업무 기록 「되돌리기」로 다시 넘어감).
+  // 다 끝난 채점이면 '채점 덜 함'으로 바뀌어 이어서 매긴다. DB 함수 없이 표만(소유자 정책)
+  if ((m = /^gradings\/(\d+)\/unpass$/.exec(p)) && post) return unpassItems(Number(m[1]), body.seqs);
   if ((m = /^gradings\/(\d+)\/close$/.exec(p))) {
     const st = await rpc("tt_close_grading", { p_grading: Number(m[1]), p_reason: body.reason || "done", p_untouched: !!body.untouched });
     return { status: st };

@@ -1129,6 +1129,12 @@ const ICO_EXPAND = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" 
 const ICO_SHRINK = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
 // 채점 화면 오른쪽 띠의 단추 그림 — 채점 저장(디스켓) · 채점 완료(동그라미 안 체크)
 const ICO_SAVE = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3"/><rect x="7" y="13" width="10" height="8" rx="1"/></svg>`;
+// 오른쪽 떠 있는 띠의 아래 칸 — 되돌리기 · 맨 위 · 마지막 채점 위치 · 맨 아래
+const svgI = (d, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICO_UNDO = svgI(`<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>`);
+const ICO_TOP = svgI(`<path d="M5 4h14"/><path d="M12 20V9"/><path d="M7 13l5-5 5 5"/>`);
+const ICO_LAST = svgI(`<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>`);
+const ICO_BOTTOM = svgI(`<path d="M5 20h14"/><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/>`);
 const ICO_DONE = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.3l3 3 6-6.3"/></svg>`;
 async function gradeRun(p, sid, extra) {
   let mode = store.get("gradeMode", "ox");
@@ -1196,10 +1202,18 @@ async function gradeRun(p, sid, extra) {
       <div class="gsum" style="margin-top:8px" id="gsum"></div>
     </div></div>
     <div class="gfloat" id="gfloat" hidden>
-      <div class="gsum" id="gfSum"></div>
-      <div class="gf-act">
-        <button type="button" class="gf-ico" id="gfSave" title="채점 저장 — 지금까지 매긴 것을 서버에 다 보내요(매긴 것은 늘 저절로 저장돼요)" aria-label="채점 저장">${ICO_SAVE}</button>
-        <button type="button" class="gf-ico" id="gfFinish" title="채점 완료" aria-label="채점 완료">${ICO_DONE}</button>
+      <div class="gf-main">
+        <div class="gsum" id="gfSum"></div>
+        <div class="gf-act">
+          <button type="button" class="gf-ico" id="gfSave" title="채점 저장 — 지금까지 매긴 것을 서버에 다 보내요(매긴 것은 늘 저절로 저장돼요)" aria-label="채점 저장">${ICO_SAVE}</button>
+          <button type="button" class="gf-ico" id="gfFinish" title="채점 완료" aria-label="채점 완료">${ICO_DONE}</button>
+        </div>
+      </div>
+      <div class="gf-nav">
+        <button type="button" class="gf-ico off" id="gfUndo" aria-label="되돌리기">${ICO_UNDO}</button>
+        <button type="button" class="gf-ico" id="gfTop" title="맨 위로" aria-label="맨 위로">${ICO_TOP}</button>
+        <button type="button" class="gf-ico" id="gfLast" title="마지막 채점 위치로 — 마지막으로 매긴 문항 다음(이어서 매길 곳)" aria-label="마지막 채점 위치로">${ICO_LAST}</button>
+        <button type="button" class="gf-ico" id="gfBottom" title="맨 아래로" aria-label="맨 아래로">${ICO_BOTTOM}</button>
       </div>
     </div>
     ${retry ? `<div class="card roundbar" id="roundbar"></div>` : ""}
@@ -1381,6 +1395,7 @@ async function gradeRun(p, sid, extra) {
       <div>${img}</div>
       <div class="side">${key}${solBtn}
         <div class="badges">${badges}</div>
+        ${r === "P" ? `<button type="button" class="btn ghost small unpassb" data-unpass title="잘못 넘겼으면 — 넘어감을 풀고 다시 매길 문항(안 매김)으로 돌려요">넘어감 풀기</button>` : ""}
         ${inputUi}${given}${fin}
         <div class="marks"><button class="mo ${r === "O" ? "on" : ""}" data-r="O">O</button><button class="mx ${r === "X" ? "on" : ""}" data-r="X">X</button><button class="mu ${r === "U" ? "on" : ""}" data-r="U" title="깜빡하고 안 푼 문제 · 단축키 U">안 풂</button><button class="ms ${r === "S" ? "on" : ""}${colOk("S") ? "" : " off"}" data-r="S" title="${colOk("S") ? "학생이 몰라서 스스로 별표 친 문제 — 틀림으로 세고(점수 0 · 다시 풀기 · 오답) 따로도 셈 · 단축키 S" : esc(COL_NOTE.S)}">★ 별표</button><button class="mt ${r === "T" ? "on" : ""}${colOk("T") ? "" : " off"}" data-r="T" title="${colOk("T") ? "선생님이 풀어 준 문제(번호에 박스) — 맞음으로 세고 따로도 셈 · 단축키 B" : esc(COL_NOTE.T)}">풀어 줌</button></div>
         ${ptsUi}
@@ -1516,6 +1531,8 @@ async function gradeRun(p, sid, extra) {
       });
       const po = $("[data-ptsopen]", el);
       if (po) po.onclick = () => { ptsOpen.add(it.seq); drawItems(); const x = $(`#items .item[data-i="${i}"] .pin`); if (x) x.focus(); };
+      const ub = $("[data-unpass]", el);
+      if (ub) ub.onclick = () => unpassGo([it.seq]);
       const sb = $("[data-sol]", el);
       if (sb) sb.onclick = () => {
         if (!it.sol_png) return showAnsPages();
@@ -1718,7 +1735,7 @@ async function gradeRun(p, sid, extra) {
     return flushing;
   }
   // 앞 차 고치기: 화면에 먼저 적고 차례로 보낸다(다 보낸 뒤 서버 기록으로 맞춤 — 이번 차 다시 풀 문항도)
-  function fixMark(i, result) {
+  function fixMark(i, result, opt = {}) {
     const it = d.items[i];
     if (!["O", "X", "U", "T", "S"].includes(result)) return toast(`${edRound}차 결과는 지우지 않아요 — O · X · 안 풂 · 별표 · 풀어 줌 중에서 골라 바꿔 주세요`);
     if ((result === "T" || result === "S") && !colOk(result)) return toast(COL_NOTE[result], 5000);
@@ -1726,20 +1743,22 @@ async function gradeRun(p, sid, extra) {
     const vis = visible().filter((k) => isTarget(d.items[k]));
     const goNext = () => { const at = vis.indexOf(i); setFocus(at >= 0 && at + 1 < vis.length ? vis[at + 1] : i); };
     const pm = roundMark(it, edRound);
-    if (pm && rk(pm) === result) return goNext();
+    if (pm && rk(pm) === result) return opt.stay ? setFocus(i, false) : goNext();
     const ans = (pm && pm.answer) || "";
+    if (!opt.noUndo) undoPush({ kind: "fix", seq: it.seq, round: edRound, prev: rk(pm) || "", label: `${nob(it)} ${edRound}차 ${RK[result]}로 고친 것` });
+    lastI = i;
     const R0 = baseRes(result), tg = result === "T", sr = result === "S";          // 풀어 줌 = 맞음 + taught, 별표 = 틀림 + starred
     it.rounds = (it.rounds || []).filter((x) => x.round !== edRound).concat([{ round: edRound, result: R0, answer: ans, taught: tg, starred: sr, score: null, deduct: null }]).sort((a, b) => a.round - b.round);
     const top = it.rounds[it.rounds.length - 1];          // 최종 = 기록이 있는 가장 늦은 차의 결과
     if (top.round === edRound) it.mark = { ...(it.mark || {}), seq: it.seq, result: R0, answer: ans, taught: tg, starred: sr, round: edRound, session_no: null, score: null, deduct: null };
     sumLocal();
     drawItems();
-    goNext();
+    if (opt.stay) setFocus(i, false); else goNext();
     queue.push({ fix: edRound, seq: it.seq, result });
     flushMarks();
   }
-  async function mark(i, result, answer) {
-    if (past()) return fixMark(i, result);
+  async function mark(i, result, answer, opt = {}) {
+    if (past()) return fixMark(i, result, opt);
     const it = d.items[i];
     const rm = retry ? roundMark(it) : it.mark;
     const ans = answer ?? (rm ? rm.answer : "");
@@ -1747,6 +1766,9 @@ async function gradeRun(p, sid, extra) {
       result = autoJudge(it.answer, answer);
       if (!result) { toast("정답이 없어서 자동으로 못 매겼어요. O/X를 눌러 주세요."); setFocus(i, false); return; }
     }
+    const was = resCur(it) || "";
+    if (!opt.noUndo && result !== was && !(result === "" && !was)) undoPush({ kind: "mark", seq: it.seq, prev: was, ans, label: result ? `${nob(it)} ${RK[result]} 매긴 것` : `${nob(it)} 매긴 것을 지운 것` });
+    lastI = i;
     if (result === "") {           // 이번에 매긴 것 지우기 — 그 전 기록은 서버가 알려 준다
       queue.push({ seq: it.seq, result: "", answer: ans, mode });
       await flushMarks();
@@ -1760,12 +1782,95 @@ async function gradeRun(p, sid, extra) {
     sumLocal();
     drawItems();
     const next = d.items.findIndex((x, k) => k > i && isTodo(x));
-    setFocus(next >= 0 ? next : Math.min(i + 1, d.items.length - 1));
+    if (opt.stay) setFocus(i, false); else setFocus(next >= 0 ? next : Math.min(i + 1, d.items.length - 1));
     queue.push({ seq: it.seq, result, answer: ans, mode });
     if (keep) queue.push({ pts: cur.round, seq: it.seq, ...keep });
     flushMarks();
   }
+  // ↶ 되돌리기 — 이 화면에서 한 것(매기기 · 앞 차 고치기 · 넘어감 풀기)을 나중 것부터 하나씩. Ctrl+Z 도 같음
+  const undos = [];
+  let undoing = false;
+  function undoPush(x) {
+    undos.push(x);
+    if (undos.length > 80) undos.shift();
+    drawUndo();
+  }
+  function drawUndo() {
+    const b = $("#gfUndo");
+    if (!b) return;
+    const u = undos[undos.length - 1];
+    b.classList.toggle("off", !u);
+    b.title = u ? `되돌리기 — ${u.label} (Ctrl+Z)` : "되돌리기 — 이 화면에서 매기거나 고친 것 · 넘어감 푼 것을 하나씩 되돌려요(아직 없음)";
+  }
+  const MARKABLE = ["O", "X", "U", "T", "S"];
+  async function undoLast() {
+    if (undoing) return;
+    const u = undos[undos.length - 1];
+    if (!u) return toast("되돌릴 것이 없어요 — 이 화면에서 매기거나 고친 것을 하나씩 되돌려요", 2600);
+    undoing = true;
+    const drop = () => { const k = undos.lastIndexOf(u); if (k >= 0) undos.splice(k, 1); };      // 되돌리는 동안 새로 매긴 것은 그대로 둠
+    try {
+      flushErr = false;
+      await flushMarks();
+      if (flushErr) return;
+      const idx = () => d.items.findIndex((x) => x.seq === u.seq);
+      if (u.kind === "unpass") {
+        await api("undo", { events: [u.event] });
+        d = await api("gradings/" + gid); syncT(); drawBar(); drawItems();
+      } else if (u.kind === "fix") {
+        if (!MARKABLE.includes(u.prev) || edRound !== u.round) {
+          drop();
+          return toast(`${u.label}은 되돌리기로 돌릴 수 없어요 — ${u.prev === "P" ? "넘어감" : "안 매김"}으로는 앞 차 고치기에서 돌아가지 않아요. O · X로 다시 고쳐 주세요`, 6000);
+        }
+        fixMark(idx(), u.prev, { noUndo: true, stay: true });
+        await flushMarks();
+      } else {
+        // 이번에 매긴 것을 지우면 그 전 기록(지난 회차 · 넘어감)이 돌아온다 — 그래도 다르면 그 전 결과로 다시 매김
+        await mark(idx(), "", undefined, { noUndo: true, stay: true });
+        const it = d.items[idx()];
+        if (it && (resCur(it) || "") !== u.prev && MARKABLE.includes(u.prev)) { await mark(idx(), u.prev, u.ans, { noUndo: true, stay: true }); await flushMarks(); }
+      }
+      if (flushErr) return;
+      drop();
+      const i = idx();
+      if (i >= 0) { lastI = i; setFocus(i); }
+      toast(`되돌렸어요 — ${u.label}`, 2200);
+    } catch (e) { toast(e.message, 6000); } finally { undoing = false; drawUndo(); }
+  }
+  // 넘어감 풀기 — 잘못 넘긴 문항을 다시 매길 문항(안 매김)으로
+  async function unpassGo(seqs) {
+    flushErr = false;
+    await flushMarks();
+    if (flushErr) return;
+    try {
+      const r = await api(`gradings/${gid}/unpass`, { seqs });
+      const up = r.unpass || {};
+      delete r.unpass;
+      d = r; syncT(); drawBar(); drawItems();
+      const labs = (up.seqs || seqs).map((q) => nob(d.items.find((x) => x.seq === q) || { seq: q })).join(", ");
+      if (up.event) undoPush({ kind: "unpass", event: up.event, seq: (up.seqs || seqs)[0], label: `${labs} 넘어감 푼 것` });
+      const i = d.items.findIndex((x) => x.seq === (up.seqs || seqs)[0]);
+      if (i >= 0) { lastI = i; setFocus(i, false); }
+      toast(`${labs} — 넘어감을 풀었어요. 다시 매길 문항이에요`, 3000);
+    } catch (e) { toast(e.message, 6000); }
+  }
+  // 마지막 채점 위치 — 이 화면에서 마지막으로 매긴 문항(없으면 기록상 가장 늦게 매긴 문항)의 다음 안 매긴 문항, 없으면 그 문항
+  let lastI = -1;
+  function goLast() {
+    const vis = visible().filter((k) => isTarget(d.items[k]));
+    if (!vis.length) return;
+    let at = vis.includes(lastI) && res(d.items[lastI]) ? lastI : -1;
+    if (at < 0) {
+      let best = -1;
+      for (const k of vis) { const it = d.items[k], m = past() ? roundMark(it, edRound) : retry ? roundMark(it) : it.mark;
+        if (res(it) && m && (m.id || 0) >= best) { best = m.id || 0; at = k; } }
+    }
+    if (at < 0) { const f = vis.find((k) => !res(d.items[k])); toast("아직 매긴 문항이 없어요 — 처음 안 매긴 문항으로 가요", 2200); return setFocus(f ?? vis[0]); }
+    const nxt = vis.find((k) => k > at && !res(d.items[k]));
+    setFocus(nxt ?? at);
+  }
   document.onkeydown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyZ" && $("#tt-modal").hidden && !e.target.closest("input,textarea")) { e.preventDefault(); undoLast(); return; }
     if (!$("#tt-modal").hidden || e.target.closest("input:not([type=checkbox]),textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.code;
     if (k === "ArrowDown" || k === "KeyJ") { e.preventDefault(); move(1); }
@@ -1945,12 +2050,20 @@ async function gradeRun(p, sid, extra) {
       const r = root.getBoundingClientRect(), room = window.innerWidth - r.right;
       const wide = window.innerWidth >= 1024 && room >= 100;
       sb.classList.toggle("flt", wide);
-      fl.hidden = !(wide && sb.getBoundingClientRect().bottom < 70);
-      if (!fl.hidden) { fl.style.left = Math.round(r.right + 14) + "px"; }
+      // 아래 칸(되돌리기 · 맨 위 · 마지막 채점 위치 · 맨 아래)은 늘 — 위 띠가 보일 때는 그 칸만, 좁은 화면은 오른쪽 아래에 작게
+      fl.hidden = false;
+      fl.classList.toggle("mini", !wide);
+      fl.classList.toggle("navonly", wide && sb.getBoundingClientRect().bottom >= 70);
+      fl.style.left = wide ? Math.round(r.right + 14) + "px" : "";
     };
     window.addEventListener("scroll", place, { passive: true });
     window.addEventListener("resize", place);
     place();
+    $("#gfUndo").onclick = undoLast;
+    $("#gfTop").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+    $("#gfBottom").onclick = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+    $("#gfLast").onclick = goLast;
+    drawUndo();
   }
   // 재응시 — 이 응시를 다 매기지 못했어도(프린트를 잃어버렸거나 안 가져온 날) 그대로 두고 다음 응시를 새로
   if ($("#reattG")) $("#reattG").onclick = async () => {
@@ -2107,7 +2220,8 @@ viewGrade = async function (code, sid, extra) {
       ${R.length > 1 ? `<span class="tag ses">${last.round}차까지</span>` : ""}</div>
       ${d.summary.P ? `<p class="sub small" style="margin:6px 0 0">넘어감 ${d.summary.P}문항은 푼 만큼만 매기고 넘긴 문항이에요 — 다시 풀기 · 오답 · 정답률에 넣지 않아요. 나중에 풀어 오면 「1차 채점 수정」에서 매겨요.</p>` : ""}
       ${pz ? `<div class="row" style="margin-top:6px"><span class="sub small">${pz.kind === "retry" ? `${pz.round}차에서 ${pz.n}문항을 빼고 끝냈어요` : `${pz.n}문항을 넘어감으로 두고 끝냈어요`} (${shortWhen(pz.at)})</span>
-        <button class="btn ghost small" id="unpassGo" title="넘어가기 전 상태로 되돌려요">넘어가기 되돌리기</button></div>` : ""}
+        <button class="btn ghost small" id="unpassGo" title="넘어가기 전 상태로 되돌려요">넘어가기 되돌리기</button></div>`
+        : d.summary.P ? `<div class="row" style="margin-top:6px"><button class="btn ghost small" id="unpassAll" title="잘못 넘겼으면 — 넘어감 ${d.summary.P}문항을 다시 매길 문항(안 매김)으로 돌려요. 문항 하나씩은 채점 화면의 「넘어감 풀기」로">넘어감 ${d.summary.P}문항 풀기</button></div>` : ""}
       ${PM ? scoreNote(PM, d, sNow) : ""}
       ${R.length === 1 && R[0].graded_first ? `<div class="sub small" style="margin-top:6px">채점한 날 ${dayRange(R[0].graded_first, R[0].graded_last)}</div>` : ""}
       ${R.length > 1 ? `<table class="t" style="margin-top:10px;max-width:${PM ? 720 : 640}px"><tr><th>차</th><th>무엇을</th><th>문항</th><th>O</th><th>X</th><th>안 풂</th>${hasP ? "<th>넘어감</th>" : ""}<th>남음</th>${PM ? `<th title="그 차까지 매긴 결과로 환산한 점수">점수</th>` : ""}<th>채점한 날</th></tr>
@@ -2155,6 +2269,21 @@ viewGrade = async function (code, sid, extra) {
   }));
   if ($("#unpassGo")) $("#unpassGo").onclick = async () => {
     try { await api("undo", { events: [pz.id] }); toast("넘어가기를 되돌렸어요 — 넘기기 전 상태로"); route(); } catch (e) { toast(e.message, 6000); }
+  };
+  // 넘어감 풀기(통째) — 넘긴 뒤 다시 열어 「넘어가기 되돌리기」를 못 쓸 때. 1차뿐이면 바로 이어서 매기러, 다음 차가 있으면 1차 채점 수정으로
+  if ($("#unpassAll")) $("#unpassAll").onclick = async () => {
+    const ps = d.items.filter((it) => it.mark && it.mark.result === "P");
+    const v = await modal(`<h2>넘어감 ${ps.length}문항을 풀까요?</h2><p>${ps.slice(0, 15).map((it) => esc(nob(it))).join(", ")}${ps.length > 15 ? " …" : ""}을 다시 <b>안 매김</b>으로 돌려요 — 이어서 매기면 돼요.</p>
+      <p class="sub small">잘못 풀었으면 알림이나 업무 기록의 「되돌리기」로 다시 넘어감이 돼요(그 뒤에 매기지 않았을 때).</p>`,
+      [{ label: "그만두기", value: null, cls: "ghost" }, { label: "넘어감 풀기", value: 1 }]);
+    if (!v) return;
+    try {
+      const r = await api(`gradings/${g.id}/unpass`, { seqs: ps.map((it) => it.seq) });
+      const up = r.unpass || {};
+      undoToast(`넘어감 ${(up.seqs || []).length}문항을 풀었어요 — 다시 매길 문항이에요`, up.event ? [up.event] : []);
+      if (R.length > 1) route();
+      else location.hash = `#/tt/grade/${d.print.code}/${sid}${aseg}`;
+    } catch (e) { toast(e.message, 6000); }
   };
   if ($("#delRound")) $("#delRound").onclick = async () => {
     const v = await modal(`<h2>${last.round}차 기록을 지울까요?</h2><p>${last.round}차에 매긴 ${last.summary.total - last.summary.none}문항의 기록이 지워지고, ${last.round - 1}차까지의 결과가 최종이 돼요.</p><p class="sub small">되돌릴 수 없어요.</p>`,
@@ -4108,7 +4237,7 @@ const EV = {
   grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", reattempt_start: "재응시 시작", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
   print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
-  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
+  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
   book_add: "교재 등록", book_edit: "교재 고침", book_assign: "교재 붙임", book_unassign: "교재 뺌", book_delete: "교재 지움", book_log: "교재 기록", student_month: "재원 · 원비", fee_plan: "원비표", attendance: "결석부", book_import: "교재 분석 넣음", book_mark: "교재 채점", question: "물어볼 것", export_book: "교재 분석 맡기기",
 };
 function evDetail(e) {
@@ -4120,6 +4249,7 @@ function evDetail(e) {
     case "grading_resume": return `이전 상태: ${(STATUS[d.was] || [d.was])[0]}`;
     case "grading_pass": return `${d.kind === "retry" ? `${d.round}차에서 안 매긴 ${d.n}문항 뺌` : `남은 ${d.n}문항 넘어감`} · ${(STATUS[d.status] || [d.status || ""])[0]}${d.undone_by ? " · 되돌림" : ""}`;
     case "grading_unpass": return `${d.n || 0}문항 되돌림 · 넘기기 전 상태로`;
+    case "item_unpass": return d.undo_of ? `<b>되돌림</b> · ${(d.seqs || []).length || d.n || 0}문항 다시 넘어감` : `${(d.seqs || []).length || d.n || 0}문항 넘어감 → 안 매김${d.undone_by ? " · 되돌림" : ""}`;
     case "round_month": {
       const what = d.table === "multi" ? `채점 데이터 ${(d.rows || []).length}개` : `${esc(d.name || "")} · ${esc(d.title || "")} ${d.round || ""}차`;
       return d.undo_of ? `<b>되돌림</b> · ${what} — 전 달로` : `${what} → ${d.month ? esc(ymText(d.month, today)) + " 데이터" : "정한 달 지움"}`;
@@ -4188,7 +4318,7 @@ async function viewLog() {
     $("#lt").innerHTML = list.length ? `<table class="t"><tr><th>때</th><th>무엇</th><th>학생</th><th>프린트</th><th>내용</th><th></th></tr>${list.map((e) => `<tr${e.detail && e.detail.undone_by ? ` style="opacity:.55"` : ""}>
       <td class="sub small" style="white-space:nowrap">${shortWhen(e.at)}</td><td><b>${esc(EV[e.kind] || e.kind)}</b></td><td>${esc(e.student || "")}</td>
       <td class="small">${e.code ? `<a href="#/tt/print/${e.code}">${esc(e.title || "")}</a>` : ""}</td><td class="small sub">${evDetail(e)}</td>
-      <td>${e.detail && (e.detail.table || e.kind === "grading_pass") ? (e.detail.undone_by ? `<span class="tag">되돌림</span>` : `<button class="btn ghost small nowrap" data-undo="${e.id}" title="이 입력 전으로 되돌려요">되돌리기</button>`) : ""}</td></tr>`).join("")}</table>` : `<div class="empty">없어요</div>`;
+      <td>${e.detail && (e.detail.table || e.kind === "grading_pass" || (e.kind === "item_unpass" && !e.detail.undo_of)) ? (e.detail.undone_by ? `<span class="tag">되돌림</span>` : `<button class="btn ghost small nowrap" data-undo="${e.id}" title="이 입력 전으로 되돌려요">되돌리기</button>`) : ""}</td></tr>`).join("")}</table>` : `<div class="empty">없어요</div>`;
     $$("[data-undo]", $("#lt")).forEach((b) => (b.onclick = async () => {
       b.disabled = true;
       try { await api("undo", { events: [+b.dataset.undo] }); toast("되돌렸어요"); route(); } catch (e) { toast(e.message, 6000); b.disabled = false; }
