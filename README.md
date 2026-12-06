@@ -58,7 +58,8 @@ cp -r node_modules/@mediapipe/tasks-vision/wasm public/models/wasm
 사진 힌트 · 문장 해설(`#/solve/photo/read`) · 표시 연습(`#/solve/photo/mark`) · 풀이과정 검사(`#/solve/photo/check`)) +
 하단 「개발 중」 3종(오답노트 · 질문하기 · **찰칵 채점**(구 사진 채점)). 스피드 연산 타일은 삭제, 「찍어서 배우기」 묶음 타일은 해체(기능이 상위로).
 **시험 보기(`#/study/exam`)는 부분 개방(2026-09-21)** — **개념 묶음·단원 테스트**는 열고(`EXAM_OPEN`, `src/lib/exam.js`),
-나머지 6종은 개발중 표시(딥링크도 안내 카드로 막는다). 옛 라우트(`#/solve/essay`·`/read`·`/mark`·`/omr`·`/test`, `#/learn/wrong`·`/calc`)는 딥링크용으로 살아 있다.
+나머지 6종은 개발중 표시(딥링크도 안내 카드로 막는다). 「스페셜」 묶음 맨 앞에는 설문형 시험 타일(2026-12-07, `src/lib/special.js` ·
+`src/pages/special/`) — 목록 · 문항 자리는 공개 버킷 `special-exams`(비공개 프린트 저장소 `tools/special_build.py` 가 보관함 프린트로 만들어 올림, 정답 · 문항 성격은 넣지 않음). 옛 라우트(`#/solve/essay`·`/read`·`/mark`·`/omr`·`/test`, `#/learn/wrong`·`/calc`)는 딥링크용으로 살아 있다.
 기능 화면(개념 뷰어·문항 풀이·시험·글쓰기 등)에선 탭바·서브탭이 사라지고 `FeatureBar`(⌂ 대시보드 · ← 뒤로 · 기능별 버튼)만 남는다.
 홈 복귀는 「대시보드」 탭 — 로고의 모/강 앱 전환 토글은 유지. 옛 해시는 리다이렉트: `#/learn/concept→#/study/concept`, `#/solve→#/study/practice`, `#/solve/test→#/study/exam` (딥링크 `#/solve/**` 는 그대로 동작).
 
@@ -129,6 +130,7 @@ iOS 는 첫 탭에서 권한 1회, 안 되면 화면 위=북 고정) · 흐리�
 | `#/solve/essay[/:itemId]` | 서술형 자가채점 — 답안 작성/촬영 → 루브릭 자가채점 → 모범답안 | `essay_grades`(없으면 로컬) + `attempts` |
 | `#/solve/ask/:itemId` | 문항 질문하기 (QuestionChat) | `concept_qna` (`block_id=item:<id>`) |
 | `#/solve/test[/:type[/:scopeId]]` | 시험 보기 — 개념 묶음·단원·연산·산과·모의고사·Ash·Rain·Out 8유형. 범위 고르기 → 확인 카드 → 응시(타이머·답안 현황) → 결과 | `test_runs`(없으면 로컬) + `attempts` (`set_id=test:<type>:<ts>`) |
+| `#/special/:id[/q/:i \| /paper \| /done]` | 시험 보기 › **스페셜**(설문형 시험, 2026-12-07) — 「어떤 질문이 더 좋을까?」 초등부(`qq-elem`) · 중등부(`qq-mid`). 첫 화면(장별 번호판) → 한 문제씩(시험지에서 제시문 · 문항을 잘라 보여 주고 기호 고르기 + 까닭 쓰기, 직접 쓰는 문항은 글) → 시험지 보기 → 제출. 정답 · 점수 없음 | 진도 localStorage(계정별) · 제출하면 `test_runs`(`test_type='special'`, `unit_id`=시험 id, `answers=[{no, pick, why, text, t}]`, 없으면 로컬) |
 | `#/c/:id?review=1` | 개념 **복습 모드** — 단락을 순서대로 펼쳐 읽기(단락당 4초+끝까지 스크롤) → 퀴즈 3문제(live 문항) 만점이면 Ⓓ 10 | `concept_reviews` + `point_ledger`(currency=drop) — 서버(`api/review.js`)만 적립 |
 | `#/me` 「지갑」 | Ⓟ Ash(유료 기능용, 쿠폰·지급 충전) · Ⓓ Drop(복습 보상) 잔액·내역·쿠폰 등록. 홈 히어로 아래에도 잔액 한 줄 | `point_ledger.currency` |
 

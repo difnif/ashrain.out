@@ -1,0 +1,69 @@
+/* 스페셜(설문형 시험 · #/special/*) — 컨셉 문제(sets.css)의 cs-* 위에 sp-* 만 더한다.
+   변수는 <Rx>(--text --muted --surface --surface2 --surface3 --border --accent --good --bad). 잘라 본 시험지는 다크에서도 흰 바탕. */
+
+.sp-meta { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.sp-desc { font-size: 12.5px; color: var(--muted); line-height: 1.65; margin: 10px 4px 4px; word-break: keep-all; }
+.sp-how ol { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; word-break: keep-all; }
+.sp-how li + li { margin-top: 3px; }
+.sp-code { text-align: center; font-size: 11px; color: var(--muted); margin-top: 18px; }
+
+/* 번호판 */
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; }
+.sp-no { height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; padding: 0; }
+.sp-no.w { border-style: dashed; }
+.sp-no.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sp-no:active { transform: scale(.96); }
+.sp-no.sm { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 20px; font-size: 10.5px; border-radius: 6px; vertical-align: -4px; cursor: default; }
+.sp-legend { font-size: 11.5px; color: var(--muted); margin: 8px 4px 0; }
+
+/* 한 문제씩 */
+.sp-ih { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; }
+.sp-ino { flex: none; min-width: 42px; height: 42px; padding: 0 6px; border-radius: 13px; background: var(--surface2); display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 900; color: var(--text); }
+.sp-ih .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sp-ih .tx b { font-size: 13.5px; font-weight: 800; word-break: keep-all; }
+.sp-ih .tx small { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+.sp-okb { flex: none; font-size: 11px; font-weight: 800; color: var(--accent); border: 1.5px solid var(--accent); border-radius: 999px; padding: 2px 9px; }
+.sp-pbar { margin: 0 0 10px; }
+
+.sp-stim { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); margin-bottom: 10px; }
+.sp-stimh { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 0; background: var(--surface2);
+  color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.sp-stimh span { color: var(--muted); font-size: 12px; font-weight: 700; }
+.sp-stim .sp-crop { border: 0; border-radius: 0; }
+.sp-crop { display: flex; flex-direction: column; width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; padding: 6px 8px; }
+.sp-q { margin-bottom: 10px; }
+.sp-strip { position: relative; width: 100%; overflow: hidden; background: #fff; }
+.sp-strip + .sp-strip { border-top: 1px dashed #c9ced6; }
+.sp-strip img { position: absolute; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+
+.sp-ans { margin-top: 0; }
+.sp-lab { display: block; font-size: 12.5px; font-weight: 800; color: var(--text); margin: 2px 2px 7px; }
+.sp-lab small { font-weight: 600; color: var(--muted); margin-left: 4px; }
+.sp-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.sp-opts.wide { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.sp-opt { min-height: 46px; border-radius: 13px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text);
+  font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; padding: 6px 8px; word-break: keep-all; }
+.sp-opts.wide .sp-opt { font-size: 14px; text-align: left; padding-left: 12px; }
+.sp-opts.list { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.sp-opts.list .sp-opt { font-size: 14px; font-weight: 700; text-align: left; line-height: 1.5; padding: 10px 12px; min-height: 0; }
+.sp-lab2 { margin-top: 12px; }
+.sp-opt.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sp-opt:active { transform: scale(.97); }
+.sp-ta { width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2);
+  color: var(--text); font: inherit; font-size: 14.5px; line-height: 1.6; padding: 9px 11px; }
+.sp-ta:focus { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+
+/* 시험지 */
+.sp-pdf { display: block; text-align: center; text-decoration: none; margin: 4px 0 12px; box-sizing: border-box; }
+.sp-page { margin: 0 0 14px; }
+.sp-page img { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+.sp-page figcaption { text-align: center; font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+/* 제출 */
+.sp-big { font-size: 15px; margin: 2px 2px 8px; }
+.sp-big b { font-size: 24px; font-weight: 900; color: var(--accent); }
+.sp-warn { font-size: 13px; font-weight: 700; color: var(--bad, #d14343); line-height: 1.6; margin: 10px 2px 0; word-break: keep-all; }
+.sp-subd { font-size: 12.5px; font-weight: 700; color: var(--text); margin: 12px 2px 0; line-height: 1.6; word-break: keep-all; }
+.sp-done > .sv-btn { margin-top: 12px; }

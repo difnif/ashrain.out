@@ -399,6 +399,14 @@ export function mergeRuns(dbRows = [], localRows = [], limit = 10) {
 
 /** 최근 응시 한 줄 — { name, scope, score, when } */
 export function describeRun(row, unitNames = {}) {
+  if (row?.test_type === "special") {                 // 스페셜(설문) — 점수 대신 답한 문항 수, 누르면 그 설문으로(lib/special.js)
+    const m = row.meta && typeof row.meta === "object" ? row.meta : {};
+    return {
+      name: m.title || "스페셜", scope: String(m.sub || "").split("·")[0].trim(), mode: "survey",
+      score: `${Number(row.n) || 0}문항 응답${m.total ? ` / ${m.total}` : ""}`, when: row.finished_at || null, local: !!row.local,
+      link: `#/special/${encodeURIComponent(row.unit_id || "")}`,
+    };
+  }
   const preset = presetOf(row?.test_type) || { name: row?.test_type || "시험", pointsMode: "count" };
   const meta = row?.meta && typeof row.meta === "object" ? row.meta : {};
   const scopeTitle = meta.scope?.title || unitNames[row?.unit_id] || row?.unit_id || "";
