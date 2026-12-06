@@ -29,6 +29,7 @@ import { lsRead, lsWrite } from "./xkit.jsx";
 import { unitLabel } from "../../../lib/units.js";
 import { noteOpen, noteSeen } from "../../../lib/avHistory.js";
 import { parseTypeKey, typeKey, typeMeta, typeCached, loadType, typesOf } from "../../../lib/avtypes.js";
+import { AV_ANIMAL_OPT as ANIMAL_OPT, animalSet } from "../../../lib/animals.js";       // 「동물」 재생 옵션 — 키위새판 단원만
 
 export const B_SPEEDS = LESSON_SPEEDS;
 
@@ -67,7 +68,8 @@ export function basicsSpec(lv) {
     stages: (id) => [1, 2, 3, 4, 5].map((v) => ({ v, lab: `${v}단계 ${(basicOf(id) || units[0]).stages[v]}` })),
     ready: (id) => !!basicCached(id),
     load: (id) => loadBasic(id),
-    scenes: (id, sp, st) => basicScenes(basicOf(id), basicCached(id), sp, st),
+    scenes: (id, sp, st, o) => { const v = animalSet(basicOf(id), basicCached(id), o && o.animal); return basicScenes(v.meta, v.set, sp, st); },
+    opts: L.key === "m" ? [ANIMAL_OPT] : [],
     topExtra: ({ set, open, onOpen, poke }) => <DocsMenu meta={basicOf(set)} set={basicCached(set)} open={open} onOpen={onOpen} poke={poke} />,
   };
   SPECS.set(L.key, spec);

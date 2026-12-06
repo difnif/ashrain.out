@@ -6,6 +6,8 @@ import * as B from "./backend";
 import { importView, pcAutoSync } from "./importer";
 import { factoryView } from "./factory";            // 공장(템플릿 옷장 · 문제 공장 …)
 import { reportView } from "./report";
+import { animalView, animalSetOf, loadSet as loadAnimalSet, variantItems, M as avM, modeName } from "./animalprint";     // 동물 버전 출력 · 채점 화면의 동물 버전 글
+import { animalById } from "../../../lib/animals";
 import * as R from "./reportdata";
 import { testsView } from "./tests";
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
@@ -387,7 +389,7 @@ function route() {
   routeSeq++;
   curHash = location.hash;
   const parts = (location.hash.replace(/^#\/?(tt\/?)?/, "") || "today").split("/").map(decodeURIComponent);      // 처음 열면 「오늘」
-  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade" }[parts[0]] || parts[0];
+  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade", animal: "prints" }[parts[0]] || parts[0];
   $$("#tt-tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
   window.scrollTo(0, 0);
   document.onkeydown = null;
@@ -399,7 +401,8 @@ function route() {
     report: (...a) => reportView({ view, $, $$, esc, toast, modal }, ...a),
     tests: (...a) => testsView({ view, $, $$, esc, toast, modal }, ...a),
     import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a),
-    factory: (...a) => factoryView({ view, $, $$, esc, toast, modal, api, fmtCode, fileUrl, upload }, ...a) }[parts[0]];
+    factory: (...a) => factoryView({ view, $, $$, esc, toast, modal, api, fmtCode, fileUrl, upload }, ...a),
+    animal: (...a) => animalView({ view, $, $$, esc, toast, modal, api }, ...a) }[parts[0]];
   view.innerHTML = `<div class="card"><span class="busy"></span>불러오는 중…</div>`;
   refreshInboxTab();
   (R || viewConvert)(...parts.slice(1)).catch((e) => { view.innerHTML = `<div class="card"><h2>문제가 생겼어요</h2><p class="sub">${esc(e.message)}</p></div>`; });
@@ -1145,6 +1148,15 @@ async function gradeRun(p, sid, extra) {
   const cur = d.cur || { round: 1, kind: "solve", targets: null, no: 1 };
   const sessNo = cur.no || (d.sessions.length ? d.sessions[d.sessions.length - 1].no : 1);
   const retry = cur.kind === "retry";                  // 2차·3차: 틀리거나 안 푼 문항만 다시 매김
+  // 동물 버전으로 찍어 준 학생이면 문항 그림 대신 그 버전 글(키위새판 코드 — animalprint.js)
+  const AS = animalSetOf(p.code);
+  let vmap = null, showV = true;
+  if (AS && d.variant) {
+    try {
+      const a = animalById(d.variant.animal);
+      if (a) { const v = await variantItems(AS, a, d.variant.mode); vmap = new Map(v.items.map((x) => [x.no, x])); vmap.label = `${a.name} · ${modeName(v.mode)}`; }
+    } catch { vmap = null; }
+  }
   let tset = new Set(retry ? cur.targets || [] : []);
   // 배점 점수(문항 배점이 있는 시험) — 배점 지도. ptsOk = 부분점수 · 감점을 적을 수 있음(DB 칸이 있음)
   let PM = null;
@@ -1190,6 +1202,7 @@ async function gradeRun(p, sid, extra) {
         <div class="row"><div id="modeSeg"></div>
           ${p.sheet_pages && p.sheet_pages.length ? `<button class="btn ghost small" id="showSheet">시험지 보기</button>` : ""}
           ${p.answer_pages.length ? `<button class="btn ghost small" id="showAns">정답해설 보기</button>` : ""}
+          ${vmap ? `<button class="btn ghost small" id="avTog" title="이 학생에게 찍어 준 동물 버전 글로 보기 · 끄면 키위새판 문항 그림">🐾 ${esc(vmap.label)}</button>` : ""}
           <a class="btn ghost small" href="#/tt/print/${p.code}">정답 입력</a>
           <button class="btn ghost small" id="scanBtn" title="학생이 푼 종이 스캔본 올리기 · 1차·2차 표시">${scanLabel(d.scans)}</button>
           <a class="btn ghost small" href="#/tt/grade/${p.code}/pick">다른 학생</a>
@@ -1370,6 +1383,7 @@ async function gradeRun(p, sid, extra) {
     const dw = !cont && drawOf(it);
     const img = cont ? `<div class="pcont">${esc(sl.base)}번 문제의 하위 문제 ${esc(partLabel(sl.part))} — 문제 그림은 위에</div>`
       : dw ? drawHtml(dw, it)
+      : vmap && showV && vmap.get(it.seq) ? `<div class="avq">${avM(vmap.get(it.seq).q)}</div>`
       : it.png ? `<img loading="lazy" src="${fileUrl(p.code + "/" + it.png)}" alt="${esc(nob(it))}">` : `<div class="noimg">${esc(nob(it))} — 그림 없이 등록 (위 '시험지 보기')</div>`;
     const key = `<div class="key">${it.answer ? `정답 <b>${esc(CIRC[it.answer] && (it.choice || it.answer_png) ? CIRC[it.answer] : it.answer)}</b>` : it.answer_png ? (cont ? `<span class="muted">정답은 위 그림</span>` : "정답") : `<span class="muted">정답 미입력</span>`}
           ${it.answer_png && !cont ? `<img class="ansimg" src="${fileUrl(p.code + "/" + it.answer_png)}" alt="정답">` : ""}</div>`;
@@ -2087,6 +2101,8 @@ async function gradeRun(p, sid, extra) {
   $("#scanBtn").onclick = () => scanModal(gid, `${esc(d.student.name)} · 스캔본`, {
     rounds: Math.max(cur.round || 1, ...d.sessions.map((s) => s.round || 1)), scans: d.scans || [], meta: { title: p.title, student: d.student.name },
     onChange: (sc) => { d.scans = sc; if ($("#scanBtn")) $("#scanBtn").textContent = scanLabel(sc); } });
+  if ($("#avTog")) $("#avTog").onclick = (e) => { showV = !showV; e.currentTarget.classList.toggle("on", showV); drawItems(); setFocus(focus, false); };
+  if ($("#avTog")) $("#avTog").classList.add("on");
   if ($("#showSheet")) $("#showSheet").onclick = () => modal(`<h2>시험지</h2><div class="ansimgs">${p.sheet_pages.map((s) => `<img src="${fileUrl(s)}" alt="">`).join("")}</div>`);
   for (const box of [$("#gsum"), $("#gfSum")]) {
     box.onclick = (e) => { const c = e.target.closest("[data-k]"); if (c) jump(c.dataset.k); };
@@ -3877,6 +3893,7 @@ async function viewPrint(code) {
   const ans = Object.fromEntries(p.items.map((it) => [it.seq, it.answer || ""]));
   const PPM = p.scoring ? pointsMap(p.items, partPointsOf(p.options)) : null;          // 배점 점수(문항 배점이 있는 시험)
   view.innerHTML = `<div class="row ptitle"><h1 style="margin-right:auto">${esc(p.title)}${p.sub ? ` <span class="sub small">${esc(p.sub)}</span>` : ""}</h1>
+      ${animalSetOf(p.code) ? `<a class="btn small" href="#/tt/animal/${p.code}" title="키위새 대신 다른 동물(강아지 · 고양이 · 앵무새 … 102종)로 — 레이아웃만 또는 문제 표현까지 바꿔 그 자리에서 인쇄">🐾 동물 버전 출력</a>` : ""}
       <button type="button" class="btn ghost small" id="pRen">${ICO_PEN} 이름 고치기</button><button type="button" class="btn ghost small warn-t" id="pDel">${ICO_BIN} 프린트 지우기</button></div>
     ${printCard(p)}
     <div class="card"><div class="row"><b>학교급</b><div id="pLevel"></div><span class="sub small">전사용 내보내기에서 가이드를 고를 때 써요</span><span id="pLvHint"></span>
@@ -4237,7 +4254,7 @@ const EV = {
   grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", reattempt_start: "재응시 시작", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
   print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
-  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
+  grading_pass: "푼 만큼만 · 넘어가기", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", print_variant: "동물 버전 출력", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
   book_add: "교재 등록", book_edit: "교재 고침", book_assign: "교재 붙임", book_unassign: "교재 뺌", book_delete: "교재 지움", book_log: "교재 기록", student_month: "재원 · 원비", fee_plan: "원비표", attendance: "결석부", book_import: "교재 분석 넣음", book_mark: "교재 채점", question: "물어볼 것", export_book: "교재 분석 맡기기",
 };
 function evDetail(e) {
@@ -4249,6 +4266,7 @@ function evDetail(e) {
     case "grading_resume": return `이전 상태: ${(STATUS[d.was] || [d.was])[0]}`;
     case "grading_pass": return `${d.kind === "retry" ? `${d.round}차에서 안 매긴 ${d.n}문항 뺌` : `남은 ${d.n}문항 넘어감`} · ${(STATUS[d.status] || [d.status || ""])[0]}${d.undone_by ? " · 되돌림" : ""}`;
     case "grading_unpass": return `${d.n || 0}문항 되돌림 · 넘기기 전 상태로`;
+    case "print_variant": { const a = animalById(d.animal); return `${esc(fmtCode(d.code || ""))} · ${esc(a ? a.name : d.animal || "")} · ${esc(modeName(d.mode || ""))}`; }
     case "item_unpass": return d.undo_of ? `<b>되돌림</b> · ${(d.seqs || []).length || d.n || 0}문항 다시 넘어감` : `${(d.seqs || []).length || d.n || 0}문항 넘어감 → 안 매김${d.undone_by ? " · 되돌림" : ""}`;
     case "round_month": {
       const what = d.table === "multi" ? `채점 데이터 ${(d.rows || []).length}개` : `${esc(d.name || "")} · ${esc(d.title || "")} ${d.round || ""}차`;

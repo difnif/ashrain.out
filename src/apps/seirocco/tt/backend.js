@@ -342,6 +342,9 @@ export async function gradingDetail(gid) {
     const ups = must(await T("tt_events").select("id,detail").eq("kind", "item_unpass").eq("print_id", g.print_id).eq("student_id", g.student_id).gt("id", pe.id));
     if (ups.some((x) => x.detail && Number(x.detail.grading) === g.id && !x.detail.undone_by && !x.detail.undo_of)) pass = null;
   }
+  // 동물 버전으로 찍어 준 것(가장 최근) — 채점 화면이 그 버전 글을 보임
+  const vr = must(await T("tt_events").select("id,at,detail").eq("kind", "print_variant").eq("print_id", g.print_id).eq("student_id", g.student_id).order("id", { ascending: false }).limit(1))[0];
+  const variant = vr && vr.detail && vr.detail.animal ? { animal: vr.detail.animal, mode: vr.detail.mode || "species", at: vr.at } : null;
   // 배점 점수(문항 배점이 있는 시험) — 1차 · 차마다 · 지금. ok = 부분점수 · 감점을 적을 수 있음(DB 칸이 있음)
   const pm = pointsMap(items, partPointsOf(p.options));
   const sc = gradingScores(pm, marks, sessions);
@@ -350,7 +353,7 @@ export async function gradingDetail(gid) {
   const attempts = must(await T("tt_gradings").select("id,attempt,status,created_at,updated_at").eq("print_id", g.print_id).eq("student_id", g.student_id).order("attempt"));
   g.attempt = g.attempt || 1;
   return {
-    pass, attempts, latest: g.attempt >= Math.max(1, ...attempts.map((a) => a.attempt || 1)),
+    pass, attempts, variant, latest: g.attempt >= Math.max(1, ...attempts.map((a) => a.attempt || 1)),
     grading: g, print: p, student: st, items, sessions,
     rounds: roundsInfo(sessions, marks, items.map((i) => i.seq)).map((r) => ({ ...r, ...(sc ? { score: sc.rounds.find((x) => x.round === r.round) || null } : {}),
       month: rmm.get(`${gid}:${r.round}`)?.month || null })),
@@ -1912,6 +1915,14 @@ export async function api(path, body) {
     const seqs = [...new Set((body.seqs || []).map(Number).filter(Number.isInteger))];
     if (!seqs.length) throw new Error("넘길 문항이 없어요");
     return passFn(() => rpc("tt_pass_grading", { p_grading: Number(m[1]), p_seqs: seqs }));
+  }
+  // 동물 버전으로 찍어 준 학생 — 업무 기록 print_variant(채점 화면이 그 버전 글을 보임) {students:[id], animal, mode, pals}
+  if ((m = /^prints\/([A-Za-z0-9-]+)\/variant$/.exec(p)) && post) {
+    const pr = await printRow(m[1]);
+    if (!pr) throw new Error("그런 코드의 프린트가 없어요");
+    const ids = [...new Set((body.students || []).map(Number).filter(Number.isInteger))];
+    for (const sid of ids) await logRow("print_variant", sid, pr.id, { code: pr.code, animal: String(body.animal || ""), mode: String(body.mode || ""), pals: (body.pals || []).map(String).slice(0, 4) });
+    return { ok: true, n: ids.length };
   }
   // 넘어감 풀기 — 1차에 넘어감(P)으로 둔 문항을 다시 「안 매김」으로(그 넘어감 기록만 지움 · 업무 기록 「되돌리기」로 다시 넘어감).
   // 다 끝난 채점이면 '채점 덜 함'으로 바뀌어 이어서 매긴다. DB 함수 없이 표만(소유자 정책)

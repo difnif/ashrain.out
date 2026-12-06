@@ -27,6 +27,7 @@
 //     단일 모드는 둘째 줄(보기 · 세트 · 빠르기 다음), 듀얼 모드는 판마다(빠르기 옆). 고른 값은 기기에 기억하고(단일 · 판마다)
 //     scenes(set, sp, st, o)의 넷째 인자로 { key: 값 } 을 넘긴다. 바꾸면 보던 문항을 처음부터 다시 튼다. hot — 누르면 차례로 바꾸는 키,
 //     tag(값) — 듀얼 판 머리 오른쪽(빠르기 옆)에 붙일 짧은 글자. 장면의 optNote 가 있으면 그 뒤에 붙인다(학교별 모의고사: 「해설 3단 = 2단」).
+//     when(set) — 그 세트일 때만 보이기(기본기 해설의 「동물」 — 키위새판 단원만).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { W, H, SANS, mathWidth } from "../draw.jsx";
 import { PANE_W, PANE_H } from "../board.js";
@@ -222,7 +223,7 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
     return { ...c, o };
   }), [spec, F]);
   const optKeys = {};
-  for (const op of spec.opts || []) if (op.hot) optKeys[op.hot] = () => { pickOpt(op.key, nextOpt(op, cfg.o[op.key])); poke(); };
+  for (const op of spec.opts || []) if (op.hot && (!op.when || op.when(cfg.set))) optKeys[op.hot] = () => { pickOpt(op.key, nextOpt(op, cfg.o[op.key])); poke(); };
   useKeys({
     ...optKeys,
     l: () => { setMenu(false); setList((v) => !v); poke(); },
@@ -248,7 +249,7 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
         <SetPick spec={spec} value={cfg.set} onChange={pickSet} menuOn={menu} onMenu={() => { setList(false); setMenu((v) => !v); }} poke={poke} />
       </Setting>}
       <Setting label="빠르기" sep><SpeedSeg value={cfg.sp} onChange={pickSp} poke={poke} /></Setting>
-      {(spec.opts || []).map((op) => (
+      {(spec.opts || []).filter((op) => !op.when || op.when(cfg.set)).map((op) => (
         <Setting key={op.key} label={op.label} sep>
           <Seg label={op.title || op.label} value={cfg.o[op.key]} options={op.options} onChange={(v) => pickOpt(op.key, v)} poke={poke} />
         </Setting>
@@ -257,7 +258,7 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
   );
   const goTo = (i) => { api.current?.goTo(i); setList(false); poke(); };
   const stLab = cfg.st ? spec.stages(cfg.set).find((x) => x.v === cfg.st)?.lab : null;
-  const opLab = (spec.opts || []).map((op) => op.options.find(([x]) => x === cfg.o[op.key])?.[1]).filter(Boolean).join(" · ");
+  const opLab = (spec.opts || []).filter((op) => !op.when || op.when(cfg.set)).map((op) => op.options.find(([x]) => x === cfg.o[op.key])?.[1]).filter(Boolean).join(" · ");
   const label = `${spec.title} · ${meta.name}${stLab ? ` · ${stLab}` : ""}${opLab ? ` · ${opLab}` : ""}`;
   const top = spec.topExtra ? spec.topExtra({ set: cfg.set, open: docs, onOpen: (v) => { setDocs(v); poke(); }, poke }) : null;
   return (
@@ -457,7 +458,7 @@ function DualInner(props) {
             </Btn>
             <span className="dsp-sep" />
             <SpeedSeg label={`${k ? "오른쪽" : "왼쪽"} 빠르기`} value={p.sp} onChange={(v) => setSpeed(side, v)} poke={poke} />
-            {(spec.opts || []).map((op) => (<span key={op.key} className="lsn-opt">
+            {(spec.opts || []).filter((op) => !op.when || op.when(p.set)).map((op) => (<span key={op.key} className="lsn-opt">
               <span className="dsp-sep" />
               <Seg label={`${k ? "오른쪽" : "왼쪽"} ${op.title || op.label}`} value={p.opt?.[op.key]} options={op.options} onChange={(v) => setOpt(side, op.key, v)} poke={poke} />
             </span>))}
