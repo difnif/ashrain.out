@@ -353,6 +353,7 @@ export function runToRow(uid, preset, ctx = {}, results = []) {
         : { kind: "unit", id: unitId || null, title: ctx.scopeTitle || null },
       short: Math.max(0, Number(ctx.short) || 0),
       run_id: ctx.runId || null,
+      ...(ctx.setCode ? { set_code: ctx.setCode } : {}),           // 시험 코드(exam_sets) — 강사도구 등록 · 다시 보기
       ...(preset?.pointsMode === "scaled100" ? { raw: s.raw, raw_max: s.rawMax } : {}),
     },
   };

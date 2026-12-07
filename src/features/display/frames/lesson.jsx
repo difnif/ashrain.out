@@ -3,9 +3,11 @@
 //   경우의 수와 확률 100제(cnt100) · 기본기 해설 초등 · 중등 · 고등(basics — 세트 = 단원, 목록으로 고름)
 // 어느 액자든 조작이 같다 — 단일 모드든 듀얼 모드든:
 //   「보기 단일 | 듀얼」(D) · 「세트」(B — 세트가 둘 이상일 때) · 「빠르기 0.75× · 1× · 1.5× · 2×」(S) · 번호 · 단계 목록(L — 단계 칩을 고르면 그 단계만)
-//   · 이전 · 멈춤 · 다음(←/→ · 스페이스) · 이 문항 반복(R) · 밝기 · 전체 화면(F) · 액자 목록 · 나가기
+//   · 이전 · 멈춤 · 다음(←/→ · 스페이스) · 다 보면(R — 누를 때마다 한 문항 반복 → 세트 반복 → 이어 재생, frames/loop.js) · 밝기 · 전체 화면(F) · 액자 목록 · 나가기
 //   · 두 막대(frames/scrub.jsx — 아래 긴 막대 = 문항 이동, 옆 짧은 막대 = 풀이 이동) · 오른쪽 위 더할 것(기본기 해설의 📄 문서).
-//   듀얼 모드는 화면을 좌우 둘로 나눠 두 판을 따로 돌린다 — 판마다 세트(같은 세트 둘도 됨) · 단계 · 번호 · 빠르기 · 멈춤 · 반복 · 두 막대.
+//   듀얼 모드는 화면을 좌우 둘로 나눠 두 판을 따로 돌린다 — 판마다 세트(같은 세트 둘도 됨) · 단계 · 번호 · 빠르기 · 멈춤 · 다 보면 · 두 막대.
+//   이어 재생: 프린트를 다 보면 다음 프린트 1번부터 — 다음은 nextPrint(set)(주인: 교실 모니터 · 학생앱 — 유형별 문제 세트의 다음 줄, 다른 액자면
+//   주인이 그 액자로 넘기고 true) → spec.nextOf(set) → 세트 차례. 듀얼 판은 spec.nextOf(「전부」 spec) → 세트 차례, 들여와야 하면 마지막 문항 끝에서 기다린다.
 //   판마다 고를 수 있는 것은 이 액자의 세트가 아니라 문제 풀이 해설 전부 — 유형별 문제 세트 · 유형 · 주차별 회차 · 해설 액자 세트
 //   (frames/allspec.jsx 가 setDualAll 로 넣어 둔 「전부」 spec — 액자마다 따로 기억, 처음엔 단일 모드에서 보던 것).
 //   가운데 ⇄(X)는 두 판의 자리를 맞바꾼다. 판마다 자리 · 고른 것은 기기에 기억한다(벽시계라 새로고침해도 이어 돈다).
@@ -17,6 +19,9 @@
 //     세트가 아주 많거나 늦게 알게 되면(「전부」 spec) sets 대신 hasSet(key) · setOf(key) · defSet · single0() · Menu(목록 화면) ·
 //     titleOf(set) · colsOf(set) — 세트마다 액자 이름 · 목록 칸 수가 다를 때 }
 //   pick — 처음 열 때 이 세트로(학생앱에서 고른 단원 — 단일 모드로 연다). pickNo — pick 과 함께, 그 세트의 이 번호부터(단계는 전체로 · 번호는 장면의 no — 수 또는 「서1」 같은 글자).
+//   pickFresh — pick 과 함께, 그 세트 첫 장면부터 새로(이어 재생으로 다른 액자에서 넘어왔을 때 · 단계는 전체로).
+//   nextPrint(set) — 이어 재생으로 단일 모드의 프린트를 다 봤을 때 다음(위 「이어 재생」): { set } 이 틀의 그 세트로 · true 주인이 넘겼다 · null 이 틀의 차례로.
+//   spec.nextOf(set) — 이 틀(또는 「전부」 spec)의 다음 세트(없으면 sets 차례).
 //   ownDual — 듀얼 판도 이 액자의 세트에서만 고른다(「전부」 spec 을 쓰지 않는다 — 컨셉 문제 해설 영상).
 //   menuExtra({ close }) — 세트 목록 머리에 더 놓을 것(기본기 해설: 「유형별 문제 세트 | 유형 | 주차별 학년」 바꾸기) · 세트에 grp 가 있으면 목록을 그 이름으로 나눈다.
 //   onSeen(set, no) — 단일 모드에서 장면이 바뀔 때마다(학생앱이 본 기록을 남긴다).
@@ -34,6 +39,7 @@ import { PANE_W, PANE_H } from "../board.js";
 import { StoryPlayer } from "./player.jsx";
 import { Scrub } from "./scrub.jsx";
 import { Seg, Setting, useKeys, lsRead, lsWrite } from "./xkit.jsx";
+import { LOOP_DEF, LOOP_LSK, LOOP_IC, fixLoop, loopOf, loopFrom, loopTitle, nextLoop, nextIn } from "./loop.js";
 
 export const LESSON_SPEEDS = [0.75, 1, 1.5, 2];
 export const DUAL_SPEEDS = LESSON_SPEEDS;
@@ -83,18 +89,20 @@ export function centerIn(box, sel) {
   box.scrollTop += r.top - b.top - hd - (b.height - hd - r.height) / 2;
 }
 
-/** 해설 액자 — 단일 | 듀얼. pick(세트 key)을 주면 그 세트로 단일 모드부터(pickNo — 그 번호부터) */
-export function LessonFrame({ spec, pick = null, pickNo = null, menuExtra = null, onSeen = null, ...props }) {
+/** 해설 액자 — 단일 | 듀얼. pick(세트 key)을 주면 그 세트로 단일 모드부터(pickNo — 그 번호부터 · pickFresh — 첫 장면부터 새로) */
+export function LessonFrame({ spec, pick = null, pickNo = null, pickFresh = false, nextPrint = null, menuExtra = null, onSeen = null, ...props }) {
   const pk = useRef(pick != null && spec.sets.some((s) => s.key === pick) ? pick : null);
   const pn = useRef(pk.current != null && (Number.isInteger(pickNo) || (typeof pickNo === "string" && pickNo)) ? pickNo : null);   // 번호는 수 · 글자(서답형 「서1」)
+  const pf = useRef(pk.current != null && !!pickFresh);
   const [dual, setDual] = useState(() => !pk.current && (lsRead(spec.lsk + ".mode") || "") === "dual");
   useEffect(() => { lsWrite(spec.lsk + ".mode", dual ? "dual" : "single"); }, [dual, spec.lsk]);
-  const pick0 = pk.current, pickNo0 = pn.current;
-  useEffect(() => { pk.current = null; pn.current = null; }, []);   // 처음 한 번만 — 듀얼로 갔다 오면 기억한 자리로
+  const pick0 = pk.current, pickNo0 = pn.current, fresh0 = pf.current;
+  useEffect(() => { pk.current = null; pn.current = null; pf.current = false; }, []);   // 처음 한 번만 — 듀얼로 갔다 오면 기억한 자리로
   const dspec = useMemo(() => dualSpecOf(spec), [spec]);
   return dual
     ? <DualStage spec={dspec} menuExtra={dspec === spec ? menuExtra : null} {...props} onSingle={() => setDual(false)} />
-    : <SingleStage spec={spec} pick={pick0} pickNo={pickNo0} menuExtra={menuExtra} onSeen={onSeen} {...props} onDual={() => setDual(true)} />;
+    : <SingleStage spec={spec} pick={pick0} pickNo={pickNo0} pickFresh={fresh0} nextPrint={nextPrint} menuExtra={menuExtra} onSeen={onSeen} {...props}
+      onDual={() => setDual(true)} />;
 }
 
 /** 세트 문항이 아직 없으면 들여온다 — [다 왔나, 오류] */
@@ -177,18 +185,44 @@ const SpeedSeg = ({ value, onChange, poke, label = "빠르기" }) => (
 );
 
 /* ══════════ 단일 모드 ══════════ */
-function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
+function SingleStage({ menuExtra, onSeen, pickNo = null, pickFresh = false, nextPrint = null, ...props }) {
   const { spec, ui, poke, inert, onDual, pick, C, onExit } = props;
   const sa = useRef(pickNo);                                       // 처음 열 때 이 번호부터(한 번)
+  const fresh = useRef(!!pickFresh);                               // 이 세트 첫 장면부터 새로(이어 재생으로 넘어왔을 때 — 한 번)
   const { Btn, Ic } = ui;
   const F = useMemo(() => fixers(spec), [spec]);
   const [cfg, setCfg] = useState(() => {
     const o = lsRead(spec.lsk) || {};
     const saved = o.set ?? o.id;
     const set = F.fixSet(pick ?? saved);
-    return { set, sp: fixSp(o.sp), st: (pick != null && pick !== saved) || sa.current != null ? 0 : F.fixSt(set, o.st ?? o.lv), o: F.fixOpt(o.o) };
+    return { set, sp: fixSp(o.sp), st: (pick != null && pick !== saved) || sa.current != null || fresh.current ? 0 : F.fixSt(set, o.st ?? o.lv), o: F.fixOpt(o.o) };
   });
   useEffect(() => { lsWrite(spec.lsk, cfg); }, [cfg, spec.lsk]);
+  // 다 보면 — 한 문항 반복 · 세트 반복 · 이어 재생(기기에 하나 — 프린트 · 액자가 바뀌어도 그대로. 처음엔 이 세트의 예전 「이 문항 반복」 기억으로)
+  const [loop, setLoop] = useState(() => {
+    const v = lsRead(LOOP_LSK);
+    return v ? fixLoop(v) : loopFrom({ rep: lsRead(posKeyOf(spec, cfg.set, cfg.st))?.rep === true });
+  });
+  const pickLoop = useCallback((v) => { const k = fixLoop(v); setLoop(k); lsWrite(LOOP_LSK, k); }, []);
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
+  const npRef = useRef(nextPrint);
+  npRef.current = nextPrint;
+  /** 이어 재생 — 이 프린트를 다 봤다: 주인이 정한 다음 프린트(nextPrint) → spec.nextOf → 세트 차례로, 그 첫 장면부터(단계는 전체로).
+   *  true 면 넘어간다 · false 면 재생기가 이 프린트 처음으로(다음이 없을 때 — 세트 하나뿐인 틀) */
+  const onEnd = useCallback(() => {
+    const c = cfgRef.current;
+    const nx = npRef.current ? npRef.current(c.set) : null;
+    if (nx === true) return true;                                  // 주인이 다른 액자의 프린트로 넘긴다
+    const k = nx && nx.set != null ? nx.set : spec.nextOf ? spec.nextOf(c.set) : nextIn(F.keys, c.set);
+    const set = k == null ? null : F.fixSet(k);
+    if (set == null || (set === c.set && !c.st)) return false;
+    fresh.current = true;
+    setCfg({ ...c, set, st: 0 });
+    return true;
+  }, [F, spec]);
+  // 이어 재생이면 세트를 부르는 말 — 교실 모니터 · 학생앱(주인이 유형별 문제 세트 차례로 넘기는 단원 · 프린트)은 「프린트」
+  const word = nextPrint && (!spec.setMenu || spec.setMenu.word === "단원") ? "프린트" : spec.setMenu?.word || "세트";
   const [list, setList] = useState(false);
   const [menu, setMenu] = useState(false);
   const [docs, setDocs] = useState(false);
@@ -198,8 +232,8 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
   const scenes = useMemo(() => (ready ? spec.scenes(cfg.set, cfg.sp, cfg.st, cfg.o) : null), [spec, cfg, ready]);
   const seenNo = scenes?.[cur]?.no;
   const j0 = scenes && sa.current != null ? scenes.findIndex((x) => x.no === sa.current) : -1;
-  const startAt = j0 >= 0 ? j0 : null;
-  useEffect(() => { if (scenes) sa.current = null; }, [scenes]);   // 재생기가 그 번호로 뜬 뒤에는 기억한 자리로
+  const startAt = fresh.current ? 0 : j0 >= 0 ? j0 : null;
+  useEffect(() => { if (scenes) { sa.current = null; fresh.current = false; } }, [scenes]);   // 재생기가 그 번호로 뜬 뒤에는 기억한 자리로
   useEffect(() => { if (onSeen && seenNo != null) onSeen(cfg.set, seenNo); }, [onSeen, cfg.set, seenNo]);
   const pickSet = useCallback((v) => setCfg((c) => { const set = F.fixSet(v); return set === c.set ? c : { ...c, set, st: F.fixSt(set, c.st) }; }), [F]);
   const pickSt = useCallback((v) => setCfg((c) => ({ ...c, st: F.fixSt(c.set, v) })), [F]);
@@ -265,7 +299,8 @@ function SingleStage({ menuExtra, onSeen, pickNo = null, ...props }) {
     <>
       <style>{SET_CSS}</style>
       <StoryPlayer key={`${cfg.set}|${cfg.sp}|${cfg.st}|${optSig(cfg.o)}`} list={scenes} lsKey={posKeyOf(spec, cfg.set, cfg.st)} label={label}
-        {...props} inert={inert || list || docs || menu} noMode extra={extra} extraRow={row} topExtra={top} apiRef={api} onIdx={setCur} scrub startAt={startAt} />
+        {...props} inert={inert || list || docs || menu} noMode extra={extra} extraRow={row} topExtra={top} apiRef={api} onIdx={setCur} scrub startAt={startAt}
+        loop={loop} onLoop={pickLoop} onEnd={onEnd} loopWord={word} />
       {list && <NumList spec={spec} set={cfg.set} st={cfg.st} scenes={scenes} cur={cur} onPick={goTo}
         onStage={(v) => { pickSt(v); poke(); }} onClose={() => setList(false)} />}
       {menu && <SetMenu spec={spec} cur={cfg.set} extra={menuExtra} onPick={(v) => { pickSet(v); setMenu(false); poke(); }} onClose={() => setMenu(false)} />}
@@ -281,18 +316,20 @@ export function paneLoad(spec, o, side, setDefault, now = Date.now()) {
   const list = spec.scenes(set, sp, st, opt);
   const n = list.length;
   let i = Number.isInteger(o?.i) && o.i >= 0 && o.i < n ? o.i : side === "L" ? 0 : Math.floor(n / 2);
-  const rep = o?.rep === true;
-  if (o && Number.isFinite(o.held) && o.held >= 0) return { set, st, sp, opt, i, t0: now - o.held, held: Math.min(o.held, list[i].dur), rep };
-  if (!o || !Number.isFinite(o.t0) || o.t0 > now) return { set, st, sp, opt, i, t0: now, held: null, rep };
+  const loop = loopFrom(o);                                        // 다 보면(한 문항 반복 · 세트 반복 · 이어 재생) — 예전 rep: true 는 한 문항 반복
+  if (o && Number.isFinite(o.held) && o.held >= 0) return { set, st, sp, opt, i, t0: now - o.held, held: Math.min(o.held, list[i].dur), loop };
+  if (!o || !Number.isFinite(o.t0) || o.t0 > now) return { set, st, sp, opt, i, t0: now, held: null, loop };
   let e = now - o.t0;
-  if (rep) e %= list[i].dur;
-  else {
+  if (loop === "one") e %= list[i].dur;
+  else {                                                           // 비운 동안은 이 프린트 안에서 돈다(이어 재생도 — 다음 프린트는 보는 동안만)
     e %= list.reduce((a, x) => a + x.dur, 0);
     while (e >= list[i].dur) { e -= list[i].dur; i = (i + 1) % n; }
   }
-  return { set, st, sp, opt, i, t0: now - e, held: null, rep };
+  return { set, st, sp, opt, i, t0: now - e, held: null, loop };
 }
 const elapsed = (p, now) => (p.held != null ? p.held : now - p.t0);
+/** 이어 재생 — 판의 다음 세트(「전부」 spec 은 유형별 문제 세트의 다음 줄 · 회차는 다음 회차 — spec.nextOf) | null */
+const nextSetOf = (spec, F, set) => (spec.nextOf ? spec.nextOf(set) : nextIn(F.keys, set));
 
 function DualStage(props) {
   const { spec } = props;
@@ -364,6 +401,30 @@ function DualInner(props) {
     const n = spec.scenes(p.set, p.sp, p.st, opt).length;
     return { ...p, opt, i: Math.min(p.i, n - 1), t0: Date.now(), held: p.held != null ? 0 : null };
   }), [upd, F, spec]);
+  /** 판의 다 보면 — 한 문항 반복 → 세트 반복 → 이어 재생 */
+  const cycleLoop = useCallback((side) => upd(side, (p) => ({ ...p, loop: nextLoop(p.loop) })), [upd]);
+
+  /** 이어 재생 — 판의 프린트(p.set)를 다 봤다: 다음 프린트 1번부터(단계는 전체로 · 멈춰 있었으면 멈춘 채). 문항을 들여와야 하면
+   *  다 들어올 때까지 마지막 문항 끝에서 기다린다(pend). false — 다음이 없다(재생은 이 프린트 처음으로) */
+  const pend = useRef({ L: null, R: null });
+  const advance = (side, p, L) => {
+    const nk = nextSetOf(spec, F, p.set);
+    if (nk == null || nk === p.set || !(spec.hasSet ? spec.hasSet(nk) : F.keys.includes(nk))) return false;
+    const go = (q, t0) => ({ ...q, set: nk, st: 0, i: 0, t0, held: q.held != null ? 0 : null });
+    if (!spec.ready || spec.ready(nk)) { panes.current[side] = go(p, p.t0 + L[p.i].dur); return true; }
+    pend.current[side] = { from: p.set, to: nk };
+    const done = (ok) => {
+      if (pend.current[side]?.to !== nk) return;
+      pend.current[side] = null;
+      upd(side, (q) => (q.set !== p.set ? q                                     // 그새 다른 프린트를 골랐으면 그대로
+        : ok && q.loop === "next" && q.i === L.length - 1 ? go(q, Date.now())
+        : ok ? q : { ...q, i: 0, t0: Date.now() }));                           // 못 들여오면 이 프린트 처음으로(다음 바퀴에 다시)
+    };
+    spec.load(nk).then(() => done(true), () => done(false));
+    return true;
+  };
+  const advRef = useRef(advance);
+  advRef.current = advance;
 
   /* 그리기 루프 — 두 판의 시계를 함께 */
   useEffect(() => {
@@ -376,9 +437,12 @@ function DualInner(props) {
       let moved = false;
       for (const side of SIDES) {
         const p = panes.current[side];
+        if (pend.current[side]?.from === p.set) continue;               // 다음 프린트를 들여오는 중 — 마지막 문항 끝에서 기다린다
         const L = spec.scenes(p.set, p.sp, p.st, p.opt);
         if (p.held == null && wall - p.t0 >= L[p.i].dur) {
-          panes.current[side] = { ...p, i: p.rep ? p.i : (p.i + 1) % L.length, t0: p.t0 + L[p.i].dur };
+          if (!(p.loop === "next" && p.i === L.length - 1 && advRef.current(side, p, L))) {
+            panes.current[side] = { ...p, i: p.loop === "one" ? p.i : (p.i + 1) % L.length, t0: p.t0 + L[p.i].dur };
+          }
           moved = true;
         }
       }
@@ -403,7 +467,11 @@ function DualInner(props) {
   const view = SIDES.map((side, k) => {
     const p = panes.current[side], S = setOfSpec(spec, p.set) || { key: p.set, name: String(p.set) }, L = sc(p), s = L[p.i];
     const e = Math.min(elapsed(p, now), s.dur);
-    return { side, k, p, S, L, s, e };
+    const tag = loopOf(p.loop).tag;
+    // 머리 오른쪽 — 빠르기 · 설정 · 다 보면(세트 반복은 적지 않는다) · 멈춤. 왼쪽 머리는 오른쪽과 겹치지 않는 폭 안에서
+    const right = `${spLab(p.sp)}${(spec.opts || []).map((op) => (op.tag ? op.tag(p.opt?.[op.key]) : "")).filter(Boolean).map((x) => ` · ${x}`).join("")}${s.optNote ? ` ${s.optNote}` : ""}${tag ? ` · ${tag}` : ""}${p.held != null ? " · 멈춤" : ""}`;
+    const headW = Math.min(540, PANE_W - 40 - 46 - mathWidth(right, 28, 800) - 28);
+    return { side, k, p, S, L, s, e, right, headW };
   });
   const sets = [...new Set(view.map((v) => v.p.set))];
   return (
@@ -412,11 +480,11 @@ function DualInner(props) {
       <svg className="dsp-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img"
         aria-label={`${spec.title} — 듀얼: 왼쪽 ${view[0].S.name} ${view[0].s.no}번, 오른쪽 ${view[1].S.name} ${view[1].s.no}번`}>
         <line x1={W / 2} y1={36} x2={W / 2} y2={H - 36} stroke={C.soft} strokeWidth={2} opacity={0.35} />
-        {view.map(({ side, k, p, S, s, e }) => (
+        {view.map(({ side, k, p, S, s, e, right, headW }) => (
           <svg key={side} x={k * (W / 2)} y={0} width={W / 2} height={H} viewBox={`0 0 ${PANE_W} ${PANE_H}`}>
-            <text x={46} y={116} fontFamily={SANS} fontSize={30} fontWeight={800} fill={C.soft}>{paneHead(spec, S, s)}</text>
+            <text x={46} y={116} fontFamily={SANS} fontSize={30} fontWeight={800} fill={C.soft}>{paneHead(spec, S, s, headW)}</text>
             <text x={PANE_W - 40} y={116} fontFamily={SANS} fontSize={28} fontWeight={800} fill={p.held != null ? C.gold : C.soft} textAnchor="end">
-              {`${spLab(p.sp)}${(spec.opts || []).map((op) => (op.tag ? op.tag(p.opt?.[op.key]) : "")).filter(Boolean).map((x) => ` · ${x}`).join("")}${s.optNote ? ` ${s.optNote}` : ""}${p.rep ? " · 반복" : ""}${p.held != null ? " · 멈춤" : ""}`}
+              {right}
             </text>
             <g key={s.key}>{s.pane(e, C, `d${side}`)}</g>
           </svg>
@@ -453,8 +521,8 @@ function DualInner(props) {
               {p.held != null ? <Ic d="M8 5v14l11-7z" fill /> : <Ic d="M8 5v14M16 5v14" />}
             </Btn>
             <Btn title="다음 문항" onClick={() => { goTo(side, p.i + 1); poke(); }}><Ic d="m9 5 7 7-7 7M18 5v14" /></Btn>
-            <Btn title="이 문항 반복" on={p.rep} onClick={() => { upd(side, (q) => ({ ...q, rep: !q.rep })); poke(); }}>
-              <Ic d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4" />
+            <Btn title={loopTitle(p.loop)} on={fixLoop(p.loop) !== LOOP_DEF} onClick={() => { cycleLoop(side); poke(); }}>
+              <Ic d={LOOP_IC[fixLoop(p.loop)]} />
             </Btn>
             <span className="dsp-sep" />
             <SpeedSeg label={`${k ? "오른쪽" : "왼쪽"} 빠르기`} value={p.sp} onChange={(v) => setSpeed(side, v)} poke={poke} />
@@ -500,12 +568,12 @@ function DualInner(props) {
   );
 }
 
-/** 판 머리 — 세트 짧은 이름 · 단계 · 번호(판 폭에 맞게 줄인다) */
-export function paneHead(spec, S, s) {
+/** 판 머리 — 세트 짧은 이름 · 단계 · 번호(판 폭에 맞게 줄인다 — maxW: 오른쪽 머리와 겹치지 않는 폭) */
+export function paneHead(spec, S, s, maxW = 540) {
   const nm = S.short || S.name, own = spec.paneHead ? spec.paneHead(S, s) : null;
   const cands = [...(own ? [own] : []), `${nm} · ${s.sub?.m || `${s.no}번`}`,
     `${nm} · ${s.grp ? `${s.grp} · ` : ""}${s.no}번`, `${s.grp ? `${s.grp} · ` : ""}${s.no}번`];
-  return cands.find((c) => mathWidth(c, 30, 800) <= 540) || cands[cands.length - 1];
+  return cands.find((c) => mathWidth(c, 30, 800) <= maxW) || cands[cands.length - 1];
 }
 
 const SET_CSS = `

@@ -103,6 +103,15 @@ export const avItem = (key) => weekItem(key) || typeItem(key) || AV_ITEMS.find((
   || AV_ITEMS.find((x) => x.key === OLD[key]) || null;
 /** 시그니처 프린트 항목 — 액자 key · 세트 key(숫자도) */
 export const printItemOf = (fk, set) => SOL.find((x) => x.sig && x.frame === fk && String(x.set) === String(set)) || null;
+/** 유형별 문제 세트 항목(기본기 단원 · 시그니처 프린트) — 액자 key · 세트 key | null(유형 · 회차 · 목록에 없는 세트) */
+export const solItemOf = (fk, set) => SOL.find((x) => x.frame === fk && String(x.set) === String(set)) || null;
+/** 이어 재생 — 유형별 문제 세트에서 그 줄 바로 다음 줄(같은 학교급 · 끝 다음은 처음) | null(목록에 없는 key — 유형 · 회차) */
+export function avNext(key) {
+  const it = SOL.find((x) => x.key === key);
+  if (!it) return null;
+  const L = SOL.filter((x) => x.level === it.level);
+  return L[(L.indexOf(it) + 1) % L.length];
+}
 /** 학생앱에서 연 시그니처 프린트의 본 기록(lib/avHistory.js) — 해설 액자 onSeen(set, no) 자리에.
  *  key 는 프린트 key(「cnt100:sel」), 처음 본 세트는 연 횟수 +1, 장면마다 가장 멀리 본 번호 · 문항 수는 프린트의 n.
  *  액자 안에서 다른 세트로 옮기면 그 세트의 프린트로 남긴다. */

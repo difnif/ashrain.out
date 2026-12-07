@@ -514,6 +514,85 @@ async function freeCode() {
   for (let i = 0; i < 50; i++) { const c = newCode(); if (!must(await T("tt_prints").select("id").eq("code", c).limit(1)).length) return c; }
   throw new Error("코드를 만들지 못했어요");
 }
+// ── 앱 시험 → 채점 프린트 (2026-12-07) — exam_sets(학생앱 응시 · 「시험 만들기」)의 코드를 넣으면 tt_prints 로 등록한다.
+//   문항 그림(png)은 없다 — 시험지는 「시험지 인쇄」(#/tt/paper/<코드>)가 앱 문항 그대로 그린다. 같은 문항은 hash 「app:<문항 id>」(반복 오답).
+const APP_CIRC = (it) => {
+  if (it.qtype !== "choice" || !Array.isArray(it.choices)) return null;
+  const a = String(it.answer ?? "").trim();
+  const ci = "①②③④⑤".indexOf(a);
+  if (ci >= 0) return String(ci + 1);
+  const k = it.choices.findIndex((c) => String(c).trim() === a);
+  if (k >= 0) return String(k + 1);
+  return /^[1-5]$/.test(a) ? a : null;
+};
+const appLevel = (units) => {
+  const u = [...new Set(units.filter(Boolean))].sort();
+  if (!u.length) return "";
+  const nm = (x) => ({ e: "초", m: "중", h: "고" })[x[0]] + x.slice(1).replace("-", "-");
+  return u.length === 1 ? nm(u[0]) : `${nm(u[0])} ~ ${nm(u[u.length - 1])}`;
+};
+export async function appSetRegister(code, b = {}) {
+  const c = normCode(code);
+  if (c.length !== 6) throw new Error("코드 6글자를 넣어 주세요");
+  const had = await printRow(c);
+  if (had) {
+    if (Array.isArray(b.targets) && b.targets.length) await appTargets(had.id, b.targets);
+    return { ok: true, existed: true, code: c };
+  }
+  const set = await rpc("exam_set_get", { p_code: c });
+  if (!set) throw new Error(`${fmtCode(c)} — 앱 시험에도 없는 코드예요`);
+  const items = set.items || [];
+  if (!items.length) throw new Error("이 시험의 문항을 읽지 못했어요");
+  const cids = [...new Set(items.flatMap((it) => it.concept_ids || []))];
+  const cs = cids.length ? must(await T("concepts").select("id,title,unit_id").in("id", cids)) : [];
+  const ctitle = new Map(cs.map((x) => [x.id, x.title]));
+  const nChoice = items.filter((it) => APP_CIRC(it)).length;
+  const st = set.settings || {};
+  const title = String(b.title || set.title || `앱 시험 ${fmtCode(c)}`).slice(0, 120);
+  const row = must(await T("tt_prints").insert({
+    code: c, title, sub: `${set.source === "teacher" ? "시험 만들기" : "학생앱 응시"} · ${items.length}문항${st.minutes ? ` · ${st.minutes}분` : ""}`,
+    kind: "registered", label: "앱 시험", level: appLevel(items.map((it) => it.unit_id)), n_items: items.length, n_choice: nChoice,
+    shelf: "active",
+    options: { app_set: { code: c, source: set.source, test_type: set.test_type, item_ids: items.map((it) => it.id), minutes: st.minutes || null,
+      diff: st.diffMode || null, made: (set.created_at || nowIso()).slice(0, 10) } },
+  }).select("id").single());
+  const rows = items.map((it, i) => {
+    const ch = APP_CIRC(it);
+    return { print_id: row.id, seq: i + 1, label: String(i + 1), src: "애쉬래인", src_no: String(it.id).slice(0, 8), choice: !!ch,
+      answer: ch || String(it.answer ?? ""), points: Number(it.points) > 0 ? Number(it.points) : null,
+      topic: ctitle.get((it.concept_ids || [])[0]) || "", tag: it.template_id || "", rate: "", hash: "app:" + it.id };
+  });
+  for (let i = 0; i < rows.length; i += 200) must(await T("tt_print_items").insert(rows.slice(i, i + 200)));
+  log("print_app_register", null, row.id, { code: c, source: set.source, n: items.length });
+  if (Array.isArray(b.targets) && b.targets.length) await appTargets(row.id, b.targets);
+  return { ok: true, code: c, n_items: items.length };
+}
+async function appTargets(pid, sids) {
+  const ids = [...new Set(sids.map(Number).filter(Boolean))];
+  if (!ids.length) return;
+  must(await T("tt_targets").upsert(ids.map((sid) => ({ print_id: pid, student_id: sid })), { onConflict: "print_id,student_id", ignoreDuplicates: true }));
+  log("targets_add", ids[0], pid, { students: ids, from: "maker" });
+}
+/** 「시험 만들기」 대상 학생 — 앱 시험으로 낸 적 있는 문항 id · 채점 정답률 */
+export async function makerStudent(sid) {
+  const tg = must(await T("tt_targets").select("print_id").eq("student_id", sid));
+  const pids = tg.map((t) => t.print_id);
+  const seen = new Set();
+  if (pids.length) {
+    const prs = await chunkIn("tt_prints", "id,options", "id", pids);
+    for (const p of prs) for (const id of ((p.options && p.options.app_set && p.options.app_set.item_ids) || [])) seen.add(id);
+  }
+  const gs = must(await T("tt_gradings").select("id").eq("student_id", sid).order("id", { ascending: false }).limit(40));
+  let o = 0, n = 0;
+  if (gs.length) {
+    const ms = await marksOf(gs.map((g) => g.id));
+    const last = new Map();
+    for (const m of ms) { const k = m.grading_id + ":" + m.seq; if (!last.has(k) || m.id > last.get(k).id) last.set(k, m); }
+    for (const m of last.values()) { if (m.result === "P" || m.result === "T") continue; n++; if (m.result === "O") o++; }
+  }
+  return { seen: [...seen], acc: n ? o / n : null, n_marks: n };
+}
+
 async function bookPrints() {
   const ps = must(await T("tt_prints").select("id,code,title,options,created_at,shelf").eq("shelf", "active").order("id", { ascending: false }).limit(2000));
   return ps.filter((x) => bookOf(x));
@@ -1972,6 +2051,8 @@ export async function api(path, body) {
   if (p === "convert") return (await engine()).convert(body, ctx());
   if (p === "register/analyze") return (await engine()).registerAnalyze(body, ctx());
   if (p === "register/commit") return (await engine()).registerCommit(body, ctx());
+  if (p === "appset/register" && post) return appSetRegister(body.code, body);          // 앱 시험(exam_sets) 코드 → 채점 프린트
+  if ((m = /^maker\/student\/(\d+)$/.exec(p))) return makerStudent(Number(m[1]));      // 시험 만들기 — 대상 학생
   if (p === "library") return libraryIndex();
   if (p === "library/register") return libraryRegister(body.code, body);
   if (p === "export/prints") return (await engine()).exportPrints(q, ctx());

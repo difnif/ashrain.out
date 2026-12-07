@@ -3,6 +3,8 @@
 //   #/solve/test/<type>             범위 고르기(개념 하나 · 또는 학기 → 단원 하나/학기 전체) → 확인 카드 → 응시 → 결과
 //   #/solve/test/<type>/<scopeId>   범위가 정해진 채로 확인 카드부터 (최근 응시에서 다시 보기)
 //                                   scopeId: 개념 id(m1-1-03) · 학기 id(m1-1 = 학기 전체) · 단원 id(m1-1~1, chapters.js)
+//   #/solve/test/code[/<코드>]      코드로 시험 보기 — 강사가 강사도구 「시험 만들기」로 낸 시험(또는 친구가 본 시험)을 같은 문항 · 같은 차례로 (2026-12-07)
+//   시험을 시작하면 문항 목록을 코드 6글자로 보관한다(exam_sets, source student) — 강사도구에 그 코드를 넣으면 채점 · 인쇄 프린트로 등록된다.
 //   산과(sangwa) 는 러너 없이 #/solve/essay 로 보낸다.
 // props: { sub, hash }  (SolveRouter: #/solve/test* → <Exam sub hash/>)
 // 기록: attempts(logAttempt, set_id "test:<type>:<base36>") + test_runs(없으면 localStorage "ash.test.runs", 최근 30건)
@@ -16,8 +18,10 @@ import ItemView from "../../components/ItemView";
 import MathText from "../../components/MathText";
 import { listConcepts } from "../../lib/concepts";
 import { chaptersOf, chapterId, parseChapterId, conceptIdsInChapter } from "../../lib/chapters";
-import { UNIT_NAMES, UNIT_ORDER, countLive, fetchLiveItems, logAttempt } from "../../lib/items";
+// 학기: 초등(초1-1 ~ 초6-2)까지 — 단원 테스트 초등 개방(2026-12-07). 초등은 교과서 단원 하나 = 개념 하나
+import { CONCEPT_UNIT_NAMES as UNIT_NAMES, CONCEPT_UNIT_ORDER as UNIT_ORDER, CONCEPT_LEVELS, levelOfUnit, countLive, fetchLiveItems, logAttempt } from "../../lib/items";
 import { swrCounts } from "../../lib/studyCache";
+import { createExamSet, getExamSet, withTimeout, fmtCode, normCode } from "../../lib/examsets";
 import { kindOf } from "../../lib/answers";
 import { saveItemWrongNotes } from "../../lib/wrongnotes";
 import { correctAnswerText, myAnswerText, questionPreview, fmtClock, wrongEntries } from "../../lib/setplay";
@@ -39,6 +43,7 @@ const CSS = `
 .ex-title { display:flex; align-items:center; gap:8px; font-size:18px; font-weight:800; line-height:1.4; }
 .ex-err { margin-top:10px; font-size:13px; color:var(--bad); font-weight:700; line-height:1.5; }
 .ex-rules { margin:0; padding-left:18px; font-size:13.5px; line-height:1.7; }
+.ex-code-in { width:100%; box-sizing:border-box; font-size:24px; font-weight:800; letter-spacing:4px; text-align:center; padding:12px; border-radius:12px; border:1.5px solid var(--border); background:var(--surface); color:var(--text); text-transform:uppercase; }
 .ex-note { font-size:12.5px; color:var(--muted); line-height:1.6; margin:10px 0 0; padding:10px 12px; border-radius:10px; background:var(--surface2); }
 .ex-units { display:flex; flex-wrap:wrap; gap:6px; }
 .ex-tile.ex-dev { opacity:.55; cursor:default; }
@@ -196,6 +201,7 @@ export default function Exam({ sub, hash }) {
 
   let body;
   if (!type) body = <TypePicker uid={uid} toast={toast} />;
+  else if (type === "code") body = <CodeExam key={scopeId || ""} code={scopeId} uid={uid} toast={toast} setToast={setToast} />;
   else if (!preset) {
     body = (
       <SolveShell title="시험 응시" back="#/solve/test" toast={toast}>
@@ -294,37 +300,48 @@ function RouteCard({ preset, toast }) {
   );
 }
 
-// 단원 칩 — 문항이 있는 단원만 기본 노출, 나머지는 「다른 학기」로 접어 둔다 (2026-09-21)
+// 단원 칩 — 문항이 있는 학기만 기본 노출, 나머지는 「다른 학기」로 접어 둔다 (2026-09-21)
+// 초등까지 25학기라 학교급(초등 · 중등 · 고등)마다 한 줄씩 (2026-12-07)
 function UnitChips({ counts, last, onPick }) {
   const [more, setMore] = useState(false);
   const vis = !counts || more ? UNIT_ORDER : UNIT_ORDER.filter((u) => (counts[u] || 0) > 0 || u === last);
   const hiddenN = UNIT_ORDER.length - vis.length;
+  const rows = CONCEPT_LEVELS.map((lv) => [lv, vis.filter((u) => levelOfUnit(u) === lv)]).filter(([, us]) => us.length);
   return (
-    <div className="ex-units">
-      {vis.map((u) => {
-        const c = counts ? counts[u] || 0 : undefined;
-        return (
-          <button key={u} className={"sv-chip" + (u === last ? " on" : "")} disabled={c === 0} aria-pressed={u === last} onClick={() => onPick(u)}>
-            {UNIT_NAMES[u]}{c != null ? <span className="sv-small"> {c}</span> : null}
-          </button>
-        );
-      })}
+    <>
+      {rows.map(([lv, us]) => (
+        <div key={lv} className="ex-units" style={{ marginBottom: 8, alignItems: "center" }}>
+          <span className="sv-small" style={{ minWidth: 34, color: "var(--muted)" }}>{lv}</span>
+          {us.map((u) => {
+            const c = counts ? counts[u] || 0 : undefined;
+            return (
+              <button key={u} className={"sv-chip" + (u === last ? " on" : "")} disabled={c === 0} aria-pressed={u === last} onClick={() => onPick(u)}>
+                {UNIT_NAMES[u]}{c != null ? <span className="sv-small"> {c}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      ))}
       {counts && (hiddenN > 0 || more) && (
-        <button className="sv-chip" style={{ color: "var(--muted)" }} onClick={() => setMore((m) => !m)}>
-          {more ? "접기" : `다른 학기 +${hiddenN}`}
-        </button>
+        <div className="ex-units">
+          <button className="sv-chip" style={{ color: "var(--muted)" }} onClick={() => setMore((m) => !m)}>
+            {more ? "접기" : `다른 학기 +${hiddenN}`}
+          </button>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
 // ── 흐름: 범위 → 확인 → 응시 → 결과 ──────────────────────────────────────────
-function ExamFlow({ preset, scopeId, uid, toast, setToast }) {
+function ExamFlow({ preset, scopeId, uid, toast, setToast, fixedSet = null }) {
   const isConcept = preset.scope === "concept";
   const qtypes = Array.isArray(preset.qtypes) && preset.qtypes.length ? preset.qtypes : DEFAULT_QTYPES;
   // 학기 id 는 바로 범위가 된다. 개념 id·단원 id 는 개념 목록을 받은 뒤 확정한다(resolving)
-  const [scope, setScope] = useState(() => (!isConcept && scopeId && UNIT_NAMES[scopeId] ? unitScope(scopeId) : null));
-  const [resolving, setResolving] = useState(() => !!scopeId && (isConcept || !!parseChapterId(scopeId)));
+  const [scope, setScope] = useState(() => (fixedSet ? { kind: "set", id: fixedSet.code, title: fixedSet.title || `코드 ${fmtCode(fixedSet.code)}`, unitId: null }
+    : !isConcept && scopeId && UNIT_NAMES[scopeId] ? unitScope(scopeId) : null));
+  const [resolving, setResolving] = useState(() => !fixedSet && !!scopeId && (isConcept || !!parseChapterId(scopeId)));
+  const [setCode, setSetCode] = useState(fixedSet ? fixedSet.code : null);   // 이 응시의 시험 코드(exam_sets)
   const [phase, setPhase] = useState(() => (scope ? "confirm" : "scope"));   // scope | confirm | loading | play | result
   const [counts, setCounts] = useState(null);
   const [unit, setUnit] = useState(() => {              // 범위 고르기에서 고른 학기
@@ -341,7 +358,7 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast }) {
 
   // 개념·단원 범위 딥링크 → 개념 목록으로 제목(과 단원의 개념 id 들) 확정
   useEffect(() => {
-    if (!scopeId || (!isConcept && !parseChapterId(scopeId))) return;
+    if (fixedSet || !scopeId || (!isConcept && !parseChapterId(scopeId))) return;
     let alive = true;
     conceptsOnce().then((list) => {
       if (!alive) return;
@@ -379,12 +396,19 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast }) {
 
   const pickScope = (id) => { location.hash = `#/solve/test/${preset.code}/${encodeURIComponent(id)}`; };
   const pickUnit = (u) => { _lastExamUnit = u; setUnit(u); };
-  const rechoose = () => { location.hash = `#/solve/test/${preset.code}`; };
+  const rechoose = () => { location.hash = fixedSet ? "#/solve/test/code" : `#/solve/test/${preset.code}`; };
 
   /** 출제 계획대로 문항을 모아 시험을 시작한다 */
   const start = async () => {
     if (!scope) return;
     setErr(null); setNotice(null); setPhase("loading");
+    if (fixedSet) {                                   // 코드로 시험 보기 — 문항 · 차례 그대로
+      const its = (fixedSet.items || []).filter(Boolean);
+      if (!its.length) { setPhase("confirm"); setErr("이 코드의 문항을 불러오지 못했어요."); return; }
+      setNotice(`시험 코드 ${fmtCode(fixedSet.code)}${fixedSet.source === "teacher" ? " · 선생님이 낸 시험" : ""}`);
+      setItems(its); setRun(null); setPhase("play");
+      return;
+    }
     try {
       const plan = fetchPlan(preset, scope);
       const primary = plan.filter((p) => p.stage !== "fill"), fill = plan.filter((p) => p.stage === "fill");
@@ -398,6 +422,19 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast }) {
       const msgs = [];
       if (sel.short) msgs.push(`준비된 문항이 ${sel.items.length}개뿐이라 ${sel.items.length}문항으로 진행해요.`);
       if (sel.relaxed) msgs.push("조건에 맞는 문항이 부족해서 다른 난이도도 섞었어요.");
+      // 시험 코드 발급 · 보관 (로그인했을 때, 4초 안에) — 실패해도 시험은 그대로
+      let code = null;
+      if (uidRef.current) {
+        try {
+          code = await withTimeout(createExamSet({
+            source: "student", title: `${preset.name} · ${scope.title || ""}`.trim(), testType: preset.code,
+            scope: { kind: scope.kind, id: scope.id, title: scope.title || null, unitId: scope.unitId || null, conceptIds: scope.conceptIds || null },
+            itemIds: sel.items.map((x) => x.id), settings: { preset: preset.code, n: preset.n, timer: preset.timer || null },
+          }), 4000);
+        } catch { code = null; }
+      }
+      setSetCode(code);
+      if (code) msgs.push(`시험 코드 ${fmtCode(code)} — 선생님께 알려 드리면 강사도구에서 이 시험을 그대로 채점 · 인쇄할 수 있어요.`);
       setNotice(msgs.length ? msgs.join(" ") : null);
       setItems(sel.items); setRun(null); setPhase("play");
     } catch {
@@ -414,7 +451,7 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast }) {
       conceptId: scope.kind === "concept" ? scope.id : null,
       chapterId: scope.kind === "chapter" ? scope.id : null,
       scopeTitle: scope.title, startedAt, finishedAt, timedOut, overtimeSec,
-      short: Math.max(0, preset.n - items.length), runId,
+      short: fixedSet ? 0 : Math.max(0, preset.n - items.length), runId, setCode,
     };
     setRun({ runId, results, ctx, score: scoreRun(preset, results), saved: null });
     setPhase("result");
@@ -479,7 +516,7 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast }) {
                   return (
                     <button key={id} className="sv-item" style={dis ? { opacity: .5 } : undefined} disabled={dis} onClick={() => pickScope(id)}>
                       <span className="no">{i + 1}</span>
-                      <span className="tx">{title}<span className="sv-small"> · 개념 {from}~{to}</span></span>
+                      <span className="tx">{title}{levelOfUnit(unit) !== "초등" && <span className="sv-small"> · 개념 {from}~{to}</span>}</span>
                       <span className="rt">{n == null ? "…" : n === 0 ? "준비 중" : `${n}문항`}</span>
                     </button>
                   );
@@ -513,7 +550,7 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast }) {
           <button className="sv-btn pri full" style={{ marginTop: 16 }} disabled={phase === "loading" || !scope} onClick={start}>
             {phase === "loading" ? "문항을 고르는 중…" : "시작"}
           </button>
-          <button className="sv-btn ghost full" style={{ marginTop: 8 }} disabled={phase === "loading"} onClick={rechoose}>범위 다시 고르기</button>
+          <button className="sv-btn ghost full" style={{ marginTop: 8 }} disabled={phase === "loading"} onClick={rechoose}>{fixedSet ? "다른 코드 넣기" : "범위 다시 고르기"}</button>
         </div>
       </SolveShell>
     );
@@ -532,6 +569,53 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast }) {
     return <Result preset={preset} scope={scope} items={items} run={run} notice={notice} uid={uid} toast={toast} setToast={setToast} onRetry={start} />;
   }
   return <SolveShell title={preset.name} back="#/solve/test" toast={toast}><div className="sv-muted">…</div></SolveShell>;
+}
+
+// ── 코드로 시험 보기 (#/solve/test/code[/<코드>]) ────────────────────────────
+/** 세트의 시험 형식 — 세트를 만든 유형을 따르되 문항 수는 세트 그대로, 제한 시간은 세트 설정(분)이 있으면 그것 */
+export function presetForSet(set) {
+  const base = presetOf(set?.test_type) && !presetOf(set?.test_type).route ? presetOf(set.test_type) : presetOf("unit");
+  const n = (set?.items || []).length;
+  const min = Number(set?.settings?.minutes) || 0;
+  const bt = base.timer || { kind: "none", sec: 0 };
+  const timer = min > 0 ? { kind: "total", sec: Math.round(min * 60), soft: true } : bt.kind === "total" ? { ...bt, soft: true } : bt;
+  return { ...base, n, timer, order: undefined, mixed: false, difficultyMax: undefined, pointsMode: set?.settings?.pointsMode || base.pointsMode };
+}
+
+function CodeExam({ code, uid, toast, setToast }) {
+  const [input, setInput] = useState(() => fmtCode(code || ""));
+  const [state, setState] = useState(() => (code ? { loading: true } : { loading: false }));
+  useEffect(() => {
+    if (!code) return;
+    if (uid === undefined) return;
+    if (!uid) { setState({ loading: false, err: "로그인한 뒤 코드로 시험을 볼 수 있어요." }); return; }
+    let alive = true;
+    setState({ loading: true });
+    getExamSet(code).then((set) => {
+      if (!alive) return;
+      if (!set) setState({ loading: false, err: `코드 ${fmtCode(code)} — 그런 시험이 없어요. 글자를 다시 확인해 주세요.` });
+      else if (!(set.items || []).length) setState({ loading: false, err: "이 시험의 문항을 불러오지 못했어요." });
+      else setState({ loading: false, set });
+    }).catch(() => { if (alive) setState({ loading: false, err: "시험을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." }); });
+    return () => { alive = false; };
+  }, [code, uid]);
+  if (state.set) {
+    return <ExamFlow key={state.set.code} preset={presetForSet(state.set)} fixedSet={state.set} uid={uid} toast={toast} setToast={setToast} />;
+  }
+  const go = (e) => { e.preventDefault(); const c = normCode(input); if (c.length === 6) location.hash = `#/solve/test/code/${c}`; };
+  return (
+    <SolveShell title="코드로 시험 보기" back="#/study/exam" toast={toast}
+      sub="선생님이 알려 준 시험 코드 6글자를 넣으면 같은 문항 · 같은 차례로 시험을 봐요.">
+      <form className="sv-card" onSubmit={go}>
+        <div className="sv-sec" style={{ marginTop: 0 }}>시험 코드</div>
+        <input className="ex-code-in" value={input} placeholder="예: 7KQ-3MP" autoCapitalize="characters" autoComplete="off" spellCheck={false}
+          onChange={(e) => setInput(fmtCode(e.target.value))} aria-label="시험 코드 6글자" />
+        {state.loading && <div className="sv-muted" style={{ marginTop: 10 }}>시험을 찾는 중…</div>}
+        {state.err && <div className="ex-err">{state.err}</div>}
+        <button className="sv-btn pri full" style={{ marginTop: 14 }} disabled={normCode(input).length !== 6}>시험 찾기</button>
+      </form>
+    </SolveShell>
+  );
 }
 
 // ── 러너: 타이머 · 문항 · 답안 현황 · 제출 ───────────────────────────────────

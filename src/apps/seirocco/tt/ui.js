@@ -385,11 +385,31 @@ window.addEventListener("hashchange", onHash);
 const onUnload = (e) => { if (leaveGuard && leaveGuard.dirty && leaveGuard.dirty()) { e.preventDefault(); e.returnValue = ""; } };
 window.addEventListener("beforeunload", onUnload);
 
+// React 화면(시험 만들기 · 시험지 인쇄)을 #tt-view 안에 — 다른 탭으로 가면 내린다
+let reactRoot = null;
+function unmountReact() {
+  if (!reactRoot) return;
+  const r = reactRoot; reactRoot = null;
+  setTimeout(() => { try { r.unmount(); } catch { /* */ } }, 0);
+}
+async function mountReact(loader, props) {
+  const seq = routeSeq;
+  const [{ createRoot }, { createElement }, mod] = await Promise.all([import("react-dom/client"), import("react"), loader()]);
+  if (seq !== routeSeq) return;
+  unmountReact();
+  view.innerHTML = "";
+  const host = document.createElement("div");
+  view.appendChild(host);
+  reactRoot = createRoot(host);
+  reactRoot.render(createElement(mod.default, props));
+}
+
 function route() {
   routeSeq++;
   curHash = location.hash;
   const parts = (location.hash.replace(/^#\/?(tt\/?)?/, "") || "today").split("/").map(decodeURIComponent);      // 처음 열면 「오늘」
-  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade", animal: "prints" }[parts[0]] || parts[0];
+  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade", animal: "prints", paper: "maker" }[parts[0]] || parts[0];
+  unmountReact();
   $$("#tt-tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
   window.scrollTo(0, 0);
   document.onkeydown = null;
@@ -402,7 +422,9 @@ function route() {
     tests: (...a) => testsView({ view, $, $$, esc, toast, modal }, ...a),
     import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a),
     factory: (...a) => factoryView({ view, $, $$, esc, toast, modal, api, fmtCode, fileUrl, upload }, ...a),
-    animal: (...a) => animalView({ view, $, $$, esc, toast, modal, api }, ...a) }[parts[0]];
+    animal: (...a) => animalView({ view, $, $$, esc, toast, modal, api }, ...a),
+    maker: () => mountReact(() => import("./TestMaker.jsx"), { api: B.api, toast }),                     // 시험 만들기 (2026-12-07)
+    paper: (c) => mountReact(() => import("./ExamPaper.jsx"), { code: normCode(c || ""), toast }) }[parts[0]];
   view.innerHTML = `<div class="card"><span class="busy"></span>불러오는 중…</div>`;
   refreshInboxTab();
   (R || viewConvert)(...parts.slice(1)).catch((e) => { view.innerHTML = `<div class="card"><h2>문제가 생겼어요</h2><p class="sub">${esc(e.message)}</p></div>`; });
@@ -1038,6 +1060,15 @@ async function viewGrade(code, sid, extra) {
   let p;
   try { p = await api("prints/" + code); } catch (e) {
     if (!/없어요/.test(e.message) || code.length !== 6) throw e;
+    // 앱 시험(학생앱 응시 · 시험 만들기) 코드면 채점 프린트로 바로 등록 (2026-12-07)
+    let app = null;
+    try { app = await api("appset/register", { code }); } catch { app = null; }
+    if (app && app.ok) {
+      toast(`${fmtCode(code)} 앱 시험을 채점 프린트로 등록했어요 (문항 ${app.n_items || ""}개)`);
+      p = await api("prints/" + code);
+      if (!sid || sid === "pick") return gradePick(p, sid === "pick");
+      return gradeRun(p, +sid, extra);
+    }
     // 보관함에 있는 코드면 그 자리에서 바로 등록하고 채점으로 (등록 정보가 모자라면 확인 화면으로 보냄)
     view.innerHTML = `<div class="card"><span class="busy"></span>보관함에서 <span class="code">${esc(fmtCode(code))}</span>를 찾아 등록하는 중…</div>`;
     let lib = null, why = "";
@@ -1209,6 +1240,7 @@ async function gradeRun(p, sid, extra) {
           ${p.sheet_pages && p.sheet_pages.length ? `<button class="btn ghost small" id="showSheet">시험지 보기</button>` : ""}
           ${p.answer_pages.length ? `<button class="btn ghost small" id="showAns">정답해설 보기</button>` : ""}
           ${vmap ? `<button class="btn ghost small" id="avTog" title="이 학생에게 찍어 준 동물 버전 글로 보기 · 끄면 키위새판 문항 그림">🐾 ${esc(vmap.label)}</button>` : ""}
+          ${p.options && p.options.app_set ? `<a class="btn ghost small" href="#/tt/paper/${p.code}">시험지 보기</a>` : ""}
           <a class="btn ghost small" href="#/tt/print/${p.code}">정답 입력</a>
           <button class="btn ghost small" id="scanBtn" title="학생이 푼 종이 스캔본 올리기 · 1차·2차 표시">${scanLabel(d.scans)}</button>
           <a class="btn ghost small" href="#/tt/grade/${p.code}/pick">다른 학생</a>
@@ -3900,6 +3932,7 @@ async function viewPrint(code) {
   const ans = Object.fromEntries(p.items.map((it) => [it.seq, it.answer || ""]));
   const PPM = p.scoring ? pointsMap(p.items, partPointsOf(p.options)) : null;          // 배점 점수(문항 배점이 있는 시험)
   view.innerHTML = `<div class="row ptitle"><h1 style="margin-right:auto">${esc(p.title)}${p.sub ? ` <span class="sub small">${esc(p.sub)}</span>` : ""}</h1>
+      ${p.options && p.options.app_set ? `<a class="btn small" href="#/tt/paper/${p.code}" title="앱 문항 그대로 시험지 · 정답지를 그려 그 자리에서 인쇄">🖨 시험지 인쇄</a>` : ""}
       ${animalSetOf(p.code) ? `<a class="btn small" href="#/tt/animal/${p.code}" title="키위새 대신 다른 동물(강아지 · 고양이 · 앵무새 … 102종)로 — 레이아웃만 또는 문제 표현까지 바꿔 그 자리에서 인쇄">🐾 동물 버전 출력</a>` : ""}
       <button type="button" class="btn ghost small" id="pRen">${ICO_PEN} 이름 고치기</button><button type="button" class="btn ghost small warn-t" id="pDel">${ICO_BIN} 프린트 지우기</button></div>
     ${printCard(p)}
@@ -4394,6 +4427,7 @@ S.registerShareWorker();
 const onVisInbox = () => { if (document.visibilityState === "visible") refreshInboxTab(); };
 document.addEventListener("visibilitychange", onVisInbox);
 return () => {
+  unmountReact();
   document.removeEventListener("fullscreenchange", onFs);
   document.removeEventListener("webkitfullscreenchange", onFs);
   DE.classList.remove("tt-full");                  // 강사도구를 떠나면 전체화면도 끝

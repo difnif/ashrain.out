@@ -23,6 +23,9 @@
 //         축구 여섯 장면은 「2D | 3D」 토글로 경기장 속 눈높이의 3D 시뮬레이션으로도 본다(frames/player.jsx · sim3d/ — three.js 는 3D 를 켤 때만).
 // 학생앱 「시청각 학습」(#/av/<key> — pages/AvPlayer.jsx · lib/av.js): 같은 Stage 를 av 모드로 연다 — 관리자 확인 없이,
 //       처음부터 그 액자(또는 그 묶음의 수업 장면)로. 액자 목록은 그 범주(수학 호기심 · 문제 풀이 해설)의 항목만, 나가기는 공부하기 목록으로.
+// 이어 재생(해설 액자의 다 보면 단추 — frames/loop.js): 프린트를 다 보면 유형별 문제 세트의 다음 줄(같은 학교급 · lib/av.js avNext)로 —
+//       같은 액자면 그 액자 안에서, 다른 액자면 그 액자를 그 프린트 1번부터 세운다(무대는 그대로 — 전체 화면 · 밝기 유지).
+//       학생앱에서는 지금 보는 항목(cur)도 바꾼다 — 주소(hashchange 없이 바꿔 무대가 다시 서지 않게) · 제목 · 목록의 「지금 보는 중」 · 본 기록.
 // 장면 설정: 장면이 controls(구슬 수·단계·문 개수 …)를 가지면 조작 막대 아래에 설정 칩이 뜬다. 바꾸면 그 장면을
 //       처음부터 다시 튼다. 장면마다 기기에 기억한다. 장면은 render(mode, t, C, P) 의 P 로 설정을 받는다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -49,7 +52,7 @@ import { CURIO_LABS, CurioThumb } from "../features/display/frames/curio.jsx";
 import { BASIC_LABS, BasicsThumb } from "../features/display/frames/basics.jsx";
 import "../features/display/frames/allspec.jsx";        // 듀얼 모드 판마다 「문제 풀이 해설 전부」에서 고르기(frames/lesson.jsx 에 넣어 둔다)
 import { DSP_CSS, Btn, Ic, FrameIc } from "../features/display/stage-ui.jsx";
-import { avOfCat, printSeen } from "../lib/av.js";
+import { avOfCat, printSeen, avNext, solItemOf } from "../lib/av.js";
 
 const LS = { mode: "ash.display.mode", theme: "ash.display.theme", idx: "ash.display.idx", rep: "ash.display.repeat", grp: "ash.display.group",
   view: "ash.display.view", hanoi: "ash.display.hanoi", prm: "ash.display.params" };
@@ -120,6 +123,9 @@ export function Stage({ av = null }) {
   const [gal, setGal] = useState(false);       // 액자 목록
   const [view, setView] = useState(() => (av ? (av.frame && FRAMES.some((f) => f.key === av.frame) ? av.frame : null)
     : FRAMES.some((f) => f.key === lsGet(LS.view, "")) ? lsGet(LS.view, "") : null));   // null = 수업 장면
+  const [cur, setCur] = useState(av);          // 학생앱: 지금 보는 항목(이어 재생으로 다음 프린트로 넘어가면 바뀐다)
+  const [jump, setJump] = useState(null);      // { frame, set, fresh, n } — 그 액자를 그 프린트로 다시 세운다(이어 재생 — 1번부터)
+  const jumpN = useRef(0);
   const [isFs, setIsFs] = useState(false);
   const [prm, setPrm] = useState(loadPrm);     // { 장면 key: { 설정 key: 값 } }
   const [, setFrame] = useState(0);
@@ -149,7 +155,7 @@ export function Stage({ av = null }) {
 
   /* ── 액자 열기·닫기 — 수업 장면 시계는 액자 동안 멈춰 둔다 ── */
   const openFrame = useCallback((key) => {
-    setGal(false); setList(false);
+    setGal(false); setList(false); setJump(null);
     if (!S.current.view) {
       sceneHold.current = { wasPaused: clk.current.held != null };
       if (clk.current.held == null) clk.current = { start: clk.current.start, held: performance.now() - clk.current.start };
@@ -164,8 +170,38 @@ export function Stage({ av = null }) {
       clk.current = { start: performance.now() - clk.current.held, held: null };
     }
     sceneHold.current = null;
+    setJump(null);
     setView(null);
   }, [av, avExit]);
+
+  /* ── 이어 재생 · 학생앱 지금 보는 항목 ── */
+  /** 학생앱: 지금 보는 항목을 it 으로 — 주소는 hashchange 없이 바꾼다(무대가 다시 서지 않게 — 새로고침하면 그 항목으로) */
+  const noteCur = useCallback((it) => {
+    if (!av) return;
+    setCur({ ...av, key: it.key, frame: it.frame, grp: it.grp, title: it.title, set: it.set ?? null, level: it.level || null, sig: !!it.sig, n: it.n || 0 });
+    try {
+      const q = location.hash.split("?")[1];
+      history.replaceState(history.state, "", `${location.pathname}${location.search}#/av/${it.key}${q ? `?${q}` : ""}`);
+    } catch { /* 무시 */ }
+  }, [av]);
+  /** 유형별 문제 세트의 항목 하나로 액자를 다시 세운다(같은 액자여도) — fresh 면 그 프린트 첫 장면부터 */
+  const openItem = useCallback((it, fresh) => {
+    noteCur(it);
+    setGal(false); setList(false);
+    setJump({ frame: it.frame, set: it.set, fresh: !!fresh, n: ++jumpN.current });
+    setView(it.frame);
+  }, [noteCur]);
+  /** 이어 재생 — 액자 fk 의 프린트 set 을 다 봤다: 유형별 문제 세트의 다음 줄로. 같은 액자면 { set }(액자 안에서 넘긴다),
+   *  다른 액자면 그 액자를 그 프린트 1번부터 세우고 true, 목록에 없는 세트(유형 · 회차)면 null(액자의 세트 차례로) */
+  const nextPrint = useCallback((fk, set) => {
+    const it = solItemOf(fk, set), nx = it && avNext(it.key);
+    if (!nx) return null;
+    if (nx.frame === fk) { noteCur(nx); return { set: nx.set }; }
+    openItem(nx, true);
+    return true;
+  }, [noteCur, openItem]);
+  const nextPrintHere = useCallback((set) => nextPrint(S.current.view, set), [nextPrint]);
+  useEffect(() => { if (cur && cur !== av) document.title = `${cur.title} — 시청각 학습`; }, [cur, av]);
 
   /* ── 장면 이동 (다음 쌍은 겹치며 넘어간다) ── */
   const goTo = useCallback((i, fade = true) => {
@@ -337,10 +373,11 @@ export function Stage({ av = null }) {
   } else layers.push({ key: "cur-" + mode, pair, mode, t, o: kin, P });
 
   const toggleThm = () => { setThm((v) => (v === "dark" ? "light" : "dark")); poke(); };
-  // 학생앱에서 연 시그니처 프린트(av.sig) — 본 기록을 프린트 key(「액자:세트」)로(lib/av.js 의 printSeen).
+  // 학생앱에서 연 시그니처 프린트(cur.sig — 이어 재생으로 넘어온 것도) — 본 기록을 프린트 key(「액자:세트」)로(lib/av.js 의 printSeen).
   // 기본기 단원 · 회차는 기본기 액자가 따로 남긴다(그 액자에는 onSeen 을 넘기지 않는다 — 넘기면 액자 것을 덮는다).
-  const sigFk = av?.sig ? av.frame : null;
+  const sigFk = cur?.sig ? cur.frame : null;
   const sigSeen = useMemo(() => (sigFk ? printSeen(sigFk) : null), [sigFk]);
+  const jumped = jump && jump.frame === view ? jump : null;
 
   return (
     <div ref={rootRef} className={"dsp-root dsp-" + thm + (ctl ? "" : " dsp-idle")}
@@ -351,7 +388,8 @@ export function Stage({ av = null }) {
       <div className="dsp-frame">
         <div className="dsp-paper" />
         {view ? (
-          <FrameStage key={view} fkey={view} pick={av?.frame === view ? av.set : null} C={C} ctl={ctl} poke={poke} isFs={isFs} toggleFs={toggleFs}
+          <FrameStage key={jumped ? `${view}#${jumped.n}` : view} fkey={view} pick={jumped ? jumped.set : cur?.frame === view ? cur.set : null}
+            pickFresh={!!jumped?.fresh} nextPrint={nextPrintHere} C={C} ctl={ctl} poke={poke} isFs={isFs} toggleFs={toggleFs}
             onTheme={toggleThm} onGallery={() => setGal(true)} onExit={closeFrame} inert={gal} mode={mode} onMode={flipMode}
             {...(sigSeen && sigFk === view ? { onSeen: sigSeen } : {})} />
         ) : (<>
@@ -461,7 +499,12 @@ export function Stage({ av = null }) {
         </>)}
 
         {gal && !av && <FrameGallery C={C} mode={mode} view={view} onPick={openFrame} onClose={() => setGal(false)} onScenes={closeFrame} />}
-        {gal && av && <AvGallery C={C} mode={mode} av={av} onClose={() => setGal(false)} onExit={avExit} />}
+        {gal && av && <AvGallery C={C} mode={mode} av={cur} onClose={() => setGal(false)} onExit={avExit}
+          onPick={(it) => {
+            if (it.key === cur.key) setGal(false);
+            else if (it.key === av.key) openItem(it, false);        // 이어 재생으로 넘어온 뒤 처음 항목 — 주소 상태가 그대로라 hashchange 로는 다시 서지 않는다
+            else location.hash = `#/av/${it.key}`;
+          }} />}
       </div>
     </div>
   );
@@ -519,7 +562,7 @@ const AV_ROT_CSS = `.av-rot { position: absolute; left: 50%; bottom: max(18px, e
   display: none; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--soft); background: var(--chip); border: 1px solid var(--chipbd);
   border-radius: 999px; padding: 6px 14px; pointer-events: none; }
 @media (orientation: portrait) and (max-width: 900px) { .av-rot { display: block; } }`;
-function AvGallery({ C, mode, av, onClose, onExit }) {
+function AvGallery({ C, mode, av, onClose, onExit, onPick }) {
   if (!THUMB_TL.hanoi) THUMB_TL.hanoi = hanoiTimeline(5, "fast");
   const items = av.level && av.cat === "sol" ? avOfCat(av.cat).filter((x) => x.level === av.level) : avOfCat(av.cat);
   return (
@@ -534,8 +577,7 @@ function AvGallery({ C, mode, av, onClose, onExit }) {
           {items.map((it) => {
             const f = it.frame && !it.set ? FRAMES.find((x) => x.key === it.frame) : null;      // 유형별 문제 세트(기본기 단원 · 시그니처 프린트 — it.set)는 아이콘만
             return (
-              <button key={it.key} type="button" className={"dsp-fcard" + (av.key === it.key ? " on" : "")}
-                onClick={() => { if (it.key === av.key) onClose(); else location.hash = `#/av/${it.key}`; }}>
+              <button key={it.key} type="button" className={"dsp-fcard" + (av.key === it.key ? " on" : "")} onClick={() => onPick(it)}>
                 <svg viewBox={`0 150 ${W} 700`} aria-hidden="true">
                   {it.key === "hanoi" && <HanoiThumb C={C} TL={THUMB_TL.hanoi} />}
                   {f?.story && <StoryThumb fkey={f.key} C={C} mode={mode} />}

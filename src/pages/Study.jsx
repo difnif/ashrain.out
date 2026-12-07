@@ -10,6 +10,7 @@ import { getRecentConcepts } from "../lib/review";
 import { loadReads, progressOf } from "../lib/conceptRead";
 import { initReads, syncReads } from "../lib/conceptReadSync";
 import { TEST_TYPES, describeTimer, presetOf, isExamOpen } from "../lib/exam";
+import { normCode as normSetCode, fmtCode as fmtSetCode } from "../lib/testmaker";
 import { swrConcepts } from "../lib/studyCache";
 import { koFilter } from "../lib/koSearch";
 import PracticePicker from "./solve/PracticePicker";
@@ -111,6 +112,10 @@ const CSS = `
 .st-avic { flex: none; width: 44px; height: 44px; border-radius: 13px; background: var(--surface2); display: flex; align-items: center;
   justify-content: center; font-size: 24px; }
 .st-item .nm small.wrap { white-space: normal; line-height: 1.5; }
+.st-codebox { display:flex; gap:8px; margin:0 0 6px; }
+.st-codebox input { flex:1; min-width:0; font-size:17px; font-weight:800; letter-spacing:2px; text-transform:uppercase; padding:10px 12px; border-radius:12px; border:1.5px solid var(--border); background:var(--surface); color:var(--text); }
+.st-codebox button { padding:0 16px; border-radius:12px; border:none; background:var(--accent); color:#fff; font-weight:800; }
+.st-codebox button:disabled { opacity:.45; }
 .st-item .nm small.unit { color: var(--accent); font-weight: 700; margin-top: 2px; }
 .st-item .nm b small.pcode { display: inline; margin-left: 6px; font-size: 10.5px; font-weight: 600; color: var(--muted); letter-spacing: .3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-lv { display: flex; gap: 6px; margin: 4px 0 10px; padding: 4px; border-radius: 14px; background: var(--surface2); }
@@ -324,6 +329,8 @@ function ExamSub({ path = [] }) {
     <>
       <p className="st-sec">학교별 모의고사</p>
       <SchoolFolder />
+      <p className="st-sec">코드로 시험 보기</p>
+      <ExamCodeBox />
       <div className="st-devnote" style={{ marginTop: 14 }}>🧩 <b>개념 묶음</b>과 📘 <b>단원 테스트</b>부터 열었어요 — 나머지 유형은 문항을 쌓는 대로 차례차례 열려요.</div>
       {EXAM_GROUPS.map(([label, codes]) => (
         <div key={label}>
@@ -354,6 +361,19 @@ function ExamSub({ path = [] }) {
         </div>
       ))}
     </>
+  );
+}
+
+/** 코드로 시험 보기 — 선생님이 강사도구 「시험 만들기」로 낸 시험(코드 6글자) → #/solve/test/code/<코드> (2026-12-07) */
+function ExamCodeBox() {
+  const [v, setV] = useState("");
+  const c = normSetCode(v);
+  return (
+    <form className="st-codebox" onSubmit={(e) => { e.preventDefault(); if (c.length === 6) location.hash = `#/solve/test/code/${c}`; }}>
+      <input value={fmtSetCode(v)} onChange={(e) => setV(e.target.value)} placeholder="시험 코드 (예: 7KQ-3MP)" aria-label="시험 코드 6글자"
+        autoCapitalize="characters" autoComplete="off" spellCheck={false} />
+      <button type="submit" disabled={c.length !== 6}>시험 보기</button>
+    </form>
   );
 }
 
