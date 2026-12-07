@@ -15,6 +15,7 @@ import { memo } from "react";
 import { MText, Arrow, Path, Draw, mathWidth, SANS, SERIF } from "../draw.jsx";
 import { seg, E, clamp } from "../core.js";
 import { L10_SETS, L10_STAGE, L10_HIGH, l10Plan, lineAt } from "../lin10.js";
+import { Mascot } from "./mascot.jsx";      // 동물 테마 프린트(키위새판 단원)의 해설 판에 함께 나오는 동물
 import { stepMarks } from "./scrub.jsx";
 import { LessonFrame } from "./lesson.jsx";
 import { LexCards, LEX_FIG } from "./lexcards.jsx";
@@ -228,12 +229,13 @@ function Figure({ it, t, cur, C, ts = 1 }) {
 
 /* ══════════ 한 문항 한 순간 ══════════ */
 /** region — 무대 전체(기본) · 듀얼 반쪽 판(PANE_REGION). 글자 판은 Board(frames/board.jsx), 그림은 남은 빈자리에(FigSlot) */
-export function L10Art({ it, t, C, uid = "", region = STAGE_REGION }) {
+export function L10Art({ it, t, C, uid = "", region = STAGE_REGION, pet = null, first = false }) {
   const P = l10Plan(it), Lo = layoutOf(it, region);
   const cur = lineAt(P, t);
   const F = Lo.fig ? figOf(it) : null;
   return (
     <g>
+      {pet && <Mascot pet={pet} Lo={Lo} P={P} t={t} C={C} region={region} first={first} />}
       <Board it={it} Lo={Lo} P={P} t={t} cur={cur} C={C} uid={uid} />
       {F && F.flex && <FigSlot spot={Lo.fig} flex draw={(box) => F.draw({ it, t, C, cur, box, uid: `${uid}${region.key}` })} />}
       {F && !F.flex && <FigSlot spot={Lo.fig} box={figNatural(it)} draw={() => F.draw({ it, t, C, cur, uid: `${uid}${region.key}`, ts: F.ts ? Math.min(1.3, Math.max(1, 0.95 / Lo.fig.s)) : 1 })} />}
