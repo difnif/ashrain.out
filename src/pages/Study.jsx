@@ -102,6 +102,7 @@ const CSS = `
 .st-ic .em { font-size: 30px; line-height: 1.1; }
 .st-ic .nm { font-size: 12px; font-weight: 800; text-align: center; line-height: 1.25; word-break: keep-all; }
 .st-ic .no { position: absolute; top: 5px; left: 7px; font-size: 9.5px; font-weight: 800; color: var(--muted); }
+.st-ic .cd { margin-bottom: -2px; font-size: 9.5px; font-weight: 600; color: var(--muted); letter-spacing: .3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-ic .pg { width: 70%; height: 4px; border-radius: 999px; background: var(--surface3); overflow: hidden; }
 .st-ic .pg i { display: block; height: 100%; background: var(--accent); }
 .st-ic.done { border-color: var(--good); }
@@ -454,6 +455,7 @@ function SetsSub({ path }) {
                   onClick={() => (location.hash = `#/sets/${catId}/${pad2(no)}`)}>
                   <span className="no">{pad2(no)}</span>
                   <span className="em" aria-hidden="true">{x.icon}</span>
+                  {x.code && <span className="cd" title="프린트 코드 — 강사도구에서 이 코드로 채점해요">{fmtPcode(x.code)}</span>}
                   <span className="nm">{x.short}</span>
                   <span className="pg" aria-label={`${done}/${x.n}`}><i style={{ width: `${pct}%` }} /></span>
                 </button>
@@ -465,6 +467,8 @@ function SetsSub({ path }) {
     </>
   );
 }
+
+const fmtPcode = (c) => (c && c.length === 6 ? `${c.slice(0, 3)}-${c.slice(3)}` : c || "");     // 프린트 코드 3-3
 
 /* ── 시청각 학습: 범주 폴더 → 항목(교실 모니터 무대로 연다) ── */
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } };
