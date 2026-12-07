@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseText } from "../src/lib/mathir.js";
 import { isCorrect } from "../src/lib/answers.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dir = path.join(here, "data");
+const dir = path.join(here, process.argv.includes("--dir") ? process.argv[process.argv.indexOf("--dir") + 1] : "data");
 let n = 0, perr = 0, empty = 0, selfBad = 0, dup = 0;
 const ex = { perr: [], selfBad: [] };
 const per = {};

@@ -15,7 +15,7 @@ export const UNIT_NAMES = {
 };
 export const UNIT_ORDER = Object.keys(UNIT_NAMES);
 
-/** 개념 목록용 학기 — 초등(초1-1 … 초6-2) 을 앞에 더한다. 문항 쪽(UNIT_NAMES · UNIT_ORDER)은 그대로 — 초등 문항은 아직 없다 */
+/** 개념 목록용 학기 — 초등(초1-1 … 초6-2) 을 앞에 더한다. 문항 쪽 UNIT_NAMES · UNIT_ORDER 는 중고등만(옛 화면용). 초등 문항은 2026-11-30 적재 — 시험 보기는 CONCEPT_UNIT_* 를 쓴다(2026-12-07) */
 export const ELEM_UNIT_NAMES = Object.fromEntries(
   [1, 2, 3, 4, 5, 6].flatMap((g) => [1, 2].map((s) => [`e${g}-${s}`, `초${g}-${s}`])));
 export const CONCEPT_UNIT_NAMES = { ...ELEM_UNIT_NAMES, ...UNIT_NAMES };
