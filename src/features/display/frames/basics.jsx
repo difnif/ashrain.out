@@ -29,7 +29,7 @@ import { lsRead, lsWrite } from "./xkit.jsx";
 import { unitLabel } from "../../../lib/units.js";
 import { noteOpen, noteSeen } from "../../../lib/avHistory.js";
 import { parseTypeKey, typeKey, typeMeta, typeCached, loadType, typesOf } from "../../../lib/avtypes.js";
-import { AV_ANIMAL_OPT as ANIMAL_OPT, animalSet } from "../../../lib/animals.js";       // 「동물」 재생 옵션 — 키위새판 단원만
+import { AV_ANIMAL_OPT as ANIMAL_OPT, animalSet, avPetOf } from "../../../lib/animals.js";       // 「동물」 재생 옵션 — 키위새판 단원만
 
 export const B_SPEEDS = LESSON_SPEEDS;
 
@@ -39,15 +39,16 @@ export function basicScenes(meta, set, sp = 1, stage = 0) {
   const k = `${meta.id}|${sp}|${stage}`;
   if (SCENES.has(k)) return SCENES.get(k);
   const wk = parseWeekId(meta.id), uid = `b${String(meta.id).replace(/[^\w-]/g, "_")}`;
-  const list = set.items.filter((it) => !stage || it.st === stage).map((it) => {
+  const list = set.items.filter((it) => !stage || it.st === stage).map((it, k) => {
+    const pet = avPetOf(meta.id, it), first = k === 0;          // 키위새판 단원 — 판 오른쪽 아래에 그 동물(features/display/mascot.js)
     const title = wk ? `${meta.grade} ${meta.week}주 ${meta.slot} · ${meta.title}` : meta.title;
     const sub = `${meta.span} · ${it.st}단계 ${meta.stages[it.st]} · ${it.no}번`;
     return {
       key: `b-${meta.id}-${it.no}`, no: it.no, st: it.st, dur: Math.round(l10Plan(it).dur / sp),
       grp: `${it.st}단계`, marks: stepMarks(l10Plan(it), it.lines, sp, it.planTag || "방침"), card: `${it.st}단계 · ${meta.stages[it.st]}`,
       title: { e: title, m: title }, sub: { e: sub, m: sub }, tsz: "lesson",
-      render: (mode, t, C) => <L10Art it={it} t={t * sp} C={C} uid={uid} />,
-      pane: (t, C, u) => <L10Art it={it} t={t * sp} C={C} uid={`${uid}${u}`} region={PANE_REGION} />,
+      render: (mode, t, C) => <L10Art it={it} t={t * sp} C={C} uid={uid} pet={pet} first={first} />,
+      pane: (t, C, u) => <L10Art it={it} t={t * sp} C={C} uid={`${uid}${u}`} region={PANE_REGION} pet={pet} first={first} />,
     };
   });
   SCENES.set(k, list);

@@ -43,6 +43,13 @@ const ART = {
     ${hat ? hatAt(20, 3, 0.85) : ""}`],
 };
 export const hasArt = (id) => !!ART[id];
+/** 선 그림의 속(시청각 해설의 동물 — features/display/frames/mascot.jsx): { vw, vh, body } | null. ink — 선 색(어두운 판에서는 밝게) */
+export function artParts(id, { hat = false, ink = INK } = {}) {
+  const f = ART[id];
+  if (!f) return null;
+  const [vw, vh, body] = f(hat);
+  return { vw, vh, body: ink === INK ? body : body.split(INK).join(ink) };
+}
 /** 선 그림 — 없는 종이면 "" */
 export function art(id, { h = "16mm", flip = false, hat = true } = {}) {
   const f = ART[id];

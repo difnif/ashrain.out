@@ -220,7 +220,9 @@ export function animalFor(pick, no) {
 /** 키위새판 단원의 문항 · 제목을 고른 동물로 — 다른 단원 · 키위새면 그대로. meta.id 에 「@고른 것」을 붙여 장면 저장을 따로 */
 export function animalSet(meta, set, pick) {
   if (!/^m-kw/.test(String(meta && meta.id)) || !pick || pick === "kiwi" || !set) return { meta, set };
-  const ids = new Set(), items = set.items.map((it) => { const a = animalFor(pick, it.no); if (a) ids.add(a.id); return a ? kiwiItemTo(it, a) : it; });
+  const ids = new Set(), items = set.items.map((it) => { const a = animalFor(pick, it.no); if (a) ids.add(a.id); return a ? { ...kiwiItemTo(it, a), pet: a.id } : it; });
   const word = ids.size === 1 ? textName(animalById([...ids][0])) : "동물 친구들";
   return { meta: { ...meta, id: `${meta.id}@${pick}`, title: String(meta.title || "").replace("키위새", word) }, set: { ...set, items } };
 }
+/** 시청각 해설에 함께 나오는 동물(frames/mascot.jsx) — 키위새판 단원의 문항마다: 고른 동물(문항의 pet — animalSet 이 붙인다) · 없으면 키위새. 다른 단원은 null */
+export const avPetOf = (metaId, it) => (/^m-kw/.test(String(metaId || "")) ? (it && it.pet) || "kiwi" : null);
