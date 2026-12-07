@@ -1,6 +1,6 @@
 // 시록고 「강사도구」 — PC 강사도구를 웹으로 옮긴 것 (2026-11-23)
 // 화면은 tt/ui.js(PC 화면 그대로), 자료는 Supabase(tt_* 표 · teacher-tool 저장 공간의 <uid>/tt/), PDF 일은 tt/engine (브라우저 안).
-// 해시: #/tt/today[/날짜] · #/tt/grade[/코드[/학생]] · #/tt/convert[/for/학생] · #/tt/register[/lib/코드[/학생] | /for/학생] · #/tt/class · #/tt/students[/학생] · #/tt/prints · #/tt/print/코드 · #/tt/tests[/YYYY-MM] · #/tt/report[/s/학생 | /r/보고서] · #/tt/export · #/tt/log · #/tt/import
+// 해시: #/tt/today[/날짜] · #/tt/grade[/코드[/학생]] · #/tt/convert[/for/학생] · #/tt/register[/lib/코드[/학생] | /for/학생] · #/tt/class · #/tt/students[/학생] · #/tt/prints · #/tt/print/코드 · #/tt/tests[/YYYY-MM] · #/tt/maker(시험 만들기) · #/tt/paper/코드(앱 시험 인쇄) · #/tt/report[/s/학생 | /r/보고서] · #/tt/export · #/tt/log · #/tt/import
 //       #/tt/inbox (vFlat 등에서 「공유 → 강사도구」로 받은 스캔본 — public/tt-sw.js 가 연다) · #/tt/gradedata (채점 데이터 정리 — 차마다 몇 월 데이터)
 import { useEffect, useRef } from "react";
 import "./tt/tt.css";
@@ -17,6 +17,7 @@ const SKELETON = `
     <a href="#/tt/students" data-tab="students">학생</a>
     <a href="#/tt/prints" data-tab="prints">프린트함</a>
     <a href="#/tt/books" data-tab="books">교재</a>
+    <a href="#/tt/maker" data-tab="maker">시험 만들기</a>
     <a href="#/tt/tests" data-tab="tests">테스트</a>
     <a href="#/tt/report" data-tab="report">보고서</a>
     <a href="#/tt/export" data-tab="export">내보내기</a>
