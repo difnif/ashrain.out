@@ -6,6 +6,7 @@ import { nn } from "../sb";
 import { settings, reserveCode, storePrint, putAll } from "./print";
 import { parseQuick, renderQuick, solutionPages, parseSolutions, pageImageNoNames, headingFromLines } from "./mathflat";
 import { partsFromAnswer, partsFromLines, expandParts, splitLabel, groupProblems, partLabel } from "../parts";
+import { compactSurvey } from "../surveycore.js";          // 설문 프린트(등록 정보 survey) — 고를 기호 · 직접 쓰기를 간추려 options.survey 에
 
 const CODE_ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const CIRC = "①②③④⑤⑥⑦⑧⑨⑩";
@@ -624,7 +625,7 @@ export async function registerCommit(b, ctx) {
   const rowP = { title, sub, kind: "registered", template: "등록", label, level: b.level || ctx.guessLevel(title, sub, ""), n_items: rows.length,
     n_choice: rows.filter((r) => r.choice).length, pages: npages, sources: [dr.sheet_name, dr.answer_name].filter(Boolean),
     files: { sheet: `${code}/sheet.pdf`, answer: dr.answer ? `${code}/answer.pdf` : null, src: [], extras: [] },
-    name_boxes: dr.name_boxes || [], options: { method: dr.method, mode: b.mode || "items" }, shelf: "active" };
+    name_boxes: dr.name_boxes || [], options: { method: dr.method, mode: b.mode || "items", ...(compactSurvey(dr.manifest) ? { survey: compactSurvey(dr.manifest) } : {}) }, shelf: "active" };
   if (libPid) {
     // 보관함 프린트를 꺼내 등록: 같은 줄을 고쳐 쓴다
     const { T, must, put, log } = ctx;

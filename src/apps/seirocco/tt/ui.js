@@ -10,6 +10,7 @@ import { animalView, animalSetOf, loadSet as loadAnimalSet, variantItems, M as a
 import { animalById } from "../../../lib/animals";
 import * as R from "./reportdata";
 import { testsView } from "./tests";
+import { surveyView } from "./survey";              // 설문 프린트 — O/X 대신 고른 기호 · 쓴 글 · 까닭 적기 (2026-12-07)
 import { autoJudge, judge, TEMPLATES, parseProgress, parsePages, todayStr, monthStart, addMonths, monthLabel, parseFee, fmtWon, fmtMan,
   gradeKey, feeFor, planStart, parseGrades, fmtGrades, perWeekOpts, suggestFee, ymOf, validYm, ymLabel as ymText, monthChoices, resCode, baseRes } from "./logic";
 import * as S from "./share";
@@ -408,7 +409,7 @@ function route() {
   routeSeq++;
   curHash = location.hash;
   const parts = (location.hash.replace(/^#\/?(tt\/?)?/, "") || "today").split("/").map(decodeURIComponent);      // 처음 열면 「오늘」
-  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade", animal: "prints", paper: "maker" }[parts[0]] || parts[0];
+  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade", animal: "prints", paper: "maker", survey: "grade" }[parts[0]] || parts[0];
   unmountReact();
   $$("#tt-tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
   window.scrollTo(0, 0);
@@ -423,6 +424,7 @@ function route() {
     import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a),
     factory: (...a) => factoryView({ view, $, $$, esc, toast, modal, api, fmtCode, fileUrl, upload }, ...a),
     animal: (...a) => animalView({ view, $, $$, esc, toast, modal, api }, ...a),
+    survey: (...a) => surveyView({ view, $, $$, esc, toast, modal, api, fmtCode, normCode, fileUrl, zoom, shortWhen }, ...a),      // 설문 응답 적기 · 모아 보기
     maker: () => mountReact(() => import("./TestMaker.jsx"), { api: B.api, toast }),                     // 시험 만들기 (2026-12-07)
     paper: (c) => mountReact(() => import("./ExamPaper.jsx"), { code: normCode(c || ""), toast }) }[parts[0]];
   view.innerHTML = `<div class="card"><span class="busy"></span>불러오는 중…</div>`;
@@ -1089,6 +1091,8 @@ async function viewGrade(code, sid, extra) {
   }
   const bw = bookWhere(p);
   if (bw) { location.replace(bw); return; }          // 교재는 채점 화면 대신 교재 탭에서(스캔본)
+  // 정답 없는 설문 프린트는 O/X 채점 대신 응답 적기(고른 기호 · 쓴 글 · 까닭) — 학생 고르기만 여기서
+  if (p.survey && sid !== "pick") { location.replace("#/tt/survey/" + p.code + (sid ? "/" + sid : "")); return; }
   if (!sid || sid === "pick") return gradePick(p, sid === "pick");
   return gradeRun(p, +sid, extra);
 }
@@ -1125,7 +1129,7 @@ async function gradePick(p, manual) {
     return;
   }
   view.innerHTML = `<h1>누구 것을 채점할까요?</h1>
-    <div class="card"><div class="result"><span class="codebig">${esc(p.code_fmt)}</span><div><b>${prtLink(p.code, p.title)}</b><div class="sub small">${p.n_items}문항 · 정답 ${p.n_answers}/${p.n_items} 입력됨</div></div></div></div>
+    <div class="card"><div class="result"><span class="codebig">${esc(p.code_fmt)}</span><div><b>${prtLink(p.code, p.title)}</b><div class="sub small">${p.survey ? `${p.n_items}문항 · 설문 — 학생이 고른 기호 · 쓴 글을 적어요` : `${p.n_items}문항 · 정답 ${p.n_answers}/${p.n_items} 입력됨`}</div></div></div></div>
     <div class="card"><h2>이 프린트를 받은 학생</h2><div class="chips" id="tg">${p.targets.length ? p.targets.map((t) => {
       const g = byStu[t.id];
       return `<a class="chip ${g ? "" : "pick"}" style="font-size:16px;padding:8px 14px;text-decoration:none" href="#/tt/grade/${p.code}/${t.id}">${esc(t.name)} ${g ? statusTag(g.status) : ""}</a>`;
@@ -2774,13 +2778,14 @@ async function studentDetail(id) {
         : `<div class="empty">아직 붙인 교재가 없어요</div>`}</div>
     <div class="card"><h2>받은 프린트</h2>${d.prints.length ? `<table class="t"><tr><th>출제일</th><th>코드</th><th>제목</th><th>채점</th><th>결과</th><th></th></tr>
       ${d.prints.map((p) => `<tr><td class="sub small">${shortWhen(p.issued_at)}</td><td class="code">${esc(p.code_fmt)}</td><td>${prtLink(p.code, p.title)}${(p.open_attempts || []).map((x) => ` <a class="tag att" href="#/tt/grade/${p.code}/${s.id}/a${x.attempt}" title="${x.attempt}차 응시를 아직 다 매기지 못했어요 — 눌러서 이어서 채점">${x.attempt}차 응시 이어서</a>`).join("")}</td>
-        <td>${p.grading ? statusTag(p.grading.status) + " " + attTag(p.grading.attempt, p.grading.n_attempts) : `<span class="muted small">안 함</span>`}${p.n_rounds > 1 ? ` <span class="tag ses">${p.n_rounds}차</span>` : ""}${gdLine(p.graded_days)}</td><td>${sumText(p.summary)}${scoreTag(p)}${roundNote(p)}</td>
+        <td>${p.survey ? `<span class="tag sv" title="정답 없는 설문 — 고른 기호 · 쓴 글을 적어요">설문</span> <span class="small">${p.survey.n}/${p.n_items} 적음</span>` : p.grading ? statusTag(p.grading.status) + " " + attTag(p.grading.attempt, p.grading.n_attempts) : `<span class="muted small">안 함</span>`}${p.n_rounds > 1 ? ` <span class="tag ses">${p.n_rounds}차</span>` : ""}${gdLine(p.graded_days)}</td><td>${sumText(p.summary)}${scoreTag(p)}${roundNote(p)}</td>
         <td class="row" style="gap:4px;flex-wrap:wrap"><button class="btn small ghost" data-pout="${p.code}" title="${esc(s.name)} 이름을 넣은 시험지">출력</button>
           ${p.grading ? `<button class="btn small ghost" data-scan="${p.grading.id}" data-r="${p.n_rounds || 1}" data-t="${esc(p.title)}" title="학생이 푼 종이 스캔본 올리기 · 1차·2차 표시">${scanLabel({ length: p.n_scans || 0 })}</button>` : ""}
           ${p.grading ? Array.from({ length: p.n_rounds || 1 }, (_, k) => k + 1).filter((r) => p.grading.status === "done" || r < (p.n_rounds || 1))
             .map((r) => `<a class="btn small ghost" href="#/tt/grade/${p.code}/${s.id}${r < (p.n_rounds || 1) ? "/fix" + r : ""}" title="${r}차에 매긴 결과를 바꿔요">${r}차 수정</a>`).join("") : ""}
           ${p.grading ? "" : `<button class="btn small ghost warn-t" data-unassign="${p.code}" title="잘못 냈으면 빼요 — 채점하기 전에만 (프린트는 프린트함에 그대로)">빼기</button>`}
-          <a class="btn small ${p.grading && p.grading.status === "done" ? "ghost" : ""}" href="#/tt/grade/${p.code}/${s.id}${p.grading && p.grading.status === "done" ? "/done" : ""}">${p.grading ? (p.grading.status === "done" ? "보기" : "이어서") : "채점"}</a></td></tr>`).join("")}</table>
+          ${p.survey ? `<a class="btn small ${p.survey.n ? "ghost" : ""}" href="#/tt/survey/${p.code}/${s.id}">${!p.survey.n ? "응답 적기" : p.survey.n < p.n_items ? "이어서 적기" : "보기 · 고치기"}</a>`
+            : `<a class="btn small ${p.grading && p.grading.status === "done" ? "ghost" : ""}" href="#/tt/grade/${p.code}/${s.id}${p.grading && p.grading.status === "done" ? "/done" : ""}">${p.grading ? (p.grading.status === "done" ? "보기" : "이어서") : "채점"}</a>`}</td></tr>`).join("")}</table>
       <p class="sub small" style="margin:6px 0 0">스캔본은 채점을 시작한 프린트에 올려요. 아직 채점하지 않았으면 「채점」을 먼저 눌러 주세요.</p>` : `<div class="empty">아직 없어요</div>`}</div>
     <div class="card"><h2>수업 기록</h2>${Object.keys(recByDate).length ? `<table class="t"><tr><th>날짜</th>${Object.keys(KIND).map((k) => `<th>${KIND[k][0].replace(" 프린트", "").replace("오늘 ", "")}</th>`).join("")}</tr>
       ${Object.entries(recByDate).map(([dte, r]) => `<tr><td><b>${dte}</b></td>${Object.keys(KIND).map((k) => `<td class="small">${(r[k] || []).map((x) => esc(x.title)).join("<br>") || "<span class='muted'>-</span>"}</td>`).join("")}</tr>`).join("")}</table>
