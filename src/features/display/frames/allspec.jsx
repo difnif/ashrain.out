@@ -27,7 +27,7 @@ import { WGRADES, gradeOf, loadWeekIndex, weekIndexCached, weekMetaCached, parse
 import { avSource } from "../../../lib/avsrc.js";
 import { typeMeta } from "../../../lib/avtypes.js";
 import { unitLabel } from "../../../lib/units.js";
-import { AV_LEVELS, avOfCat, printItemOf } from "../../../lib/av.js";
+import { AV_LEVELS, avOfCat, printItemOf, avNext, typesOfLevel } from "../../../lib/av.js";
 
 /** 해설 액자 여덟(초등 · 중등 프린트 해설 — 세트 = 프린트 코드) — 세트 key 앞에 액자 key 를 붙인다(「graph:basic」) · 차례는 frames/index.js 와 같게 */
 export const LESSON_FRAMES = [
@@ -77,6 +77,20 @@ function labelOf(key) {
   const m = weekMetaCached(key), p = parseWeekId(key), g = gradeOf(p.gk);
   return m ? { key, name: `${m.grade} ${m.week}주 ${m.slot} · ${m.title}`, short: `${m.grade} ${m.week}주 ${m.slot}`, icon: KIND_ICON[m.kind] || "🗓", note: m.kind, sub: m.title }
     : { key, name: `${g.grade} ${p.week}주 ${p.slot}`, short: `${g.grade} ${p.week}주 ${p.slot}`, icon: "🗓" };
+}
+
+/** 이어 재생 — 판이 다 본 것 다음(frames/loop.js): 유형별 문제 세트(기본기 단원 · 시그니처 프린트)는 학생앱 목록의 다음 줄(같은 학교급 · 끝 다음은 처음),
+ *  회차는 그 학년의 다음 회차(104회차 — 끝 다음은 처음), 유형(예전 기억)은 그 학교급의 다음 유형 | null(모르는 key · 회차 목록이 아직 없음) */
+export function allNext(k) {
+  const r = allSource(k);
+  if (!r) return null;
+  if (r.kind === "frame" || r.kind === "unit") return avNext(r.key)?.key ?? null;
+  if (r.kind === "week") {
+    const L = weekIndexCached(parseWeekId(r.key).gk)?.sessions || [], i = L.findIndex((m) => m.id === r.key);
+    return i < 0 ? null : L[(i + 1) % L.length].id;
+  }
+  const L = typesOfLevel(typeMeta(r.key)?.level), i = L.findIndex((m) => m.id === r.key);
+  return i < 0 ? null : L[(i + 1) % L.length].id;
 }
 
 /** 액자 하나의 「전부」 spec — 액자마다 한 번 만든다 */
@@ -130,6 +144,7 @@ export function allSpecFor(origin) {
       return levelOf(r.meta()?.level)?.title || origin.title;
     },
     colsOf: (k) => { const r = allSource(k); return r?.kind === "frame" ? r.fs.cols || 5 : 5; },
+    nextOf: (k) => allNext(k),
     Menu: AllMenu,
   };
   SPECS.set(origin.lsk, spec);

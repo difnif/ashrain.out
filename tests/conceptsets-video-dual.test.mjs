@@ -236,7 +236,7 @@ export const frame = (spec, th, pick = null, pickNo = null) => renderToStaticMar
     for (const th of ["dark", "light"]) {
       const h = m.frame(spec, th, "prob:121");
       assert.ok(!BAD.test(h), bad(h));
-      for (const w of ["단일", "듀얼", "0.75×", "1×", "1.5×", "2×", "번호 · 단계 목록 (L)", "세트 목록 (U)", "scb-long", "scb-short", "이 장면 반복", "나가기 — 세트로",
+      for (const w of ["단일", "듀얼", "0.75×", "1×", "1.5×", "2×", "번호 · 단계 목록 (L)", "세트 목록 (U)", "scb-long", "scb-short", "세트 반복 (R) · 누르면 이어 재생", "나가기 — 세트로",
         "121 방어력에 올인", "하 · 기본", "중 · 발전", "상 · 심화"]) assert.ok(h.includes(w), `단일 ${th} — ${w} 없음`);
       assert.ok(!h.includes("액자 목록") && !h.includes('class="lsn-pane-ctl'), "액자 단추 · 듀얼 판 없음");
       assert.match(h, /aria-label="컨셉 문제 해설 영상 · 방어력 올인[^"]* — 1\. /);
@@ -267,7 +267,7 @@ export const frame = (spec, th, pick = null, pickNo = null) => renderToStaticMar
       assert.ok(h.includes("121 방어력에 올인 · 4번 · 하") && h.includes("1.5×"), "왼쪽 머리");
       const r = spec.sets.find((s) => s.key === "lin:03");
       const rs = m.videoScenes(SETS.get("lin:03"), 0.75, 2)[2];
-      assert.ok(h.includes(`${r.short} · ${rs.no}번 · 중`) && h.includes("0.75× · 반복 · 멈춤"), "오른쪽 머리(중 단계 · 반복 · 멈춤)");
+      assert.ok(h.includes(`${r.short} · ${rs.no}번 · 중`) && h.includes("0.75× · 한 문항 반복 · 멈춤"), "오른쪽 머리(중 단계 · 한 문항 반복(예전 rep) · 멈춤)");
       assert.ok(!h.includes("📚") && !h.includes("콘텐츠 목록"), "「전부」 spec 이 아니라 컨셉 문제 세트");
       assert.match(h, /aria-label="컨셉 문제 해설 영상 — 듀얼: 왼쪽 방어력 올인[^"]*4번, 오른쪽 [^"]*번"/);
     }

@@ -15,6 +15,7 @@ import { E, clamp } from "../core.js";
 import { paramsOf, durOf, optVal } from "../params.js";
 import { Title3D } from "../sim3d/overlay.jsx";
 import { Scrub } from "./scrub.jsx";
+import { LOOP_IC, loopOf, loopHint, loopTitle, nextLoop } from "./loop.js";
 
 const Stage3D = lazy(() => import("../sim3d/Stage3D.jsx"));
 /** 3D 를 켰고 그 장면에 3D 판이 있으면 3D 박자표 */
@@ -56,8 +57,12 @@ export function loadStory(list, now = Date.now(), o = null, prm = null, v3 = fal
 //   onIdx — 장면이 바뀔 때 알림 · topExtra — 오른쪽 위(액자 단추 앞)에 더할 것(기본기 해설의 📄 문서). 모두 생략하면 교실 모니터 액자와 똑같다.
 //   scrub — 해설 액자: 아래 긴 막대(문항 이동)와 옆 짧은 막대(풀이 이동 — 장면의 marks)를 띄운다(frames/scrub.jsx). 장면 점은 숨긴다.
 //   extraRow — 조작 막대 아래 둘째 줄(장면 설정 자리 — 해설 액자의 보기 · 세트 · 빠르기). 장면이 controls 를 가지면 그쪽이 먼저.
+//   loop — 해설 액자(frames/lesson.jsx): 「이 장면 반복」 켜고 끄기 대신 누를 때마다 한 문항 반복 → 세트 반복 → 이어 재생(frames/loop.js — 값은 주인이 쥔다).
+//     onLoop(값) 바꾸기 · onEnd() 이어 재생으로 마지막 장면까지 다 봤을 때 — true 면 주인이 다음 프린트로 넘긴다(그동안 마지막 장면 끝에 머문다),
+//     아니면 처음 장면으로(세트 반복처럼) · loopWord 세트를 부르는 말(바꿨을 때 잠깐 뜨는 말 — 「이 프린트 전체를 돌고 돌아요」).
 export function StoryPlayer({ list, lsKey, label, C, mode, onMode, ctl, poke, isFs, toggleFs, onTheme, onGallery, onExit, inert, ui, extra, fresh,
-  noMode = false, noGallery = false, exitTitle = "수업 장면으로", startAt = null, apiRef = null, onIdx = null, scrub = false, topExtra = null, extraRow = null }) {
+  noMode = false, noGallery = false, exitTitle = "수업 장면으로", startAt = null, apiRef = null, onIdx = null, scrub = false, topExtra = null, extraRow = null,
+  loop = null, onLoop = null, onEnd = null, loopWord = "프린트" }) {
   const { Btn, Ic, FrameIc } = ui;
   const n = list.length;
   const init = useRef(null);
@@ -65,7 +70,8 @@ export function StoryPlayer({ list, lsKey, label, C, mode, onMode, ctl, poke, is
     const prm0 = read(lsKey + ".prm") || {};
     const o = read(lsKey);
     const v30 = read(lsKey + ".v3") === true && list.some((p) => p.sim3d);
-    const st = loadStory(list, Date.now(), o, prm0, v30);
+    const st = loadStory(list, Date.now(), loop && o ? { ...o, rep: loop === "one" } : o, prm0, v30);   // 비운 동안 — 한 문항 반복이면 그 장면 안에서
+    if (loop) st.rep = loop === "one";
     st.v3 = v30;
     if (fresh) {
       const i = o && Number.isInteger(o.i) && o.i >= 0 && o.i < n ? o.i : 0;
@@ -86,14 +92,23 @@ export function StoryPlayer({ list, lsKey, label, C, mode, onMode, ctl, poke, is
   const lastMode = useRef(mode);
   if (lastMode.current !== mode) { mf.current = { from: lastMode.current, t0: performance.now() }; lastMode.current = mode; }
   const [, setFrame] = useState(0);
+  const [lh, setLh] = useState(null);                     // 다 보면 돌기를 바꿨을 때 잠깐 뜨는 말 { v, k }
   const R = useRef({});
   const P = paramsOf(list[idx], prm);
   const use3d = v3 && !!list[idx].sim3d;
-  R.current = { idx, repeat, mode, inert, P, use3d, v3 };
+  const rep = loop ? loop === "one" : repeat;
+  R.current = { idx, repeat: rep, loop, mode, inert, P, use3d, v3 };
+  const endRef = useRef(onEnd);
+  endRef.current = onEnd;
+  const loopRef = useRef({ loop, onLoop });
+  loopRef.current = { loop, onLoop };
+  const ending = useRef(false);                           // 이어 재생 — 주인이 다음 프린트로 넘기는 중(한 번만 부른다)
 
-  const save = useCallback((i, rep) => write(lsKey, { i, t0: clk.current.t0, held: clk.current.held, rep }), [lsKey]);
+  const save = useCallback((i, r) => write(lsKey, { i, t0: clk.current.t0, held: clk.current.held, rep: r }), [lsKey]);
   useEffect(() => { if (onIdx) onIdx(idx); }, [idx, onIdx]);
   useEffect(() => { save(init.current.i, init.current.rep); }, [save]);
+  useEffect(() => { if (loop) save(R.current.idx, loop === "one"); }, [loop, save]);
+  useEffect(() => { if (!lh) return undefined; const h = setTimeout(() => setLh(null), 2400); return () => clearTimeout(h); }, [lh]);
   useEffect(() => { write(lsKey + ".prm", prm); }, [lsKey, prm]);
   useEffect(() => { if (list.some((p) => p.sim3d)) write(lsKey + ".v3", v3); }, [lsKey, v3, list]);
   useEffect(() => { if (!hint3) return undefined; const h = setTimeout(() => setHint3(null), 4200); return () => clearTimeout(h); }, [hint3]);
@@ -104,6 +119,7 @@ export function StoryPlayer({ list, lsKey, label, C, mode, onMode, ctl, poke, is
     if (fade) pf.current = { idx: cur.idx, mode: cur.mode, t: Math.min(elapsedOf(clk.current), durFor(list[cur.idx], cur.P, cur.use3d)), t0: performance.now(), P: cur.P, v3: cur.use3d };
     clk.current = { t0: Date.now(), held: clk.current.held != null ? 0 : null };
     mf.current = null;
+    ending.current = false;
     const j = ((i % n) + n) % n;
     setIdx(j); save(j, cur.repeat);
   }, [list, n, save]);
@@ -122,9 +138,12 @@ export function StoryPlayer({ list, lsKey, label, C, mode, onMode, ctl, poke, is
     setPaused(clk.current.held != null);
     save(R.current.idx, R.current.repeat);
   }, [save]);
+  /** 반복 단추(R) — 해설 액자는 한 문항 반복 → 세트 반복 → 이어 재생(주인에게), 그 밖은 이 장면 반복 켜고 끄기 */
   const toggleRepeat = useCallback(() => {
-    const rep = !R.current.repeat;
-    setRepeat(rep); save(R.current.idx, rep);
+    const { loop: lp, onLoop: set } = loopRef.current;
+    if (lp) { const v = nextLoop(lp); set?.(v); setLh({ v, k: Date.now() }); return; }
+    const r = !R.current.repeat;
+    setRepeat(r); save(R.current.idx, r);
   }, [save]);
   /** 지금 장면의 설정 하나를 바꾸고 처음부터 다시 튼다 */
   const setParam = useCallback((k, v) => {
@@ -159,7 +178,13 @@ export function StoryPlayer({ list, lsKey, label, C, mode, onMode, ctl, poke, is
       const cur = R.current;
       if (now - last < (cur.use3d ? FRAME_3D - 1 : FRAME_MS)) return;
       last = now;
-      if (clk.current.held == null && Date.now() - clk.current.t0 >= durFor(list[cur.idx], cur.P, cur.use3d)) goTo(cur.repeat ? cur.idx : cur.idx + 1, true);
+      if (clk.current.held == null && Date.now() - clk.current.t0 >= durFor(list[cur.idx], cur.P, cur.use3d)) {
+        if (cur.repeat) goTo(cur.idx, true);
+        else if (cur.loop === "next" && cur.idx === n - 1 && endRef.current) {
+          // 이어 재생 — 프린트를 다 봤다: 주인이 다음 프린트로 넘기는 동안 마지막 장면 끝에 머문다(다시 부르지 않게 한 번만). 못 넘기면 처음 장면으로
+          if (!ending.current) { ending.current = true; if (!endRef.current()) { ending.current = false; goTo(0, true); } }
+        } else goTo(cur.idx + 1, true);
+      }
       const busy = !!(mf.current || pf.current);
       if (mf.current && now - mf.current.t0 > MODE_FADE) mf.current = null;
       if (pf.current && now - pf.current.t0 > PAIR_FADE) pf.current = null;
@@ -264,7 +289,9 @@ export function StoryPlayer({ list, lsKey, label, C, mode, onMode, ctl, poke, is
         </Btn>
         {n > 1 && <Btn title="다음 장면 (→)" onClick={() => { goTo(idx + 1); poke(); }}><Ic d="m9 5 7 7-7 7M18 5v14" /></Btn>}
         <span className="dsp-sep" />
-        {n > 1 && <Btn title="이 장면 반복 (R)" on={repeat} onClick={() => { toggleRepeat(); poke(); }}>
+        {loop ? (
+          <Btn title={loopTitle(loop, "R")} on={loop !== "set"} onClick={() => { toggleRepeat(); poke(); }}><Ic d={LOOP_IC[loopOf(loop).v]} /></Btn>
+        ) : n > 1 && <Btn title="이 장면 반복 (R)" on={repeat} onClick={() => { toggleRepeat(); poke(); }}>
           <Ic d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4" />
         </Btn>}
         <Btn title="밝기 바꾸기" onClick={onTheme}><Ic d="M12 3a9 9 0 1 0 0 18V3z" fill /></Btn>
@@ -311,6 +338,7 @@ export function StoryPlayer({ list, lsKey, label, C, mode, onMode, ctl, poke, is
       <div className="dsp-prog" aria-hidden="true"><i style={{ transform: `scaleX(${t / dur})` }} /></div>
       {paused && <div className="dsp-paused">멈춤</div>}
       {hint3 && <div className="dsp-hint show dsp-hint3">{hint3}</div>}
+      {loop && lh && <div key={lh.k} className="dsp-hint show low dsp-loop" role="status"><b className="on">{loopOf(lh.v).lab}</b> — {loopHint(lh.v, loopWord)}</div>}
     </>
   );
 }
