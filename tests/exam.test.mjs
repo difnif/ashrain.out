@@ -8,6 +8,7 @@ import {
   newRunId, runToRow, RUNS_KEY, RUNS_KEEP, loadRunsLocal, saveRunLocal, mergeRuns, describeRun,
   EXAM_OPEN, isExamOpen,
 } from "../src/lib/exam.js";
+import { chaptersOf, conceptIdsInChapter, parseChapterId } from "../src/lib/chapters.js";
 
 let n = 0, failed = 0;
 function test(name, fn) {
@@ -388,6 +389,21 @@ test("베타 개방 유형 — 개념 묶음·단원 테스트만 열림 (2026-0
   for (const t of TEST_TYPES) if (!EXAM_OPEN.includes(t.code)) assert.equal(isExamOpen(t.code), false);
   assert.equal(isExamOpen(""), false);
   assert.equal(isExamOpen(null), false);
+});
+
+test("단원 테스트 초등 학기 — 교과서 단원 하나 = 개념 하나 (2026-12-07)", () => {
+  // DB 초등 개념: id <학기>-<단원>1, sort_order 단원×10+1 (e1-1-11 … e6-2-61)
+  for (const g of [1, 2, 3, 4, 5, 6]) for (const s of [1, 2]) {
+    const u = `e${g}-${s}`;
+    const chs = chaptersOf(u);
+    assert.ok(chs.length >= 4 && chs.length <= 6, u);
+    const concepts = chs.map((_, i) => ({ id: `${u}-${i + 1}1`, unit_id: u, sort_order: (i + 1) * 10 + 1 }));
+    chs.forEach((ch, i) => {
+      assert.deepEqual(conceptIdsInChapter(concepts, u, i), [`${u}-${i + 1}1`]);
+      assert.equal(parseChapterId(`${u}~${i}`).title, ch[0]);
+    });
+  }
+  assert.equal(parseChapterId("e3-2~4").title, "들이와 무게");
 });
 
 console.log(`\n${n - failed}/${n} passed`);

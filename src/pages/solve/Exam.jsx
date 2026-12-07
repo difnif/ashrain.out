@@ -16,7 +16,8 @@ import ItemView from "../../components/ItemView";
 import MathText from "../../components/MathText";
 import { listConcepts } from "../../lib/concepts";
 import { chaptersOf, chapterId, parseChapterId, conceptIdsInChapter } from "../../lib/chapters";
-import { UNIT_NAMES, UNIT_ORDER, countLive, fetchLiveItems, logAttempt } from "../../lib/items";
+// 학기: 초등(초1-1 ~ 초6-2)까지 — 단원 테스트 초등 개방(2026-12-07). 초등은 교과서 단원 하나 = 개념 하나
+import { CONCEPT_UNIT_NAMES as UNIT_NAMES, CONCEPT_UNIT_ORDER as UNIT_ORDER, CONCEPT_LEVELS, levelOfUnit, countLive, fetchLiveItems, logAttempt } from "../../lib/items";
 import { swrCounts } from "../../lib/studyCache";
 import { kindOf } from "../../lib/answers";
 import { saveItemWrongNotes } from "../../lib/wrongnotes";
@@ -294,27 +295,36 @@ function RouteCard({ preset, toast }) {
   );
 }
 
-// 단원 칩 — 문항이 있는 단원만 기본 노출, 나머지는 「다른 학기」로 접어 둔다 (2026-09-21)
+// 단원 칩 — 문항이 있는 학기만 기본 노출, 나머지는 「다른 학기」로 접어 둔다 (2026-09-21)
+// 초등까지 25학기라 학교급(초등 · 중등 · 고등)마다 한 줄씩 (2026-12-07)
 function UnitChips({ counts, last, onPick }) {
   const [more, setMore] = useState(false);
   const vis = !counts || more ? UNIT_ORDER : UNIT_ORDER.filter((u) => (counts[u] || 0) > 0 || u === last);
   const hiddenN = UNIT_ORDER.length - vis.length;
+  const rows = CONCEPT_LEVELS.map((lv) => [lv, vis.filter((u) => levelOfUnit(u) === lv)]).filter(([, us]) => us.length);
   return (
-    <div className="ex-units">
-      {vis.map((u) => {
-        const c = counts ? counts[u] || 0 : undefined;
-        return (
-          <button key={u} className={"sv-chip" + (u === last ? " on" : "")} disabled={c === 0} aria-pressed={u === last} onClick={() => onPick(u)}>
-            {UNIT_NAMES[u]}{c != null ? <span className="sv-small"> {c}</span> : null}
-          </button>
-        );
-      })}
+    <>
+      {rows.map(([lv, us]) => (
+        <div key={lv} className="ex-units" style={{ marginBottom: 8, alignItems: "center" }}>
+          <span className="sv-small" style={{ minWidth: 34, color: "var(--muted)" }}>{lv}</span>
+          {us.map((u) => {
+            const c = counts ? counts[u] || 0 : undefined;
+            return (
+              <button key={u} className={"sv-chip" + (u === last ? " on" : "")} disabled={c === 0} aria-pressed={u === last} onClick={() => onPick(u)}>
+                {UNIT_NAMES[u]}{c != null ? <span className="sv-small"> {c}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      ))}
       {counts && (hiddenN > 0 || more) && (
-        <button className="sv-chip" style={{ color: "var(--muted)" }} onClick={() => setMore((m) => !m)}>
-          {more ? "접기" : `다른 학기 +${hiddenN}`}
-        </button>
+        <div className="ex-units">
+          <button className="sv-chip" style={{ color: "var(--muted)" }} onClick={() => setMore((m) => !m)}>
+            {more ? "접기" : `다른 학기 +${hiddenN}`}
+          </button>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -479,7 +489,7 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast }) {
                   return (
                     <button key={id} className="sv-item" style={dis ? { opacity: .5 } : undefined} disabled={dis} onClick={() => pickScope(id)}>
                       <span className="no">{i + 1}</span>
-                      <span className="tx">{title}<span className="sv-small"> · 개념 {from}~{to}</span></span>
+                      <span className="tx">{title}{levelOfUnit(unit) !== "초등" && <span className="sv-small"> · 개념 {from}~{to}</span>}</span>
                       <span className="rt">{n == null ? "…" : n === 0 ? "준비 중" : `${n}문항`}</span>
                     </button>
                   );
