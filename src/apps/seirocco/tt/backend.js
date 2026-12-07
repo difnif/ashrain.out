@@ -13,6 +13,8 @@ import { pointsMap, partPointsOf, gradingScores, scoreBrief, itemScore, roundPts
 import { normGrade } from "./logic";            // 학생 학년(「중2」 꼴)
 
 import { matchBoxes, matchTags } from "./parts";             // 예전 프린트 다시 읽기(문항 자리 · 유형 이름)
+import { surveyOn } from "./surveycore.js";                  // 정답 없는 설문 프린트(고른 기호 · 쓴 글 기록 — survey.js)
+import { surveyApi, surveyCounts } from "./surveybe.js";
 const engine = () => import("./engine/index.js");
 const CLASS_KINDS = ["used", "graded", "reviewed", "homework"];
 
@@ -52,7 +54,7 @@ function briefShape(p, targets, items) {
   return {
     ...p, deleted: p.shelf === "deleted", code_fmt: fmtCode(p.code), sources: p.sources || [],
     pdf: f.sheet || null, answer_pdf: f.answer || null, extras: (f.extras || []).map((x) => ({ ...x, file: x.path })),
-    targets, has_name_box: (p.name_boxes || []).length > 0,
+    targets, has_name_box: (p.name_boxes || []).length > 0, survey: surveyOn(p.options),
     n_answers: items.filter((i) => (i.answer || "") !== "").length,
     n_answer_imgs: items.filter((i) => i.answer_png).length,
     n_sols: items.filter((i) => i.sol_png).length,
@@ -420,6 +422,7 @@ async function studentDetail(sid) {
       continue;
     }
     const row = { id: p.id, code: p.code, code_fmt: fmtCode(p.code), title: p.title, n_items: p.n_items, issued_at: t.issued_at, grading: null };
+    if (surveyOn(p.options)) row.survey = { n: 0 };          // 설문 — 기록한 문항 수는 아래에서
     if (g) {
       row.grading = { id: g.id, status: g.status, attempt: g.attempt || 1, n_attempts: g.n_attempts || 1 };
       // 앞 응시 가운데 아직 다 매기지 못한 것(재응시를 먼저 한 경우) — 이어서 채점 링크
@@ -430,6 +433,8 @@ async function studentDetail(sid) {
     }
     out.push(row);
   }
+  const svRows = out.filter((r) => r.survey);
+  if (svRows.length) { const cn = await surveyCounts(sid, svRows.map((r) => r.id)); for (const r of svRows) r.survey.n = cn[r.id] || 0; }
   // 반복 오답: 같은 문항(해시)을 두 번 넘게(채점마다 1번, 어느 차든 X) 틀린 것
   const allPids = [...new Set(gs.map((g) => g.print_id))];
   const items = allPids.length ? await all(() => T("tt_print_items").select("print_id,seq,hash,png,label").in("print_id", allPids)) : [];
@@ -2047,6 +2052,7 @@ export async function api(path, body) {
   if (p === "wrongset/preview") return wrongCandidates(body || {});
   if (p === "wrongset/make") return (await engine()).wrongMake(body, ctx());
   if (p.startsWith("factory/")) return (await import("./factorybe.js")).factoryApi(p, q, body || {}, post, ctx());      // 공장(템플릿 옷장 · 문제 공장 · 변주 가이드)
+  if (p.startsWith("survey/")) return surveyApi(p, q, body || {}, post, ctx());      // 설문 프린트 응답 기록(고른 기호 · 쓴 글 · 까닭)
   if (p === "convert/peek") return (await engine()).convertPeek(body, ctx());      // 넣은 PDF 미리 읽기(빠른정답인지 · 첫 장 머리글 제목)
   if (p === "convert") return (await engine()).convert(body, ctx());
   if (p === "register/analyze") return (await engine()).registerAnalyze(body, ctx());

@@ -598,3 +598,27 @@ html.tt-full .tt-root .top{border-radius:0;padding-top:max(10px,env(safe-area-in
 .tt-root .avq .fr span:first-child{border-bottom:1px solid currentColor;padding:0 2px}
 .tt-root .aptile.off{opacity:.38;cursor:not-allowed;filter:grayscale(1)}
 .tt-root .aptag.f{background:#fef2f2;color:#b91c1c}
+
+/* 설문 응답 적기 · 모아 보기 (#/tt/survey — survey.js, 2026-12-07) — 정답 없는 설문 프린트는 O/X 대신 고른 기호 · 쓴 글 · 까닭 */
+.tt-root .tag.sv{background:#ede9fe;color:#5b21b6}
+.tt-root .item.svitem{grid-template-columns:44px minmax(0,1fr) 300px}
+.tt-root .item.svitem.rec{border-color:#99f6e4;background:#f0fdfa}
+.tt-root .item.svitem.blank{border-color:var(--mute);background:#f8fafc}
+.tt-root .svopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(46px,1fr));gap:6px}
+.tt-root .svopts.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tt-root .svopts.list{grid-template-columns:minmax(0,1fr)}
+.tt-root .svopts button{padding:9px 6px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:800;font-size:17px}
+.tt-root .svopts.wide button,.tt-root .svopts.list button{font-size:13.5px;font-weight:700;text-align:left;padding:8px 10px;line-height:1.45}
+.tt-root .svopts button:hover{border-color:var(--acc2)}
+.tt-root .svopts button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tt-root .svwhy,.tt-root .svtxt{width:100%;min-width:0;box-sizing:border-box}
+.tt-root .svtxt{min-height:66px;resize:vertical;font:inherit}
+.tt-root .svfoot{gap:6px;flex-wrap:wrap;align-items:center}
+.tt-root .svblank.on{background:#e2e8f0;border-color:var(--mute);color:var(--ink)}
+.tt-root .svsaved.err{color:var(--x);font-weight:700}
+.tt-root .svtally{border-top:1px solid var(--line);padding:10px 0}
+.tt-root .svtally:first-of-type{border-top:0}
+.tt-root .svt-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tt-root .svt-counts{display:inline-flex;gap:5px;flex-wrap:wrap}
+.tt-root .svt-notes{margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.65}
+@media (max-width:760px){.tt-root .item.svitem{grid-template-columns:34px minmax(0,1fr)}}
