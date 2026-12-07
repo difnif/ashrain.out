@@ -102,7 +102,7 @@ TAG = {
     "m-expr": same("m1-1:문자와 식"), "m-eq1": same("m1-1:문자와 식"),
     "m-eqx": same("m1-1:문자와 식"), "m-eqnum": same("m1-1:문자와 식"), "m-eqage": same("m1-1:문자와 식"), "m-eqcnt": same("m1-1:문자와 식"), "m-eqshr": same("m1-1:문자와 식"), "m-eqspd": same("m1-1:문자와 식"), "m-eqsalt": same("m1-1:문자와 식"), "m-eqprc": same("m1-1:문자와 식"), "m-eqwrk": same("m1-1:문자와 식"), "m-eqfig": same("m1-1:문자와 식"), "m-eqrate": same("m1-1:문자와 식"), "m-eqclk": same("m1-1:문자와 식"), "m-eqsav": same("m1-1:문자와 식"), "m-kwx": same("m1-1:문자와 식"), "m-kwnum": same("m1-1:문자와 식"), "m-kwage": same("m1-1:문자와 식"), "m-kwcnt": same("m1-1:문자와 식"), "m-kwshr": same("m1-1:문자와 식"), "m-kwspd": same("m1-1:문자와 식"), "m-kwsalt": same("m1-1:문자와 식"), "m-kwprc": same("m1-1:문자와 식"), "m-kwwrk": same("m1-1:문자와 식"), "m-kwfig": same("m1-1:문자와 식"), "m-kwrate": same("m1-1:문자와 식"), "m-kwclk": same("m1-1:문자와 식"), "m-kwsav": same("m1-1:문자와 식"),
     "m-coord": same("m1-1:좌표평면과 그래프"), "m-prop": same("m1-1:좌표평면과 그래프"),
-    "m-angle": same("m1-2:기본 도형과 작도"), "m-pgon": same("m1-2:평면도형"), "m-sector": same("m1-2:평면도형"),
+    "m-angle": same("m1-2:기본 도형과 작도"), "m-clkang": same("m1-2:기본 도형과 작도"), "m-pgon": same("m1-2:평면도형"), "m-sector": same("m1-2:평면도형"),
     "m-solid": same("m1-2:입체도형"),
     "m-stat": {1: "m1-2:자료의 정리와 해석", 2: "m1-2:자료의 정리와 해석", 3: "m1-2:자료의 정리와 해석", 4: "m3-2:통계", 5: "m3-2:통계"},
     "m-rec": same("m2-1:수와 식의 계산"), "m-exp": same("m2-1:수와 식의 계산"), "m-calc": same("m2-1:수와 식의 계산"),
@@ -145,7 +145,7 @@ for i, k in enumerate(EXTRA):
 
 # 단원 → [(생성기 id, 단계)] — 쉬운 차례(단계 번호 → 등록 차례)
 STAGES = {}
-NO_WEEK = {k for k in TAG if k.startswith(("m-eq", "m-kw")) and k != "m-eq1"}   # 일차방정식 활용 26단원(2026-11-30) — 유형별 문제 세트에만, 회차는 그대로
+NO_WEEK = {k for k in TAG if k.startswith(("m-eq", "m-kw")) and k != "m-eq1"} | {"m-clkang"}   # 일차방정식 활용 26단원(2026-11-30) — 유형별 문제 세트에만, 회차는 그대로
 for sid, tag in TAG.items():
     if sid in NO_WEEK:
         continue

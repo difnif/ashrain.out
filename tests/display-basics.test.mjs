@@ -29,9 +29,9 @@ const ALL = BASICS.map((meta) => ({ meta, set: DATA[meta.id] }));
 /* ══════════ 자료 ══════════ */
 test("학교급 셋(초등 · 중등 · 고등) · 단원 100가지(초등 36 · 중등 30 · 고등 34) · id · 아이콘 · 제목 · 설명 · 학년 범위", () => {
   assert.deepEqual(LEVELS.map((L) => [L.key, L.level, L.frame]), [["e", "초등", "basic-e"], ["m", "중등", "basic-m"], ["h", "고등", "basic-h"]]);
-  assert.equal(BASICS.length, 126);
-  assert.deepEqual(LEVELS.map((L) => basicsOf(L.key).length), [36, 56, 34]);
-  assert.equal(new Set(BASICS.map((b) => b.id)).size, 126, "id 겹침");
+  assert.equal(BASICS.length, 127);
+  assert.deepEqual(LEVELS.map((L) => basicsOf(L.key).length), [36, 57, 34]);
+  assert.equal(new Set(BASICS.map((b) => b.id)).size, 127, "id 겹침");
   for (const b of BASICS) {
     assert.match(b.id, /^[emh]-[a-z0-9]+$/, b.id);
     assert.equal(b.level, { e: "초등", m: "중등", h: "고등" }[b.id[0]], b.id);
@@ -41,7 +41,7 @@ test("학교급 셋(초등 · 중등 · 고등) · 단원 100가지(초등 36 ·
     assert.ok(DATA[b.id], `${b.id} 문항 파일`);
     assert.equal(DATA[b.id].id, b.id);
   }
-  assert.equal(new Set(BASICS.map((b) => `${b.level}|${b.short}`)).size, 126, "학교급 안에서 짧은 이름 겹침(받는 파일 이름)");
+  assert.equal(new Set(BASICS.map((b) => `${b.level}|${b.short}`)).size, 127, "학교급 안에서 짧은 이름 겹침(받는 파일 이름)");
 });
 test("주요 단원(unit): 학기 이름이 있고 단원 지도에 이어져 있다(앞이나 뒤 단원이 있다)", () => {
   for (const b of BASICS) {
@@ -241,7 +241,7 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
     assert.equal(sol.length, BASICS.length + nSig);
     assert.equal(new Set(sol.map((x) => x.key)).size, BASICS.length + nSig, "항목 key 겹침");
     for (const x of sol) assert.ok(x.level && x.grade && x.unit && x.title && x.n > 0, `${x.key} 학교급 · 학년 범위 · 단원 · 문항 수`);
-    assert.deepEqual(m.AV_LEVELS.map((lv) => m.avOfLevel(lv).length), [36 + 45, 56 + 22 + 22, 34]);   // 초등 단원 36 + 초등 프린트 45 · 중등 56 + 중2 22 + 중1 22 · 고등 34
+    assert.deepEqual(m.AV_LEVELS.map((lv) => m.avOfLevel(lv).length), [36 + 45, 57 + 22 + 22, 34]);   // 초등 단원 36 + 초등 프린트 45 · 중등 57 + 중2 22 + 중1 22 · 고등 34
     // 학교급 안에서는 등록표 차례, 시그니처 프린트(해설 액자의 세트 하나 = 한 줄)는 after 단원 바로 뒤에 — 같은 서열
     const keys = sol.map((x) => x.key);
     const i = keys.indexOf("m-lin");
@@ -370,7 +370,7 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
       assert.ok(!/[\s·/\\:*?"<>|]/.test(m.avFileBase(meta)), m.avFileBase(meta));
       bases.add(m.avFileBase(meta));
     }
-    assert.equal(bases.size, 126, "받는 파일 이름 겹침");
+    assert.equal(bases.size, 127, "받는 파일 이름 겹침");
     assert.deepEqual(m.AV_DOCS.map((d) => d.id), ["problems", "solutions", "answers", "omr"]);
   });
 
