@@ -26,6 +26,7 @@ import { readHist, histDone, lastSeen } from "../lib/avHistory";
 import { unitLabel } from "../lib/units";
 import { useWellPick } from "../components/WellPick";
 import { loadMockIndex } from "../lib/mockexams";
+import { loadSpecialIndex, readProgress as readSpecialProgress, countLoose } from "../lib/special";
 const AvPrintSheet = lazy(() => import("../components/AvPrintSheet"));
 const SchoolExams = lazy(() => import("./mock/SchoolExams"));
 const MockAv = lazy(() => import("./mock/MockAv"));
@@ -328,6 +329,7 @@ function ExamSub({ path = [] }) {
         <div key={label}>
           <p className="st-sec">{label}</p>
           <div className="st-grid">
+            {label === "스페셜" && <SpecialTiles />}
             {codes.map((code) => {
               const t = presetOf(code) || TEST_TYPES.find((x) => x.code === code);
               if (!t) return null;
@@ -353,6 +355,34 @@ function ExamSub({ path = [] }) {
       ))}
     </>
   );
+}
+
+/** 「스페셜」의 설문형 시험(「어떤 질문이 더 좋을까?」 초등부 · 중등부 …) — 목록은 공개 버킷 special-exams(index.json). 진도는 이 기기 · 계정별 */
+function SpecialTiles() {
+  const [list, setList] = useState([]);
+  const [uid, setUid] = useState(undefined);
+  useEffect(() => {
+    let ok = true;
+    loadSpecialIndex().then((ix) => { if (ok) setList(ix.exams || []); }).catch(() => {});
+    supabase.auth.getSession().then(({ data }) => { if (ok) setUid(data?.session?.user?.id || ""); }).catch(() => { if (ok) setUid(""); });
+    return () => { ok = false; };
+  }, []);
+  return list.map((ex) => {
+    const pg = uid === undefined ? null : readSpecialProgress(ex.id, uid);
+    const n = pg ? countLoose(pg.answers) : 0;
+    return (
+      <button key={ex.id} className="st-tile" onClick={() => (location.hash = `#/special/${ex.id}`)}>
+        <span className="tt">{ex.icon || "🙋"} {ex.title}</span>
+        <span className="ds">{ex.sub || ex.desc}</span>
+        <span className="st-meta">
+          <span className="st-tag">설문</span>
+          {ex.n > 0 && <span className="st-tag">{ex.n}문항</span>}
+          {ex.minutes > 0 && <span className="st-tag">약 {ex.minutes}분</span>}
+          {pg?.submitted ? <span className="st-tag">제출함</span> : n > 0 ? <span className="st-tag">답 {n}/{ex.n}</span> : null}
+        </span>
+      </button>
+    );
+  });
 }
 
 /** 「학교별 모의고사」 폴더 — 학교 · 회차 수는 목록(index.json)을 읽은 뒤 */
