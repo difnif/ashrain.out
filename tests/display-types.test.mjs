@@ -263,7 +263,7 @@ export const sheet = (key) => renderToStaticMarkup(<AvPrintSheet itemKey={key} o
     for (const th of ["dark", "light"]) {
       const h = m.basics("basic-e", th, "e-ten.3");
       assert.ok(!BAD.test(h), bad(h));
-      assert.ok(h.includes("10 만들기 3단계") && h.includes("유형 목록 (U)") && h.includes("이 장면 반복"), "유형 단일");
+      assert.ok(h.includes("10 만들기 3단계") && h.includes("유형 목록 (U)") && h.includes("세트 반복 (R) · 누르면 이어 재생"), "유형 단일");
       assert.ok(h.includes(m.fmtCode(m.typeMeta("e-ten.3").code)) || h.includes('aria-label="문서"'), "📄");
       const u = m.basics("basic-e", th, "e-ten");
       assert.ok(u.includes("단원 목록 (U)") && u.includes("10 만들기"), "단원 단일");

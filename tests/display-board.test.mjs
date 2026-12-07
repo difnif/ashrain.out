@@ -153,7 +153,7 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
             assert.ok(h.includes("lsn-swap") && h.includes("자리 바꾸기"), `${k} ⇄`);
             assert.equal((h.match(/class="scb-long /g) || []).length, 2, `${k} 판마다 긴 막대`);
             assert.ok(h.includes("왼쪽 빠르기") && h.includes("오른쪽 빠르기"), `${k} 판마다 빠르기`);
-          } else assert.ok(h.includes("이 장면 반복") && h.includes("dsp-ctl"), `${k} 단일 조작`);
+          } else assert.ok(h.includes("세트 반복 (R) · 누르면 이어 재생") && h.includes("dsp-ctl"), `${k} 단일 조작(다 보면 단추 — 처음은 세트 반복)`);
           // 📄 원본 프린트 — 학생 한 명을 위해 만든 프린트(orig 0 — 원본에 그 학생 이름)는 내놓지 않는다(lib/sigprint.sigOf)
           if (S.topExtra && SIG2F.has(k)) assert.equal(h.includes('aria-label="문서"'), !!m.sigOf(`${k}:${S.defSet}`), `${k} ${mode} 📄 문서`);
           else if (S.topExtra) assert.ok(h.includes('aria-label="문서"'), `${k} ${mode} 📄 문서`);
@@ -168,7 +168,7 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
     const S = m.SPECS["basic-m"], id = S.sets[5].key;
     store[S.lsk + ".mode"] = JSON.stringify("dual");
     const h = m.framePick(S, id, "light");
-    assert.ok(h.includes("이 장면 반복") && !h.includes('class="lsn-pane-ctl'), "고른 단원은 단일 모드로");
+    assert.ok(h.includes("세트 반복 (R) · 누르면 이어 재생") && !h.includes('class="lsn-pane-ctl'), "고른 단원은 단일 모드로");
     assert.ok(h.includes(S.sets[5].short), "고른 단원 이름");
     delete store[S.lsk + ".mode"];
   });
