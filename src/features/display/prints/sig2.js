@@ -189,6 +189,25 @@ export const SIG2 = {
     }
    },
    {
+    "key": "3T7G23",
+    "code": "3T7-G23",
+    "icon": "📊",
+    "n": 40,
+    "title": "그림그래프 개념 확인 40",
+    "short": "그림그래프 개념 확인",
+    "desc": "그림그래프의 뜻 · 그림 단위 읽기 · 표와 그림그래프 · 그리는 순서까지, 단원평가 전에 개념을 하나씩 확인해요 — 3단계 40문항.",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:그림그래프",
+    "after": "e-unit",
+    "stage": {
+     "1": "그림그래프 알아보기",
+     "2": "표와 그림그래프",
+     "3": "그림그래프 그리기와 해석"
+    },
+    "orig": 0
+   },
+   {
     "key": "4DYFMQ",
     "code": "4DY-FMQ",
     "icon": "⚖️",
@@ -205,6 +224,23 @@ export const SIG2 = {
      "2": "한 칸 50 g",
      "3": "한 칸 20 g · 25 g",
      "4": "kg과 g으로 · g으로 바꾸기"
+    },
+    "orig": 0
+   },
+   {
+    "key": "4RGX94",
+    "code": "4RG-X94",
+    "icon": "📝",
+    "n": 20,
+    "title": "그림그래프 실전 모의고사 2회",
+    "short": "그림그래프 모의고사 2회",
+    "desc": "단원평가처럼 20문항(서술형 3 · 20번 통합교과(환경 — 우유갑 재활용) 고난도).",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:그림그래프",
+    "after": "e-unit",
+    "stage": {
+     "1": "실전 모의고사 2회 (20문제 · 100점)"
     },
     "orig": 0
    },
@@ -226,6 +262,26 @@ export const SIG2 = {
      "3": "빈칸 · 비교 · 한 걸음 문장제",
      "4": "두 걸음 문장제 — 상 문제 입문",
      "5": "상 문제 — 여러 걸음"
+    },
+    "orig": 0
+   },
+   {
+    "key": "6YV3RM",
+    "code": "6YV-3RM",
+    "icon": "📊",
+    "n": 60,
+    "title": "그림그래프로 나타내기 60",
+    "short": "그림그래프로 나타내기",
+    "desc": "수를 그림으로 · 그림을 수로 · 표를 보고 그림그래프로 · 조사한 자료를 표와 그림그래프로 — 4묶음 60문항.",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:그림그래프",
+    "after": "e-unit",
+    "stage": {
+     "1": "수를 그림으로 나타내기",
+     "2": "그림이 나타내는 수 읽기",
+     "3": "표를 보고 그림그래프로 나타내기",
+     "4": "조사한 자료로 나타내기"
     },
     "orig": 0
    },
@@ -264,6 +320,42 @@ export const SIG2 = {
      "2": "들이(L · mL)",
      "3": "무게(kg · g)"
     }
+   },
+   {
+    "key": "TUG75G",
+    "code": "TUG-75G",
+    "icon": "📊",
+    "n": 60,
+    "title": "그림그래프의 활용 3단계 60",
+    "short": "그림그래프의 활용",
+    "desc": "모르는 항목의 수량 구하기 · 그림이 나타내는 수량 구하기 · 두 그림그래프 비교하기를 기본부터 조건 문제까지 — 3단계 60문항.",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:그림그래프",
+    "after": "e-unit",
+    "stage": {
+     "1": "그림그래프 읽고 모르는 수량 구하기",
+     "2": "모르는 수량 · 그림이 나타내는 수량 · 두 그래프 비교",
+     "3": "조건을 따져 푸는 활용"
+    },
+    "orig": 0
+   },
+   {
+    "key": "U9J456",
+    "code": "U9J-456",
+    "icon": "📝",
+    "n": 20,
+    "title": "그림그래프 실전 모의고사 1회",
+    "short": "그림그래프 모의고사 1회",
+    "desc": "단원평가처럼 20문항(서술형 3 · 20번 통합교과(사회 — 지도 위 그림그래프) 고난도).",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:그림그래프",
+    "after": "e-unit",
+    "stage": {
+     "1": "실전 모의고사 1회 (20문제 · 100점)"
+    },
+    "orig": 0
    },
    {
     "key": "5QB95Z",
@@ -1428,11 +1520,14 @@ export const SIG2_LOADERS = {
   "eprint:27Q2EU": () => avPrint("eprint-27Q2EU"),
   "eprint:2XRCWY": () => avPrint("eprint-2XRCWY"),
   "eprint:3JP2ZU": () => avPrint("eprint-3JP2ZU"),
+  "eprint:3T7G23": () => avPrint("eprint-3T7G23"),
   "eprint:43U3SW": () => avPrint("eprint-43U3SW"),
   "eprint:4DYFMQ": () => avPrint("eprint-4DYFMQ"),
+  "eprint:4RGX94": () => avPrint("eprint-4RGX94"),
   "eprint:589Z9T": () => avPrint("eprint-589Z9T"),
   "eprint:58VB3V": () => avPrint("eprint-58VB3V"),
   "eprint:5QB95Z": () => avPrint("eprint-5QB95Z"),
+  "eprint:6YV3RM": () => avPrint("eprint-6YV3RM"),
   "mprint:73FR78": () => avPrint("mprint-73FR78"),
   "eprint:74M9RR": () => avPrint("eprint-74M9RR"),
   "eprint:74TYZZ": () => avPrint("eprint-74TYZZ"),
@@ -1478,7 +1573,9 @@ export const SIG2_LOADERS = {
   "mprint:S5WU73": () => avPrint("mprint-S5WU73"),
   "mprint:SNKUPU": () => avPrint("mprint-SNKUPU"),
   "eprint:TQXF7Z": () => avPrint("eprint-TQXF7Z"),
+  "eprint:TUG75G": () => avPrint("eprint-TUG75G"),
   "eprint:TWAMVC": () => avPrint("eprint-TWAMVC"),
+  "eprint:U9J456": () => avPrint("eprint-U9J456"),
   "mprint:V2PFHV": () => avPrint("mprint-V2PFHV"),
   "eprint:VX94NT": () => avPrint("eprint-VX94NT"),
   "mprint:WJF2TY": () => avPrint("mprint-WJF2TY"),
