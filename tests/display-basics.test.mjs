@@ -228,7 +228,7 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
   const BAD = /NaN|undefined|Infinity|\[object Object\]/;
   const bad = (s) => (s.match(/.{50}(NaN|undefined|Infinity|\[object Object\]).{30}/) || [""])[0];
 
-  test("목록: 학교급 액자 셋이 해설(lesson · basics)로 · 액자 무대에 셋 · 학생앱 유형별 문제 세트 = 단원 126 + 시그니처 프린트 94(중2 22 · 초등 50 · 중등 22 — 같은 서열)", () => {
+  test("목록: 학교급 액자 셋이 해설(lesson · basics)로 · 액자 무대에 셋 · 학생앱 유형별 문제 세트 = 단원 126 + 시그니처 프린트 99(중2 22 · 초등 55 · 중등 22 — 같은 서열)", () => {
     for (const L of LEVELS) {
       const f = m.FRAMES.find((x) => x.key === L.frame);
       assert.ok(f && f.lesson && f.basics && f.level === L.level, L.frame);
@@ -237,11 +237,11 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
     assert.deepEqual(m.AV_LEVELS, ["초등", "중등", "고등"]);
     const sol = m.avOfCat("sol");
     const nSig = m.FRAMES.filter((f) => f.prints).reduce((a, f) => a + f.prints.length, 0);
-    assert.equal(nSig, 94, "시그니처 프린트 94장(중2 22 · 초등 50 · 중등 22)");
+    assert.equal(nSig, 99, "시그니처 프린트 99장(중2 22 · 초등 55 · 중등 22)");
     assert.equal(sol.length, BASICS.length + nSig);
     assert.equal(new Set(sol.map((x) => x.key)).size, BASICS.length + nSig, "항목 key 겹침");
     for (const x of sol) assert.ok(x.level && x.grade && x.unit && x.title && x.n > 0, `${x.key} 학교급 · 학년 범위 · 단원 · 문항 수`);
-    assert.deepEqual(m.AV_LEVELS.map((lv) => m.avOfLevel(lv).length), [36 + 50, 56 + 22 + 22, 34]);   // 초등 단원 36 + 초등 프린트 45 · 중등 56 + 중2 22 + 중1 22 · 고등 34
+    assert.deepEqual(m.AV_LEVELS.map((lv) => m.avOfLevel(lv).length), [36 + 55, 56 + 22 + 22, 34]);   // 초등 단원 36 + 초등 프린트 45 · 중등 56 + 중2 22 + 중1 22 · 고등 34
     // 학교급 안에서는 등록표 차례, 시그니처 프린트(해설 액자의 세트 하나 = 한 줄)는 after 단원 바로 뒤에 — 같은 서열
     const keys = sol.map((x) => x.key);
     const i = keys.indexOf("m-lin");

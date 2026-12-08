@@ -286,6 +286,25 @@ export const SIG2 = {
     "orig": 0
    },
    {
+    "key": "922WV5",
+    "code": "922-WV5",
+    "icon": "⚖️",
+    "n": 40,
+    "title": "들이와 무게 개념 확인 40",
+    "short": "들이와 무게 개념 확인",
+    "desc": "들이와 L·mL · 무게와 kg·g·t · 눈금 읽기 · 단위 바꾸기와 비교 · 덧셈과 뺄셈까지, 단원평가 전에 개념을 확인해요 — 3단계 40문항.",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:들이와 무게",
+    "after": "e-unit",
+    "stage": {
+     "1": "들이",
+     "2": "무게",
+     "3": "들이와 무게의 덧셈과 뺄셈"
+    },
+    "orig": 0
+   },
+   {
     "key": "A2RTHS",
     "code": "A2R-THS",
     "icon": "📐",
@@ -302,6 +321,61 @@ export const SIG2 = {
      "2": "들이(L · mL)",
      "3": "무게(kg · g)"
     }
+   },
+   {
+    "key": "C32ZJM",
+    "code": "C32-ZJM",
+    "icon": "📝",
+    "n": 20,
+    "title": "들이와 무게 실전 모의고사 1회",
+    "short": "들이와 무게 모의고사 1회",
+    "desc": "단원평가처럼 20문항(서술형 3 · 20번 통합교과(과학 — 물 1 L는 약 1 kg) 고난도).",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:들이와 무게",
+    "after": "e-unit",
+    "stage": {
+     "1": "실전 모의고사 1회 (20문제 · 100점)"
+    },
+    "orig": 0
+   },
+   {
+    "key": "DPB26C",
+    "code": "DPB-26C",
+    "icon": "⚖️",
+    "n": 40,
+    "title": "들이와 무게 활용 3단계 40",
+    "short": "들이와 무게 활용",
+    "desc": "한 번 계산하는 문장제 · 두 번 계산하는 문장제 · 조건을 따져 푸는 활용 — 3단계 40문항.",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:들이와 무게",
+    "after": "e-unit",
+    "stage": {
+     "1": "한 번 계산하는 문장제 · 눈금 읽고 계산하기",
+     "2": "두 번 계산하는 문장제",
+     "3": "조건을 따져 푸는 활용"
+    },
+    "orig": 0
+   },
+   {
+    "key": "R2P3TM",
+    "code": "R2P-3TM",
+    "icon": "⚖️",
+    "n": 40,
+    "title": "들이와 무게 연산 40",
+    "short": "들이와 무게 연산",
+    "desc": "들이의 덧셈 · 들이의 뺄셈 · 무게의 덧셈과 뺄셈 — 받아올림 · 받아내림을 세로셈으로 익혀요. 3단계 40문항.",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:들이와 무게",
+    "after": "e-unit",
+    "stage": {
+     "1": "들이의 덧셈",
+     "2": "들이의 뺄셈",
+     "3": "무게의 덧셈과 뺄셈"
+    },
+    "orig": 0
    },
    {
     "key": "RXRHP7",
@@ -354,6 +428,23 @@ export const SIG2 = {
     "after": "e-unit",
     "stage": {
      "1": "실전 모의고사 1회 (20문제 · 100점)"
+    },
+    "orig": 0
+   },
+   {
+    "key": "WZB3G4",
+    "code": "WZB-3G4",
+    "icon": "📝",
+    "n": 20,
+    "title": "들이와 무게 실전 모의고사 2회",
+    "short": "들이와 무게 모의고사 2회",
+    "desc": "단원평가처럼 20문항(서술형 3 · 20번 통합교과(생활 — 크리스마스 쿠키 재료) 고난도).",
+    "grade": "초3",
+    "level": "초등",
+    "unit": "e3-2:들이와 무게",
+    "after": "e-unit",
+    "stage": {
+     "1": "실전 모의고사 2회 (20문제 · 100점)"
     },
     "orig": 0
    },
@@ -1536,6 +1627,7 @@ export const SIG2_LOADERS = {
   "eprint:86KS5E": () => avPrint("eprint-86KS5E"),
   "mprint:8W4VXC": () => avPrint("mprint-8W4VXC"),
   "eprint:8YVJQ3": () => avPrint("eprint-8YVJQ3"),
+  "eprint:922WV5": () => avPrint("eprint-922WV5"),
   "mprint:96SJUU": () => avPrint("mprint-96SJUU"),
   "mprint:9N8HBH": () => avPrint("mprint-9N8HBH"),
   "mprint:9RRQW8": () => avPrint("mprint-9RRQW8"),
@@ -1545,9 +1637,11 @@ export const SIG2_LOADERS = {
   "mprint:BW5K5T": () => avPrint("mprint-BW5K5T"),
   "eprint:BZPETC": () => avPrint("eprint-BZPETC"),
   "mprint:C24A2X": () => avPrint("mprint-C24A2X"),
+  "eprint:C32ZJM": () => avPrint("eprint-C32ZJM"),
   "eprint:CNMNVJ": () => avPrint("eprint-CNMNVJ"),
   "mprint:D62SQK": () => avPrint("mprint-D62SQK"),
   "mprint:DKK7ES": () => avPrint("mprint-DKK7ES"),
+  "eprint:DPB26C": () => avPrint("eprint-DPB26C"),
   "eprint:DSNVFW": () => avPrint("eprint-DSNVFW"),
   "mprint:DTM57G": () => avPrint("mprint-DTM57G"),
   "eprint:ED7M9E": () => avPrint("eprint-ED7M9E"),
@@ -1565,6 +1659,7 @@ export const SIG2_LOADERS = {
   "eprint:PUQZP8": () => avPrint("eprint-PUQZP8"),
   "eprint:Q8NWJP": () => avPrint("eprint-Q8NWJP"),
   "eprint:QZUHZG": () => avPrint("eprint-QZUHZG"),
+  "eprint:R2P3TM": () => avPrint("eprint-R2P3TM"),
   "eprint:R3SX45": () => avPrint("eprint-R3SX45"),
   "eprint:R7DDPS": () => avPrint("eprint-R7DDPS"),
   "mprint:RCB854": () => avPrint("mprint-RCB854"),
@@ -1580,6 +1675,7 @@ export const SIG2_LOADERS = {
   "eprint:VX94NT": () => avPrint("eprint-VX94NT"),
   "mprint:WJF2TY": () => avPrint("mprint-WJF2TY"),
   "eprint:WPCNZZ": () => avPrint("eprint-WPCNZZ"),
+  "eprint:WZB3G4": () => avPrint("eprint-WZB3G4"),
   "eprint:X3K56Q": () => avPrint("eprint-X3K56Q"),
   "eprint:X972HU": () => avPrint("eprint-X972HU"),
   "eprint:XMU3G4": () => avPrint("eprint-XMU3G4"),
