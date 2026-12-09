@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { autoable, decide, planOf, itemsOnPage, regionText, readPrompt, cleanReads, resultsOf, marksOf, summaryOf, studentWhy, nameCheck, sameName, titleScore, titleMatches, REQ_DAILY_PAGES } from "../src/lib/gradereq.js";
+import { autoable, decide, planOf, itemsOnPage, regionText, readPrompt, shotPrompt, nameFrom, foundOf, cleanReads, resultsOf, marksOf, summaryOf, studentWhy, nameCheck, sameName, titleScore, titleMatches, REQ_DAILY_PAGES } from "../src/lib/gradereq.js";
 import { gradeReqCore } from "../api/_lib/gradereq.js";
 
 let n = 0, failed = 0;
@@ -58,8 +58,7 @@ await test("planOf · itemsOnPage — 처음 전부 · 다시 풀기는 그 문�
   const b = planOf(ITEMS, { targets: [3, 4], pages: 2 });
   assert.deepEqual(b.pages, [1, 2], "1쪽은 이름 때문에 늘"); assert.deepEqual(b.items.map((x) => x.seq), [3, 4]);
   assert.deepEqual(itemsOnPage(b, 1), [], "1쪽에서 매길 문항 없음");
-  assert.ok(readPrompt("X3K56Q", 1, []).includes("name"), "1쪽 지시엔 이름 읽기");
-  assert.ok(!readPrompt("X3K56Q", 2, itemsOnPage(b, 2)).includes('"name"'), "2쪽은 이름 안 읽음");
+  assert.ok(shotPrompt("X3K56Q", []).includes("name"), "사진마다 이름 칸이 보이면 읽음");
   const c = planOf(ITEMS.map((x) => ({ ...x, page: null })), { pages: 3 });
   assert.deepEqual(c.pages, [1, 2, 3]); assert.equal(c.known, false); assert.equal(itemsOnPage(c, 2).length, 5);
   assert.equal(regionText([40, 100, 300, 220]), "가로 7~50% · 세로 12~26%");
@@ -67,7 +66,7 @@ await test("planOf · itemsOnPage — 처음 전부 · 다시 풀기는 그 문�
 
 await test("readPrompt — 문항 · 자리 · 규칙은 있고 정답은 없다 · cleanReads 는 목록 밖 · 못 찾음을 버린다", () => {
   const p = readPrompt("X3K56Q", 2, itemsOnPage(planOf(ITEMS.map((x) => ({ ...x, answer: `SECRET${x.seq}` }))), 2));
-  assert.ok(p.includes("seq 3") && p.includes("3 (1)") && p.includes("자리 가로"));
+  assert.ok(p.includes("seq 3") && p.includes("3 (1)") && p.includes("문제지 2쪽") && p.includes("답안지"));
   assert.ok(!/SECRET/.test(p), "정답이 지시에 들어감");
   const r = cleanReads({ items: [{ seq: 3, answer: " 3 / 4 ", sure: true }, { seq: 9, answer: "x" }, { seq: 4, found: false }, { seq: 3, answer: "dup" }, { seq: 5, blank: true, answer: "" }] }, itemsOnPage(planOf(ITEMS), 2));
   assert.deepEqual(r.map((x) => x.seq), [3, 5]);
@@ -129,7 +128,7 @@ function fakeDb(seed) {
       }
       if (st.op === "update") { const hit = rows().filter(match); hit.forEach((r) => Object.assign(r, st.patch)); return { data: hit, error: null }; }
       if (st.op === "delete") { T[table] = rows().filter((r) => !match(r)); return { data: null, error: null }; }
-      let out = rows().filter(match);
+      let out = rows().filter(match).map((r) => JSON.parse(JSON.stringify(r)));     // 진짜 DB 처럼 사본을 돌려준다
       if (st.order) out = out.slice().sort((a, b) => (st.order.asc ? 1 : -1) * (a[st.order.k] > b[st.order.k] ? 1 : a[st.order.k] < b[st.order.k] ? -1 : 0));
       if (st.limit) out = out.slice(0, st.limit);
       if (st.head) return { data: null, count: out.length, error: null };
@@ -188,14 +187,15 @@ const SEED = {
   tt_print_items: [...ITEMS.map((x) => ({ ...x, print_id: 10 })), ...ITEMS.map((x) => ({ ...x, print_id: 13 }))],
   tt_targets: [{ print_id: 10, student_id: 5 }],
 };
-const fakeAI = (byPage) => async ({ text, image }) => {
-  if (/name_sure/.test(text)) assert.ok(/의 1쪽 사진/.test(text), "이름은 1쪽에서만");
+// 가짜 AI — 사진(IMGS[k])마다 정해 둔 응답. 지시에는 정답이 없어야 한다
+const IMGS = Array.from({ length: 40 }, (_, k) => Buffer.from(`fake-jpeg-bytes-${k}-0123456789`).toString("base64"));
+const fakeAI = (byShot) => async ({ text, image }) => {
   assert.ok(image && image.length > 10, "사진이 AI 로 감");
   for (const a of ["3/4", "12cm", "넓이가 같으므로"]) assert.ok(!text.includes(a), `정답 ${a} 이 AI 지시에 들어감`);
-  const page = Number((/의 (\d+)쪽 사진/.exec(text) || [])[1]);
-  return byPage[page] || { items: [] };
+  return byShot[IMGS.indexOf(image)] || { items: [] };
 };
-const IMG = Buffer.from("fake-jpeg-bytes-0123456789").toString("base64");
+const IMG = IMGS[0];
+const shot = (k) => ({ op: "page", shot: k, image: IMGS[k] });
 const call = async (db, uid, body, ai = async () => ({ items: [] })) => {
   try { return { ok: true, j: await gradeReqCore({ svc: db.svc, uid, body, ai, now: Date.parse("2026-12-09T10:00:00Z") }) }; }
   catch (e) { return { ok: false, status: e.status, msg: e.message, extra: e.extra || {} }; }
@@ -229,14 +229,14 @@ await test("1차 전체 흐름 — 이름 입력 = 1쪽 이름 = 명단 → 쪽�
     2: { code: "X3K56Q", items: [{ seq: 3, answer: "", blank: true }, { seq: 4, answer: "12", sure: true }, { seq: 5, answer: "합동이다", sure: true }] },
   });
   const f0 = await call(db, STU, { op: "finish", id: s.j.id });
-  assert.equal(f0.status, 400); assert.deepEqual(f0.extra.left, [1, 2], "안 찍은 쪽");
-  const p1 = await call(db, STU, { op: "page", id: s.j.id, page: 1, image: IMG }, ai);
-  assert.ok(p1.ok, p1.msg); assert.equal(p1.j.read, 2); assert.deepEqual(p1.j.left, [2]);
+  assert.equal(f0.status, 400); assert.match(f0.msg, /한 장 이상/, "사진 없이 확인");
+  const p1 = await call(db, STU, { ...shot(1), id: s.j.id }, ai);
+  assert.ok(p1.ok, p1.msg); assert.equal(p1.j.read, 2); assert.equal(p1.j.found, 2); assert.equal(p1.j.total, 5);
   assert.deepEqual(p1.j.name, { written: "김 지민", match: true, ok: true, why: "" }, "1쪽을 올리면 이름을 미리 맞대 봄");
   assert.equal(db.calls.upload[0].p, `${TEACH}/tt/X3K56Q/req/${s.j.id}/p01.jpg`, "선생님 저장 공간 · 코드 폴더");
-  assert.equal((await call(db, STU, { op: "page", id: s.j.id, page: 3, image: IMG }, ai)).status, 400, "계획 밖 쪽");
-  assert.equal((await call(db, "u-other", { op: "page", id: s.j.id, page: 2, image: IMG }, ai)).status, 404, "남의 요청");
-  await call(db, STU, { op: "page", id: s.j.id, page: 2, image: IMG }, ai);
+  assert.equal((await call(db, STU, { op: "page", shot: 31, image: IMG, id: s.j.id }, ai)).status, 400, "30장 넘게");
+  assert.equal((await call(db, "u-other", { ...shot(2), id: s.j.id }, ai)).status, 404, "남의 요청");
+  await call(db, STU, { ...shot(2), id: s.j.id }, ai);
   const f = await call(db, STU, { op: "finish", id: s.j.id });
   assert.ok(f.ok, f.msg);
   assert.equal(f.j.status, "done"); assert.equal(f.j.registered, true);
@@ -258,9 +258,9 @@ await test("보류 — 종이 이름이 다름 · 명단에 없는 이름이면 
   const ai = fakeAI({ 1: P1([{ seq: 1, answer: "③" }, { seq: 2, answer: "12" }], "이가원"), 2: { code: "X3K56Q", items: [{ seq: 3, answer: "3/4" }] } });
   const db = fakeDb(SEED);
   const s = await call(db, STU, { op: "start", code: "X3K56Q", name: "김지민" });
-  const p1 = await call(db, STU, { op: "page", id: s.j.id, page: 1, image: IMG }, ai);
+  const p1 = await call(db, STU, { ...shot(1), id: s.j.id }, ai);
   assert.equal(p1.j.name.ok, false); assert.match(p1.j.name.why, /「이가원」로 읽혀요/);
-  await call(db, STU, { op: "page", id: s.j.id, page: 2, image: IMG }, ai);
+  await call(db, STU, { ...shot(2), id: s.j.id }, ai);
   const f = await call(db, STU, { op: "finish", id: s.j.id });
   assert.equal(f.j.status, "hold"); assert.equal(f.j.registered, false); assert.match(f.j.hold_why, /이가원/);
   assert.deepEqual(f.j.results.slice(0, 3).map((r) => r.result), ["O", "O", "O"], "결과는 보여 줌");
@@ -273,8 +273,8 @@ await test("보류 — 종이 이름이 다름 · 명단에 없는 이름이면 
   assert.equal(s2.j.name_found, false); assert.equal(db2.T.tt_grade_requests[0].student_id, null);
   assert.equal(db2.calls.rpc.length, 0, "학생을 모르면 미리 보기(peek)도 안 함 — 전부 매김");
   const ai2 = fakeAI({ 1: P1([{ seq: 1, answer: "③" }], "박없음") });
-  await call(db2, STU, { op: "page", id: s2.j.id, page: 1, image: IMG }, ai2);
-  await call(db2, STU, { op: "page", id: s2.j.id, page: 2, image: IMG }, ai2);
+  await call(db2, STU, { ...shot(1), id: s2.j.id }, ai2);
+  await call(db2, STU, { ...shot(2), id: s2.j.id }, ai2);
   const f2 = await call(db2, STU, { op: "finish", id: s2.j.id });
   assert.equal(f2.j.status, "hold"); assert.match(f2.j.hold_why, /학생이 없어요/); assert.equal(db2.calls.applied.length, 0);
 });
@@ -286,8 +286,8 @@ await test("보관함(등록 전) 프린트 — 등록 정보의 정답으로 �
   assert.equal(db.calls.rpc.length, 0, "등록 전이면 미리 보기 없음");
   assert.equal(db.T.tt_grade_requests[0].plan.src, "manifest");
   const ai = fakeAI({ 1: P1([{ seq: 1, answer: "④" }, { seq: 2, answer: "13" }], "김지민", { code: "MNF234" }), 2: { code: "MNF234", items: [{ seq: 3, answer: "y=2x+1" }] } });
-  await call(db, STU, { op: "page", id: s.j.id, page: 1, image: IMG }, ai);
-  await call(db, STU, { op: "page", id: s.j.id, page: 2, image: IMG }, ai);
+  await call(db, STU, { ...shot(1), id: s.j.id }, ai);
+  await call(db, STU, { ...shot(2), id: s.j.id }, ai);
   const f = await call(db, STU, { op: "finish", id: s.j.id });
   assert.equal(f.j.status, "hold"); assert.match(f.j.hold_why, /등록하지 않은/);
   assert.deepEqual(f.j.results.map((r) => r.result), ["O", "X", "O"]);
@@ -319,18 +319,18 @@ await test("다른 프린트를 찍으면 그 쪽 문항은 확인으로 · 하�
   const db = fakeDb(SEED);
   const s = await call(db, STU, { op: "start", code: "X3K56Q", name: "김지민" });
   const ai = fakeAI({ 1: { code: "Q7W8E9", name: "김지민", items: [{ seq: 1, answer: "③" }, { seq: 2, answer: "12" }] }, 2: { code: "X3K56Q", items: [{ seq: 3, answer: "3/4" }] } });
-  const p1 = await call(db, STU, { op: "page", id: s.j.id, page: 1, image: IMG }, ai);
+  const p1 = await call(db, STU, { ...shot(1), id: s.j.id }, ai);
   assert.equal(p1.j.other, true);
-  await call(db, STU, { op: "page", id: s.j.id, page: 2, image: IMG }, ai);
+  await call(db, STU, { ...shot(2), id: s.j.id }, ai);
   const f = await call(db, STU, { op: "finish", id: s.j.id });
   assert.deepEqual(f.j.results.slice(0, 2).map((r) => r.result), ["?", "?"]);
   assert.match(f.j.results[0].why, /다른 프린트/);
   const db2 = fakeDb({ ...SEED, ai_calls: Array.from({ length: REQ_DAILY_PAGES }, () => ({ user_id: STU, task: "photo_gradereq", created_at: "2026-12-09T05:00:00Z" })) });
   const s2 = await call(db2, STU, { op: "start", code: "X3K56Q", name: "김지민" });
-  assert.equal((await call(db2, STU, { op: "page", id: s2.j.id, page: 1, image: IMG }, ai)).status, 429);
+  assert.equal((await call(db2, STU, { ...shot(1), id: s2.j.id }, ai)).status, 429);
   const db3 = fakeDb(SEED);
   const s3 = await call(db3, STU, { op: "start", code: "X3K56Q", name: "김지민" });
-  await call(db3, STU, { op: "page", id: s3.j.id, page: 1, image: IMG }, fakeAI({}));
+  await call(db3, STU, { ...shot(1), id: s3.j.id }, fakeAI({}));
   await call(db3, STU, { op: "cancel", id: s3.j.id });
   assert.deepEqual(db3.calls.remove, [`${TEACH}/tt/X3K56Q/req/${s3.j.id}/p01.jpg`]);
   assert.equal(db3.T.tt_grade_requests[0].status, "canceled");
@@ -340,6 +340,37 @@ await test("다른 프린트를 찍으면 그 쪽 문항은 확인으로 · 하�
     insert: () => ({ select: () => ({ single: async () => ({ data: null, error: { code: "42P01", message: "relation tt_grade_requests does not exist" } }) }) }) } : from0(t));
   const r4 = await call(db4, STU, { op: "start", code: "X3K56Q", name: "김지민" });
   assert.equal(r4.status, 503); assert.equal(r4.extra.need_sql, true);
+});
+
+await test("사진 여러 장 — 쪽 칸 없이 아무 순서 · 문제지엔 빈칸 · 답안지엔 답이면 답 · 이름은 이름 칸이 찍힌 사진에서 · 30장 안 · 한꺼번에 올려도 안 빠짐 · 지우기", async () => {
+  const db = fakeDb(SEED);
+  const s = await call(db, STU, { op: "start", code: "X3K56Q", name: "김지민" });
+  assert.equal(s.j.plan.max, 30);
+  const ai = fakeAI({
+    1: { code: "X3K56Q", items: [{ seq: 3, blank: true }, { seq: 4, blank: true }] },                       // 문제지 2쪽(답은 답안지에)
+    2: { code: "", title: "분수 프린트 서답형 답안지", items: [{ seq: 3, answer: "3/4" }, { seq: 4, answer: "12cm" }] },
+    3: P1([{ seq: 1, answer: "③" }, { seq: 2, answer: "12" }], "김지민"),                                 // 1쪽은 셋째로 찍음
+    4: { code: "X3K56Q", items: [{ seq: 5, answer: "합동" }] },
+    5: { code: "X3K56Q", items: [] },
+  });
+  // 다섯 장을 한꺼번에 — 사진 목록이 하나도 안 빠져야
+  const all = await Promise.all([1, 2, 3, 4, 5].map((k) => call(db, STU, { ...shot(k), id: s.j.id }, ai)));
+  assert.ok(all.every((x) => x.ok), all.map((x) => x.msg).join());
+  const row = () => db.T.tt_grade_requests.find((x) => x.id === s.j.id);
+  assert.deepEqual(row().pages.map((x) => x.page), [1, 2, 3, 4, 5]);
+  assert.equal(row().name_written, "김지민", "이름 칸은 셋째 사진에서");
+  assert.equal(Math.max(...all.map((x) => x.j.shots)), 5);
+  const d = await call(db, STU, { op: "drop", id: s.j.id, shot: 5 });
+  assert.ok(d.ok, d.msg); assert.equal(d.j.shots, 4); assert.equal(d.j.found, 5);
+  assert.deepEqual(db.calls.remove, [`${TEACH}/tt/X3K56Q/req/${s.j.id}/p05.jpg`]);
+  const f = await call(db, STU, { op: "finish", id: s.j.id });
+  assert.ok(f.ok, f.msg); assert.equal(f.j.status, "done");
+  assert.deepEqual(f.j.results.map((r) => r.result), ["O", "O", "O", "O", "?"], "문제지 빈칸보다 답안지의 답");
+  // 14쪽 넘게(서답형 답안지까지) — 20장도 받음
+  const db2 = fakeDb(SEED);
+  const s2 = await call(db2, STU, { op: "start", code: "X3K56Q", name: "김지민" });
+  for (let k = 1; k <= 20; k++) assert.ok((await call(db2, STU, { ...shot(k), id: s2.j.id }, fakeAI({}))).ok, `${k}장째`);
+  assert.equal(db2.T.tt_grade_requests[0].pages.length, 20);
 });
 
 // ── ③ SQL ────────────────────────────────────────────────────────────────────
