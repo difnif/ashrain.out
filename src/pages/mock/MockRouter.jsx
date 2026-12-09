@@ -19,7 +19,8 @@ import { MockDocsPanel } from "./MockDocs";
 import "../solve/solve.css";
 import "../sets/sets.css";
 import "./mock.css";
-import AskGradeButton, { askHref } from "../../components/AskGradeButton";      // 종이로 푼 시험지 → 선생님께 채점 요청(2026-12-09)
+import AskGradeButton, { askHref } from "../../components/AskGradeButton";
+import { GUEST_ED } from "../../lib/guest";      // 로그인 없이(guest) — 서술형 대비 시험만(App.jsx · lib/guest.js)      // 종이로 푼 시험지 → 선생님께 채점 요청(2026-12-09)
 
 const MockPaper = lazy(() => import("./MockPaper"));
 const MockItem = lazy(() => import("./MockItem"));
@@ -48,20 +49,33 @@ function useSay() {
   return [msg, say];
 }
 
-export default function MockRouter({ hash, theme }) {
+export default function MockRouter({ hash, theme, guest = false }) {
   const r = parseMockHash(hash);
-  if (!r.id) { location.replace("#/study/exam/school"); return null; }
-  return <MockScreen key={r.id} r={r} theme={theme} />;
+  if (!r.id) { location.replace(guest ? "#/guest" : "#/study/exam/school"); return null; }
+  return <MockScreen key={r.id} r={r} theme={theme} guest={guest} />;
 }
 
-function MockScreen({ r, theme }) {
+function MockScreen({ r, theme, guest }) {
   const { exam, school, err } = useMockExam(r.id);
   useEffect(() => { ensureMockFonts(); }, []);
   const uid = useMockUser();
   const [msg, say] = useSay();
   const title = exam ? `${school?.short || ""} ${exam.title}`.trim() : "학교별 모의고사";
   const home = `#/mock/${r.id}`;
-  const back = r.view !== "home" ? home : exam ? `#/study/exam/school/${exam.school}/${encodeURIComponent(exam.ed)}` : "#/study/exam/school";
+  const back = r.view !== "home" ? home : guest ? "#/guest" : exam ? `#/study/exam/school/${exam.school}/${encodeURIComponent(exam.ed)}` : "#/study/exam/school";
+  const locked = guest && exam && exam.ed !== GUEST_ED;
+  if (locked) {
+    return (
+      <>
+        <FeatureBar theme={theme} title={title} back="#/guest" />
+        <div className="cs-wrap"><div className="sv-empty">이 시험은 로그인해야 볼 수 있어요.<br />로그인 없이는 「서술형 대비」 시험만 열려요.
+          <div style={{ marginTop: 12, display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+            <button type="button" className="sv-btn pri" onClick={() => (location.hash = "#/")}>로그인</button>
+            <button type="button" className="sv-btn" onClick={() => (location.hash = "#/guest")}>서술형 대비 목록</button>
+          </div></div></div>
+      </>
+    );
+  }
   const fall = <div className="cs-wrap sv-muted">불러오는 중…</div>;
   if (r.view === "video" && exam) {
     return <Suspense fallback={fall}><MockLesson exam={exam} school={school} at={r.i} from={r.from} /></Suspense>;
@@ -73,9 +87,10 @@ function MockScreen({ r, theme }) {
   else if (r.view === "q") body = <Suspense fallback={fall}><MockItem exam={exam} i={r.i} uid={uid} /></Suspense>;
   else if (r.view === "doc") body = <Suspense fallback={fall}><MockDocs exam={exam} school={school} docId={r.doc} say={say} /></Suspense>;
   else if (r.view === "key") body = <Suspense fallback={fall}><MockKey exam={exam} uid={uid} /></Suspense>;
+  else if (r.view === "av" && guest) body = <div className="cs-wrap"><div className="sv-empty">시청각 해설은 로그인하면 볼 수 있어요 — 「🎬 해설 영상」은 로그인 없이 볼 수 있어요.</div></div>;
   else if (r.view === "av") body = <div className="cs-wrap"><p className="cs-cdesc mx-avnote">이 시험의 문항과 같은 단원 · 유형을 교실 모니터처럼 한 문항씩 풀어 주는 해설이에요. 보고 나서 「나가기」를 누르면 이 시험으로 돌아와요.</p>
     <AvList exam={exam} from={`#/mock/${exam.id}/av`} onItem={(i) => (location.hash = `#/mock/${exam.id}/q/${i}`)} /></div>;
-  else body = <MockHome exam={exam} school={school} uid={uid} say={say} />;
+  else body = <MockHome exam={exam} school={school} uid={uid} say={say} guest={guest} />;
   const sub = r.view === "q" ? (exam?.items.find((x) => x.i === r.i)?.label || "") + (exam?.items.find((x) => x.i === r.i)?.kind === "mc" ? "번" : "")
     : r.view === "paper" || r.view === "board" ? "시험지 그대로" : r.view === "key" ? "정답과 채점 기준" : r.view === "doc" ? "자료"
       : r.view === "av" ? "시청각 해설" : r.view === "video" ? "해설 영상" : exam ? edInfo(exam.ed).title : "";
@@ -93,7 +108,7 @@ function MockScreen({ r, theme }) {
 // ── 시험 첫 화면 ───────────────────────────────────────────────────────────────
 const FILTERS = [["all", "전체"], ["mc", "선택형"], ["sa", "서답형"], ["todo", "안 푼 문제"], ["wrong", "틀린 문제"]];
 
-function MockHome({ exam, school, uid, say }) {
+function MockHome({ exam, school, uid, say, guest }) {
   const admin = useIsAdmin();
   const paper = useMemo(() => (uid === undefined ? { answers: {}, sa: {}, submitted: null } : readMockPaper(exam.id)), [exam.id, uid]);
   const rec = useMemo(() => (uid === undefined ? { items: {}, results: [] } : readMockRecord(exam.id)), [exam.id, uid]);
@@ -171,10 +186,12 @@ function MockHome({ exam, school, uid, say }) {
         </div>
       </div>
 
-      <div className="cs-card">
-        <div className="cs-ch"><b>🎬 시청각 해설</b><span>같은 단원 · 유형을 한 문항씩 — 보고 나면 이 시험으로 돌아와요</span></div>
-        <AvList exam={exam} from={`#/mock/${exam.id}`} onItem={(i) => go(`/q/${i}`)} max={4} more={() => go("/av")} />
-      </div>
+      {!guest && (
+        <div className="cs-card">
+          <div className="cs-ch"><b>🎬 시청각 해설</b><span>같은 단원 · 유형을 한 문항씩 — 보고 나면 이 시험으로 돌아와요</span></div>
+          <AvList exam={exam} from={`#/mock/${exam.id}`} onItem={(i) => go(`/q/${i}`)} max={4} more={() => go("/av")} />
+        </div>
+      )}
 
       <div className="cs-sec">문항 <small>{list.length}</small></div>
       <div className="cs-chips">

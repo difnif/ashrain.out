@@ -34,6 +34,18 @@ const EL_KEYS = ["발문", "조건제시", "소재맥락", "도형자료", "지�
 const TIME_BUDGET_MS = 50_000;      // maxDuration 60s 안에서 재시도·등급 판정을 건너뛰는 기준
 
 // ─────────────────────────────────────────────────────────────── 공용
+/** 「서술형 대비」 판 시험의 프린트 코드 — 공개 버킷 mock-exams/index.json(5분 캐시) */
+let essayWait = null, essayAt = 0;
+function essayCodes() {
+  if (!essayWait || Date.now() - essayAt > 300000) {
+    essayAt = Date.now();
+    const base = String(process.env.VITE_MOCK_BASE || `${process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL}/storage/v1/object/public/mock-exams`).replace(/\/+$/, "");
+    essayWait = fetch(`${base}/index.json`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : { exams: [] }))
+      .then((j) => new Set((j.exams || []).filter((e) => e.ed === "서술형" && e.code).map((e) => String(e.code).toUpperCase().replace(/[^0-9A-Z]/g, ""))))
+      .catch(() => { essayWait = null; return new Set(); });
+  }
+  return essayWait;
+}
 function svcClient() {
   const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
@@ -326,6 +338,12 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST만 지원해요" });
   // 서술형 평가(api/_lib/assess.js) — 로그인 없이도 쓰는 흐름이 있어 인증 전에 넘긴다 (Vercel 함수 개수를 늘리지 않으려고 이 함수에 얹음)
   if (String(req.body?.task || "") === "assess") return assessHandler(req, res);
+  // 로그인 없이 「서술형 대비」 채점 요청(Park 12-09, 12월 16일까지 — src/lib/guest.js) — 로그인 표가 없고 손님 표가 있을 때만
+  if (String(req.body?.task || "") === "gradereq" && !String(req.headers.authorization || "").startsWith("Bearer ") && req.body?.guest) {
+    const svc = svcClient();      // 손님은 AI 를 안 부른다(사진만 받아 채점 요청함에 — 선생님이 직접 채점)
+    const st0 = svc ? await settings(svc, ["photo_model"]) : {};
+    return gradeReqHandler(req, res, { svc, uid: null, guest: String(req.body.guest), guestCodes: essayCodes, callClaude, parseObj, model: st0.photo_model || DEFAULT_MODEL });
+  }
   const t0 = Date.now();
   try {
     const auth = req.headers.authorization || "";

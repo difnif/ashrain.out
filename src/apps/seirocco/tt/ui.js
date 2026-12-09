@@ -2860,7 +2860,7 @@ async function viewRequests() {
     const chk = x.results.filter((r) => r.result === "?");
     const cnt = (k) => x.results.filter((r) => r.result === k).length;
     const hold = x.status === "hold" || (x.status === "failed" && !x.grading_id);
-    const names = `<span class="sub small">입력 「${esc(x.typed)}」 · 종이 1쪽 「${esc(x.written || "못 읽음")}」</span>`;
+    const names = `<span class="sub small">입력 「${esc(x.typed)}」 · 종이 「${esc(x.written || "못 읽음")}」</span>`;
     const pick = hold ? `<div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><span class="small warn-t">⏸ 보류 — ${esc(x.why || x.error || "학생을 확인해 주세요")}</span>
         <select class="tin" data-stu="${x.id}" style="min-width:0">${(() => { const e = exact(x); return `<option value="">학생 고르기…</option>` + d.students.map((s) => `<option value="${s.id}"${e && e.id === s.id ? " selected" : ""}>${esc(s.name)}${s.active ? "" : " (쉬는 중)"}</option>`).join(""); })()}</select>
         <button class="btn small" data-assign="${x.id}">이 학생으로 넣기</button><button class="btn small ghost" data-drop="${x.id}">버리기</button>
@@ -2868,7 +2868,7 @@ async function viewRequests() {
     return `<div class="card${(x.status === "done" || x.status === "hold") && !x.seen ? " req-new" : ""}" data-req="${x.id}">
       <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
         <div><b>${x.sid ? `<a href="#/tt/students/${x.sid}">${esc(x.name)}</a>` : `<span class="warn-t">${esc(x.typed || "이름 없음")}</span>`}</b> · ${prtLink(x.code, x.title || x.code_fmt)} <span class="code small">${esc(x.code_fmt)}</span>
-          <div class="sub small">${shortWhen(x.at)} · ${x.round}차${x.kind === "retry" ? " (다시 풀기)" : ""} · ${x.n}문항${x.pages.length ? ` · 사진 ${x.pages.length}쪽` : ""}${x.title_typed ? ` · 프린트 이름으로 찾음 「${esc(x.title_typed)}」` : ""}</div>
+          <div class="sub small">${shortWhen(x.at)} · ${x.round}차${x.kind === "retry" ? " (다시 풀기)" : ""} · ${x.n}문항${x.pages.length ? ` · 사진 ${x.pages.length}장` : ""}${x.guest ? " · 로그인 없이(서술형 대비)" : ""}${x.title_typed ? ` · 프린트 이름으로 찾음 「${esc(x.title_typed)}」` : ""}</div>
           <div>${names}</div></div>
         <div class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
           ${x.status === "done" ? `${x.grading_id ? `<button class="btn small ghost" data-scan="${x.grading_id}" data-r="${x.round}" data-t="${esc(x.title)}" data-n="${esc(x.name)}">사진</button>` : ""}
@@ -2884,11 +2884,43 @@ async function viewRequests() {
       ${pick}
     </div>`;
   };
+  // 채점 요청함 — 로그인 없이(서술형 대비) 온 것: 학생 기록과 따로 · AI 없이 사진만 → 압축 파일로 받아 Claude 에게 → 결과 넣기
+  const gRows = d.rows.filter((x) => x.guest), uRows = d.rows.filter((x) => !x.guest);
+  const gRow = (x) => `<label class="card" data-greq="${x.id}" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer">
+      <input type="checkbox" data-gpick="${x.id}" ${x.status === "hold" ? "checked" : ""} style="margin-top:4px">
+      <div style="flex:1;min-width:0"><b>${esc(x.typed || "이름 없음")}</b> <span class="sub small">(확인 안 된 이름)</span> · ${esc(x.title || x.code_fmt)} <span class="code small">${esc(x.code_fmt)}</span>
+        <div class="sub small">${shortWhen(x.at)} · 사진 ${x.pages.length}장 · ${x.status === "done" ? `채점함 — O ${x.results.filter((r) => r.result === "O").length}/${x.results.length}` : x.status === "hold" ? "채점 기다림" : x.status === "open" ? "보내는 중" : esc(x.status)}</div></div>
+      ${x.status !== "open" ? `<button class="btn small ghost" data-drop="${x.id}" type="button">버리기</button>` : ""}
+    </label>`;
+  const box = gRows.length ? `<div class="card" style="border-left:4px solid var(--acc)"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <b>📥 채점 요청함 <span class="sub small">로그인 없이 보낸 서술형 대비 — 학생 기록과 따로, 직접 채점</span></b>
+      <span class="row" style="gap:6px"><button class="btn small" id="gZip">📦 고른 것 압축 파일로 받기</button><button class="btn small ghost" id="gPaste">결과 넣기</button></span></div>
+      <p class="sub small" style="margin:6px 0 0">압축 파일을 Claude 에게 보내 「채점해 줘」 하면 결과(JSON)를 돌려줘요 — 「결과 넣기」에 붙여 넣으면 학생 화면에 떠요.</p>
+      <div id="gPasteBox" style="display:none;margin-top:8px"><textarea class="tin" id="gPasteText" rows="6" style="width:100%" placeholder='[{"id": 12, "results": [{"seq": 1, "label": "서답형 1", "read": "…", "result": "O", "score": 4, "why": ""}]}]'></textarea>
+        <div class="row" style="gap:6px;margin-top:6px"><button class="btn small" id="gPasteGo">넣기</button></div></div></div>
+    ${gRows.map(gRow).join("")}` : "";
   view.innerHTML = `<div class="row" style="justify-content:space-between"><h1 style="margin:0">채점 요청 <span class="sub small">학생이 학생앱에서 찍어 보낸 프린트</span></h1>
       ${d.unseen ? `<button class="btn ghost small" id="reqAllSeen">모두 확인함</button>` : ""}</div>
     <p class="sub small">서버가 답을 읽어 정답과 맞댄 뒤 채점 기록에 바로 매겼어요(맞음 · 틀림 · 안 풂). 학생이 입력한 이름 · 종이 1쪽에 적힌 이름 · 이 강사도구의 학생 이름이 모두 맞을 때만 바로 넣고,
       아니면 「보류」 — 학생을 골라 넣어 주세요. 글씨가 애매하거나 단위 · 서술형처럼 기계로 못 정한 문항은 「확인」으로 남아요(채점 화면에서 매겨요). 이렇게 들어온 채점은 채점 화면 · 학생 화면에 📮 가 붙어요.</p>
-    ${d.rows.length ? d.rows.map(row).join("") : `<div class="card"><div class="empty">아직 받은 채점 요청이 없어요</div></div>`}`;
+    ${uRows.length ? uRows.map(row).join("") : `<div class="card"><div class="empty">아직 받은 채점 요청이 없어요</div></div>`}
+    ${box}`;
+  if ($("#gZip")) $("#gZip").onclick = async () => {
+    const ids = $$("[data-gpick]").filter((c) => c.checked).map((c) => Number(c.dataset.gpick));
+    if (!ids.length) return toast("받을 요청을 골라 주세요");
+    const b = $("#gZip"); b.disabled = true; b.textContent = "사진 모으는 중…";
+    try {
+      const r = await B.requestsZip(ids);
+      const a = document.createElement("a"); a.href = URL.createObjectURL(r.blob); a.download = r.name; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+      toast(`${ids.length}건 받았어요 — Claude 에게 보내 주세요`);
+    } catch (e) { toast(e.message, 4500); }
+    finally { b.disabled = false; b.textContent = "📦 고른 것 압축 파일로 받기"; }
+  };
+  if ($("#gPaste")) $("#gPaste").onclick = () => { const bx = $("#gPasteBox"); bx.style.display = bx.style.display === "none" ? "" : "none"; };
+  if ($("#gPasteGo")) $("#gPasteGo").onclick = async () => {
+    try { const r = await api("requests/guest/results", { text: $("#gPasteText").value }); toast(`${r.n}건 넣었어요${r.bad.length ? ` · 못 넣은 것: ${r.bad.join(", ")}` : ""}`, 4500); if (r.n) route(); }
+    catch (e) { toast(e.message, 4500); }
+  };
   bindScanButtons(view);
   $$("[data-seen]").forEach((b) => (b.onclick = async () => {
     try { await api(`requests/${b.dataset.seen}/seen`, { unseen: b.dataset.v === "1" }); route(); } catch (e) { toast(e.message); }

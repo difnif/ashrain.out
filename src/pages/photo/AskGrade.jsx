@@ -15,6 +15,7 @@ import { fileToCanvas } from "../../lib/camera";
 import { normCode, fmtCode } from "../../lib/testmaker";
 import { RESULT_KO, studentWhy } from "../../lib/gradereq";
 import { shownInput } from "../../components/PrintFind";
+import { guestToken, GUEST_UNTIL_KO } from "../../lib/guest";      // 로그인 없이(서술형 대비, 12월 16일까지) — 로그인 표 대신 이 기기의 손님 표
 
 const MAX_B64 = 3_800_000;
 const NAME_KEY = "ash.gradereq.name";
@@ -72,13 +73,19 @@ const CSS = `
 .ag-hist button small { color:var(--muted); font-size:11.5px; font-weight:600; }
 `;
 
+let GUEST = false;
 async function call(op, body = {}) {
-  const { data: sess } = await supabase.auth.getSession();
-  const token = sess?.session?.access_token;
-  if (!token) throw Object.assign(new Error("세션이 만료됐어요 — 다시 로그인해 주세요"), { extra: {} });
+  let headers = { "content-type": "application/json" }, extra = {};
+  if (GUEST) extra = { guest: guestToken() };
+  else {
+    const { data: sess } = await supabase.auth.getSession();
+    const token = sess?.session?.access_token;
+    if (!token) throw Object.assign(new Error("세션이 만료됐어요 — 다시 로그인해 주세요"), { extra: {} });
+    headers.authorization = `Bearer ${token}`;
+  }
   let r;
   try {
-    r = await fetch("/api/photo", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ task: "gradereq", op, ...body }) });
+    r = await fetch("/api/photo", { method: "POST", headers, body: JSON.stringify({ task: "gradereq", op, ...extra, ...body }) });
   } catch { throw Object.assign(new Error("인터넷 연결을 확인해 주세요"), { extra: {} }); }
   let j = null;
   try { j = await r.json(); } catch { /* 본문 없음 */ }
@@ -134,10 +141,10 @@ async function pdfPages(file, max, onPage) {
 }
 const ls = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* */ } } };
 const fmtWhen = (iso) => { try { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours() < 12 ? "오전" : "오후"} ${((d.getHours() + 11) % 12) + 1}:${String(d.getMinutes()).padStart(2, "0")}`; } catch { return ""; } };
-const roundText = (p) => (p.kind === "retry" ? `${p.round}차 — 틀리거나 안 푼 ${p.n}문항` : `${p.round}차 · ${p.n}문항`);
 const noText = (l) => (/^\d+$/.test(l) ? `${l}번` : l);
 
-export default function AskGrade({ initial = "" }) {
+export default function AskGrade({ initial = "", guest = false }) {
+  GUEST = guest;
   const [toast, setToast] = useToast();
   const [mine, setMine] = useState(null);
   const [name, setName] = useState(() => ls.get(NAME_KEY));
@@ -208,6 +215,7 @@ export default function AskGrade({ initial = "" }) {
       const b64 = await blobToB64(x.alt && x.orig ? x.orig : x.blob);
       const j = await call("page", { id: r0.id, shot: x.k, image: b64 });
       if (!live.current || reqRef.current?.id !== r0.id) return;
+      if (j.queued) { patch(x.k, { st: "ok", msg: "올렸어요" }); return; }      // 로그인 없이 — 사진만 받아 둠(선생님이 채점)
       if (j.name) setWho(j.name);
       setCover({ found: j.found, total: j.total });
       patch(x.k, j.other ? { st: "bad", msg: "다른 프린트 같아요 — 지우고 이 프린트를 찍어 주세요" }
@@ -286,14 +294,25 @@ export default function AskGrade({ initial = "" }) {
   const nErr = shots.filter((x) => x.st === "err").length;
   const full = req && shots.length >= (req.plan.max || 30);
   let body;
-  if (res) {
+  if (res && res.status === "queued") {
+    body = (
+      <div className="sv-card">
+        <div className="ag-who ok" style={{ marginTop: 0 }}>✓ 선생님께 보냈어요</div>
+        <p className="sv-small" style={{ marginTop: 10 }}>선생님이 채점하면 이 화면 「최근에 보낸 것」에서 결과를 볼 수 있어요.</p>
+        <div className="sv-row wrap" style={{ gap: 8, marginTop: 8 }}>
+          <button className="sv-btn pri" onClick={again}>다른 시험 보내기</button>
+          <button className="sv-btn ghost" onClick={() => (location.hash = guest ? "#/guest" : "#/")}>처음으로</button>
+        </div>
+      </div>
+    );
+  } else if (res) {
     const s = res.summary || {};
     const done = res.status === "done";
     body = (
       <div className="sv-card">
-        <div className="sv-sec" style={{ marginTop: 0 }}>{fmtCode(res.code)} · {res.round}차 결과</div>
-        <div className={`ag-who ${done ? "ok" : "warn"}`}>
-          {done ? "✓ 선생님께 채점 결과가 전해졌어요." : <>⏸ 선생님이 확인한 뒤 마무리돼요 — {res.hold_why || "이름을 확인해야 해요"}</>}
+        <div className="sv-sec" style={{ marginTop: 0 }}>{res.round > 1 ? `${res.round}차 ` : ""}채점 결과</div>
+        <div className={`ag-who ${done || !res.hold_why ? "ok" : "warn"}`}>
+          {done || !res.hold_why ? "✓ 선생님께 보냈어요" : <>⏸ 선생님이 확인할게요 — {res.hold_why}</>}
         </div>
         <div className="ag-sum" style={{ marginTop: 10 }}>
           <span>맞음 {s.O}</span><span>틀림 {s.X}</span>{s.U > 0 && <span>안 풂 {s.U}</span>}{s.check > 0 && <span>선생님 확인 {s.check}</span>}
@@ -308,11 +327,11 @@ export default function AskGrade({ initial = "" }) {
           ))}
         </div>
         <p className="sv-small" style={{ lineHeight: 1.7, marginTop: 10 }}>
-          {s.check > 0 && "「선생님 확인」 문항은 선생님이 보고 매겨요. "}{(s.X + s.U) > 0 && "틀리거나 안 푼 문항은 다시 풀어서 같은 프린트로 또 보내면 다음 차로 매겨져요."}
+          {(s.X + s.U) > 0 && "틀린 문항은 다시 풀어서 또 보내 보세요."}
         </p>
         <div className="sv-row wrap" style={{ gap: 8, marginTop: 8 }}>
           <button className="sv-btn pri" onClick={again}>다른 프린트 보내기</button>
-          <button className="sv-btn ghost" onClick={() => (location.hash = "#/")}>처음으로</button>
+          <button className="sv-btn ghost" onClick={() => (location.hash = guest ? "#/guest" : "#/")}>처음으로</button>
         </div>
       </div>
     );
@@ -320,35 +339,26 @@ export default function AskGrade({ initial = "" }) {
     body = (
       <div className="sv-card">
         <div className="sv-sec" style={{ marginTop: 0 }}>{req.title || fmtCode(req.code)}</div>
-        <div className="sv-small" style={{ lineHeight: 1.7 }}>
-          {fmtCode(req.code)} · {req.teacher} 선생님께 · <b>{roundText(req.plan)}</b>
-          {req.plan.kind === "retry" && <><br />이번에 매길 문항: {req.plan.labels.map(noText).join(" · ")}</>}
-        </div>
-        {req.unregistered && <div className="ag-who warn">채점 결과는 바로 보여 주고, 선생님이 확인한 뒤 마무리돼요.</div>}
-        <div className={`ag-who ${who ? (who.ok ? "ok" : "warn") : req.name_found ? "" : "warn"}`}>
-          {who ? (who.ok ? <>✓ 이름 확인 — 입력한 이름 「{req.name}」 · 종이에 적은 이름 「{who.written}」 · 선생님 명단에 있어요</> : <>⚠ {who.why}. 그대로 보내면 선생님이 확인한 뒤 마무리돼요.</>)
-            : req.name_found ? <>이름 「{req.name}」 — 선생님 명단에 있어요. 이름 칸이 찍힌 장을 올리면 종이에 적힌 이름과 한 번 더 맞대 봐요.</>
-              : <>⚠ 선생님 명단에 「{req.name}」 학생이 없어요. 이름이 맞는지 확인해 주세요 — 그대로 보내면 선생님이 확인한 뒤 마무리돼요.{" "}
-                <button className="ag-sw" onClick={cancel}>이름 고치기</button></>}
-        </div>
-        <p className="sv-small" style={{ margin: "8px 0 10px", lineHeight: 1.6 }}>
-          문제지{req.plan.pages.length ? ` ${req.plan.pages[req.plan.pages.length - 1]}쪽 남짓` : ""}을 <b>순서 상관없이 몇 장이든</b> 올려요. 서답형 답안지 · 따로 낸 답지에 답을 썼다면 그것도 같이요. 이름 칸이 있는 장(보통 1쪽)은 꼭 넣어 주세요.
-        </p>
+        <div className="sv-small">{fmtCode(req.code)} · {req.plan.n}문항{req.plan.kind === "retry" ? ` · ${req.plan.round}차(다시 푼 문항)` : ""}</div>
+        {who && !who.ok && <div className="ag-who warn">⚠ {who.why}</div>}
+        {!who && !req.name_found && (
+          <div className="ag-who warn">⚠ 선생님 명단에 「{req.name}」 학생이 없어요. <button className="ag-sw" onClick={cancel}>이름 고치기</button></div>
+        )}
+        <p className="sv-small" style={{ margin: "10px 0 10px" }}>푼 종이를 모두 찍어 올려요 — 순서는 상관없어요.</p>
         <div className="ag-add">
-          <button type="button" className="main" disabled={full || !!adding} onClick={() => setScan(true)}>📷 연속 스캔<small>카메라를 띄운 채 연달아 — 종이를 찾아 반듯하게 펴고 하얗게</small></button>
-          <label aria-disabled={full || !!adding}>🖼 앨범 · 파일<small>여러 장 한 번에 · PDF(vFlat 스캔본)</small>
+          <button type="button" className="main" disabled={full || !!adding} onClick={() => setScan(true)}>📷 스캔하기</button>
+          <label aria-disabled={full || !!adding}>🖼 앨범 · 파일
             <input type="file" accept="image/*,application/pdf,.pdf" multiple disabled={full || !!adding} onChange={(e) => { const fs = e.target.files; addFiles(fs ? [...fs] : []); e.target.value = ""; }} /></label>
-          <label aria-disabled={full || !!adding}>📸 기본 카메라<small>한 장씩 (앱 안 카메라가 안 될 때)</small>
+          <label aria-disabled={full || !!adding}>📸 카메라
             <input type="file" accept="image/*" capture="environment" disabled={full || !!adding} onChange={(e) => { const fs = e.target.files; addFiles(fs ? [...fs] : []); e.target.value = ""; }} /></label>
         </div>
         <div className="ag-opt">
-          <button type="button" className={red ? "on" : ""} aria-pressed={red} disabled={!!adding} onClick={toggleRed}>🖍 빨간 색연필 지우기 {red ? "켬" : "끔"}</button>
-          <small>자동: 그림자 · 누런 조명 걷기 · 손가락 · 스테이플러 자국 지우기</small>
+          <button type="button" className={red ? "on" : ""} aria-pressed={red} disabled={!!adding} onClick={toggleRed}>🖍 빨간색 지우기 {red ? "켬" : "끔"}</button>
         </div>
         {adding && <p className="sv-small" style={{ margin: "0 0 8px" }}>{adding}</p>}
         {cover && cover.total > 0 && (
           <div className="ag-cov" style={{ color: cover.found >= cover.total ? "var(--good)" : "var(--muted)" }}>
-            {cover.found >= cover.total ? `✓ ${cover.total}문항을 다 찾았어요` : `${cover.total}문항 가운데 ${cover.found}문항을 찾았어요${anyUp ? "" : " — 빠진 장이 있으면 더 올려 주세요"}`}
+            {cover.found >= cover.total ? `✓ ${cover.total}문항 다 찾았어요` : `${cover.total}문항 중 ${cover.found}문항 찾았어요${anyUp ? "" : " — 빠진 장을 더 올려 주세요"}`}
           </div>
         )}
         {shots.length > 0 && (
@@ -365,12 +375,11 @@ export default function AskGrade({ initial = "" }) {
             ))}
           </div>
         )}
-        {nErr > 0 && !anyUp && <p className="sv-small" style={{ marginTop: 8, color: "var(--bad)" }}>올리지 못한 사진 {nErr}장은 다시 올리거나 지워 주세요 — 그대로 확인하면 빠져요.</p>}
+        {nErr > 0 && !anyUp && <p className="sv-small" style={{ marginTop: 8, color: "var(--bad)" }}>못 올린 사진 {nErr}장 — 다시 올리거나 지워 주세요.</p>}
         <div className="sv-row wrap" style={{ gap: 8, marginTop: 12 }}>
-          <button className="sv-btn pri" onClick={finish} disabled={!nOk || busy || anyUp}>{busy ? "채점하는 중…" : "확인 — 채점받기"}</button>
+          <button className="sv-btn pri" onClick={finish} disabled={!nOk || busy || anyUp}>{busy ? "채점하는 중…" : "채점받기"}</button>
           <button className="sv-btn ghost" onClick={cancel} disabled={busy}>그만두기</button>
         </div>
-        <p className="sv-small" style={{ marginTop: 8 }}>찍은 사진은 선생님께 스캔본으로 전해져요.</p>
         {scan && <DocScanner count={shots.length} max={req.plan.max || 30} title={req.title || fmtCode(req.code)}
           red={red} onShot={(blob, m) => addShot(blob, { orig: m.orig, found: m.found })}
           onClose={(o) => { setScan(false); if (o?.error) setToast(o.error); }} />}
@@ -390,6 +399,7 @@ export default function AskGrade({ initial = "" }) {
             )}
             <button type="button" className="ag-sw" onClick={() => { setByTitle(!byTitle); setPick(null); setErr(""); }}>{byTitle ? "← 코드로 넣기" : "코드가 없어요 (모의고사 · 다른 프린트) →"}</button>
             {!byTitle && /[01OIL]/i.test(code) && <p className="sv-small" style={{ margin: 0 }}>코드에는 0 · O · 1 · I · L 이 없어요.</p>}
+            {guest && <p className="sv-small" style={{ margin: 0 }}>로그인 없이는 서술형 대비 시험만 보낼 수 있어요({GUEST_UNTIL_KO}까지).</p>}
             <button className="sv-btn pri" type="submit" disabled={!canGo || busy}>{busy ? "찾는 중…" : "확인"}</button>
           </form>
           {err && <p className="sv-small" style={{ marginTop: 8, color: "var(--bad)", lineHeight: 1.6 }}>{err}</p>}
@@ -405,9 +415,6 @@ export default function AskGrade({ initial = "" }) {
               </div>
             </>
           )}
-          <p className="sv-small" style={{ marginTop: 10, lineHeight: 1.6 }}>
-            푼 프린트를 찍어(연속 스캔 · 앨범 · PDF 여러 장) 보내면 바로 채점돼서 돌아와요. 종이 맨 위에 적은 이름과 여기 넣은 이름을 같이 확인해요.
-          </p>
         </div>
         {mine?.requests?.length > 0 && (
           <div className="sv-card">
@@ -416,7 +423,7 @@ export default function AskGrade({ initial = "" }) {
               {mine.requests.map((r) => (
                 <button key={r.id} type="button" disabled={!r.summary} onClick={() => r.summary && setRes({ ...r, registered: r.status === "done" })}>
                   <span className="t">{r.title || fmtCode(r.code)} <small>· {r.round}차</small></span>
-                  <small>{r.status === "done" ? `맞음 ${r.summary?.O ?? 0}/${r.summary?.n ?? 0}` : r.status === "hold" ? "선생님 확인 기다림" : r.status === "open" ? "보내다 멈춤" : "못 보냄"} · {fmtWhen(r.done_at || r.created_at)}</small>
+                  <small>{r.status === "done" || (r.status === "hold" && !r.hold_why) ? `맞음 ${r.summary?.O ?? 0}/${r.summary?.n ?? 0}` : r.status === "hold" || r.status === "queued" ? "채점 기다림" : r.status === "open" ? "보내다 멈춤" : "못 보냄"} · {fmtWhen(r.done_at || r.created_at)}</small>
                 </button>
               ))}
             </div>
@@ -426,7 +433,7 @@ export default function AskGrade({ initial = "" }) {
     );
   }
   return (
-    <SolveShell title="선생님께 채점 요청" back="#/" toast={toast} sub={req || res ? "" : "이름 → 프린트 코드 → 사진 여러 장(연속 스캔 · 앨범 · PDF) → 확인하면 바로 채점돼요."}>
+    <SolveShell title="선생님께 채점 요청" back={guest ? "#/guest" : "#/"} toast={toast} sub={req || res ? "" : "푼 종이를 찍어 보내면 바로 채점돼요."}>
       <style>{CSS}</style>
       {body}
     </SolveShell>

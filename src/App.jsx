@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { guestEssayOpen, guestRoute } from "./lib/guest";
 import { supabase } from "./supabaseClient";
 import { useTheme } from "./lib/theme";
 import { ThemeDock } from "./components/ThemeToggle";
@@ -64,7 +65,9 @@ const SeiroccoApp = lazy(() => import("./apps/seirocco/SeiroccoApp"));
 const JongseongApp = lazy(() => import("./apps/jongseong/JongseongApp"));
 const AnswerKey = lazy(() => import("./pages/AnswerKey"));
 const SetsRouter = lazy(() => import("./pages/sets/SetsRouter"));   // 공부하기 › 컨셉 문제 (#/sets/*)
-const MockRouter = lazy(() => import("./pages/mock/MockRouter"));   // 공부하기 › 시험 보기 › 학교별 모의고사 (#/mock/*)
+const MockRouter = lazy(() => import("./pages/mock/MockRouter"));
+const GuestEssay = lazy(() => import("./pages/mock/GuestEssay"));       // 로그인 없이 서술형 대비(#/guest, 12월 16일까지 — lib/guest.js)
+const AskGrade = lazy(() => import("./pages/photo/AskGrade"));   // 공부하기 › 시험 보기 › 학교별 모의고사 (#/mock/*)
 const SpecialRouter = lazy(() => import("./pages/special/SpecialRouter"));   // 공부하기 › 시험 보기 › 스페셜(설문) (#/special/*)
 // 서술형 평가 — /e(/코드) 단독 페이지(로그인 무관) · 관리자 등록 화면
 const AssessApp = lazy(() => import("./pages/assess/AssessApp"));
@@ -264,8 +267,19 @@ function AppRoutes() {
 
   if (session === undefined) return null;
 
+  // ── 로그인 없이 서술형 대비(Park 12-09, 12월 16일까지) — 로그인 안 했거나 가입을 다 마치기 전이면 손님으로 ──
+  const guestView = (verifiedNow) => {
+    if (!guestEssayOpen() && !verifiedNow) return null;
+    if (hash.startsWith("#/guest")) return <Rx theme={theme}><GuestEssay theme={theme} /></Rx>;
+    if (verifiedNow || !guestEssayOpen()) return null;
+    if (hash.startsWith("#/mock/")) return <Rx theme={theme}><MockRouter hash={hash} theme={theme} guest /></Rx>;
+    if (hash.startsWith("#/solve/photo/ask")) return <Rx theme={theme}><Suspense fallback={null}><AskGrade guest initial={decodeURIComponent(hash.split("?")[0].split("/")[4] || "")} /></Suspense></Rx>;
+    return null;
+  };
+
   // ── 비로그인 라우트 ──
   if (!session) {
+    if (guestRoute(hash)) { const g = guestView(false); if (g) return g; }
     if (hash.startsWith("#/signup")) return <Rx theme={theme}><Signup /></Rx>;
     if (hash.startsWith("#/find")) return <Rx theme={theme}><FindAccount /></Rx>;
     if (hash.startsWith("#/trial")) return <Rx theme={theme}><TrialStart /></Rx>;
@@ -309,6 +323,7 @@ function AppRoutes() {
 
   const LOCKED = ["#/learn/calc", "#/learn/wrong", "#/learn/hint", "#/board", "#/p/", "#/solve",
     "#/study/practice", "#/study/sets", "#/sets/", "#/study/exam", "#/mock/", "#/special/", "#/tools", "#/records"];
+  if (guestRoute(hash)) { const g = guestView(verified); if (g) return g; }
   if (!verified && LOCKED.some((x) => hash.startsWith(x))) {
     return <VerifyGate theme={theme} prof={prof} />;
   }

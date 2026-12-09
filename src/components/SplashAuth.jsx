@@ -3,6 +3,7 @@ import { supabase } from "../supabaseClient";
 import { idToEmail } from "../lib/auth";
 import { api, getLastLoginMethod, recordLoginMethod } from "../lib/authx";
 import { useThemeHost } from "../lib/theme";
+import { guestEssayOpen, GUEST_UNTIL_KO } from "../lib/guest";
 
 // ASH RAIN 스플래시 + 로그인 (듀얼 테마)
 // props: theme('light'|'dark'), onToggleTheme(), onSuccess(session)
@@ -93,6 +94,9 @@ const CSS = `
 .ar-links a { color: var(--link); text-decoration: none; cursor: pointer; }
 .ar-links a:hover { color: var(--link-h); text-decoration: underline; }
 .ar-sep { color: var(--sep); }
+.ar-guest { display: block; margin-top: 14px; padding: 11px 12px; border-radius: 10px; border: 1.5px dashed var(--accent); color: var(--accent); text-align: center;
+  font-size: 13.5px; font-weight: 800; text-decoration: none; }
+.ar-guest small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; opacity: .8; }
 .ar-msg { margin: 12px 2px 0; font-size: 12.5px; color: var(--link); }
 .ar-last { margin-left: 6px; font-size: 10px; font-style: normal; font-weight: 700;
   background: rgba(0,0,0,.14); padding: 2px 7px; border-radius: 999px; vertical-align: 1px; }
@@ -226,6 +230,7 @@ export default function SplashAuth({ theme = "light", onToggleTheme, onSuccess }
             <a href="#/trial">무료체험</a><span className="ar-sep">|</span>
             <a href="#/qr">QR 로그인</a>
           </div>
+          {guestEssayOpen() && <a className="ar-guest" href="#/guest">✍️ 서술형 대비 — 로그인 없이 풀기<small>해설지 · 해설 영상 · 채점 요청까지 · {GUEST_UNTIL_KO}까지</small></a>}
         </div>
       </div>
       <span className="ar-ver">2026.07.ver</span>

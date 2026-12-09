@@ -15,6 +15,8 @@ import { normGrade } from "./logic";            // 학생 학년(「중2」 꼴)
 import { matchBoxes, matchTags } from "./parts";             // 예전 프린트 다시 읽기(문항 자리 · 유형 이름)
 import { surveyOn } from "./surveycore.js";                  // 정답 없는 설문 프린트(고른 기호 · 쓴 글 기록 — survey.js)
 import { surveyApi, surveyCounts } from "./surveybe.js";
+import { zipStore } from "../../../lib/zipstore";                 // 채점 요청함 — 로그인 없이 온 요청을 압축 파일로
+import { mockUrl } from "../../../lib/mockexams";                 // 〃 서술형 대비 시험의 정답 · 채점 기준(공개 버킷)
 const engine = () => import("./engine/index.js");
 const CLASS_KINDS = ["used", "graded", "reviewed", "homework"];
 
@@ -501,7 +503,7 @@ async function requestsView(q = {}) {
     title: pm.get(x.print_id)?.title || "", status: x.status, kind: (x.plan && x.plan.kind) || "solve", round: x.round || (x.plan && x.plan.round) || 1,
     n: x.n_items, ok: x.n_ok, check: x.n_check, results: x.results || [], pages: (x.pages || []).map((p) => ({ page: p.page, path: p.path, other: !!p.other })),
     grading_id: x.grading_id, error: x.error, seen: !!x.seen_at, at: x.done_at || x.created_at,
-    typed: x.name_typed || "", written: x.name_written || "", why: x.name_why || "", title_typed: x.title_typed || "" })),
+    typed: x.name_typed || "", written: x.name_written || "", why: x.name_why || "", title_typed: x.title_typed || "", guest: !!(x.plan && x.plan.guest) })),
     students: rows.some((x) => x.status === "hold" || x.status === "failed") ? must(await T("tt_students").select("id,name,active").order("active", { ascending: false }).order("name")) : [],
     unseen: rows.filter((x) => (x.status === "done" || x.status === "hold") && !x.seen_at).length };
 }
@@ -520,8 +522,8 @@ export function requestsAutoLibrary() {
 async function autoLibrary() {
   const out = { registered: [], assigned: 0, left: [] };
   const r = await T("tt_grade_requests").select("id,print_id,student_id,name_why,plan,status").eq("status", "hold").limit(200);
-  if (r.error || !(r.data || []).length) return out;
-  const holds = r.data;
+  const holds = (r.data || []).filter((x) => !(x.plan && x.plan.guest));      // 로그인 없이 온 것은 채점 요청함에서 따로
+  if (r.error || !holds.length) return out;
   const prs = must(await T("tt_prints").select("id,code,title,shelf").in("id", [...new Set(holds.map((x) => x.print_id))]));
   for (const pr of prs.filter((p) => p.shelf === "library")) {
     try {
@@ -531,12 +533,81 @@ async function autoLibrary() {
   }
   const active = new Set(must(await T("tt_prints").select("id,shelf").in("id", prs.map((p) => p.id))).filter((p) => p.shelf === "active").map((p) => p.id));
   for (const h of holds) {
-    const ok = h.student_id && active.has(h.print_id) && ((h.plan && h.plan.name_ok === true) || LIB_HOLD.test(h.name_why || ""));
+    const ok = h.student_id && !(h.plan && h.plan.guest) && active.has(h.print_id) && ((h.plan && h.plan.name_ok === true) || LIB_HOLD.test(h.name_why || ""));
     if (!ok) continue;
     try { await rpc("tt_req_assign", { p_request: h.id, p_student: h.student_id }); log("app_request_assign", h.student_id, h.print_id, { request: h.id, auto: true }); out.assigned++; }
     catch (e) { console.warn("채점 요청 자동 넣기 실패", h.id, e); }
   }
   return out;
+}
+/**
+ * 채점 요청함 — 로그인 없이(서술형 대비) 온 요청(plan.guest). 학생 기록과 따로 두고, AI 없이 사진만 받아 둔다(Park 12-09).
+ * 압축 파일(사진 · 요청 · 정답과 채점 기준 · 안내 · 결과 양식)로 받아 Claude 에게 맡기고, 돌려받은 결과(JSON)를 붙여 넣으면 손님 화면에 뜬다.
+ */
+export async function requestsZip(ids) {
+  const want = (ids || []).map(Number).filter(Boolean);
+  if (!want.length) throw new Error("받을 요청을 골라 주세요");
+  const rows = must(await T("tt_grade_requests").select("id,print_id,code,status,plan,pages,name_typed,created_at,done_at").in("id", want));
+  const reqs = rows.filter((r) => r.plan && r.plan.guest);
+  if (!reqs.length) throw new Error("로그인 없이 온 요청만 받을 수 있어요");
+  const prs = must(await T("tt_prints").select("id,code,title,shelf,options").in("id", [...new Set(reqs.map((r) => r.print_id))]));
+  const enc = new TextEncoder(), files = [], keys = {};
+  let mockIdx = null;
+  try { mockIdx = await (await fetch(mockUrl("index.json"), { cache: "no-cache" })).json(); } catch { mockIdx = null; }
+  for (const pr of prs) {
+    let items = must(await T("tt_print_items").select("seq,label,answer,choice,points").eq("print_id", pr.id).order("seq"));
+    if (!items.length) items = (((pr.options || {}).library || {}).manifest || {}).items?.map((it, k) => ({ seq: k + 1, label: String(it.no ?? k + 1), answer: String(it.answer ?? ""), choice: !!it.choice, points: it.points ?? null })) || [];
+    let rubric = null;
+    const ex = (mockIdx?.exams || []).find((e) => normCode(e.code || "") === pr.code);
+    if (ex) { try { const j = await (await fetch(mockUrl(`${ex.id}/exam.json`), { cache: "no-cache" })).json(); rubric = (j.items || []).map((it) => ({ label: it.label, pts: it.pts, answer: it.answer, rubric: it.rubric, parts: it.parts })); } catch { rubric = null; } }
+    keys[pr.code] = { code: pr.code, title: pr.title, items: items.map((it) => ({ seq: it.seq, label: it.label || String(it.seq), answer: it.answer || "", choice: !!it.choice, points: it.points ?? null })), rubric };
+    files.push({ name: `정답과 채점 기준/${pr.code} ${pr.title.replace(/[\\/:*?"<>|]/g, " ").slice(0, 40)}.json`, data: enc.encode(JSON.stringify(keys[pr.code], null, 1)) });
+  }
+  const list = [];
+  for (const r of reqs) {
+    const pr = prs.find((p) => p.id === r.print_id) || {};
+    const dir = `요청 ${r.id} ${String(r.name_typed || "이름 없음").replace(/[\\/:*?"<>|]/g, " ").slice(0, 20)}`;
+    const shots = [];
+    for (const pg of (r.pages || []).slice().sort((a, b) => a.page - b.page)) {
+      try { const name = `${dir}/사진 ${String(pg.page).padStart(2, "0")}.jpg`; files.push({ name, data: await bytes(pg.path) }); shots.push(name.split("/").pop()); } catch { /* 지워진 사진 */ }
+    }
+    list.push({ id: r.id, code: r.code, title: pr.title || "", name_typed: r.name_typed || "", sent: r.done_at || r.created_at, folder: dir, photos: shots,
+      seqs: (r.plan && r.plan.seqs) || [], status: r.status });
+  }
+  const readme = [`# 채점 요청함 — 로그인 없이 보낸 서술형 대비 (${todayStr()})`, "",
+    `- 요청 ${list.length}건 — 「요청 <번호> <이름>」 폴더마다 학생이 찍어 보낸 사진(문제지 · 서답형 답안지, 순서 없음)`,
+    "- 요청.json — 요청 번호 · 시험 코드 · 학생이 입력한 이름(확인되지 않은 이름) · 사진 이름", "- 정답과 채점 기준/ — 시험마다 문항(seq · 번호) · 정답 · 채점 요소 · 부분 점수", "",
+    "## Claude 에게", "사진을 보고 문항마다 학생이 쓴 최종 답(서술형은 풀이의 결론)을 옮기고, 정답과 채점 기준으로 채점해 아래 꼴의 JSON 하나로 돌려주세요.",
+    "result: O 맞음 · X 틀림 · U 안 풂 · ? 애매(선생님 확인). score 는 받은 점수(부분 점수), why 는 깎인 까닭(학생에게 보임 — 정답을 드러내지 말 것).", "",
+    "```json", JSON.stringify([{ id: list[0].id, results: [{ seq: 1, label: "서답형 1", read: "학생이 쓴 답", result: "O", score: 4, why: "" }] }], null, 1), "```", "",
+    "이 JSON 을 강사도구 「채점 요청 › 채점 요청함 › 결과 넣기」에 붙여 넣으면 학생 화면 「최근에 보낸 것」에 뜹니다."].join("\n");
+  files.unshift({ name: "README.md", data: enc.encode(readme) }, { name: "요청.json", data: enc.encode(JSON.stringify({ kind: "ashrain.guest-requests", version: 1, made: nowIso(), requests: list }, null, 1)) },
+    { name: "결과 양식.json", data: enc.encode(JSON.stringify(list.map((x) => ({ id: x.id, results: keys[x.code]?.items.filter((it) => !x.seqs.length || x.seqs.includes(it.seq)).map((it) => ({ seq: it.seq, label: it.label, read: "", result: "", score: null, why: "" })) || [] })), null, 1)) });
+  return { blob: new Blob([zipStore(files)], { type: "application/zip" }), name: `채점요청함_${list.length}건_${todayStr()}.zip` };
+}
+const RES_OK = ["O", "X", "U", "?"];
+/** 결과 넣기 — [{ id, results: [{ seq, label, read, result, score, why }] }] → 그 요청을 「채점함」으로(손님 화면에 뜸) */
+export async function requestsResults(text) {
+  let data;
+  try { data = JSON.parse(String(text || "").replace(/^\s*```(?:json)?|```\s*$/g, "")); } catch { throw new Error("JSON 을 읽지 못했어요 — Claude 가 준 결과를 그대로 붙여 넣어 주세요"); }
+  if (!Array.isArray(data)) data = data && Array.isArray(data.requests) ? data.requests : [data];
+  let n = 0;
+  const bad = [];
+  for (const x of data) {
+    const id = Number(x && x.id);
+    const rs = Array.isArray(x && x.results) ? x.results : null;
+    if (!id || !rs || !rs.length) { bad.push(String(x && x.id)); continue; }
+    const r = (await T("tt_grade_requests").select("id,plan,status").eq("id", id).maybeSingle()).data;
+    if (!r || !(r.plan && r.plan.guest)) { bad.push(String(id)); continue; }
+    const results = rs.map((y, k) => ({ seq: Number(y.seq) || k + 1, label: String(y.label ?? y.seq ?? k + 1), read: String(y.read ?? "").slice(0, 200),
+      result: RES_OK.includes(String(y.result || "").toUpperCase()) ? String(y.result).toUpperCase() : "?", why: String(y.why ?? "").slice(0, 200),
+      ...(y.score != null && isFinite(Number(y.score)) ? { score: Number(y.score) } : {}) }));
+    const c = (k) => results.filter((y) => y.result === k).length;
+    must(await T("tt_grade_requests").update({ results, status: "done", n_items: results.length, n_ok: c("O"), n_check: c("?"), done_at: nowIso(), updated_at: nowIso(), seen_at: nowIso() }).eq("id", id));
+    log("app_request_guest_result", null, null, { request: id, n: results.length });
+    n++;
+  }
+  return { n, bad };
 }
 /** 탭 뱃지 — 아직 안 본 채점 요청 수(표가 없으면 0) */
 export async function requestsUnseen() {
@@ -1864,6 +1935,7 @@ export async function api(path, body) {
     if (r.error) throw new Error(noReqSql(r.error) ? REQ_SQL : r.error.message);
     return { ok: true };
   }
+  if (p === "requests/guest/results" && post) return requestsResults(body.text);                         // 채점 요청함 — 결과 넣기
   if (p === "requests/seen" && post) {
     const r = await T("tt_grade_requests").update({ seen_at: nowIso() }).in("status", ["done", "hold"]).is("seen_at", null);
     if (r.error) throw new Error(noReqSql(r.error) ? REQ_SQL : r.error.message);

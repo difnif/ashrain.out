@@ -3,6 +3,7 @@
 // 베타(2026-09): 학생앱을 먼저 공개한다. 강사·학부모 앱은 막지 않되 "미리보기"로만 안내.
 import { navigatePath } from "../shared/roles";
 import { BETA } from "../lib/beta";
+import { guestEssayOpen, guestRoute, GUEST_UNTIL_KO } from "../lib/guest";
 
 const OTHERS = [
   { label: "강사 (시록고)", desc: "학생을 살피고 지도해요 · 미리보기", path: "/seirocco" },
@@ -10,6 +11,8 @@ const OTHERS = [
 ];
 
 export default function Gate() {
+  // 「ashrainout.com/#/guest」처럼 받은 주소도 학생앱의 그 화면으로
+  if (guestRoute(location.hash)) { location.replace("/walking" + location.hash); return null; }
   return (
     <div className="ap-shell">
       <div className="ap-wrap" style={{ maxWidth: 440, paddingTop: 64, textAlign: "center" }}>
@@ -29,6 +32,14 @@ export default function Gate() {
           <div style={{ marginTop: 10, fontSize: 13, fontWeight: 800, color: "var(--ac)" }}>시작 →</div>
         </button>
 
+        {guestEssayOpen() && (
+          <button className="ap-card ge-gate" onClick={() => { location.href = "/walking#/guest"; }}
+            style={{ cursor: "pointer", display: "block", width: "100%", textAlign: "left", fontFamily: "inherit", marginTop: 10,
+              color: "var(--ink)", borderStyle: "dashed", borderColor: "var(--ac)", padding: "14px 18px" }}>
+            <div style={{ fontSize: 15.5, fontWeight: 800, color: "var(--ac)" }}>✍️ 서술형 대비 — 로그인 없이</div>
+            <div style={{ fontSize: 12.5, color: "var(--mut)", marginTop: 4 }}>시험지 · 해설지 · 해설 영상 · 채점 요청 · {GUEST_UNTIL_KO}까지</div>
+          </button>
+        )}
         <p style={{ color: "var(--mut)", fontSize: 12, margin: "22px 0 8px" }}>다른 앱 미리보기</p>
         <div style={{ display: "grid", gap: 8, textAlign: "left" }}>
           {OTHERS.map((r) => (

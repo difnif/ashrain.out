@@ -134,9 +134,9 @@ async function student(browser, port, theme) {
   await page.screenshot({ path: path.join(SHOTS, `gr-0-pick-${theme}.png`) });
   await page.locator(".ag-pick button").first().click();
   await page.locator(".ag-add .main").waitFor();
-  ok((await page.locator(".ag-pg").count()) === 0 && (await page.locator(".sv-card").first().textContent()).includes("1차 · 4문항"), `[${theme}] 시작 — 쪽 칸 없이 · 1차 4문항`);
+  ok((await page.locator(".ag-pg").count()) === 0 && (await page.locator(".sv-card").first().textContent()).includes("4문항"), `[${theme}] 시작 — 쪽 칸 없이 · 4문항`);
   ok(sent.find((x) => x.op === "start" && x.print_id === 13 && x.name === "김지민"), `[${theme}] 고른 프린트 · 이름으로 시작`);
-  ok(await page.locator("button", { hasText: "확인 — 채점받기" }).isDisabled(), `[${theme}] 사진 없으면 확인 꺼짐`);
+  ok(await page.locator("button", { hasText: "채점받기" }).isDisabled(), `[${theme}] 사진 없으면 확인 꺼짐`);
   // 앨범 · 파일 여러 장 — 사진 한 장 + PDF 두 쪽
   await page.locator(".ag-add input[multiple]").setInputFiles([PHOTO, PDF]);
   await page.locator(".ag-pg").nth(2).waitFor({ timeout: 30000 });
@@ -146,8 +146,8 @@ async function student(browser, port, theme) {
   ok(dims.length === 3 && dims[1][1] > 1500, `[${theme}] PDF 두 쪽도 한 장씩 (${dims.slice(1).map((d) => d.join("×")).join(" · ")})`);
   const ink = await page.locator(".ag-pg img").first().evaluate((im) => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext("2d"); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let white = 0, red = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { n++; if (d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235) white++; if (d[i] - Math.max(d[i + 1], d[i + 2]) > 60) red++; } return { white: white / n, red }; });
   ok(ink.white > 0.75 && ink.red > 0, `[${theme}] 바탕은 하얗게(${Math.round(ink.white * 100)}%) · 빨간 줄은 아직 남음`);
-  ok((await page.locator(".ag-who.ok").textContent()).includes("종이에 적은 이름 「김지민」"), `[${theme}] 이름 칸 사진을 올리면 이름 대조 ✓`);
-  ok((await page.locator(".ag-cov").textContent()).includes("4문항을 다 찾았어요"), `[${theme}] 찾은 문항 수`);
+  ok((await page.locator(".ag-who").count()) === 0, `[${theme}] 이름이 맞으면 따로 안내 없음(간소화)`);
+  ok((await page.locator(".ag-cov").textContent()).includes("4문항 다 찾았어요"), `[${theme}] 찾은 문항 수`);
   let pg = sent.filter((x) => x.op === "page");
   ok(pg.length === 3 && pg.map((x) => x.shot).sort().join() === "1,2,3" && pg.every((x) => x.jpeg && x.len > 1000 && x.len < 4_000_000), `[${theme}] 사진마다 번호 · JPEG base64 · 4 MB 아래 (${pg.map((x) => Math.round(x.len / 1024) + " KB").join(" · ")})`);
   await page.screenshot({ path: path.join(SHOTS, `gr-1-shots-${theme}.png`), fullPage: true });
@@ -175,11 +175,11 @@ async function student(browser, port, theme) {
   const sd = await page.locator(".ag-pg img").nth(2).evaluate((im) => [im.naturalWidth, im.naturalHeight]);
   ok(Math.abs(sd[1] / sd[0] - Math.SQRT2) < 0.02, `[${theme}] 스캔한 장도 펴서 A4 비율 ${sd.join("×")}`);
   ok(sent.filter((x) => x.op === "page").map((x) => x.shot).includes(3), `[${theme}] 지운 번호(3)를 다시 씀 — 30장 안`);
-  await page.locator("button", { hasText: "확인 — 채점받기" }).click();
+  await page.locator("button", { hasText: "채점받기" }).click();
   await page.locator(".ag-row").nth(3).waitFor();
   const tags = await page.locator(".ag-tag").allTextContents();
   ok(tags.join(",") === "맞음,틀림,안 풂,선생님 확인", `[${theme}] 결과 — ${tags.join(" · ")}`);
-  ok((await page.locator(".ag-who.ok").textContent()).includes("채점 결과가 전해졌어요"), `[${theme}] 선생님께 넘어감(강사도구 말 없이)`);
+  ok((await page.locator(".ag-who.ok").textContent()).includes("선생님께 보냈어요"), `[${theme}] 선생님께 보냄(강사도구 말 없이)`);
   ok((await page.locator(".ag-row").nth(3).textContent()).includes("단위가 빠졌어요"), `[${theme}] 선생님 확인 문항은 까닭`);
   ok(!/12cm|정답 cm/.test(await page.locator(".sv-wrap").textContent()), `[${theme}] 정답 · 정답 단위는 보여 주지 않음`);
   await page.screenshot({ path: path.join(SHOTS, `gr-2-result-${theme}.png`), fullPage: true });
@@ -198,6 +198,7 @@ async function teacher(browser, port, theme) {
   const REQS = [
     { id: 9, student_id: 5, print_id: 10, code: "X3K56Q", status: "done", plan: { kind: "solve", round: 1 }, results: RESULTS, grading_id: 77, round: 1, n_items: 4, n_ok: 1, n_check: 1, error: "", seen_at: null, created_at: "2026-12-09T09:00:00Z", done_at: "2026-12-09T09:01:00Z", pages: [{ page: 1, path: "X3K56Q/req/9/p01.jpg" }, { page: 2, path: "X3K56Q/req/9/p02.jpg" }] },
     { id: 7, student_id: null, print_id: 10, code: "X3K56Q", status: "hold", plan: { kind: "solve", round: 1 }, results: RESULTS, grading_id: null, round: null, n_items: 4, n_ok: 1, n_check: 1, error: "", seen_at: null, created_at: "2026-12-09T08:00:00Z", done_at: "2026-12-09T08:01:00Z", pages: [{ page: 1, path: "X3K56Q/req/7/p01.jpg" }], name_typed: "김지민", name_written: "이가원", name_why: "종이에 적힌 이름이 「이가원」로 읽혀요 — 입력한 이름과 달라요", title_typed: "" },
+    { id: 4, student_id: null, print_id: 10, code: "X3K56Q", status: "hold", plan: { kind: "solve", round: 1, seqs: [1, 2], guest: "f".repeat(32) }, results: [], grading_id: null, round: null, n_items: 2, n_ok: 0, n_check: 0, error: "", seen_at: "2026-12-09T09:00:00Z", created_at: "2026-12-09T07:00:00Z", done_at: "2026-12-09T07:01:00Z", pages: [{ page: 1, path: "X3K56Q/req/4/p01.jpg" }, { page: 2, path: "X3K56Q/req/4/p02.jpg" }], name_typed: "손님이름", name_written: "", name_why: "로그인 없이 보낸 요청 — 채점 요청함에서 선생님이 채점", title_typed: "" },
     { id: 8, student_id: 5, print_id: 10, code: "X3K56Q", status: "failed", plan: { kind: "solve", round: 1 }, results: [], grading_id: null, round: null, n_items: 4, n_ok: 0, n_check: 0, error: "강사도구에 적지 못했어요", seen_at: null, created_at: "2026-12-08T09:00:00Z", done_at: null, pages: [] },
   ];
   await ctx.route("https://placeholder.supabase.co/**", (route) => {
@@ -206,6 +207,7 @@ async function teacher(browser, port, theme) {
     if (u.pathname.startsWith("/auth/v1/user")) return json(user);
     if (u.pathname.startsWith("/auth/v1/token")) return json(SESSION);
     if (u.pathname.startsWith("/auth/v1/")) return json({});
+    if (u.pathname.startsWith("/storage/v1/object/teacher-tool/")) return route.fulfill({ status: 200, contentType: "image/jpeg", body: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
     if (u.pathname.startsWith("/storage/v1/")) return json([]);
     if (u.pathname.startsWith("/rest/v1/rpc/")) {
       const fn = u.pathname.split("/").pop();
@@ -216,14 +218,14 @@ async function teacher(browser, port, theme) {
     if (u.pathname.startsWith("/rest/v1/")) {
       const table = u.pathname.replace("/rest/v1/", "").split("/")[0], obj = accept.includes("pgrst.object");
       const prof = { id: user.id, role: "teacher", member_code: "TCHR22", trial_expires_at: null, merged_into: null, phone_verified: true, is_minor: false, birth_date: "1985-03-01", settings: {} };
-      if (req.method() === "PATCH") { writes.push({ table, q: u.search }); return json(obj ? {} : []); }
+      if (req.method() === "PATCH") { writes.push({ table, q: u.search, body: req.postData() }); return json(obj ? {} : []); }
       if (req.method() === "HEAD") {
         const n = table === "tt_grade_requests" ? REQS.filter((r) => ["done", "hold"].includes(r.status) && !r.seen_at).length : 0;
         return route.fulfill({ status: 200, headers: { "content-range": `*/${n}`, "access-control-expose-headers": "content-range" }, body: "" });
       }
       if (table === "profiles") return json(obj ? prof : [prof]);
       if (table === "memberships") return json([{ role: "instructor", academy_code: "SMK", rank: null, status: "active" }]);
-      if (table === "tt_grade_requests") return json(REQS);
+      if (table === "tt_grade_requests") { const m = /id=eq\.(\d+)/.exec(u.search); const rows = m ? REQS.filter((r) => r.id === Number(m[1])) : /id=in\./.test(u.search) ? REQS.filter((r) => decodeURIComponent(u.search).match(/id=in\.\(([^)]*)\)/)[1].split(",").map(Number).includes(r.id)) : REQS; return json(obj ? rows[0] || null : rows); }
       if (table === "tt_students") { const st = [{ id: 5, owner: user.id, name: "김지민", grade: "중2", memo: "", active: true }, { id: 6, owner: user.id, name: "이가원", grade: "중2", memo: "", active: true }]; return json(obj ? st[0] : st); }
       if (table === "tt_prints") return json([{ id: 10, code: "X3K56Q", title: "분수 프린트" }]);
       return json(obj ? null : [], { "content-range": "0-0/0" });
@@ -236,7 +238,7 @@ async function teacher(browser, port, theme) {
   await page.locator(".card[data-req]").first().waitFor({ timeout: 30000 });
   ok((await page.locator(".card[data-req]").count()) === 3, `[${theme}] 채점 요청 세 줄(넣은 것 · 보류 · 못 적은 것)`);
   ok((await page.locator(".card.req-new").count()) === 2, `[${theme}] 안 본 요청은 강조`);
-  ok((await page.locator(".card[data-req='7']").textContent()).includes("종이 1쪽 「이가원」"), `[${theme}] 보류 — 입력 · 종이 이름`);
+  ok((await page.locator(".card[data-req='7']").textContent()).includes("종이 「이가원」"), `[${theme}] 보류 — 입력 · 종이 이름`);
   ok((await page.locator("[data-stu='7']").inputValue()) === "6", `[${theme}] 보류 — 종이에 적힌 이름의 학생을 먼저 골라 둠`);
   const a = page.locator(".card[data-req='9'] a", { hasText: "확인할 1문항 매기기" });
   ok((await a.getAttribute("href")) === "#/tt/grade/X3K56Q/5", `[${theme}] 「확인할 1문항 매기기」 → 그 학생 채점 화면`);
@@ -244,6 +246,19 @@ async function teacher(browser, port, theme) {
   ok((await page.locator(".card[data-req='8']").textContent()).includes("못 적음"), `[${theme}] 못 적은 요청 표시`);
   await page.waitForFunction(() => /채점 요청 2/.test(document.querySelector("#tt-reqTab")?.textContent || ""), null, { timeout: 5000 }).then(() => ok(true, `[${theme}] 탭 뱃지 「채점 요청 2」`), () => ok(false, `[${theme}] 탭 뱃지`));
   await page.screenshot({ path: path.join(SHOTS, `gr-3-tt-requests-${theme}.png`), fullPage: true });
+  // 채점 요청함 — 로그인 없이 온 것은 따로 · 압축 파일로 받기 · 결과 넣기
+  ok((await page.locator("[data-greq='4']").count()) === 1 && (await page.locator(".card[data-req='4']").count()) === 0, `[${theme}] 로그인 없이 온 요청은 채점 요청함에 따로`);
+  ok((await page.locator("[data-greq='4']").textContent()).includes("확인 안 된 이름"), `[${theme}] 손님 이름은 「확인 안 된 이름」`);
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }), page.locator("#gZip").click()]);
+  const zp = path.join(SHOTS, `gr-guest-${theme}.zip`); await dl.saveAs(zp);
+  const ls = execFileSync("python3", ["-c", `import zipfile,sys;print("\\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))`, zp]).toString();
+  ok(/README\.md/.test(ls) && /요청\.json/.test(ls) && /결과 양식\.json/.test(ls) && /요청 4 손님이름\/사진 01\.jpg/.test(ls) && /사진 02\.jpg/.test(ls), `[${theme}] 압축 파일 — 안내 · 요청 · 결과 양식 · 사진 (${dl.suggestedFilename()})`);
+  await page.locator("#gPaste").click();
+  await page.locator("#gPasteText").fill('```json\n[{"id": 4, "results": [{"seq": 1, "label": "1", "read": "3", "result": "O", "score": 4, "why": ""}, {"seq": 2, "label": "2", "read": "", "result": "U", "why": ""}]}]\n```');
+  await page.locator("#gPasteGo").click();
+  await page.waitForTimeout(600);
+  const gw = writes.find((w) => w.table === "tt_grade_requests" && /id=eq\.4/.test(w.q || ""));
+  ok(gw && /"status":"done"/.test(gw.body || "") && /"n_ok":1/.test(gw.body || ""), `[${theme}] 결과 넣기 → 그 요청이 「채점함」으로(손님 화면에 뜸)`);
   await page.locator("[data-assign='7']").click();
   await page.waitForTimeout(500);
   const asg = writes.find((w) => w.fn === "tt_req_assign");
@@ -312,10 +327,71 @@ async function teacherAutoLib(browser, port, theme) {
   await ctx.close();
 }
 
+// 로그인 없이 서술형 대비(12월 16일까지) — 로그인 화면 단추 → 목록(서술형 판만) → 다른 판 시험은 로그인 안내 → 채점 요청은 손님 표로(로그인 표 없이)
+async function guestEssay(browser, port, theme) {
+  const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, hasTouch: true });
+  const page = await ctx.newPage();
+  const errs = [], sent = [];
+  page.on("pageerror", (e) => errs.push(String(e)));
+  const INDEX = { v: 1, schools: [{ id: "munjeong", name: "문정중학교", short: "문정중" }], exams: [
+    { id: "munjeong-2026-2f-w01", school: "munjeong", ed: "서술형", grade: "중2", year: 2026, term: "2학기 기말", no: 1, title: "서술형 연습 50", sub: "풀이 과정까지", code: "GN6-RFH", n: { mc: 0, sa: 50 } },
+    { id: "munjeong-2026-2f-f01", school: "munjeong", ed: "융합", grade: "중2", year: 2026, term: "2학기 기말", no: 1, title: "실전 모의고사 1회", code: "D94-HS6", n: { mc: 15, sa: 5 } }] };
+  await ctx.route("https://ueohwmjtfmvqunjgfrhx.supabase.co/storage/v1/object/public/mock-exams/**", (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname.endsWith("/index.json")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(INDEX) });
+    if (u.pathname.endsWith("munjeong-2026-2f-f01/exam.json")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...INDEX.exams[1], docs: [], items: [] }) });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await ctx.route("https://placeholder.supabase.co/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await ctx.route("**/api/photo", async (route) => {
+    const rq = route.request(), b = JSON.parse(rq.postData() || "{}");
+    sent.push({ op: b.op, guest: b.guest, auth: rq.headers()["authorization"] || "" });
+    const json = (o) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(o) });
+    if (b.op === "mine") return json({ ready: true, requests: [] });
+    if (b.op === "start") return json({ id: 3, code: "GN6RFH", title: "서술형 연습 50", name: b.name, name_found: false, plan: { kind: "solve", round: 1, pages: [1], n: 50, labels: [], known: true, max: 30 } });
+    if (b.op === "page") return json({ shot: b.shot, queued: true, shots: 1 });
+    if (b.op === "finish") return json({ id: 3, code: "GN6RFH", status: "queued", results: [], queued: true });
+    return json({});
+  });
+  await ctx.route("https://cdn.jsdelivr.net/**", (route) => route.fulfill({ status: 200, contentType: "text/css", body: "" }));
+  await ctx.addInitScript((th) => localStorage.setItem("ashrain-theme", th), theme);
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.locator(".ge-gate").waitFor({ timeout: 20000 });
+  ok((await page.locator(".ge-gate").textContent()).includes("로그인 없이"), `[${theme}] 첫 화면(역할 고르기)에 「서술형 대비 — 로그인 없이」`);
+  await page.goto(`http://127.0.0.1:${port}/walking#/`);
+  await page.locator(".ar-guest").waitFor({ timeout: 20000 }).catch(async (e) => { await page.screenshot({ path: path.join(SHOTS, `gr-4-guest-fail-${theme}.png`) }); console.log("errs", errs, await page.locator("body").innerHTML().then((h) => h.slice(0, 600))); throw e; });
+  ok((await page.locator(".ar-guest").textContent()).includes("12월 16일"), `[${theme}] 로그인 화면에 「서술형 대비 — 로그인 없이」`);
+  await page.locator(".ar-guest").click();
+  await page.locator(".ge-ex").first().waitFor();
+  ok((await page.locator(".ge-ex").count()) === 1 && (await page.locator(".ge-ex").textContent()).includes("서술형 연습 50"), `[${theme}] 목록엔 서술형 판만`);
+  await page.screenshot({ path: path.join(SHOTS, `gr-4-guest-${theme}.png`) });
+  await page.goto(`http://127.0.0.1:${port}/#/mock/munjeong-2026-2f-f01`);      // 관문(/) 주소로 받아도 학생앱으로
+  await page.locator(".sv-empty").waitFor();
+  ok((await page.locator(".sv-empty").textContent()).includes("로그인해야"), `[${theme}] 다른 판 시험은 로그인 안내`);
+  await page.goto(`http://127.0.0.1:${port}/walking#/solve/photo/ask/GN6RFH`);
+  const nameIn = page.locator(".ag-f input").nth(0);
+  await nameIn.waitFor();
+  await nameIn.fill("김지민");
+  await page.locator(".ag-f button[type=submit]").click();
+  await page.locator(".ag-add .main").waitFor();
+  const st = sent.find((x) => x.op === "start");
+  ok(st && /^[a-f0-9]{32}$/.test(st.guest) && !st.auth, `[${theme}] 채점 요청 — 로그인 표 없이 손님 표로`);
+  ok(!/강사도구|보관함/.test(await page.locator("body").textContent()), `[${theme}] 손님 화면에도 강사도구 말 없음`);
+  await page.locator(".ag-add input[multiple]").setInputFiles([PHOTO]);
+  await page.locator(".ag-pg.ok").first().waitFor({ timeout: 30000 });
+  ok((await page.locator(".ag-pg").first().textContent()).includes("올렸어요") && !(await page.locator(".ag-cov").count()), `[${theme}] 손님 — 사진만 올림(읽기 · 채점은 선생님이)`);
+  await page.screenshot({ path: path.join(SHOTS, `gr-5-guest-ask-${theme}.png`) });
+  await page.locator("button", { hasText: "채점받기" }).click();
+  await page.locator("text=선생님께 보냈어요").waitFor();
+  ok((await page.locator(".sv-card").first().textContent()).includes("최근에 보낸 것"), `[${theme}] 손님 — 「보냈어요 · 채점되면 최근에 보낸 것에서」`);
+  ok(errs.length === 0, `[${theme}] 손님 화면 오류 없음 ${errs.join(" | ")}`);
+  await ctx.close();
+}
+
 const { srv, port } = await serve();
 const browser = await chromium.launch({ headless: true, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${Y4M}`] });
 try {
-  for (const th of ["light", "dark"]) { await student(browser, port, th); await teacher(browser, port, th); await teacherAutoLib(browser, port, th); }
+  for (const th of ["light", "dark"]) { await student(browser, port, th); await teacher(browser, port, th); await teacherAutoLib(browser, port, th); await guestEssay(browser, port, th); }
 } catch (e) {
   fail++; console.log("FAIL -", e.stack || e);
 } finally {
