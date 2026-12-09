@@ -26,6 +26,7 @@ import { loadProfile } from "../lib/recommendLoad";
 import { readHist, histDone, lastSeen } from "../lib/avHistory";
 import { unitLabel } from "../lib/units";
 import { useWellPick } from "../components/WellPick";
+import PrintFind from "../components/PrintFind";
 import { loadMockIndex } from "../lib/mockexams";
 import { loadSpecialIndex, readProgress as readSpecialProgress, countLoose } from "../lib/special";
 const AvPrintSheet = lazy(() => import("../components/AvPrintSheet"));
@@ -112,6 +113,7 @@ const CSS = `
 .st-avic { flex: none; width: 44px; height: 44px; border-radius: 13px; background: var(--surface2); display: flex; align-items: center;
   justify-content: center; font-size: 24px; }
 .st-item .nm small.wrap { white-space: normal; line-height: 1.5; }
+.st-pfind { margin: 0 0 12px; }
 .st-codebox { display:flex; gap:8px; margin:0 0 6px; }
 .st-codebox input { flex:1; min-width:0; font-size:17px; font-weight:800; letter-spacing:2px; text-transform:uppercase; padding:10px 12px; border-radius:12px; border:1.5px solid var(--border); background:var(--surface); color:var(--text); }
 .st-codebox button { padding:0 16px; border-radius:12px; border:none; background:var(--accent); color:#fff; font-weight:800; }
@@ -691,7 +693,7 @@ function WeekList({ gk, wp, profile }) {
 // 「학교별 모의고사」 탭(2026-11-27) — 학교 → 판 → 회차 칸 → 해설 영상(시청각 해설과 같은 해설 액자 — 문제 → 방침 → 풀이 줄 1 · 2 · 3단 → 답, pages/mock/MockAv.jsx · MockLesson.jsx)
 const MOCK_AV = { id: "mock", title: "학교별 모의고사", icon: "🏫", sub: "우리 학교 시험지 그대로 — 문항마다 문제 → 풀이를 교실 모니터처럼 넘겨 봐요" };
 
-function AvSub({ path }) {
+function AvSub({ path, theme }) {
   const catId = path[0] || "";
   const cat = AV_CATS.find((c) => c.id === catId);
   const [mockN, setMockN] = useState(null);
@@ -716,6 +718,7 @@ function AvSub({ path }) {
     return (
       <>
         <p className="st-cdesc">교실 모니터에서 돌던 애니메이션 · 실험 · 해설을 내 화면으로 — 가로로 돌려 크게 보세요. 화면을 건드리면 조작 막대가 떠요.</p>
+        <div className="st-pfind"><PrintFind theme={theme} placeholder="🔎 받은 프린트 코드로 해설 찾기 (예: X3K-56Q)" /></div>
         <div className="st-list">
           {AV_CATS.map((c) => (
             <button key={c.id} className="st-folder" onClick={() => (location.hash = `#/study/av/${c.id}`)}>
@@ -762,7 +765,7 @@ export default function Study({ sub = "", theme = "light" }) {
     <div className={`st-root st-${theme}`}>
       <style>{CSS}</style>
       <div className="st-wrap">
-        {s === "practice" ? <PracticeSub /> : s === "exam" ? <ExamSub path={segs.slice(1)} /> : s === "sets" ? <SetsSub path={segs.slice(1)} /> : s === "av" ? <AvSub path={segs.slice(1)} /> : <ConceptSub />}
+        {s === "practice" ? <PracticeSub /> : s === "exam" ? <ExamSub path={segs.slice(1)} /> : s === "sets" ? <SetsSub path={segs.slice(1)} /> : s === "av" ? <AvSub path={segs.slice(1)} theme={theme} /> : <ConceptSub />}
       </div>
     </div>
   );
