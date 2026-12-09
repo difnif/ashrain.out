@@ -7,6 +7,7 @@
 // 프린트 코드(RULE-프린트코드-v1): 모든 문서 첫 쪽 머리 오른쪽에 「코드 XXX-XXX」, 둘째 쪽부터는 쪽 머리(@page 오른쪽 위).
 //   문제지 PDF 에는 등록 정보 ashrain-print.json 을 붙인다(avManifest — 붙이는 일은 scripts/av-files.mjs).
 // 문구는 @ashrain.out 만 쓴다(쪽 아래 가운데).
+// 주차별 기초 다지기 회차(20문항 · 단계마다 4문항)의 문제지는 단계마다 새 쪽이 아니라 이어서 — 한 쪽 6문항(두 단 × 세 줄), 6 · 6 · 4 · 4 네 쪽(2026-12-09).
 import { parseMath } from "../draw.jsx";
 import { layoutCard } from "../../../lib/omr/grid.js";
 import { unitLabel } from "../../../lib/units.js";
@@ -43,8 +44,37 @@ function toksHtml(toks) {
 export const mathHtml = (s) => toksHtml(parseMath(String(s ?? "")));
 
 /* ══════════ 쪽 나누기 — 문제지는 단계마다 새 쪽, 한 쪽에 pp 문항(두 줄) ══════════ */
-/** [{ st, items:[…], first }] — 단계의 첫 쪽이면 first */
+/** 주차별 기초 다지기 회차(w-…)는 단계마다 4문항뿐 — 단계마다 새 쪽이면 쪽 윗부분에만 4문항이 몰린다. 그래서 회차는 이어서 싣는다(flowPages). */
+export const isFlow = (set) => set.flow ?? /^w-/.test(String(set.id || ""));
+export const FLOW_PP = 6;   // 이어서 실을 때 한 쪽 문항 수(두 단 × 세 줄 — 강사도구 기본 양식처럼 문항마다 풀이 칸이 넉넉하게)
+/** 이어서 실을 때 쪽마다 문항 수 — 6문항씩, 끝 쪽에 한두 문항만 남지 않게 뒤쪽 쪽들에서 두 문항씩 덜어 고르게(20문항 → 6 · 6 · 4 · 4). 쪽 수는 그대로 */
+export function flowSizes(n, per = FLOW_PP) {
+  const k = Math.ceil(n / per), sizes = Array(k).fill(per);
+  let d = k * per - n;
+  for (let i = k - 1; d >= 2 && k > 1; i = i > 0 ? i - 1 : k - 1) { if (sizes[i] > 2) { sizes[i] -= 2; d -= 2; } else break; }
+  if (d > 0) sizes[k - 1] -= d;
+  return sizes.filter((x) => x > 0);
+}
+/** 이어서 싣는 쪽 — [{ segs:[{ st, items, first }], items, st, first, flow:true }] (segs: 그 쪽에 든 단계 토막 — first 면 그 단계의 처음) */
+function flowPages(set) {
+  const list = [1, 2, 3, 4, 5].flatMap((st) => set.items.filter((it) => it.st === st));
+  const pages = [], seen = new Set();
+  let at = 0;
+  for (const size of flowSizes(list.length)) {
+    const items = list.slice(at, at + size), segs = [];
+    at += size;
+    for (const it of items) {
+      const last = segs[segs.length - 1];
+      if (last && last.st === it.st) last.items.push(it);
+      else { segs.push({ st: it.st, items: [it], first: !seen.has(it.st) }); seen.add(it.st); }
+    }
+    pages.push({ flow: true, segs, items, st: segs[0].st, first: segs[0].first });
+  }
+  return pages;
+}
+/** [{ st, items:[…], first }] — 단계의 첫 쪽이면 first. 회차(isFlow)는 이어서 — 쪽에 segs 가 더 붙는다 */
 export function problemPages(set) {
+  if (isFlow(set)) return flowPages(set);
   const pp = Math.max(2, set.pp || 10);
   const pages = [];
   for (let st = 1; st <= 5; st++) {
@@ -137,18 +167,38 @@ const P_CSS = `.pg{height:${PAGE_H}mm;display:flex;flex-direction:column;break-a
 .qf{margin:1mm auto 0;width:34mm}
 .qf svg{width:100%;height:auto}
 .ab{margin-top:auto;align-self:flex-end;font-size:8.4pt;color:#444;border:.25mm solid #777;border-radius:1.4mm;padding:.5mm 2mm;min-width:32mm}
+.pg.fl .grid{flex-basis:0}
+.pg.fl .grid+.stg{margin-top:2.4mm}
+.pg.fl .q{padding:2.4mm .6mm 2mm}
+.pg.fl .qt{font-size:10.5pt}
+.pg.fl .qf{width:52mm}
+.pg.fl .qf svg{max-height:40mm}
 `;
 export function problemsHtml(meta, set, figOf) {
   const pages = problemPages(set);
   const rows = Math.ceil(Math.max(2, set.pp || 10) / 2);
+  const cell = (it) => {
+    const fig = it.qf && figOf ? figOf(it, "q") : "";
+    return `<div class="q"><div class="qt"><span class="no">${it.no}.</span>${mathHtml(it.q)}</div>`
+      + (fig ? `<div class="qf">${fig}</div>` : "") + `<div class="ab">답</div></div>`;
+  };
+  const grid = (items, r, grow) => `<div class="grid" style="${grow ? `flex:${grow} 1 0;` : ""}grid-template-rows:repeat(${r},minmax(0,1fr))">${items.map(cell).join("")}</div>`;
+  // 회차(이어서 싣기): 단계 도움말이 다섯 단계 모두 같으면 첫 머리에만 적는다 · 쪽은 단계 토막마다 「머리 + 그 줄 수만큼의 칸」 — 줄 높이가 쪽 안에서 같다
+  const tips = [1, 2, 3, 4, 5].map((st) => set.tips?.[st] || "").filter(Boolean);
+  const oneTip = tips.length > 1 && new Set(tips).size === 1;
+  let tipDone = false;
   const body = pages.map((p, i) => {
-    const cells = p.items.map((it) => {
-      const fig = it.qf && figOf ? figOf(it, "q") : "";
-      return `<div class="q"><div class="qt"><span class="no">${it.no}.</span>${mathHtml(it.q)}</div>`
-        + (fig ? `<div class="qf">${fig}</div>` : "") + `<div class="ab">답</div></div>`;
+    const hd = i === 0 ? header(meta, "문제지", set, true) : "";
+    if (!p.flow) return `<section class="pg">${hd}${stageHead(meta, set, p.st, !p.first)}${grid(p.items, rows)}</section>`;
+    // 한 줄에 두 문항 — 토막이 홀수로 끝나면 그 줄의 남은 칸은 비운다(다음 단계는 머리와 함께 새 줄에서)
+    const segs = p.segs.map((g) => {
+      const noTip = oneTip && tipDone;
+      if (g.first) tipDone = true;
+      const h = noTip && g.first ? `<div class="stg"><span class="sn">${g.st}단계 · ${esc(meta.stages[g.st] || "")}</span></div>` : stageHead(meta, set, g.st, !g.first);
+      const r = Math.ceil(g.items.length / 2);
+      return h + grid(g.items, r, r);
     }).join("");
-    return `<section class="pg">${i === 0 ? header(meta, "문제지", set, true) : ""}${stageHead(meta, set, p.st, !p.first)}`
-      + `<div class="grid" style="grid-template-rows:repeat(${rows},minmax(0,1fr))">${cells}</div></section>`;
+    return `<section class="pg fl">${hd}${segs}</section>`;
   }).join("");
   return head(`${meta.short} 문제지`, css(meta.code) + P_CSS) + `<body><div class="av av-p">${body}</div></body></html>`;
 }
