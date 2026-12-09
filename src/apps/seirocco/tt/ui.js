@@ -2843,7 +2843,8 @@ async function viewRequests() {
     const names = `<span class="sub small">입력 「${esc(x.typed)}」 · 종이 1쪽 「${esc(x.written || "못 읽음")}」</span>`;
     const pick = hold ? `<div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><span class="small warn-t">⏸ 보류 — ${esc(x.why || x.error || "학생을 확인해 주세요")}</span>
         <select class="tin" data-stu="${x.id}" style="min-width:0">${(() => { const e = exact(x); return `<option value="">학생 고르기…</option>` + d.students.map((s) => `<option value="${s.id}"${e && e.id === s.id ? " selected" : ""}>${esc(s.name)}${s.active ? "" : " (쉬는 중)"}</option>`).join(""); })()}</select>
-        <button class="btn small" data-assign="${x.id}">이 학생으로 넣기</button><button class="btn small ghost" data-drop="${x.id}">버리기</button></div>` : "";
+        <button class="btn small" data-assign="${x.id}">이 학생으로 넣기</button><button class="btn small ghost" data-drop="${x.id}">버리기</button>
+        ${/등록하지 않은/.test(x.why) ? `<a class="btn small ghost" href="#/tt/register/lib/${x.code}" title="보관함에서 이 프린트를 등록한 뒤 「이 학생으로 넣기」">보관함에서 등록하기</a>` : ""}</div>` : "";
     return `<div class="card${(x.status === "done" || x.status === "hold") && !x.seen ? " req-new" : ""}" data-req="${x.id}">
       <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
         <div><b>${x.sid ? `<a href="#/tt/students/${x.sid}">${esc(x.name)}</a>` : `<span class="warn-t">${esc(x.typed || "이름 없음")}</span>`}</b> · ${prtLink(x.code, x.title || x.code_fmt)} <span class="code small">${esc(x.code_fmt)}</span>

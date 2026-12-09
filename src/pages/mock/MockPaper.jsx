@@ -16,6 +16,7 @@ import {
 import PaperBoard, { ModeSwitch, boardPads, loadBoardCfg } from "../sets/PaperBoard";
 import { anchorScroll, clampZoom, stepZoom, zoomLabel } from "../sets/boardview";
 import { PAGE_W_PX } from "../sets/paper";
+import { askHref } from "../../components/AskGradeButton";      // 종이로 푼 것 → 선생님께 채점 요청
 import { ItemCrop, ChoicePad, SaWriter, SaMine, SaGrader, AvButtons, PencilRing, RING_PATH, SLASH_PATH, seedRot, Rich, useIsAdmin, scrollCropTo } from "./parts";
 
 const ZK = "ash.mock.paper.zm";
@@ -245,7 +246,8 @@ export default function MockPaper({ exam, school, say, startMode = "student" }) 
             {!st.timer ? `⏱ ${exam.minutes}분` : `${running ? "⏱" : "⏸"} ${fmtClock(left)}`}
           </button>
         )}
-        <button type="button" className="cs-tb" onClick={() => setOmr(true)}>OMR{g ? "" : ` ${nAnswered}/${items.length}`}</button>
+        <button type="button" className="cs-tb" onClick={() => setOmr(true)}>{items.some((it) => it.kind === "mc") ? "OMR" : "답안지"}{g ? "" : ` ${nAnswered}/${items.length}`}</button>
+        <button type="button" className="cs-tb" title="종이에 푼 시험지를 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼요" onClick={() => { location.hash = askHref(exam.code); }}>📮 채점 요청</button>
         <span className="cs-fill" />
         {!g ? (
           <button type="button" className="sv-btn pri cs-submit mx-submit" onClick={() => (blanks > 0 ? setAsk(true) : submit())}><span className="lg">제출하고 채점</span><span className="sm">채점</span></button>
@@ -414,7 +416,7 @@ function OmrSheet({ exam, answers, rows, onPick, onClose, onGo, onOpen }) {
     <div className="cs-sheetbg" onClick={onClose}>
       <div className="cs-sheet mx-omr" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="OMR 답안지">
         <div className="cs-shh">
-          <div className="cs-sht"><b>OMR 답안지</b><small>{rows ? "빨간 동그라미 = 정답 · 빗금 = 틀림" : "칸을 눌러 칠해요 · 번호를 누르면 그 문항으로"}</small></div>
+          <div className="cs-sht"><b>{exam.items.some((it) => it.kind === "mc") ? "OMR 답안지" : "답안지"}</b><small>{rows ? "빨간 동그라미 = 정답 · 빗금 = 틀림" : "칸을 눌러 칠해요 · 번호를 누르면 그 문항으로"}</small></div>
           <span className="cs-fill" />
           <button type="button" className="cs-x" onClick={onClose} aria-label="닫기">✕</button>
         </div>

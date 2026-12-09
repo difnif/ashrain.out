@@ -27,6 +27,7 @@ import { readHist, histDone, lastSeen } from "../lib/avHistory";
 import { unitLabel } from "../lib/units";
 import { useWellPick } from "../components/WellPick";
 import PrintFind from "../components/PrintFind";
+import AskGradeButton from "../components/AskGradeButton";
 import { loadMockIndex } from "../lib/mockexams";
 import { loadSpecialIndex, readProgress as readSpecialProgress, countLoose } from "../lib/special";
 const AvPrintSheet = lazy(() => import("../components/AvPrintSheet"));
@@ -333,6 +334,8 @@ function ExamSub({ path = [] }) {
       <SchoolFolder />
       <p className="st-sec">코드로 시험 보기</p>
       <ExamCodeBox />
+      <p className="st-sec">선생님께 채점 요청</p>
+      <AskGradeButton style={{ margin: "0 0 10px" }} sub="종이로 푼 시험지 · 프린트를 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼서 돌아와요 (모의고사 · 매쓰플랫 프린트도)" />
       <div className="st-devnote" style={{ marginTop: 14 }}>🧩 <b>개념 묶음</b>과 📘 <b>단원 테스트</b>부터 열었어요 — 나머지 유형은 문항을 쌓는 대로 차례차례 열려요.</div>
       {EXAM_GROUPS.map(([label, codes]) => (
         <div key={label}>

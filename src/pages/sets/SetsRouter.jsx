@@ -20,6 +20,7 @@ import { LV_COLOR, safeHtml } from "./render";
 import "../solve/solve.css";
 import "../../components/item.css";
 import "./sets.css";
+import AskGradeButton from "../../components/AskGradeButton";      // 종이로 푼 프린트 → 선생님께 채점 요청(2026-12-09)
 
 const ItemSolve = lazy(() => import("./ItemSolve"));
 const ElemSolve = lazy(() => import("./ElemSolve"));
@@ -130,6 +131,9 @@ function SetHome({ catId, set, cat, files, uid, say }) {
         <button className="sv-btn" onClick={() => (location.hash = `#/sets/${catId}/${pad2(set.no)}/sol`)}>📘 해설지 보기</button>
         <button className="sv-btn" onClick={() => (location.hash = `#/sets/${catId}/${pad2(set.no)}/video`)}>🎬 해설 영상</button>
       </div>
+
+      <AskGradeButton code={set.code || ""} style={{ margin: "10px 0 4px" }}
+        sub={set.code ? "종이에 푼 이 프린트를 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼서 돌아와요" : "종이에 푼 프린트를 찍어 보내면 선생님 강사도구에 바로 채점돼요 — 코드나 프린트 이름을 넣어요"} />
 
       {av ? <ElemDocsPanel set={set} say={say} /> : <DocsPanel catId={catId} set={set} files={files} say={say} />}
 

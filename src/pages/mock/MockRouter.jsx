@@ -19,6 +19,7 @@ import { MockDocsPanel } from "./MockDocs";
 import "../solve/solve.css";
 import "../sets/sets.css";
 import "./mock.css";
+import AskGradeButton, { askHref } from "../../components/AskGradeButton";      // 종이로 푼 시험지 → 선생님께 채점 요청(2026-12-09)
 
 const MockPaper = lazy(() => import("./MockPaper"));
 const MockItem = lazy(() => import("./MockItem"));
@@ -77,7 +78,7 @@ function MockScreen({ r, theme }) {
   else body = <MockHome exam={exam} school={school} uid={uid} say={say} />;
   const sub = r.view === "q" ? (exam?.items.find((x) => x.i === r.i)?.label || "") + (exam?.items.find((x) => x.i === r.i)?.kind === "mc" ? "번" : "")
     : r.view === "paper" || r.view === "board" ? "시험지 그대로" : r.view === "key" ? "정답과 채점 기준" : r.view === "doc" ? "자료"
-      : r.view === "av" ? "시청각 해설" : r.view === "video" ? "해설 영상" : exam?.ed || "";
+      : r.view === "av" ? "시청각 해설" : r.view === "video" ? "해설 영상" : exam ? edInfo(exam.ed).title : "";
   const actions = exam && r.view === "home" ? <FbAct onClick={() => (location.hash = `${home}/key`)}>✅ 정답</FbAct>
     : exam && r.view !== "home" ? <FbAct onClick={() => (location.hash = home)}>목록</FbAct> : null;
   return (
@@ -153,15 +154,20 @@ function MockHome({ exam, school, uid, say }) {
         <button type="button" className="sv-btn" onClick={() => go(nVid ? "/video" : "/av")}>🎬 해설 영상</button>
       </div>
 
+      <AskGradeButton code={exam.code} sub="종이에 푼 시험지를 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼서 돌아와요 — 서답형 풀이까지" style={{ margin: "10px 0 4px" }} />
+
       <MockDocsPanel exam={exam} school={school} say={say} />
 
       <div className="cs-card">
         <div className="cs-ch"><b>📝 채점</b><span>시험지 그대로 풀고 제출하면 바로</span></div>
-        <p className="cs-dnote" style={{ marginTop: 0 }}>「바로 풀기」 화면에서 OMR 답안지에 칠하듯 답을 고르고, 서답형은 하위 문항마다 손글씨나 타자로 써요. 제출하면 선택형은 바로 채점되고,
-          서답형은 모범 답과 채점 요소를 보며 스스로 채점해요. 종이로 풀었다면 인쇄한 OMR 답안지의 답을 그대로 옮겨 칠하면 돼요.</p>
+        <p className="cs-dnote" style={{ marginTop: 0 }}>{exam.n.mc > 0 ? <>「바로 풀기」 화면에서 OMR 답안지에 칠하듯 답을 고르고, 서답형은 하위 문항마다 손글씨나 타자로 써요. 제출하면 선택형은 바로 채점되고,
+          서답형은 모범 답과 채점 요소를 보며 스스로 채점해요. 종이로 풀었다면 인쇄한 OMR 답안지의 답을 그대로 옮겨 칠하면 돼요.</>
+          : <>「바로 풀기」 화면에서 문항마다 풀이 과정과 답을 손글씨나 타자로 쓰고, 제출하면 모범 답과 채점 요소를 보며 스스로 채점해요.</>}
+          {" "}종이로 풀었다면 「📮 채점 요청하기」로 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼요.</p>
         <div className="cs-dbtns">
           <button type="button" className="sv-btn pri" onClick={() => go("/paper")}>📝 {g ? "채점한 시험지 보기" : "시험지에 답 쓰고 채점"}</button>
           <button type="button" className="sv-btn" onClick={() => go("/key")}>✅ 정답 · 채점 기준</button>
+          <button type="button" className="sv-btn" onClick={() => { location.hash = askHref(exam.code); }}>📮 채점 요청</button>
         </div>
       </div>
 

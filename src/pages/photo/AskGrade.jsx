@@ -185,6 +185,7 @@ export default function AskGrade({ initial = "" }) {
           {fmtCode(req.code)} · {req.teacher} 선생님께 · <b>{roundText(req.plan)}</b>
           {req.plan.kind === "retry" && <><br />이번에 매길 문항: {req.plan.labels.map(noText).join(" · ")}</>}
         </div>
+        {req.unregistered && <div className="ag-who warn">선생님이 아직 강사도구에 등록하지 않은 프린트예요 — 채점 결과는 바로 보여 주고, 강사도구에는 선생님이 등록한 뒤 넣어요.</div>}
         <div className={`ag-who ${who ? (who.ok ? "ok" : "warn") : req.name_found ? "" : "warn"}`}>
           {who ? (who.ok ? <>✓ 이름 확인 — 입력한 이름 「{req.name}」 · 종이 1쪽 「{who.written}」 · 선생님 명단에 있어요</> : <>⚠ {who.why}. 그대로 보내면 선생님이 확인한 뒤 등록돼요.</>)
             : req.name_found ? <>이름 「{req.name}」 — 선생님 명단에 있어요. 1쪽을 찍으면 종이에 적힌 이름과 한 번 더 맞대 봐요.</>

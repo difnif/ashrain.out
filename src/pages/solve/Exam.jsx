@@ -32,6 +32,7 @@ import {
 } from "../../lib/exam";
 import "./solve.css";
 import "../../components/item.css";
+import AskGradeButton from "../../components/AskGradeButton";      // 종이로 푼 시험지 → 선생님께 채점 요청(2026-12-09)
 
 const CSS = `
 .ex-tiles { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
@@ -551,6 +552,8 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast, fixedSet = null }) {
             {phase === "loading" ? "문항을 고르는 중…" : "시작"}
           </button>
           <button className="sv-btn ghost full" style={{ marginTop: 8 }} disabled={phase === "loading"} onClick={rechoose}>{fixedSet ? "다른 코드 넣기" : "범위 다시 고르기"}</button>
+          {fixedSet && <AskGradeButton code={fixedSet.code} style={{ marginTop: 12 }}
+            sub="선생님이 인쇄해 준 이 시험지를 종이로 풀었다면 — 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼요" />}
         </div>
       </SolveShell>
     );
