@@ -1,5 +1,5 @@
 // 컨셉 문제 초등부(elem) — 세트 자료 · 답 판정 노드 테스트.  node tests/conceptsets-elem.test.mjs
-//   세트 = 수업 프린트 한 장(printav/cbuild.py — 시청각 해설 꼴 문항 av), 24세트 1094문항.
+//   세트 = 수업 프린트 한 장(printav/cbuild.py — 시청각 해설 꼴 문항 av), 27세트 1394문항.
 //   ① index · 세트 파일 · 묶음 ② 문항 꼴(수준 · 답 꼴 · 해설 문항 · 단계) ③ 답 판정(정답 · 오답 · 칸 여럿 · 스스로 확인)
 //   ④ 학생 이름이 자료에 없고 이름 자리(＿＿)는 보는 사람 이름으로 채워진다.
 import assert from "node:assert/strict";
@@ -21,11 +21,11 @@ const CAT = IDX.categories[0];
 const SETS = CAT.sets.map((s) => JSON.parse(fs.readFileSync(path.join(DIR, `${String(s.no).padStart(2, "0")}.json`), "utf8")));
 const KINDS = new Set(["opt", "int", "txt", "multi", "open", "frac"]);
 
-test("index: 범주 elem(초등부 · 시청각 해설 꼴) · 24세트 1094문항 · 묶음이 세트를 한 번씩 · 세트 파일과 머리 정보가 같다", () => {
+test("index: 범주 elem(초등부 · 시청각 해설 꼴) · 27세트 1394문항 · 묶음이 세트를 한 번씩 · 세트 파일과 머리 정보가 같다", () => {
   assert.equal(CAT.id, "elem");
   assert.ok(catInfo("elem")?.av, "CATEGORIES 에 초등부(av)");
-  assert.equal(CAT.sets.length, 24);
-  assert.equal(CAT.sets.reduce((a, s) => a + s.n, 0), 1094);
+  assert.equal(CAT.sets.length, 27);
+  assert.equal(CAT.sets.reduce((a, s) => a + s.n, 0), 1394);
   const inG = CAT.groups.flatMap((g) => g.sets);
   assert.deepEqual([...inG].sort((a, b) => a - b), CAT.sets.map((s) => s.no));
   for (const [i, s] of CAT.sets.entries()) {
@@ -76,6 +76,19 @@ test("답 판정: 정답(쓰는 꼴 rawOf)은 맞고 · 다른 답은 틀리고 
     }
   }
   assert.ok(n > 450, `채점하는 문항 ${n}`);
+});
+
+test("답 판정 — 분수(frac): 값이 같으면 정답 · low(약분 연습)는 기약분수만 정답 · 약분 연습 세트의 분수 칸은 모두 low", () => {
+  assert.equal(judge({ a: { k: "frac", n: 3, d: 4 } }, "6/8").ok, true);
+  assert.equal(judge({ a: { k: "frac", n: 3, d: 4, low: 1 } }, "6/8").ok, false);
+  assert.equal(judge({ a: { k: "frac", n: 3, d: 4, low: 1 } }, "3/4").ok, true);
+  let n = 0;
+  for (const S of SETS.filter((S) => S.short.startsWith("약분"))) for (const it of S.items) {
+    const fr = it.a.k === "frac" ? [it.a] : (it.a.parts || []).filter((p) => p.k === "frac");
+    for (const p of fr) { assert.ok(p.low, `${S.no}-${it.lab} low`); n++; }
+    if (it.a.k === "frac") assert.equal(judge(it, `${it.a.n * 2}/${it.a.d * 2}`).ok, false, `${S.no}-${it.lab} 약분 안 한 답`);
+  }
+  assert.ok(n >= 200, `약분 연습 분수 칸 ${n}`);
 });
 
 test("답 판정 세부: 보기는 「③ · 3 · 3번」 · 단위는 빼도 · 글 답은 빈칸 · 쉼표 무시 · 차례가 있는 두 답 · 「2씩 작아집니다」는 「2」로 받지 않음", () => {
