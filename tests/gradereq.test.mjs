@@ -116,6 +116,7 @@ function fakeDb(seed) {
   let nextId = 100;
   const calls = { rpc: [], upload: [], remove: [], applied: [] };
   const rpcImpl = { peek: { kind: "solve", round: 1, targets: null, done: [] }, fail: null };
+  const get = (r, k) => { const m = /^(\w+)->>(\w+)$/.exec(k); return m ? (r[m[1]] || {})[m[2]] : r[k]; };     // plan->>guest
   function q(table) {
     const st = { f: [], op: "select", row: null, patch: null, single: false, maybe: false, head: false, count: false, order: null, limit: null, ret: false };
     const rows = () => (T[table] ||= []);
@@ -140,11 +141,11 @@ function fakeDb(seed) {
       insert(row) { st.op = "insert"; st.row = row; return b; },
       update(p) { st.op = "update"; st.patch = p; return b; },
       delete() { st.op = "delete"; return b; },
-      eq(k, v) { st.f.push((r) => r[k] === v); return b; },
+      eq(k, v) { st.f.push((r) => get(r, k) === v); return b; },
     not() { return b; },
       neq(k, v) { st.f.push((r) => r[k] !== v); return b; },
       in(k, vs) { st.f.push((r) => vs.includes(r[k])); return b; },
-      is(k, v) { st.f.push((r) => (r[k] ?? null) === v); return b; },
+      is(k, v) { st.f.push((r) => (get(r, k) ?? null) === v); return b; },
       gte(k, v) { st.f.push((r) => String(r[k]) >= String(v)); return b; },
       order(k, o = {}) { st.order = { k, asc: o.ascending !== false }; return b; },
       limit(nn) { st.limit = nn; return b; },
@@ -208,7 +209,7 @@ await test("이름 · 코드 · 프린트 이름 — 이름 없음 · 없는 코
   assert.match((await call(db, STU, { op: "start", code: "X3K56Q", name: " " })).msg, /이름을/);
   const nc = await call(db, STU, { op: "start", code: "222222", name: "김지민" });
   assert.equal(nc.status, 404); assert.equal(nc.extra.no_code, true);
-  assert.match((await call(db, STU, { op: "start", code: "QBX-234", name: "김지민" })).msg, /문항 정보가 없는/);
+  assert.match((await call(db, STU, { op: "start", code: "QBX-234", name: "김지민" })).msg, /받을 수 없는 프린트/);
   assert.match((await call(db, STU, { op: "start", code: "SRV234", name: "김지민" })).msg, /설문/);
   const pk = await call(db, STU, { op: "start", title: "기말 대비 1회", name: "김지민" });
   assert.ok(pk.ok, pk.msg); assert.equal(pk.j.pick[0].print_id, 13); assert.ok(!pk.j.pick.some((x) => x.print_id === 12), "설문은 후보에서 빠짐");
@@ -289,7 +290,9 @@ await test("보관함(등록 전) 프린트 — 등록 정보의 정답으로 �
   await call(db, STU, { ...shot(1), id: s.j.id }, ai);
   await call(db, STU, { ...shot(2), id: s.j.id }, ai);
   const f = await call(db, STU, { op: "finish", id: s.j.id });
-  assert.equal(f.j.status, "hold"); assert.match(f.j.hold_why, /등록하지 않은/);
+  assert.equal(f.j.status, "hold"); assert.equal(f.j.hold_why, "", "학생에게는 「보냈어요」로만");
+  assert.match(db.T.tt_grade_requests[0].name_why, /등록하지 않은/, "선생님 기록엔 까닭");
+  assert.equal(db.T.tt_grade_requests[0].plan.name_ok, true, "이름이 맞았음 — 강사도구를 열면 저절로 등록 · 넣음");
   assert.deepEqual(f.j.results.map((r) => r.result), ["O", "X", "O"]);
   assert.equal(db.calls.applied.length, 0);
   const pk = await call(db, STU, { op: "start", title: "모의고사 10회", name: "김지민" });
@@ -339,7 +342,8 @@ await test("다른 프린트를 찍으면 그 쪽 문항은 확인으로 · 하�
   assert.equal(db3.T.tt_grade_requests[0].status, "canceled");
   const db4 = fakeDb(SEED);
   const from0 = db4.svc.from;
-  db4.svc.from = (t) => (t === "tt_grade_requests" ? { update: () => ({ eq: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }) }),
+  const chain = () => { const c = { eq: () => c, is: () => c, then: (ok) => ok({ error: null }) }; return c; };
+  db4.svc.from = (t) => (t === "tt_grade_requests" ? { update: chain,
     insert: () => ({ select: () => ({ single: async () => ({ data: null, error: { code: "42P01", message: "relation tt_grade_requests does not exist" } }) }) }) } : from0(t));
   const r4 = await call(db4, STU, { op: "start", code: "X3K56Q", name: "김지민" });
   assert.equal(r4.status, 503); assert.equal(r4.extra.need_sql, true);
@@ -374,6 +378,47 @@ await test("사진 여러 장 — 쪽 칸 없이 아무 순서 · 문제지엔 �
   const s2 = await call(db2, STU, { op: "start", code: "X3K56Q", name: "김지민" });
   for (let k = 1; k <= 20; k++) assert.ok((await call(db2, STU, { ...shot(k), id: s2.j.id }, fakeAI({}))).ok, `${k}장째`);
   assert.equal(db2.T.tt_grade_requests[0].pages.length, 20);
+});
+
+await test("로그인 없이(서술형 대비, 12월 16일까지) — 서술형 판 코드만 · 학생과 안 이음(남의 이름 막기) · AI 안 부름(사진만 채점 요청함에) · 이 기기 표로만 · 날짜 · 하루 상한", async () => {
+  const G1 = "a".repeat(32), G2 = "b".repeat(32);
+  const codes = async () => new Set(["X3K56Q"]);
+  const noAI = async () => { throw new Error("손님은 AI 를 부르면 안 됨"); };
+  const gcall = (db, guest, body, now = Date.parse("2026-12-10T10:00:00Z")) =>
+    gradeReqCore({ svc: db.svc, uid: null, guest, guestCodes: codes, body, ai: noAI, now }).then((j) => ({ ok: true, j }), (e) => ({ ok: false, status: e.status, msg: e.message, extra: e.extra || {} }));
+  const db = fakeDb(SEED);
+  assert.equal((await gcall(db, null, { op: "mine" })).status, 401, "표 없으면 로그인");
+  const no = await gcall(db, G1, { op: "start", code: "MFX234", name: "김지민" });
+  assert.equal(no.status, 403); assert.match(no.msg, /서술형 대비/);
+  assert.equal((await gcall(db, G1, { op: "start", title: "기말 대비 1회", name: "김지민" })).status, 404, "이름으로 찾아도 서술형 판 밖은 안 나옴");
+  const s = await gcall(db, G1, { op: "start", code: "X3K56Q", name: "김지민" });
+  assert.ok(s.ok, s.msg);
+  const row = () => db.T.tt_grade_requests.find((x) => x.id === s.j.id);
+  assert.equal(row().student_id, null, "명단에 있는 이름을 대도 학생과 잇지 않음");
+  assert.equal(db.calls.rpc.length, 0, "강사도구 함수도 안 부름");
+  assert.equal(row().app_user, TEACH); assert.match(row().plan.guest, /^[a-f0-9]{32}$/); assert.ok(row().plan.guest !== G1, "표는 해시로만");
+  const p1 = await gcall(db, G1, { ...shot(1), id: s.j.id });
+  assert.ok(p1.ok, p1.msg); assert.equal(p1.j.queued, true);
+  await gcall(db, G1, { ...shot(2), id: s.j.id });
+  assert.equal(db.calls.upload.length, 2, "사진은 저장"); assert.equal(db.T.ai_calls.filter((x) => x.task === "photo_gradereq_guest").length, 2);
+  assert.equal((await gcall(db, G2, { ...shot(3), id: s.j.id })).status, 404, "다른 기기 표로는 못 만짐");
+  assert.equal((await call(db, TEACH, { ...shot(3), id: s.j.id })).status, 404, "로그인 계정으로도 손님 요청은 못 만짐");
+  const f = await gcall(db, G1, { op: "finish", id: s.j.id });
+  assert.ok(f.ok, f.msg); assert.equal(f.j.status, "queued");
+  assert.equal(row().status, "hold"); assert.match(row().name_why, /로그인 없이/); assert.equal(db.calls.applied.length, 0, "강사도구 학생 기록에 안 들어감");
+  const m = await gcall(db, G1, { op: "mine" });
+  assert.equal(m.j.requests[0].status, "queued"); assert.equal(m.j.requests[0].hold_why, "", "손님에게 내부 까닭은 안 보임");
+  assert.equal((await gcall(db, G2, { op: "mine" })).j.requests.length, 0);
+  assert.equal((await call(db, TEACH, { op: "mine" })).j.requests.length, 0, "로그인 「내 요청」엔 손님 것이 안 섞임");
+  // 선생님이 결과를 넣으면(채점 요청함) 손님 화면에 뜬다
+  Object.assign(row(), { status: "done", results: [{ seq: 1, label: "1", read: "③", result: "O", why: "" }] });
+  assert.equal((await gcall(db, G1, { op: "mine" })).j.requests[0].summary.O, 1);
+  const late = await gcall(db, G1, { op: "mine" }, Date.parse("2026-12-16T15:00:01Z"));
+  assert.equal(late.status, 403); assert.equal(late.extra.guest_closed, true, "12월 17일 0시(한국)부터 닫힘");
+  assert.ok((await gcall(db, G1, { op: "mine" }, Date.parse("2026-12-16T14:59:00Z"))).ok, "16일 밤까지 열림");
+  const db2 = fakeDb({ ...SEED, ai_calls: Array.from({ length: 400 }, () => ({ user_id: TEACH, task: "photo_gradereq_guest", created_at: "2026-12-10T05:00:00Z" })) });
+  const s2 = await gcall(db2, G1, { op: "start", code: "X3K56Q", name: "김지민" });
+  assert.equal((await gcall(db2, G1, { ...shot(1), id: s2.j.id })).status, 429, "손님 전체 하루 상한");
 });
 
 // ── ③ SQL ────────────────────────────────────────────────────────────────────

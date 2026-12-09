@@ -335,7 +335,7 @@ function ExamSub({ path = [] }) {
       <p className="st-sec">코드로 시험 보기</p>
       <ExamCodeBox />
       <p className="st-sec">선생님께 채점 요청</p>
-      <AskGradeButton style={{ margin: "0 0 10px" }} sub="종이로 푼 시험지 · 프린트를 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼서 돌아와요 (모의고사 · 매쓰플랫 프린트도)" />
+      <AskGradeButton style={{ margin: "0 0 10px" }} sub="종이로 푼 시험지 · 프린트를 찍어 보내면 바로 채점돼서 돌아와요 (모의고사 · 매쓰플랫 프린트도)" />
       <div className="st-devnote" style={{ marginTop: 14 }}>🧩 <b>개념 묶음</b>과 📘 <b>단원 테스트</b>부터 열었어요 — 나머지 유형은 문항을 쌓는 대로 차례차례 열려요.</div>
       {EXAM_GROUPS.map(([label, codes]) => (
         <div key={label}>
@@ -510,7 +510,7 @@ function SetsSub({ path }) {
                   onClick={() => (location.hash = `#/sets/${catId}/${pad2(no)}`)}>
                   <span className="no">{pad2(no)}</span>
                   <span className="em" aria-hidden="true">{x.icon}</span>
-                  {x.code && <span className="cd" title="프린트 코드 — 강사도구에서 이 코드로 채점해요">{fmtPcode(x.code)}</span>}
+                  {x.code && <span className="cd" title="프린트 코드 — 채점 요청 · 프린트 찾기에 넣는 코드">{fmtPcode(x.code)}</span>}
                   <span className="nm">{x.short}</span>
                   <span className="pg" aria-label={`${done}/${x.n}`}><i style={{ width: `${pct}%` }} /></span>
                 </button>
@@ -604,7 +604,7 @@ function SolList() {
               <button key={it.key} type="button" className={"st-item st-print wpk-able" + (wp.pressing === it.key ? " wpk-press" : "") + (done ? " done" : "")}
                 {...wp.bind(unitCard(it), () => go(it))}>
                 <span className="st-avic" aria-hidden="true">{it.icon}</span>
-                <span className="nm"><b>{it.title}{it.code && <small className="pcode" title="프린트 코드 — 강사도구에서 이 코드로 채점해요">{it.code}</small>}</b>{it.unit && <small className="unit">{unitLabel(it.unit)}</small>}<small className="wrap">{it.desc}</small></span>
+                <span className="nm"><b>{it.title}{it.code && <small className="pcode" title="프린트 코드 — 채점 요청 · 프린트 찾기에 넣는 코드">{it.code}</small>}</b>{it.unit && <small className="unit">{unitLabel(it.unit)}</small>}<small className="wrap">{it.desc}</small></span>
                 <span className="tag">{it.grade || it.kind}<em>{done ? "✓ " : ""}{it.n ? `${it.n}제` : ""}</em></span>
                 {part && <span className="pg" aria-label={`${r.max}/${r.n}`}><i style={{ width: `${Math.round((r.max / r.n) * 100)}%` }} /></span>}
               </button>

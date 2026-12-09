@@ -247,7 +247,7 @@ export default function MockPaper({ exam, school, say, startMode = "student" }) 
           </button>
         )}
         <button type="button" className="cs-tb" onClick={() => setOmr(true)}>{items.some((it) => it.kind === "mc") ? "OMR" : "답안지"}{g ? "" : ` ${nAnswered}/${items.length}`}</button>
-        <button type="button" className="cs-tb" title="종이에 푼 시험지를 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼요" onClick={() => { location.hash = askHref(exam.code); }}>📮 채점 요청</button>
+        <button type="button" className="cs-tb" title="종이에 푼 시험지를 찍어 보내면 바로 채점돼요" onClick={() => { location.hash = askHref(exam.code); }}>📮 채점 요청</button>
         <span className="cs-fill" />
         {!g ? (
           <button type="button" className="sv-btn pri cs-submit mx-submit" onClick={() => (blanks > 0 ? setAsk(true) : submit())}><span className="lg">제출하고 채점</span><span className="sm">채점</span></button>

@@ -186,7 +186,7 @@ export const forStudent = (results) => (results || []).map((r) => ({ seq: r.seq,
  * → { ok, why }  ok 면 바로 등록, 아니면 보류(선생님이 학생을 골라 넣음)
  */
 export function nameCheck({ typed, written, sure = true, found }) {
-  if (!found) return { ok: false, why: `선생님 강사도구에 「${String(typed || "").trim()}」 학생이 없어요` };
+  if (!found) return { ok: false, why: `선생님 명단에 「${String(typed || "").trim()}」 학생이 없어요` };
   if (!normName(written)) return { ok: false, why: "종이 맨 위 이름 칸에 적힌 이름을 읽지 못했어요" };
   if (!sameName(typed, written)) return { ok: false, why: `종이에 적힌 이름이 「${String(written).trim()}」로 읽혀요 — 입력한 이름과 달라요` };
   if (sure === false) return { ok: false, why: "종이의 이름 글씨가 애매해요" };
