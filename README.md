@@ -112,7 +112,7 @@ iOS 는 첫 탭에서 권한 1회, 안 되면 화면 위=북 고정) · 흐리�
 - **채점 요청으로 들어온 채점인지**: 강사도구 채점 화면 · 결과 화면(차 표에 「📮 채점 요청」) · 학생 화면 받은 프린트 줄에 **📮 채점 요청** 표시(`tt_grade_requests.grading_id`).
 - 사진: 이 기능만 예외로 **선생님 비공개 저장 공간**(`teacher-tool/<선생님>/tt/<코드>/req/<요청>/pNN.jpg`, NN = 올린 사진 번호)에 남고 그 채점의 **스캔본**(그 차)으로 붙는다. 긴 변 2000px JPEG.
 - 서버: `api/photo.js` task `gradereq`(함수 개수를 늘리지 않음) → `api/_lib/gradereq.js`(op mine · start · page{shot} · drop{shot} · finish · cancel) · 순수 부분 `src/lib/gradereq.js`. 읽는 모델 = `app_settings.photo_model`.
-  한도(초안 — 선생님 승인 뒤 바꿈): 한 요청 30장 · 하루 60장(`ai_calls` task `photo_gradereq`). DB 바꿈 없음(12-09 SQL 그대로).
+  한도: 한 요청 30장. **학생당 하루 한도 없음**(Park 12-09 — 시험 기간용 API 크레딧을 넣어 둠). 쓴 양은 `ai_calls` task `photo_gradereq` 에 남는다. DB 바꿈 없음(12-09 SQL 그대로).
 - DB: **`supabase/2026-12_tt_grade_requests.sql`**(SQL Editor 에서 한 번 — 실행 전에는 「준비가 아직」 안내). `tt_grade_requests`(선생님 것 · 보낸 학생은 읽기만 · status open/hold/done/failed/canceled),
   `tt_req_apply`(서비스 키 전용 — 선생님 계정으로 tt_open_grading · tt_mark · tt_close_grading), `tt_req_assign`(선생님 — 보류를 학생에게 넣기).
 - **보관함(강사도구에 아직 등록 전) 프린트도 받는다**: 등록 정보(`options.library.manifest`)의 정답으로 채점해 학생에게 바로 보여 주고 보류 — 선생님이 보관함에서 등록한 뒤 「이 학생으로 넣기」(문항 번호로 이어 붙임 · 하위 문제로 나뉜 문항은 남김).

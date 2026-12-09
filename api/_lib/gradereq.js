@@ -167,9 +167,11 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
     const image = typeof body.image === "string" ? body.image : "";
     if (!image) throw new ReqError("사진이 없어요");
     if (image.length > MAX_IMAGE_B64) throw new ReqError("사진이 너무 커요 — 다시 찍어 주세요", 413);
-    // 하루에 읽는 사진 수
-    const { count } = await svc.from("ai_calls").select("*", { count: "exact", head: true }).eq("user_id", uid).eq("task", "photo_gradereq").gte("created_at", kstDayStartISO(now));
-    if ((count ?? 0) >= REQ_DAILY_PAGES) throw new ReqError(`오늘 보낼 수 있는 사진(${REQ_DAILY_PAGES}장)을 다 썼어요 — 내일 다시 보내 주세요`, 429);
+    // 하루에 읽는 사진 수(REQ_DAILY_PAGES 0 이면 한도 없음 — 쓴 양은 ai_calls 에 늘 남김)
+    if (REQ_DAILY_PAGES > 0) {
+      const { count } = await svc.from("ai_calls").select("*", { count: "exact", head: true }).eq("user_id", uid).eq("task", "photo_gradereq").gte("created_at", kstDayStartISO(now));
+      if ((count ?? 0) >= REQ_DAILY_PAGES) throw new ReqError(`오늘 보낼 수 있는 사진(${REQ_DAILY_PAGES}장)을 다 썼어요 — 내일 다시 보내 주세요`, 429);
+    }
     await svc.from("ai_calls").insert({ user_id: uid, task: "photo_gradereq" });
     const rel = `${r.code}/req/${r.id}/p${pad2(shot)}.jpg`;
     const buf = Buffer.from(image, "base64");
@@ -268,6 +270,8 @@ export async function gradeReqHandler(req, res, { svc, uid, callClaude, parseObj
   } catch (e) {
     if (e instanceof ReqError) return res.status(e.status).json({ error: e.message, ...e.extra });
     const m = String(e?.message || "");
+    // API 크레딧이 떨어지면 학생에게는 선생님께 알리라고만(요금 · 키 이야기는 안 보임)
+    if (/credit|balance|billing|quota/i.test(m)) return res.status(503).json({ error: "선생님 쪽 채점 읽기가 잠깐 멈췄어요 — 선생님께 알려 주세요", need_credit: true });
     return res.status(500).json({ error: /^AI /.test(m) ? m : "서버 오류가 났어요 — 잠시 뒤 다시 시도해 주세요" });
   }
 }

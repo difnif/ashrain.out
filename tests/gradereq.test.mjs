@@ -325,9 +325,12 @@ await test("다른 프린트를 찍으면 그 쪽 문항은 확인으로 · 하�
   const f = await call(db, STU, { op: "finish", id: s.j.id });
   assert.deepEqual(f.j.results.slice(0, 2).map((r) => r.result), ["?", "?"]);
   assert.match(f.j.results[0].why, /다른 프린트/);
-  const db2 = fakeDb({ ...SEED, ai_calls: Array.from({ length: REQ_DAILY_PAGES }, () => ({ user_id: STU, task: "photo_gradereq", created_at: "2026-12-09T05:00:00Z" })) });
+  // 학생당 하루 한도 없음(Park 12-09) — 많이 써도 받음 · 쓴 양은 ai_calls 에 남김
+  assert.equal(REQ_DAILY_PAGES, 0);
+  const db2 = fakeDb({ ...SEED, ai_calls: Array.from({ length: 500 }, () => ({ user_id: STU, task: "photo_gradereq", created_at: "2026-12-09T05:00:00Z" })) });
   const s2 = await call(db2, STU, { op: "start", code: "X3K56Q", name: "김지민" });
-  assert.equal((await call(db2, STU, { ...shot(1), id: s2.j.id }, ai)).status, 429);
+  assert.ok((await call(db2, STU, { ...shot(1), id: s2.j.id }, ai)).ok, "한도 없음");
+  assert.equal(db2.T.ai_calls.length, 501, "쓴 양은 남김");
   const db3 = fakeDb(SEED);
   const s3 = await call(db3, STU, { op: "start", code: "X3K56Q", name: "김지민" });
   await call(db3, STU, { ...shot(1), id: s3.j.id }, fakeAI({}));

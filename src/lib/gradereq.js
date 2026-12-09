@@ -11,7 +11,7 @@
 import { judge } from "../apps/seirocco/tt/logic.js";
 
 export const REQ_MAX_SHOTS = 30;             // 한 요청에 올리는 사진 수 상한(문제지 + 서답형 답안지까지)
-export const REQ_DAILY_PAGES = 60;           // 하루에 읽는 사진 수(학생 한 명) — 초안, 선생님 승인 뒤 바꿈
+export const REQ_DAILY_PAGES = 0;            // 하루에 읽는 사진 수(학생 한 명) 상한 — 0 = 없음(Park 12-09: 학생당 한도 없앰. 쓴 양은 ai_calls 에 남음)
 export const A4_PT = { w: 595.3, h: 841.9 }; // 문항 자리(bbox)는 PDF pt(왼쪽 위 원점) — 쪽 크기를 모르면 A4 세로로 본다
 
 export const RESULT_KO = { O: "맞음", X: "틀림", U: "안 풂", "?": "선생님 확인" };
