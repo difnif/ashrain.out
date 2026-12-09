@@ -409,7 +409,7 @@ function route() {
   routeSeq++;
   curHash = location.hash;
   const parts = (location.hash.replace(/^#\/?(tt\/?)?/, "") || "today").split("/").map(decodeURIComponent);      // 처음 열면 「오늘」
-  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade", animal: "prints", paper: "maker", survey: "grade" }[parts[0]] || parts[0];
+  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade", animal: "prints", paper: "maker", survey: "grade", requests: "requests" }[parts[0]] || parts[0];
   unmountReact();
   $$("#tt-tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
   window.scrollTo(0, 0);
@@ -418,7 +418,7 @@ function route() {
   const R = { convert: viewConvert, register: viewRegister, class: viewClass, students: viewStudents, prints: viewPrints, print: viewPrint, log: viewLog,
     grade: gradeRoute,
     export: viewExport, account: viewAccount, wrong: viewWrong, inbox: viewInbox, parts: viewParts, books: viewBooks, today: viewToday,
-    bookcopy: viewBookCopy, ask: viewAsk, gradedata: viewGradeData,
+    bookcopy: viewBookCopy, ask: viewAsk, gradedata: viewGradeData, requests: viewRequests,
     report: (...a) => reportView({ view, $, $$, esc, toast, modal }, ...a),
     tests: (...a) => testsView({ view, $, $$, esc, toast, modal }, ...a),
     import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a),
@@ -429,6 +429,7 @@ function route() {
     paper: (c) => mountReact(() => import("./ExamPaper.jsx"), { code: normCode(c || ""), toast }) }[parts[0]];
   view.innerHTML = `<div class="card"><span class="busy"></span>불러오는 중…</div>`;
   refreshInboxTab();
+  refreshReqTab();
   (R || viewConvert)(...parts.slice(1)).catch((e) => { view.innerHTML = `<div class="card"><h2>문제가 생겼어요</h2><p class="sub">${esc(e.message)}</p></div>`; });
 }
 
@@ -2736,6 +2737,75 @@ async function drawStudentReports(s) {
   }));
 }
 
+/* ── 학생앱 계정 잇기 (학생 화면) — 학생앱 마이페이지의 고유번호로. 이으면 학생이 앱 「선생님께 채점 요청」으로 푼 프린트를 찍어 보내 바로 매겨진다 ── */
+function appCard(app) {
+  if (!app) return "";
+  const head = `<h2 style="margin:0">학생앱 계정 <span class="sub small">채점 요청을 받으려면 이어요</span></h2>`;
+  if (!app.ready) return `<div class="card">${head}<p class="sub small" style="margin:6px 0 0">${esc(B.REQ_SQL)}</p></div>`;
+  if (app.linked) return `<div class="card"><div class="row" style="justify-content:space-between">${head}<button class="btn ghost small" id="appUnlink">끊기</button></div>
+    <p class="small" style="margin:6px 0 0"><span class="tag done">이어짐</span> ${esc(app.name || "")}${app.nickname ? ` <span class="sub">(${esc(app.nickname)})</span>` : ""}
+      — 학생이 학생앱 우물 › 「선생님께 채점 요청」으로 푼 프린트를 찍어 보내면 이 학생 채점 기록에 바로 매겨져요(애매한 문항은 「채점 요청」 탭에서 확인).</p></div>`;
+  return `<div class="card">${head}<div class="row" style="margin-top:8px"><input class="tin" id="appCode" placeholder="고유번호 (예: 7KQ-3MP)" maxlength="9" autocomplete="off" style="min-width:0;width:12em">
+      <button class="btn" id="appLink">잇기</button></div>
+    <p class="sub small" style="margin:6px 0 0">학생앱 마이페이지의 「고유번호」를 넣어요. 이으면 학생이 앱에서 푼 프린트를 쪽마다 찍어 보낼 수 있어요 — 서버가 답을 읽어 이 학생 채점 기록에 바로 매기고, 애매한 문항만 남겨요.</p></div>`;
+}
+function bindAppCard(s, app) {
+  const here = location.hash;
+  const go = async (code, ok) => {
+    try { await api(`students/${s.id}/applink`, { code }); toast(ok); if (location.hash === here) route(); }
+    catch (e) { toast(e.message, 4500); }
+  };
+  if ($("#appLink")) {
+    $("#appCode").addEventListener("input", (e) => { const c = normCode(e.target.value); e.target.value = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3, 6) : c; });
+    $("#appLink").onclick = () => { const c = normCode($("#appCode").value); if (c.length < 4) return toast("고유번호를 넣어 주세요"); go(c, `${s.name} — 학생앱 계정을 이었어요`); };
+  }
+  if ($("#appUnlink")) $("#appUnlink").onclick = () => { if (confirmInline($("#appUnlink"), "끊을까요?")) go("", "끊었어요 — 이제 이 학생의 채점 요청은 받지 않아요"); };
+}
+
+/* ── 채점 요청 (#/tt/requests) — 학생이 학생앱에서 찍어 보낸 프린트. 서버가 읽어 이미 매겼고, 「선생님 확인」 문항만 채점 화면에서 매긴다 ── */
+const REQ_RES = { O: ["O", "o"], X: ["X", "x"], U: ["안 풂", "u"], "?": ["확인", "warn"] };
+async function refreshReqTab() {
+  const a = $("#tt-reqTab");
+  if (!a) return;
+  const n = await B.requestsUnseen().catch(() => 0);
+  a.textContent = n ? `채점 요청 ${n}` : "채점 요청";
+  a.classList.toggle("tt-inbox", !!n);
+}
+async function viewRequests() {
+  const d = await api("requests");
+  if (!d.ready) { view.innerHTML = `<h1>채점 요청</h1><div class="card"><p class="sub">${esc(d.msg || B.REQ_SQL)}</p></div>`; return; }
+  const row = (x) => {
+    const chk = x.results.filter((r) => r.result === "?");
+    const cnt = (k) => x.results.filter((r) => r.result === k).length;
+    return `<div class="card${x.status === "done" && !x.seen ? " req-new" : ""}" data-req="${x.id}">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
+        <div><b><a href="#/tt/students/${x.sid}">${esc(x.name)}</a></b> · ${prtLink(x.code, x.title || x.code_fmt)} <span class="code small">${esc(x.code_fmt)}</span>
+          <div class="sub small">${shortWhen(x.at)} · ${x.round}차${x.kind === "retry" ? " (다시 풀기)" : ""} · ${x.n}문항${x.pages.length ? ` · 사진 ${x.pages.length}쪽` : ""}</div></div>
+        <div class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
+          ${x.status === "done" ? `${x.grading_id ? `<button class="btn small ghost" data-scan="${x.grading_id}" data-r="${x.round}" data-t="${esc(x.title)}" data-n="${esc(x.name)}">사진</button>` : ""}
+            <a class="btn small ${chk.length ? "" : "ghost"}" href="#/tt/grade/${x.code}/${x.sid}">${chk.length ? `확인할 ${chk.length}문항 매기기` : "채점 기록"}</a>
+            <button class="btn small ghost" data-seen="${x.id}" data-v="${x.seen ? 1 : 0}">${x.seen ? "확인함 ✓" : "확인함"}</button>`
+          : x.status === "failed" ? `<span class="tag warn">못 적음</span>` : `<span class="tag">보내는 중</span>`}
+        </div></div>
+      ${x.status === "done" ? `<div class="small" style="margin-top:6px"><span class="tag o">O ${cnt("O")}</span> <span class="tag x">X ${cnt("X")}</span>${cnt("U") ? ` <span class="tag u">안 풂 ${cnt("U")}</span>` : ""}${chk.length ? ` <span class="tag warn">확인 ${chk.length}</span>` : ""}</div>
+        <div class="small" style="margin-top:6px;line-height:1.8">${x.results.map((r) => { const [t, c] = REQ_RES[r.result] || [r.result, ""];
+          return `<span class="tag ${c}" title="${esc(r.why || "")}${r.read ? ` · 읽은 답 ${esc(r.read)}` : ""}">${esc(/^\d+$/.test(r.label) ? r.label + "번" : r.label)} ${t}</span>`; }).join(" ")}</div>
+        ${chk.length ? `<div class="sub small" style="margin-top:6px">${chk.map((r) => `${esc(/^\d+$/.test(r.label) ? r.label + "번" : r.label)} — ${esc(r.why || "")}${r.read ? ` (읽은 답 「${esc(r.read)}」)` : ""}`).join("<br>")}</div>` : ""}`
+      : x.error ? `<div class="sub small warn-t" style="margin-top:6px">${esc(x.error)}</div>` : ""}
+    </div>`;
+  };
+  view.innerHTML = `<div class="row" style="justify-content:space-between"><h1 style="margin:0">채점 요청 <span class="sub small">학생이 학생앱에서 찍어 보낸 프린트</span></h1>
+      ${d.unseen ? `<button class="btn ghost small" id="reqAllSeen">모두 확인함</button>` : ""}</div>
+    <p class="sub small">서버가 답을 읽어 정답과 맞댄 뒤 채점 기록에 이미 매겼어요(맞음 · 틀림 · 안 풂). 글씨가 애매하거나 단위 · 서술형처럼 기계로 못 정한 문항만 「확인」으로 남아요 — 채점 화면에서 매겨 주세요.
+      학생 계정은 학생 화면의 「학생앱 계정」에서 이어요.</p>
+    ${d.rows.length ? d.rows.map(row).join("") : `<div class="card"><div class="empty">아직 받은 채점 요청이 없어요</div></div>`}`;
+  bindScanButtons(view);
+  $$("[data-seen]").forEach((b) => (b.onclick = async () => {
+    try { await api(`requests/${b.dataset.seen}/seen`, { unseen: b.dataset.v === "1" }); route(); } catch (e) { toast(e.message); }
+  }));
+  if ($("#reqAllSeen")) $("#reqAllSeen").onclick = async () => { try { await api("requests/seen", {}); route(); } catch (e) { toast(e.message); } };
+}
+
 async function studentDetail(id) {
   const [d, allBooks] = await Promise.all([api("students/" + id), api("books").catch(() => [])]);
   const s = d.student;
@@ -2754,6 +2824,7 @@ async function studentDetail(id) {
       <label class="k">학년</label>${gradeSel("eGrade", s.grade)}
       <label class="k">메모</label><input class="tin" id="eMemo" value="${esc(s.memo)}">
     </div><div class="row" style="margin-top:10px"><button class="btn" id="eSave">저장</button><span class="sub small">다니는지는 아래 「재원 · 원비」에서 달마다 적어요</span></div></div>
+    ${appCard(d.app)}
     ${monthCard(d)}
     ${attCard(d)}
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">오답 · 기록 받기</h2>
@@ -2792,6 +2863,7 @@ async function studentDetail(id) {
       <p class="sub small">고치려면 수업 기록 탭에서 그 날짜와 이 학생을 불러와 다시 확인하세요.</p>` : `<div class="empty">아직 없어요</div>`}</div>`;
   bindMonthCard(d);
   bindAttCard(d);
+  bindAppCard(s, d.app);
   bindAddPrint(s, here);
   drawStudentReports(s);
   $$("[data-unassign]").forEach((b) => (b.onclick = async () => {

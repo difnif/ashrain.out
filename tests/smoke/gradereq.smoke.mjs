@@ -1,0 +1,205 @@
+// 선생님께 채점 요청 스모크 — 학생앱 화면(#/solve/photo/ask) · 강사도구 채점 요청 탭(#/tt/requests) · 학생 화면 「학생앱 계정」 카드
+//   학생: 우물 → 「선생님께 채점 요청」 → 이어지지 않은 코드면 내 고유번호 안내 → 다른 코드로 시작 → 1 · 2쪽 찍기(파일) → 쪽마다 ✓ → 보내기 → 결과(맞음 · 틀림 · 안 풂 · 선생님 확인)
+//         — /api/photo 는 모의(task gradereq, op start · page · finish · mine). 보낸 사진은 JPEG base64 · 4 MB 아래인지 본다
+//   강사: 채점 요청 탭 — 받은 요청 · 「확인할 n문항 매기기」 링크 · 「모두 확인함」(PATCH tt_grade_requests) · 탭 뱃지 / 학생 화면 — 고유번호로 잇기(rpc tt_link_app_user)
+//   밝은 · 어두운, 휴대폰 폭 430(학생) · 1280(강사).   node tests/smoke/gradereq.smoke.mjs   (준비: npx vite build)
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require("playwright")); }
+catch { ({ chromium } = require("/home/claude/.npm-global/lib/node_modules/playwright")); }
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "../..");
+const DIST = path.join(ROOT, "dist");
+const SHOTS = process.env.SMOKE_SHOTS || path.join(HERE, "shots");
+fs.mkdirSync(SHOTS, { recursive: true });
+// 찍은 사진 대신 — 3000×4000 JPEG(실제 폰 사진 크기) 두 장
+const PHOTO = path.join(SHOTS, "gr-photo.jpg");
+execFileSync("python3", ["-c", `from PIL import Image, ImageDraw\nim=Image.new('RGB',(3000,4000),'white')\nd=ImageDraw.Draw(im)\nfor y in range(200,4000,180): d.line((150,y,2850,y),fill=(30,30,30),width=6)\nim.save(${JSON.stringify(PHOTO)},quality=92)`]);
+
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
+function serve() {
+  return new Promise((resolve) => {
+    const srv = http.createServer((req, res) => {
+      const u = new URL(req.url, "http://x");
+      let f = path.join(DIST, decodeURIComponent(u.pathname));
+      if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, "index.html");
+      res.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" });
+      fs.createReadStream(f).pipe(res);
+    });
+    srv.listen(0, "127.0.0.1", () => resolve({ srv, port: srv.address().port }));
+  });
+}
+const b64u = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const mkUser = (id, meta = {}) => ({ id, aud: "authenticated", role: "authenticated", email: "s@example.com", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: meta, factors: [], created_at: "2026-01-01T00:00:00Z" });
+const sessOf = (user) => {
+  const JWT = `${b64u({ alg: "HS256", typ: "JWT" })}.${b64u({ sub: user.id, aud: "authenticated", role: "authenticated", email: user.email, exp: 9999999999, iat: 1700000000, aal: "aal1", amr: [{ method: "password", timestamp: 1700000000 }], app_metadata: user.app_metadata, user_metadata: user.user_metadata, session_id: "s" })}.sig`;
+  return { access_token: JWT, token_type: "bearer", expires_in: 3600, expires_at: 9999999999, refresh_token: "r", user };
+};
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log("ok   - " + m); } else { fail++; console.log("FAIL - " + m); } };
+
+const RESULTS = [
+  { seq: 1, label: "1", read: "③", result: "O", why: "" },
+  { seq: 2, label: "2", read: "21", result: "X", why: "" },
+  { seq: 3, label: "3 (1)", read: "", result: "U", why: "답을 쓰지 않았어요" },
+  { seq: 4, label: "3 (2)", read: "12", result: "?", why: "단위가 빠졌어요 (정답 cm)" },
+];
+async function student(browser, port, theme) {
+  const user = mkUser("00000000-0000-4000-8000-0000000000a1");
+  const SESSION = sessOf(user);
+  const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, hasTouch: true });
+  const page = await ctx.newPage();
+  const errs = [], sent = [];
+  page.on("pageerror", (e) => errs.push(String(e)));
+  await ctx.route("https://placeholder.supabase.co/**", (route) => {
+    const req = route.request(); const u = new URL(req.url()); const accept = req.headers()["accept"] || "";
+    const json = (o, h = {}) => route.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify(o) });
+    if (u.pathname.startsWith("/auth/v1/user")) return json(user);
+    if (u.pathname.startsWith("/auth/v1/token")) return json(SESSION);
+    if (u.pathname.startsWith("/auth/v1/")) return json({});
+    if (u.pathname.startsWith("/rest/v1/")) {
+      const table = u.pathname.replace("/rest/v1/", "").split("/")[0], obj = accept.includes("pgrst.object");
+      if (req.method() === "HEAD") return route.fulfill({ status: 200, headers: { "content-range": "*/0", "access-control-expose-headers": "content-range" }, body: "" });
+      const prof = { id: user.id, role: "student", member_code: "AB2CD3", trial_expires_at: null, merged_into: null, phone_verified: true, is_minor: false, birth_date: "2011-03-01", settings: {}, name: "학생", nickname: "별" };
+      if (table === "profiles") return json(obj ? prof : [prof]);
+      return json(obj ? null : [], { "content-range": "0-0/0" });
+    }
+    return json({});
+  });
+  await ctx.route("**/api/photo", async (route) => {
+    const b = JSON.parse(route.request().postData() || "{}");
+    sent.push({ op: b.op, page: b.page, len: (b.image || "").length, jpeg: (b.image || "").startsWith("/9j/") });
+    const json = (o, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(o) });
+    if (b.task !== "gradereq") return json({ error: "task" }, 400);
+    if (b.op === "mine") return json({ ready: true, member_code: "AB2CD3", teachers: [{ name: "박재우" }], requests: [] });
+    if (b.op === "start" && b.code === "Q7W8E9") return json({ error: "아직 선생님과 이어지지 않았어요", not_linked: true, member_code: "AB2CD3" }, 409);
+    if (b.op === "start") return json({ id: 9, code: "X3K56Q", title: "분수 프린트", teacher: "박재우", plan: { kind: "solve", round: 1, pages: [1, 2], n: 4, labels: ["1", "2", "3 (1)", "3 (2)"], known: true } });
+    if (b.op === "page") { await new Promise((r) => setTimeout(r, 250)); return json({ page: b.page, n: 2, read: 2, other: false, left: [] }); }
+    if (b.op === "finish") return json({ id: 9, code: "X3K56Q", status: "done", round: 1, results: RESULTS, summary: { n: 4, O: 1, X: 1, U: 1, check: 1 } });
+    if (b.op === "cancel") return json({ ok: true });
+    return json({ error: "op" }, 400);
+  });
+  await ctx.route("https://cdn.jsdelivr.net/**", (route) => route.fulfill({ status: 200, contentType: "text/css", body: "" }));
+  await ctx.addInitScript(([k, s, th]) => { localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem("ashrain-theme", th); }, ["sb-placeholder-auth-token", SESSION, theme]);
+  await page.goto(`http://127.0.0.1:${port}/#/study/concept`);
+  await page.locator(".wl-btn").first().click();
+  await page.locator(".wl-ask").click();
+  await page.waitForFunction(() => location.hash === "#/solve/photo/ask");
+  const box = page.locator(".ag-code input");
+  await box.waitFor();
+  await box.fill("q7w8e9");
+  ok(await box.inputValue() === "Q7W-8E9", `[${theme}] 코드 칸 — 셋째 뒤 하이픈 · 대문자`);
+  await page.locator(".ag-code button").click();
+  await page.locator(".ag-mine").waitFor();
+  ok((await page.locator(".ag-mine").textContent()) === "AB2-CD3", `[${theme}] 이어지지 않으면 내 고유번호(AB2-CD3)를 보여 줌`);
+  await page.screenshot({ path: path.join(SHOTS, `gr-0-notlinked-${theme}.png`) });
+  await box.fill("X3K56Q");
+  await page.locator(".ag-code button").click();
+  await page.locator(".ag-pg").nth(1).waitFor();
+  ok((await page.locator(".ag-pg").count()) === 2 && (await page.locator(".sv-card").first().textContent()).includes("1차 · 4문항"), `[${theme}] 시작 — 1 · 2쪽 칸 · 1차 4문항`);
+  ok(await page.locator("button", { hasText: "선생님께 보내기" }).isDisabled(), `[${theme}] 다 찍기 전엔 보내기 꺼짐`);
+  await page.locator(".ag-pg input").nth(0).setInputFiles(PHOTO);
+  await page.locator(".ag-pg input").nth(1).setInputFiles(PHOTO);
+  await page.locator(".ag-pg.ok").nth(1).waitFor({ timeout: 15000 });
+  await page.screenshot({ path: path.join(SHOTS, `gr-1-pages-${theme}.png`) });
+  const pg = sent.filter((x) => x.op === "page");
+  ok(pg.length === 2 && pg.every((x) => x.jpeg && x.len > 1000 && x.len < 4_000_000), `[${theme}] 쪽마다 JPEG base64 · 4 MB 아래 (${pg.map((x) => Math.round(x.len / 1024) + " KB").join(" · ")})`);
+  await page.locator("button", { hasText: "선생님께 보내기" }).click();
+  await page.locator(".ag-row").nth(3).waitFor();
+  const tags = await page.locator(".ag-tag").allTextContents();
+  ok(tags.join(",") === "맞음,틀림,안 풂,선생님 확인", `[${theme}] 결과 — ${tags.join(" · ")}`);
+  ok((await page.locator(".ag-row").nth(3).textContent()).includes("단위가 빠졌어요"), `[${theme}] 선생님 확인 문항은 까닭`);
+  ok(!/12cm|정답 cm/.test(await page.locator(".sv-wrap").textContent()), `[${theme}] 정답 · 정답 단위는 보여 주지 않음`);
+  await page.screenshot({ path: path.join(SHOTS, `gr-2-result-${theme}.png`), fullPage: true });
+  ok(errs.length === 0, `[${theme}] 학생 화면 오류 없음 ${errs.join(" | ")}`);
+  await ctx.close();
+}
+
+async function teacher(browser, port, theme) {
+  const user = mkUser("00000000-0000-4000-8000-0000000000b2", { last_role: "instructor" });
+  const SESSION = sessOf(user);
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [], writes = [];
+  page.on("pageerror", (e) => errs.push(String(e)));
+  const REQS = [
+    { id: 9, student_id: 5, print_id: 10, code: "X3K56Q", status: "done", plan: { kind: "solve", round: 1 }, results: RESULTS, grading_id: 77, round: 1, n_items: 4, n_ok: 1, n_check: 1, error: "", seen_at: null, created_at: "2026-12-09T09:00:00Z", done_at: "2026-12-09T09:01:00Z", pages: [{ page: 1, path: "X3K56Q/req/9/p01.jpg" }, { page: 2, path: "X3K56Q/req/9/p02.jpg" }] },
+    { id: 8, student_id: 5, print_id: 10, code: "X3K56Q", status: "failed", plan: { kind: "solve", round: 1 }, results: [], grading_id: null, round: null, n_items: 4, n_ok: 0, n_check: 0, error: "강사도구에 적지 못했어요", seen_at: null, created_at: "2026-12-08T09:00:00Z", done_at: null, pages: [] },
+  ];
+  await ctx.route("https://placeholder.supabase.co/**", (route) => {
+    const req = route.request(); const u = new URL(req.url()); const accept = req.headers()["accept"] || "";
+    const json = (o, h = {}) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-expose-headers": "content-range", ...h }, body: JSON.stringify(o) });
+    if (u.pathname.startsWith("/auth/v1/user")) return json(user);
+    if (u.pathname.startsWith("/auth/v1/token")) return json(SESSION);
+    if (u.pathname.startsWith("/auth/v1/")) return json({});
+    if (u.pathname.startsWith("/storage/v1/")) return json([]);
+    if (u.pathname.startsWith("/rest/v1/rpc/")) {
+      const fn = u.pathname.split("/").pop();
+      writes.push({ fn, body: req.postData() });
+      if (fn === "tt_link_app_user") return json({ ok: true, linked: true, name: "학생", nickname: "별" });
+      return json(null);
+    }
+    if (u.pathname.startsWith("/rest/v1/")) {
+      const table = u.pathname.replace("/rest/v1/", "").split("/")[0], obj = accept.includes("pgrst.object");
+      const prof = { id: user.id, role: "teacher", member_code: "TCHR22", trial_expires_at: null, merged_into: null, phone_verified: true, is_minor: false, birth_date: "1985-03-01", settings: {} };
+      if (req.method() === "PATCH") { writes.push({ table, q: u.search }); return json(obj ? {} : []); }
+      if (req.method() === "HEAD") {
+        const n = table === "tt_grade_requests" ? REQS.filter((r) => r.status === "done" && !r.seen_at).length : 0;
+        return route.fulfill({ status: 200, headers: { "content-range": `*/${n}`, "access-control-expose-headers": "content-range" }, body: "" });
+      }
+      if (table === "profiles") return json(obj ? prof : [prof]);
+      if (table === "memberships") return json([{ role: "instructor", academy_code: "SMK", rank: null, status: "active" }]);
+      if (table === "tt_grade_requests") return json(REQS);
+      if (table === "tt_students") { const s = { id: 5, owner: user.id, name: "가나", grade: "중2", memo: "", active: true, app_user: null }; return json(obj ? s : [s]); }
+      if (table === "tt_prints") return json([{ id: 10, code: "X3K56Q", title: "분수 프린트" }]);
+      return json(obj ? null : [], { "content-range": "0-0/0" });
+    }
+    return json({});
+  });
+  await ctx.route("https://cdn.jsdelivr.net/**", (route) => route.fulfill({ status: 200, contentType: "text/css", body: "" }));
+  await ctx.addInitScript(([k, s, th]) => { localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem("ashrain-theme", th); }, ["sb-placeholder-auth-token", SESSION, theme]);
+  await page.goto(`http://127.0.0.1:${port}/seirocco#/tt/requests`);
+  await page.locator(".card[data-req]").first().waitFor({ timeout: 30000 });
+  ok((await page.locator(".card[data-req]").count()) === 2, `[${theme}] 채점 요청 두 줄(보낸 것 · 못 적은 것)`);
+  ok((await page.locator(".card.req-new").count()) === 1, `[${theme}] 안 본 요청은 강조`);
+  const a = page.locator(".card[data-req='9'] a", { hasText: "확인할 1문항 매기기" });
+  ok((await a.getAttribute("href")) === "#/tt/grade/X3K56Q/5", `[${theme}] 「확인할 1문항 매기기」 → 그 학생 채점 화면`);
+  ok((await page.locator(".card[data-req='9']").textContent()).includes("단위가 빠졌어요"), `[${theme}] 확인할 까닭 · 읽은 답`);
+  ok((await page.locator(".card[data-req='8']").textContent()).includes("못 적음"), `[${theme}] 못 적은 요청 표시`);
+  await page.waitForFunction(() => /채점 요청 1/.test(document.querySelector("#tt-reqTab")?.textContent || ""), null, { timeout: 5000 }).then(() => ok(true, `[${theme}] 탭 뱃지 「채점 요청 1」`), () => ok(false, `[${theme}] 탭 뱃지`));
+  await page.screenshot({ path: path.join(SHOTS, `gr-3-tt-requests-${theme}.png`), fullPage: true });
+  await page.locator("#reqAllSeen").click();
+  await page.waitForTimeout(400);
+  ok(writes.some((w) => w.table === "tt_grade_requests" && /seen_at=is\.null/.test(w.q)), `[${theme}] 모두 확인함 → 안 본 것만 확인`);
+  // 학생 화면 — 학생앱 계정 잇기
+  await page.goto(`http://127.0.0.1:${port}/seirocco#/tt/students/5`);
+  await page.locator("#appCode").waitFor({ timeout: 20000 });
+  await page.locator("#appCode").fill("ab2cd3");
+  ok((await page.locator("#appCode").inputValue()) === "AB2-CD3", `[${theme}] 고유번호 칸 꼴`);
+  await page.screenshot({ path: path.join(SHOTS, `gr-4-tt-student-${theme}.png`) });
+  await page.locator("#appLink").click();
+  await page.waitForTimeout(500);
+  const lk = writes.find((w) => w.fn === "tt_link_app_user");
+  ok(lk && JSON.parse(lk.body).p_member_code === "AB2CD3" && JSON.parse(lk.body).p_student === 5, `[${theme}] 잇기 → tt_link_app_user(5, AB2CD3)`);
+  ok(errs.length === 0, `[${theme}] 강사도구 오류 없음 ${errs.join(" | ")}`);
+  await ctx.close();
+}
+
+const { srv, port } = await serve();
+const browser = await chromium.launch({ headless: true });
+try {
+  for (const th of ["light", "dark"]) { await student(browser, port, th); await teacher(browser, port, th); }
+} catch (e) {
+  fail++; console.log("FAIL -", e.stack || e);
+} finally {
+  await browser.close(); srv.close();
+}
+console.log(`\n${pass} ok · ${fail} fail`);
+process.exit(fail ? 1 : 0);

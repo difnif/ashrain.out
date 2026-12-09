@@ -459,10 +459,47 @@ async function studentDetail(sid) {
   const blogs = await bookLogs(books.map((b) => b.p.id));
   const bookRows = books.map((b) => ({ ...b.row, ...bookState({ x: b.p, g: b.g }, blogs, scans) }));
   const curM = monthStart(todayStr()), mrows = await monthRows(null, sid);
-  return { student: st, prints: out, books: bookRows, logs_ok: bookLogTable, repeat_wrong: rep, records,
+  const app = await appLinkOf(st);
+  return { student: st, app, prints: out, books: bookRows, logs_ok: bookLogTable, repeat_wrong: rep, records,
     month: mflagOut(monthFlag(st, mrows.filter((r) => r.month <= curM), curM)), months: mrows.slice().reverse().slice(0, 24).map(snapMonth), months_ok: monthTable,
     month_prev: snapMonth(mrows.find((r) => r.month === addMonths(curM, -1)) || null), this_month: curM, plans: await feePlans(), per_week_ok: perWeekCol,
     attendance: (await attOut(await attRows(addDays(todayStr(), -120), addDays(todayStr(), 60), sid))).reverse(), att_ok: attTable };
+}
+
+// ── 학생앱 계정 잇기 · 채점 요청 (supabase/2026-12_tt_grade_requests.sql) ─────────────────────────────
+// 학생이 학생앱에서 푼 프린트를 찍어 보내면(학생앱 「선생님께 채점 요청」) 서버가 답을 읽어 이 강사도구에 매긴다 — 이 학생과 이은 계정이어야 받는다.
+// 표 · 칸이 아직 없으면(SQL 전) 잇기 카드에 SQL 안내만 보인다.
+export const REQ_SQL = "학생앱 계정 잇기 · 채점 요청은 supabase/2026-12_tt_grade_requests.sql 을 SQL Editor 에서 한 번 실행해야 써요";
+const noReqSql = (e) => /tt_grade_requests|tt_link_app_user|tt_app_user_names|app_user|schema cache|does not exist|42P01|42703|PGRST20[2-5]/i.test(String((e && (e.message || e.code)) || e));
+async function appLinkOf(st) {
+  if (!("app_user" in st)) return { ready: false };
+  if (!st.app_user) return { ready: true, linked: false };
+  let name = "", nickname = "";
+  try { const r = (await rpc("tt_app_user_names", { p_ids: [st.app_user] })) || []; if (r[0]) ({ name = "", nickname = "" } = r[0]); } catch { /* 이름 없이 */ }
+  return { ready: true, linked: true, name, nickname };
+}
+async function appLink(sid, code) {
+  try { return await rpc("tt_link_app_user", { p_student: sid, p_member_code: String(code || "") }); }
+  catch (e) { if (noReqSql(e) && !/고유번호|이어져|학생이 없/.test(String(e.message))) throw new Error(REQ_SQL); throw e; }
+}
+async function requestsView(q = {}) {
+  const r = await T("tt_grade_requests").select("id,student_id,print_id,code,status,plan,results,grading_id,round,n_items,n_ok,n_check,error,seen_at,created_at,done_at,pages")
+    .neq("status", "canceled").order("created_at", { ascending: false }).limit(Number(q.limit) || 80);
+  if (r.error) { if (noReqSql(r.error)) return { ready: false, rows: [], msg: REQ_SQL }; throw new Error(r.error.message); }
+  const rows = r.data || [];
+  const [sm, prs] = await Promise.all([studentsMap([...new Set(rows.map((x) => x.student_id))]),
+    rows.length ? T("tt_prints").select("id,code,title").in("id", [...new Set(rows.map((x) => x.print_id))]).then(must) : []]);
+  const pm = new Map(prs.map((p) => [p.id, p]));
+  return { ready: true, rows: rows.map((x) => ({ id: x.id, sid: x.student_id, name: sm.get(x.student_id)?.name || "", code: x.code, code_fmt: fmtCode(x.code),
+    title: pm.get(x.print_id)?.title || "", status: x.status, kind: (x.plan && x.plan.kind) || "solve", round: x.round || (x.plan && x.plan.round) || 1,
+    n: x.n_items, ok: x.n_ok, check: x.n_check, results: x.results || [], pages: (x.pages || []).map((p) => ({ page: p.page, path: p.path, other: !!p.other })),
+    grading_id: x.grading_id, error: x.error, seen: !!x.seen_at, at: x.done_at || x.created_at })),
+    unseen: rows.filter((x) => x.status === "done" && !x.seen_at).length };
+}
+/** 탭 뱃지 — 아직 안 본 채점 요청 수(표가 없으면 0) */
+export async function requestsUnseen() {
+  const r = await T("tt_grade_requests").select("id", { count: "exact", head: true }).eq("status", "done").is("seen_at", null);
+  return r.error ? 0 : (r.count || 0);
 }
 
 // 학생 화면 「프린트 추가」 — 코드 하나로 프린트함에 넣고(보관함 프린트면 등록 · 지운 프린트면 되살리기) 이 학생에게 출제까지.
@@ -1769,6 +1806,18 @@ export async function api(path, body) {
         last_issued: mine.map((t) => t.issued_at).sort().pop() || null,
         month: monthTable ? mflagOut(monthFlag(s, mrows, curM)) : null };          // 이번 달 재원 (표가 없으면 null)
     });
+  }
+  if ((m = /^students\/(\d+)\/applink$/.exec(p)) && post) return appLink(Number(m[1]), body.code);       // 학생앱 계정 잇기 · 끊기(code "")
+  if (p === "requests" && !post) return requestsView(q);                                                    // 채점 요청(학생앱에서 찍어 보낸 것)
+  if ((m = /^requests\/(\d+)\/seen$/.exec(p)) && post) {
+    const r = await T("tt_grade_requests").update({ seen_at: body.unseen ? null : nowIso() }).eq("id", Number(m[1]));
+    if (r.error) throw new Error(noReqSql(r.error) ? REQ_SQL : r.error.message);
+    return { ok: true };
+  }
+  if (p === "requests/seen" && post) {
+    const r = await T("tt_grade_requests").update({ seen_at: nowIso() }).eq("status", "done").is("seen_at", null);
+    if (r.error) throw new Error(noReqSql(r.error) ? REQ_SQL : r.error.message);
+    return { ok: true };
   }
   if ((m = /^students\/(\d+)\/prints$/.exec(p))) return post ? studentAddPrint(Number(m[1]), body) : printPick(Number(m[1]), q.q);     // 학생 화면 「프린트 추가」
   if ((m = /^students\/(\d+)$/.exec(p))) {
