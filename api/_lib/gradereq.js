@@ -30,7 +30,13 @@ function kstDayStartISO(now = Date.now()) {
   const kst = now + 9 * 3600 * 1000;
   return new Date(Math.floor(kst / 86400000) * 86400000 - 9 * 3600 * 1000).toISOString();
 }
-const usable = (p) => p.shelf === "active" && !(p.options || {}).survey && !(p.options || {}).textbook;
+const usable = (p) => !(p.options || {}).survey && !(p.options || {}).textbook && (p.shelf === "active" || (p.shelf === "library" && manifestItems(p).length > 0));
+/** 보관함(아직 강사도구에 등록 전)의 프린트 — 등록 정보(ashrain-print.json)의 문항으로 채점만 하고, 강사도구엔 선생님이 등록한 뒤 넣는다 */
+function manifestItems(p) {
+  const its = (((p.options || {}).library || {}).manifest || {}).items;
+  return Array.isArray(its) ? its.map((it, k) => ({ seq: k + 1, label: String(it.no ?? k + 1), answer: String(it.answer ?? ""), choice: !!it.choice,
+    page: it.page == null ? null : Number(it.page), bbox: Array.isArray(it.bbox) ? it.bbox : null })) : [];
+}
 
 async function teacherNames(svc, owners) {
   if (!owners.length) return new Map();
@@ -41,6 +47,13 @@ async function itemsOf(svc, pid) {
   return must(await svc.from("tt_print_items").select("seq,label,answer,choice,page,bbox").eq("print_id", pid).order("seq"))
     .map((it) => ({ ...it, page: it.page == null ? null : Number(it.page) }));
 }
+/** 그 요청 · 프린트의 문항 — 등록 전(보관함)이면 등록 정보에서 */
+async function itemsFor(svc, pr, src = null) {
+  if (src === "manifest" || (src == null && pr.shelf === "library")) return manifestItems(pr);
+  return itemsOf(svc, pr.id);
+}
+const PCOLS = "id,owner,code,title,sub,pages,n_items,shelf,options";
+const LIB_WHY = "선생님 강사도구에 아직 등록하지 않은(보관함) 프린트예요 — 선생님이 등록한 뒤 넣어요";
 /** 선생님(owner)의 학생 가운데 이름이 같은 학생(쉬는 학생 빼고 · 같은 이름이 둘이면 정하지 않음) */
 async function studentByName(svc, owner, name) {
   if (!normName(name)) return null;
@@ -73,7 +86,7 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
     if (!normName(name)) throw new ReqError("이름을 넣어 주세요");
     const code = normCode(body.code);
     const title = String(body.title || "").trim().slice(0, 80);
-    const COLS = "id,owner,code,title,sub,pages,n_items,shelf,options";
+    const COLS = PCOLS;
     let pr = null;
     if (body.print_id) {                                   // 프린트 이름으로 찾은 것 가운데 고름
       pr = must(await svc.from("tt_prints").select(COLS).eq("id", Number(body.print_id)).maybeSingle());
@@ -85,20 +98,22 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
         const p0 = prints[0];
         if (p0 && p0.options?.survey) throw new ReqError("정답이 없는 설문 프린트예요 — 「시험 보기 › 스페셜」에서 내요");
         if (p0 && p0.options?.textbook) throw new ReqError("교재는 아직 채점 요청을 받지 않아요 — 선생님께 직접 내 주세요");
-        if (p0 && p0.shelf === "library") throw new ReqError("선생님 프린트함에 아직 꺼내지 않은 프린트예요 — 선생님께 알려 주세요", 404);
+        if (p0 && p0.shelf === "library") throw new ReqError("선생님 보관함에 문항 정보가 없는 프린트예요 — 선생님께 알려 주세요", 404);
         throw new ReqError("선생님 강사도구에 없는 코드예요 — 코드를 다시 보거나, 「코드가 없어요」로 프린트 이름을 넣어 주세요", 404, { no_code: true });
       }
+      ok.sort((a, b) => (a.shelf === "active" ? 0 : 1) - (b.shelf === "active" ? 0 : 1));   // 등록된 것 먼저
       pr = ok[0];          // 선생님이 여럿이면 그 이름의 학생이 있는 선생님 것
       if (ok.length > 1) for (const p of ok) if (await studentByName(svc, p.owner, name)) { pr = p; break; }
     } else if (title.length >= 2) {                        // 코드가 없는 프린트(모의고사 · 매쓰플랫 변환 프린트) — 비슷한 이름을 골라 보게
-      const rows = must(await svc.from("tt_prints").select("id,owner,code,title,sub,shelf,options,created_at").eq("shelf", "active").order("created_at", { ascending: false }).limit(3000));
-      const cand = titleMatches(title, rows.filter(usable), { max: 6 });
+      const rows = must(await svc.from("tt_prints").select("id,owner,code,title,sub,shelf,options,created_at").in("shelf", ["active", "library"]).order("created_at", { ascending: false }).limit(3000));
+      const cand = titleMatches(title, rows.filter(usable), { max: 6, boost: (p) => (p.shelf === "active" ? 0.02 : 0) });
       if (!cand.length) throw new ReqError("비슷한 이름의 프린트를 찾지 못했어요 — 종이 맨 위 제목을 다시 보고 넣어 주세요", 404);
       return { pick: cand.map((p) => ({ print_id: p.id, code: p.code, title: p.title, sub: p.sub || "" })) };
     } else {
       throw new ReqError("프린트 코드 6글자나 프린트 이름을 넣어 주세요");
     }
-    const items = await itemsOf(svc, pr.id);
+    const lib = pr.shelf !== "active";
+    const items = await itemsFor(svc, pr);
     if (!items.length) throw new ReqError("문항이 등록되지 않은 프린트예요 — 선생님께 알려 주세요");
     const st = await studentByName(svc, pr.owner, name);
     // 같은 프린트로 보내다 만 요청은 닫고 새로
@@ -106,7 +121,7 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
     const row = must(await svc.from("tt_grade_requests").insert({ owner: pr.owner, student_id: st ? st.id : null, print_id: pr.id, app_user: uid, code: pr.code,
       name_typed: name, title_typed: body.print_id ? title : "" }).select("*").single());
     let plan;
-    if (st) {
+    if (st && !lib) {
       let peek;
       try { peek = must(await svc.rpc("tt_req_apply", { p_request: row.id, p_marks: null, p_peek: true })); }
       catch (e) { await svc.from("tt_grade_requests").delete().eq("id", row.id); throw e; }
@@ -118,10 +133,10 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
       const pl = planOf(items, { pages: pr.pages });
       plan = { kind: "solve", round: 1, items: pl.items, pages: pl.pages, known: pl.known };
     }
-    const P = { kind: plan.kind, round: plan.round, seqs: plan.items.map((it) => it.seq), pages: plan.pages, known: plan.known };
+    const P = { kind: plan.kind, round: plan.round, seqs: plan.items.map((it) => it.seq), pages: plan.pages, known: plan.known, ...(lib ? { src: "manifest" } : {}) };
     must(await svc.from("tt_grade_requests").update({ plan: P, n_items: P.seqs.length, updated_at: iso(now) }).eq("id", row.id));
     const names = await teacherNames(svc, [pr.owner]);
-    return { id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st,
+    return { id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib,
       plan: { kind: P.kind, round: P.round, pages: P.pages, n: P.seqs.length, labels: plan.items.map((it) => it.label || String(it.seq)), known: P.known } };
   }
 
@@ -141,7 +156,8 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
     const buf = Buffer.from(image, "base64");
     const up = await svc.storage.from(BUCKET).upload(`${r.owner}/tt/${rel}`, buf, { contentType: "image/jpeg", upsert: true });
     if (up.error) throw new ReqError("사진을 올리지 못했어요 — 잠시 뒤 다시 보내 주세요", 502);
-    const [items, pr] = await Promise.all([itemsOf(svc, r.print_id), svc.from("tt_prints").select("title").eq("id", r.print_id).maybeSingle().then((x) => x.data || {})]);
+    const pr = must(await svc.from("tt_prints").select(PCOLS).eq("id", r.print_id).maybeSingle()) || {};
+    const items = await itemsFor(svc, pr, r.plan.src || "db");
     const plan = { items: items.filter((it) => (r.plan.seqs || []).includes(it.seq)), known: !!r.plan.known };
     const list = itemsOnPage(plan, page);
     const raw = await ai({ model, system: SYS, image, text: readPrompt(r.code, page, list) });
@@ -170,14 +186,16 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
     if (r.status !== "open") throw new ReqError("이미 끝난 요청이에요", 409);
     const left = (r.plan?.pages || []).filter((p) => !(r.pages || []).some((x) => x.page === p));
     if (left.length) throw new ReqError(`아직 안 찍은 쪽이 있어요 (${left.join(" · ")}쪽)`, 400, { left });
-    const items = await itemsOf(svc, r.print_id);
+    const pr = must(await svc.from("tt_prints").select(PCOLS).eq("id", r.print_id).maybeSingle()) || {};
+    const items = await itemsFor(svc, pr, r.plan.src || "db");
     const plan = { items: items.filter((it) => (r.plan.seqs || []).includes(it.seq)), known: !!r.plan.known };
     // 다른 프린트로 보인 쪽은 읽은 것을 쓰지 않는다(→ 그 쪽 문항은 선생님 확인)
     const results = resultsOf(plan, (r.pages || []).filter((x) => !x.other));
     const others = (r.pages || []).some((p) => p.other);
     for (const x of results) if (x.result === "?" && others && /찾지 못/.test(x.why)) x.why = "다른 프린트를 찍은 것 같아요";
     const p1 = (r.pages || []).find((x) => x.page === 1) || {};
-    const chk = nameCheck({ typed: r.name_typed, written: p1.name, sure: p1.name_sure, found: !!r.student_id });
+    let chk = nameCheck({ typed: r.name_typed, written: p1.name, sure: p1.name_sure, found: !!r.student_id });
+    if (chk.ok && (r.plan.src === "manifest" || pr.shelf !== "active")) chk = { ok: false, why: LIB_WHY };      // 등록 전 프린트 — 채점만, 넣기는 선생님이
     const sm = summaryOf(results);
     const base = { results, n_items: sm.n, n_ok: sm.O, n_check: sm.check, updated_at: iso(now) };
     if (!chk.ok) {                                         // 보류 — 선생님이 학생을 골라 넣는다
