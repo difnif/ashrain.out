@@ -1,12 +1,15 @@
 // ashrain.out — 선생님께 채점 요청 서버 (POST /api/photo { task: "gradereq", op }) — 2026-12-09
-// 흐름(Park): 이름 입력 → 프린트 코드(없으면 프린트 이름) → 확인 → 쪽마다 찍어 올리기(그동안 이름 · 코드 · 제목을 미리 맞대 봄) → 확인 → 자동 채점 · 강사도구 반영 → 결과
+// 흐름(Park): 이름 입력 → 프린트 코드(없으면 프린트 이름) → 확인 → 사진 여러 장 올리기(연속 스캔 · 앨범 · PDF — 쪽 칸 없이, 문제지 · 답안지 아무 순서)
+//   (그동안 이름 · 코드 · 제목을 미리 맞대 봄) → 확인 → 자동 채점 · 강사도구 반영 → 결과
 //   사진은 선생님의 비공개 저장 공간에(스캔본) → 답을 읽고(AI — 학생 글씨만 옮김, 정답은 안 보냄) → 정답과 맞대어(강사도구 judge, src/lib/gradereq.js)
 //   → 이름 2중 대조(입력 = 종이 1쪽 이름 = 강사도구 학생)가 맞으면 강사도구 채점 기록에 바로(SQL tt_req_apply), 아니면 보류(선생님이 학생을 골라 넣음).
-// op: mine(최근 요청) · start{name, code | title | print_id} · page{id, page, image} · finish{id} · cancel{id}
+// op: mine(최근 요청) · start{name, code | title | print_id} · page{id, shot, image}(사진 한 장 — 같은 shot 이면 바꿈) · drop{id, shot} · finish{id} · cancel{id}
+//   사진마다 이번 문항 전부를 주고 「보이는 것만」 읽힌다 — 같은 문항을 여러 장에서 읽으면 답을 쓴 쪽 · 확실한 쪽(resultsOf).
+//   여러 장을 한꺼번에 올리므로 요청 줄의 pages 는 updated_at 을 맞대어(앞서 읽은 값 그대로일 때만) 고친다 — 동시에 와도 한 장도 안 빠지게.
 // 표는 서비스 키로만 만진다(학생은 tt_* 표를 직접 못 씀). 이 파일은 의존성을 받아 쓴다(deps) — tests/gradereq.test.mjs 가 가짜 DB · 가짜 AI 로 돈다.
 import { normCode } from "../../src/lib/testmaker.js";
-import { planOf, itemsOnPage, readPrompt, cleanReads, resultsOf, summaryOf, forStudent, normName, sameName, nameCheck, titleMatches, titleScore,
-  REQ_DAILY_PAGES, REQ_MAX_PAGES } from "../../src/lib/gradereq.js";
+import { planOf, shotPrompt, cleanReads, resultsOf, summaryOf, forStudent, normName, sameName, nameCheck, nameFrom, foundOf, titleMatches, titleScore,
+  REQ_DAILY_PAGES, REQ_MAX_SHOTS } from "../../src/lib/gradereq.js";
 
 const BUCKET = "teacher-tool";
 const MAX_IMAGE_B64 = 4_000_000;
@@ -26,6 +29,22 @@ const must = (r, what = "") => {
 };
 const pad2 = (n) => String(n).padStart(2, "0");
 const iso = (t) => new Date(t).toISOString();
+/** 요청 줄의 사진 목록 고치기 — 읽은 뒤 다른 사진이 먼저 적혔으면(updated_at 이 바뀜) 다시 읽어 합친다 */
+async function editShots(svc, id, edit, now) {
+  for (let k = 0; k < 8; k++) {
+    const cur = must(await svc.from("tt_grade_requests").select("status,pages,updated_at").eq("id", id).maybeSingle());
+    if (!cur || cur.status !== "open") throw new ReqError("이미 보낸 요청이에요", 409);
+    const pages = edit(cur.pages || []).sort((a, b) => a.page - b.page);
+    const prev = Date.parse(cur.updated_at || 0) || 0;
+    const nm = nameFrom(pages);
+    let q = svc.from("tt_grade_requests").update({ pages, name_written: nm.name, updated_at: iso(Math.max(now, Date.now(), prev + 1)) }).eq("id", id);
+    q = cur.updated_at ? q.eq("updated_at", cur.updated_at) : q.is("updated_at", null);
+    const hit = must(await q.select("id"));
+    if (hit && hit.length) return pages;
+    await new Promise((ok) => setTimeout(ok, 40 + Math.random() * 120));
+  }
+  throw new ReqError("사진을 적지 못했어요 — 그 사진을 다시 올려 주세요", 409);
+}
 function kstDayStartISO(now = Date.now()) {
   const kst = now + 9 * 3600 * 1000;
   return new Date(Math.floor(kst / 86400000) * 86400000 - 9 * 3600 * 1000).toISOString();
@@ -137,64 +156,82 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
     must(await svc.from("tt_grade_requests").update({ plan: P, n_items: P.seqs.length, updated_at: iso(now) }).eq("id", row.id));
     const names = await teacherNames(svc, [pr.owner]);
     return { id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib,
-      plan: { kind: P.kind, round: P.round, pages: P.pages, n: P.seqs.length, labels: plan.items.map((it) => it.label || String(it.seq)), known: P.known } };
+      plan: { kind: P.kind, round: P.round, pages: P.pages, n: P.seqs.length, labels: plan.items.map((it) => it.label || String(it.seq)), known: P.known, max: REQ_MAX_SHOTS } };
   }
 
   if (op === "page") {
     const r = await reqOf(svc, uid, body.id);
     if (r.status !== "open") throw new ReqError("이미 보낸 요청이에요", 409);
-    const page = Number(body.page);
-    if (!(r.plan?.pages || []).includes(page)) throw new ReqError("이번에 찍을 쪽이 아니에요", 400);
+    const shot = Number(body.shot ?? body.page);
+    if (!Number.isInteger(shot) || shot < 1 || shot > REQ_MAX_SHOTS) throw new ReqError(`사진은 한 번에 ${REQ_MAX_SHOTS}장까지예요`, 400);
     const image = typeof body.image === "string" ? body.image : "";
     if (!image) throw new ReqError("사진이 없어요");
     if (image.length > MAX_IMAGE_B64) throw new ReqError("사진이 너무 커요 — 다시 찍어 주세요", 413);
-    // 하루에 읽는 쪽 수
-    const { count } = await svc.from("ai_calls").select("*", { count: "exact", head: true }).eq("user_id", uid).eq("task", "photo_gradereq").gte("created_at", kstDayStartISO(now));
-    if ((count ?? 0) >= REQ_DAILY_PAGES) throw new ReqError(`오늘 보낼 수 있는 쪽(${REQ_DAILY_PAGES}쪽)을 다 썼어요 — 내일 다시 보내 주세요`, 429);
+    // 하루에 읽는 사진 수(REQ_DAILY_PAGES 0 이면 한도 없음 — 쓴 양은 ai_calls 에 늘 남김)
+    if (REQ_DAILY_PAGES > 0) {
+      const { count } = await svc.from("ai_calls").select("*", { count: "exact", head: true }).eq("user_id", uid).eq("task", "photo_gradereq").gte("created_at", kstDayStartISO(now));
+      if ((count ?? 0) >= REQ_DAILY_PAGES) throw new ReqError(`오늘 보낼 수 있는 사진(${REQ_DAILY_PAGES}장)을 다 썼어요 — 내일 다시 보내 주세요`, 429);
+    }
     await svc.from("ai_calls").insert({ user_id: uid, task: "photo_gradereq" });
-    const rel = `${r.code}/req/${r.id}/p${pad2(page)}.jpg`;
+    const rel = `${r.code}/req/${r.id}/p${pad2(shot)}.jpg`;
     const buf = Buffer.from(image, "base64");
     const up = await svc.storage.from(BUCKET).upload(`${r.owner}/tt/${rel}`, buf, { contentType: "image/jpeg", upsert: true });
     if (up.error) throw new ReqError("사진을 올리지 못했어요 — 잠시 뒤 다시 보내 주세요", 502);
     const pr = must(await svc.from("tt_prints").select(PCOLS).eq("id", r.print_id).maybeSingle()) || {};
     const items = await itemsFor(svc, pr, r.plan.src || "db");
-    const plan = { items: items.filter((it) => (r.plan.seqs || []).includes(it.seq)), known: !!r.plan.known };
-    const list = itemsOnPage(plan, page);
-    const raw = await ai({ model, system: SYS, image, text: readPrompt(r.code, page, list) });
+    const list = items.filter((it) => (r.plan.seqs || []).includes(it.seq));
+    const raw = await ai({ model, system: SYS, image, text: shotPrompt(r.code, list) });
     const reads = cleanReads(raw, list);
     const seen = normCode(raw?.code || "");
     const tseen = String(raw?.title || "").trim().slice(0, 80);
     const other = raw?.other_print === true || (seen.length === 6 && seen !== r.code);
-    const entry = { page, path: rel, size: buf.length, at: iso(now), code: seen, title: tseen, other, reads };
+    const pno = Number(raw?.page_no);
+    const entry = { page: shot, path: rel, size: buf.length, at: iso(now), code: seen, title: tseen, other, reads,
+      ...(Number.isInteger(pno) && pno > 0 && pno < 100 ? { page_no: pno } : {}),
+      name: String(raw?.name || "").trim().slice(0, 30), name_sure: raw?.name_sure !== false };
+    const pages = await editShots(svc, r.id, (old) => old.filter((x) => x.page !== shot).concat(entry), now);
+    // 이름 칸이 찍힌 사진이 있으면 — 입력한 이름 · 강사도구 학생과 미리 맞대 봄
+    const nm = nameFrom(pages);
     let name = null;
-    if (page === 1) {          // 1쪽 맨 위 이름 — 입력한 이름 · 강사도구 학생과 미리 맞대 봄
-      entry.name = String(raw?.name || "").trim().slice(0, 30);
-      entry.name_sure = raw?.name_sure !== false;
-      const chk = nameCheck({ typed: r.name_typed, written: entry.name, sure: entry.name_sure, found: !!r.student_id });
-      name = { written: entry.name, match: sameName(r.name_typed, entry.name), ok: chk.ok, why: chk.why };
+    if (normName(nm.name)) {
+      const chk = nameCheck({ typed: r.name_typed, written: nm.name, sure: nm.sure, found: !!r.student_id });
+      name = { written: nm.name, match: sameName(r.name_typed, nm.name), ok: chk.ok, why: chk.why };
     }
-    const pages = (r.pages || []).filter((x) => x.page !== page).concat(entry).sort((a, b) => a.page - b.page);
-    must(await svc.from("tt_grade_requests").update({ pages, updated_at: iso(now), ...(page === 1 ? { name_written: entry.name } : {}) }).eq("id", r.id));
     // 코드를 못 읽었는데 제목이 프린트 이름과 너무 다르면 알려만 준다(매기는 데 쓰지 않음)
     const title_off = !other && seen.length !== 6 && tseen.length >= 4 && titleScore(tseen, pr.title || "") < 0.3;
-    return { page, n: list.length, read: reads.length, other, title_off, name, left: (r.plan.pages || []).filter((p) => !pages.some((x) => x.page === p)) };
+    return { shot, page: shot, n: list.length, read: reads.length, other, title_off, name, found: foundOf(pages), total: list.length, shots: pages.length };
+  }
+
+  if (op === "drop") {
+    const r = await reqOf(svc, uid, body.id);
+    if (r.status !== "open") throw new ReqError("이미 보낸 요청이에요", 409);
+    const shot = Number(body.shot);
+    const gone = (r.pages || []).find((x) => x.page === shot);
+    const pages = await editShots(svc, r.id, (old) => old.filter((x) => x.page !== shot), now);
+    if (gone) { try { await svc.storage.from(BUCKET).remove([`${r.owner}/tt/${gone.path}`]); } catch { /* 다음에 */ } }
+    const nm = nameFrom(pages);
+    let name = null;
+    if (normName(nm.name)) {
+      const chk = nameCheck({ typed: r.name_typed, written: nm.name, sure: nm.sure, found: !!r.student_id });
+      name = { written: nm.name, match: sameName(r.name_typed, nm.name), ok: chk.ok, why: chk.why };
+    }
+    return { ok: true, name, found: foundOf(pages), total: (r.plan.seqs || []).length, shots: pages.length };
   }
 
   if (op === "finish") {
     const r = await reqOf(svc, uid, body.id);
     if (r.status === "done" || r.status === "hold") return { ...brief(r), registered: r.status === "done" };
     if (r.status !== "open") throw new ReqError("이미 끝난 요청이에요", 409);
-    const left = (r.plan?.pages || []).filter((p) => !(r.pages || []).some((x) => x.page === p));
-    if (left.length) throw new ReqError(`아직 안 찍은 쪽이 있어요 (${left.join(" · ")}쪽)`, 400, { left });
+    if (!(r.pages || []).length) throw new ReqError("사진을 한 장 이상 올려 주세요", 400, { left: r.plan?.pages || [] });
     const pr = must(await svc.from("tt_prints").select(PCOLS).eq("id", r.print_id).maybeSingle()) || {};
     const items = await itemsFor(svc, pr, r.plan.src || "db");
-    const plan = { items: items.filter((it) => (r.plan.seqs || []).includes(it.seq)), known: !!r.plan.known };
-    // 다른 프린트로 보인 쪽은 읽은 것을 쓰지 않는다(→ 그 쪽 문항은 선생님 확인)
+    const plan = { items: items.filter((it) => (r.plan.seqs || []).includes(it.seq)) };
+    // 다른 프린트로 보인 사진은 읽은 것을 쓰지 않는다(→ 그 문항은 선생님 확인)
     const results = resultsOf(plan, (r.pages || []).filter((x) => !x.other));
     const others = (r.pages || []).some((p) => p.other);
     for (const x of results) if (x.result === "?" && others && /찾지 못/.test(x.why)) x.why = "다른 프린트를 찍은 것 같아요";
-    const p1 = (r.pages || []).find((x) => x.page === 1) || {};
-    let chk = nameCheck({ typed: r.name_typed, written: p1.name, sure: p1.name_sure, found: !!r.student_id });
+    const nm = nameFrom(r.pages);
+    let chk = nameCheck({ typed: r.name_typed, written: nm.name, sure: nm.sure, found: !!r.student_id });
     if (chk.ok && (r.plan.src === "manifest" || pr.shelf !== "active")) chk = { ok: false, why: LIB_WHY };      // 등록 전 프린트 — 채점만, 넣기는 선생님이
     const sm = summaryOf(results);
     const base = { results, n_items: sm.n, n_ok: sm.O, n_check: sm.check, updated_at: iso(now) };
@@ -226,14 +263,16 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
 /** api/photo.js 가 로그인 · 학습 자격을 확인한 뒤 넘긴다 */
 export async function gradeReqHandler(req, res, { svc, uid, callClaude, parseObj, model }) {
   if (!svc) return res.status(500).json({ error: "서버 설정(서비스 키)이 없어요" });
-  const ai = async ({ model: m, system, image, text }) => parseObj(await callClaude({ model: m, system, maxTokens: 2000,
+  const ai = async ({ model: m, system, image, text }) => parseObj(await callClaude({ model: m, system, maxTokens: 4000,
     content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } }, { type: "text", text }] }));
   try {
     return res.status(200).json(await gradeReqCore({ svc, uid, body: req.body || {}, ai, model }));
   } catch (e) {
     if (e instanceof ReqError) return res.status(e.status).json({ error: e.message, ...e.extra });
     const m = String(e?.message || "");
+    // API 크레딧이 떨어지면 학생에게는 선생님께 알리라고만(요금 · 키 이야기는 안 보임)
+    if (/credit|balance|billing|quota/i.test(m)) return res.status(503).json({ error: "선생님 쪽 채점 읽기가 잠깐 멈췄어요 — 선생님께 알려 주세요", need_credit: true });
     return res.status(500).json({ error: /^AI /.test(m) ? m : "서버 오류가 났어요 — 잠시 뒤 다시 시도해 주세요" });
   }
 }
-export { ReqError, REQ_MAX_PAGES };
+export { ReqError, REQ_MAX_SHOTS };

@@ -1,7 +1,9 @@
 // 선생님께 채점 요청 스모크 — 학생앱 화면(#/solve/photo/ask) · 강사도구 채점 요청 탭(#/tt/requests) · 학생 화면 「학생앱 계정」 카드
-//   학생: 우물 → 「선생님께 채점 요청」 → 이름 · 코드 → 없는 코드면 「프린트 이름」으로 바뀜 → 이름으로 찾은 후보를 고름 → 1 · 2쪽 찍기(파일)
-//         → 1쪽을 올리면 이름 대조(입력 · 종이) → 확인 → 결과(맞음 · 틀림 · 안 풂 · 선생님 확인 · 등록됨)
-//         — /api/photo 는 모의(task gradereq, op start · page · finish · mine). 보낸 사진은 JPEG base64 · 4 MB 아래인지 본다
+//   학생: 우물 → 「선생님께 채점 요청」 → 이름 · 코드 → 없는 코드면 「프린트 이름」으로 바뀜 → 이름으로 찾은 후보를 고름
+//         → 앨범 · 파일 여러 장(책상 위 기울어진 종이 사진 + 2쪽 PDF) → 사진은 반듯하게 펴져 A4 비율 · PDF 는 쪽마다 → 둘씩 올림
+//         → 이름 칸 사진을 올리면 이름 대조 → 🖍 빨간 색연필 지우기(넣은 사진을 다시 보정해 다시 올림) → 사진 지우기(drop)
+//         → 📷 연속 스캔(가짜 카메라 — 책상 위 종이 영상): 종이 테두리를 잡아 자동으로 찍힘 → 다 찍음 → 확인 → 결과
+//         — /api/photo 는 모의(task gradereq, op start · page · drop · finish · mine). 보낸 사진은 JPEG base64 · 4 MB 아래인지 본다
 //   강사: 채점 요청 탭 — 받은 요청 · 「확인할 n문항 매기기」 · 보류(이름이 다름) → 학생 골라 넣기(rpc tt_req_assign) · 「모두 확인함」 · 탭 뱃지
 //         · 채점 결과 화면의 📮 채점 요청 표시
 //   밝은 · 어두운, 휴대폰 폭 430(학생) · 1280(강사).   node tests/smoke/gradereq.smoke.mjs   (준비: npx vite build)
@@ -21,9 +23,28 @@ const ROOT = path.resolve(HERE, "../..");
 const DIST = path.join(ROOT, "dist");
 const SHOTS = process.env.SMOKE_SHOTS || path.join(HERE, "shots");
 fs.mkdirSync(SHOTS, { recursive: true });
-// 찍은 사진 대신 — 3000×4000 JPEG(실제 폰 사진 크기) 두 장
-const PHOTO = path.join(SHOTS, "gr-photo.jpg");
-execFileSync("python3", ["-c", `from PIL import Image, ImageDraw\nim=Image.new('RGB',(3000,4000),'white')\nd=ImageDraw.Draw(im)\nfor y in range(200,4000,180): d.line((150,y,2850,y),fill=(30,30,30),width=6)\nim.save(${JSON.stringify(PHOTO)},quality=92)`]);
+// 찍은 사진 대신 — 책상 위에 기울여 놓은 종이(3000×4000, 실제 폰 사진 크기) · 2쪽 PDF · 가짜 카메라 영상(.y4m, 같은 장면)
+const PHOTO = path.join(SHOTS, "gr-photo.jpg"), PDF = path.join(SHOTS, "gr-scan.pdf"), Y4M = path.join(SHOTS, "gr-cam.y4m");
+execFileSync("python3", ["-c", `
+from PIL import Image, ImageDraw
+import numpy as np
+def scene(W, H):
+    im = Image.new('RGB', (W, H), (92, 70, 52))
+    pw, ph = int(W*0.70), int(W*0.70*1.414)
+    pg = Image.new('RGB', (pw, ph), (246, 244, 236)); d = ImageDraw.Draw(pg)
+    for y in range(int(ph*0.12), ph, int(ph*0.045)): d.line((int(pw*0.08), y, int(pw*0.92), y), fill=(35,35,35), width=max(2, W//500))
+    d.line((int(pw*0.1), int(ph*0.3), int(pw*0.6), int(ph*0.33)), fill=(225,70,70), width=max(3, W//300))
+    pg = pg.rotate(7, expand=True, fillcolor=(92,70,52))
+    im.paste(pg, ((W-pg.width)//2, (H-pg.height)//2)); return im
+scene(3000, 4000).save(${JSON.stringify(PHOTO)}, quality=90)
+p1 = Image.new('RGB', (1240, 1754), 'white'); ImageDraw.Draw(p1).text((100, 100), 'p1', fill='black')
+p2 = Image.new('RGB', (1240, 1754), 'white'); ImageDraw.Draw(p2).text((100, 100), 'p2', fill='black')
+p1.save(${JSON.stringify(PDF)}, save_all=True, append_images=[p2])
+v = scene(720, 960).convert('YCbCr'); y, cb, cr = [np.asarray(c) for c in v.split()]
+fr = y.tobytes() + cb[::2, ::2].tobytes() + cr[::2, ::2].tobytes()
+open(${JSON.stringify(Y4M)}, 'wb').write(b'YUV4MPEG2 W720 H960 F15:1 Ip A1:1 C420jpeg XYSCSS=420JPEG\\n' + b''.join(b'FRAME\\n' + fr for _ in range(15)))
+`]);
+const PDFJS_DIR = process.env.PDFJS_DIR || "/tmp/pdfjs/node_modules/pdfjs-dist/build";
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
 function serve() {
@@ -56,9 +77,10 @@ const RESULTS = [
 async function student(browser, port, theme) {
   const user = mkUser("00000000-0000-4000-8000-0000000000a1");
   const SESSION = sessOf(user);
-  const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, hasTouch: true, permissions: ["camera"] });
   const page = await ctx.newPage();
-  const errs = [], sent = [];
+  const errs = [], sent = [], live = new Set();
+  await ctx.route("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/**", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: fs.readFileSync(path.join(PDFJS_DIR, path.basename(new URL(route.request().url()).pathname))) }));
   page.on("pageerror", (e) => errs.push(String(e)));
   await ctx.route("https://placeholder.supabase.co/**", (route) => {
     const req = route.request(); const u = new URL(req.url()); const accept = req.headers()["accept"] || "";
@@ -77,14 +99,15 @@ async function student(browser, port, theme) {
   });
   await ctx.route("**/api/photo", async (route) => {
     const b = JSON.parse(route.request().postData() || "{}");
-    sent.push({ op: b.op, page: b.page, len: (b.image || "").length, jpeg: (b.image || "").startsWith("/9j/"), print_id: b.print_id, name: b.name, code: b.code, title: b.title });
+    sent.push({ op: b.op, shot: b.shot, len: (b.image || "").length, jpeg: (b.image || "").startsWith("/9j/"), print_id: b.print_id, name: b.name, code: b.code, title: b.title });
     const json = (o, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(o) });
     if (b.task !== "gradereq") return json({ error: "task" }, 400);
     if (b.op === "mine") return json({ ready: true, requests: [] });
     if (b.op === "start" && b.code === "Q7W8E9") return json({ error: "선생님 강사도구에 없는 코드예요", no_code: true }, 404);
     if (b.op === "start" && b.title && !b.print_id) return json({ pick: [{ print_id: 13, code: "MFX234", title: "중2 2학기 기말 대비 1회", sub: "매쓰플랫" }, { print_id: 14, code: "MFX235", title: "중2 2학기 기말 대비 2회", sub: "" }] });
-    if (b.op === "start") return json({ id: 9, code: "MFX234", title: "중2 2학기 기말 대비 1회", teacher: "박재우", name: b.name, name_found: true, plan: { kind: "solve", round: 1, pages: [1, 2], n: 4, labels: ["1", "2", "3 (1)", "3 (2)"], known: true } });
-    if (b.op === "page") { await new Promise((r) => setTimeout(r, 250)); return json({ page: b.page, n: 2, read: 2, other: false, left: [], name: b.page === 1 ? { written: "김지민", match: true, ok: true, why: "" } : null }); }
+    if (b.op === "start") return json({ id: 9, code: "MFX234", title: "중2 2학기 기말 대비 1회", teacher: "박재우", name: b.name, name_found: true, plan: { kind: "solve", round: 1, pages: [1, 2], n: 4, labels: ["1", "2", "3 (1)", "3 (2)"], known: true, max: 30 } });
+    if (b.op === "page") { await new Promise((r) => setTimeout(r, 250)); live.add(b.shot); return json({ shot: b.shot, n: 4, read: 2, other: false, name: live.has(1) ? { written: "김지민", match: true, ok: true, why: "" } : null, found: Math.min(4, live.size * 2), total: 4, shots: live.size }); }
+    if (b.op === "drop") { live.delete(b.shot); return json({ ok: true, name: live.has(1) ? { written: "김지민", match: true, ok: true, why: "" } : null, found: Math.min(4, live.size * 2), total: 4, shots: live.size }); }
     if (b.op === "finish") return json({ id: 9, code: "MFX234", status: "done", registered: true, round: 1, results: RESULTS, summary: { n: 4, O: 1, X: 1, U: 1, check: 1 } });
     if (b.op === "cancel") return json({ ok: true });
     return json({ error: "op" }, 400);
@@ -110,17 +133,48 @@ async function student(browser, port, theme) {
   ok((await page.locator(".ag-pick button").count()) === 2, `[${theme}] 이름으로 찾은 후보 둘`);
   await page.screenshot({ path: path.join(SHOTS, `gr-0-pick-${theme}.png`) });
   await page.locator(".ag-pick button").first().click();
-  await page.locator(".ag-pg").nth(1).waitFor();
-  ok((await page.locator(".ag-pg").count()) === 2 && (await page.locator(".sv-card").first().textContent()).includes("1차 · 4문항"), `[${theme}] 시작 — 1 · 2쪽 칸 · 1차 4문항`);
+  await page.locator(".ag-add .main").waitFor();
+  ok((await page.locator(".ag-pg").count()) === 0 && (await page.locator(".sv-card").first().textContent()).includes("1차 · 4문항"), `[${theme}] 시작 — 쪽 칸 없이 · 1차 4문항`);
   ok(sent.find((x) => x.op === "start" && x.print_id === 13 && x.name === "김지민"), `[${theme}] 고른 프린트 · 이름으로 시작`);
-  ok(await page.locator("button", { hasText: "확인 — 채점받기" }).isDisabled(), `[${theme}] 다 찍기 전엔 확인 꺼짐`);
-  await page.locator(".ag-pg input").nth(0).setInputFiles(PHOTO);
-  await page.locator(".ag-pg input").nth(1).setInputFiles(PHOTO);
-  await page.locator(".ag-pg.ok").nth(1).waitFor({ timeout: 15000 });
-  ok((await page.locator(".ag-who.ok").textContent()).includes("종이 1쪽 「김지민」"), `[${theme}] 1쪽을 올리면 이름 대조 ✓`);
-  await page.screenshot({ path: path.join(SHOTS, `gr-1-pages-${theme}.png`) });
-  const pg = sent.filter((x) => x.op === "page");
-  ok(pg.length === 2 && pg.every((x) => x.jpeg && x.len > 1000 && x.len < 4_000_000), `[${theme}] 쪽마다 JPEG base64 · 4 MB 아래 (${pg.map((x) => Math.round(x.len / 1024) + " KB").join(" · ")})`);
+  ok(await page.locator("button", { hasText: "확인 — 채점받기" }).isDisabled(), `[${theme}] 사진 없으면 확인 꺼짐`);
+  // 앨범 · 파일 여러 장 — 사진 한 장 + PDF 두 쪽
+  await page.locator(".ag-add input[multiple]").setInputFiles([PHOTO, PDF]);
+  await page.locator(".ag-pg").nth(2).waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll(".ag-pg.ok").length === 3, null, { timeout: 30000 });
+  const dims = await page.locator(".ag-pg img").evaluateAll((ims) => ims.map((im) => [im.naturalWidth, im.naturalHeight]));
+  ok(Math.abs(dims[0][1] / dims[0][0] - Math.SQRT2) < 0.02 && dims[0][1] === 2000, `[${theme}] 책상 위 종이 사진 → 펴서 A4 비율 ${dims[0].join("×")}`);
+  ok(dims.length === 3 && dims[1][1] > 1500, `[${theme}] PDF 두 쪽도 한 장씩 (${dims.slice(1).map((d) => d.join("×")).join(" · ")})`);
+  const ink = await page.locator(".ag-pg img").first().evaluate((im) => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext("2d"); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let white = 0, red = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { n++; if (d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235) white++; if (d[i] - Math.max(d[i + 1], d[i + 2]) > 60) red++; } return { white: white / n, red }; });
+  ok(ink.white > 0.75 && ink.red > 0, `[${theme}] 바탕은 하얗게(${Math.round(ink.white * 100)}%) · 빨간 줄은 아직 남음`);
+  ok((await page.locator(".ag-who.ok").textContent()).includes("종이에 적은 이름 「김지민」"), `[${theme}] 이름 칸 사진을 올리면 이름 대조 ✓`);
+  ok((await page.locator(".ag-cov").textContent()).includes("4문항을 다 찾았어요"), `[${theme}] 찾은 문항 수`);
+  let pg = sent.filter((x) => x.op === "page");
+  ok(pg.length === 3 && pg.map((x) => x.shot).sort().join() === "1,2,3" && pg.every((x) => x.jpeg && x.len > 1000 && x.len < 4_000_000), `[${theme}] 사진마다 번호 · JPEG base64 · 4 MB 아래 (${pg.map((x) => Math.round(x.len / 1024) + " KB").join(" · ")})`);
+  await page.screenshot({ path: path.join(SHOTS, `gr-1-shots-${theme}.png`), fullPage: true });
+  // 빨간 색연필 지우기 — 넣은 사진을 다시 보정해 다시 올림
+  await page.locator(".ag-opt button").click();
+  await page.waitForFunction(() => document.querySelectorAll(".ag-pg.ok").length === 3 && !document.querySelector(".ag-opt button:disabled"), null, { timeout: 30000 });
+  const red2 = await page.locator(".ag-pg img").first().evaluate((im) => new Promise((ok) => { const f = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext("2d"); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let red = 0; for (let i = 0; i < d.length; i += 4 * 97) if (d[i] - Math.max(d[i + 1], d[i + 2]) > 60) red++; ok(red); }; im.complete ? f() : (im.onload = f); }));
+  ok(red2 === 0, `[${theme}] 빨간 색연필 지움 (남은 빨간 점 ${red2})`);
+  ok(sent.filter((x) => x.op === "page").length >= 6, `[${theme}] 다시 보정한 사진을 다시 올림 (올림 ${sent.filter((x) => x.op === "page").length}번)`);
+  // 지우기
+  await page.locator(".ag-pg .x").nth(2).click();
+  await page.waitForFunction(() => document.querySelectorAll(".ag-pg").length === 2);
+  ok(sent.some((x) => x.op === "drop" && x.shot === 3), `[${theme}] 지운 사진은 서버에서도 뺌`);
+  // 연속 스캔 — 가짜 카메라(책상 위 종이)를 잡아 자동으로 찍힘
+  await page.locator(".ag-add .main").click();
+  await page.locator(".dsc").waitFor();
+  await page.waitForFunction(() => /^[1-9]/.test(document.querySelector(".dsc-thumb b")?.textContent || "") && Number(document.querySelector(".dsc-thumb b").textContent) >= 3, null, { timeout: 20000 });
+  await page.screenshot({ path: path.join(SHOTS, `gr-1b-scanner-${theme}.png`) });
+  ok(true, `[${theme}] 연속 스캔 — 종이를 잡아 자동으로 찍힘`);
+  await page.locator(".dsc-shut").click();
+  await page.waitForFunction(() => Number(document.querySelector(".dsc-thumb b")?.textContent) >= 4);
+  ok(true, `[${theme}] 셔터로 한 장 더`);
+  await page.locator(".dsc-done").click();
+  await page.waitForFunction(() => !document.querySelector(".dsc") && document.querySelectorAll(".ag-pg").length === 4 && document.querySelectorAll(".ag-pg.ok").length === 4, null, { timeout: 30000 });
+  const sd = await page.locator(".ag-pg img").nth(2).evaluate((im) => [im.naturalWidth, im.naturalHeight]);
+  ok(Math.abs(sd[1] / sd[0] - Math.SQRT2) < 0.02, `[${theme}] 스캔한 장도 펴서 A4 비율 ${sd.join("×")}`);
+  ok(sent.filter((x) => x.op === "page").map((x) => x.shot).includes(3), `[${theme}] 지운 번호(3)를 다시 씀 — 30장 안`);
   await page.locator("button", { hasText: "확인 — 채점받기" }).click();
   await page.locator(".ag-row").nth(3).waitFor();
   const tags = await page.locator(".ag-tag").allTextContents();
@@ -201,7 +255,7 @@ async function teacher(browser, port, theme) {
 }
 
 const { srv, port } = await serve();
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${Y4M}`] });
 try {
   for (const th of ["light", "dark"]) { await student(browser, port, th); await teacher(browser, port, th); }
 } catch (e) {
