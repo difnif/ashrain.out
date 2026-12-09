@@ -270,6 +270,7 @@ export function judge(item, raw) {
     if (!f || f.d === 0) return { ok: false, note: "분수는 3/4 처럼 써 주세요" };
     const eq = f.n * a.d === a.n * f.d;
     const reduced = f.d === 1 || gcd(f.n, f.d) === 1;
+    if (a.low && eq && !reduced) return { ok: false, note: "더 약분할 수 있어요 — 기약분수로 써요" };   // low: 약분 연습처럼 기약분수만 정답
     return { ok: eq, note: eq && !reduced ? `기약분수로 쓰면 ${a.d === 1 ? a.n : `${a.n}/${a.d}`}이에요` : "" };
   }
   if (a.k === "pick") {
