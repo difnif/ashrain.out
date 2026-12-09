@@ -108,7 +108,7 @@ function SetHome({ catId, set, cat, files, uid, say }) {
         <div className="tx">
           <h1>{set.title}</h1>
           <div className="sub">{set.sub} · {LEVELS.map((l) => `${l} ${set.items.filter((it) => it.lv === l).length}`).join(" · ")}
-            {set.code && <span className="cs-pcode" title="프린트 코드 — 강사도구에서 이 코드로 채점해요">{`${set.code.slice(0, 3)}-${set.code.slice(3)}`}</span>}</div>
+            {set.code && <span className="cs-pcode" title="프린트 코드 — 채점 요청 · 프린트 찾기에 넣는 코드">{`${set.code.slice(0, 3)}-${set.code.slice(3)}`}</span>}</div>
           <div className="cs-pbar" aria-label={`푼 문항 ${sum.done}/${sum.n}`}><i style={{ width: `${pct}%` }} /></div>
           <div className="cs-pt">푼 문항 <b>{sum.done}</b>/{sum.n} · 맞힘 <b>{sum.ok}</b>{lastOmr ? ` · 최근 채점 ${lastOmr.score}/${lastOmr.n}` : ""}</div>
         </div>
@@ -133,7 +133,7 @@ function SetHome({ catId, set, cat, files, uid, say }) {
       </div>
 
       <AskGradeButton code={set.code || ""} style={{ margin: "10px 0 4px" }}
-        sub={set.code ? "종이에 푼 이 프린트를 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼서 돌아와요" : "종이에 푼 프린트를 찍어 보내면 선생님 강사도구에 바로 채점돼요 — 코드나 프린트 이름을 넣어요"} />
+        sub={set.code ? "종이에 푼 이 프린트를 찍어 보내면 바로 채점돼서 돌아와요" : "종이에 푼 프린트를 찍어 보내면 바로 채점돼요 — 코드나 프린트 이름을 넣어요"} />
 
       {av ? <ElemDocsPanel set={set} say={say} /> : <DocsPanel catId={catId} set={set} files={files} say={say} />}
 

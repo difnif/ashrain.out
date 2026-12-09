@@ -435,7 +435,7 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast, fixedSet = null }) {
         } catch { code = null; }
       }
       setSetCode(code);
-      if (code) msgs.push(`시험 코드 ${fmtCode(code)} — 선생님께 알려 드리면 강사도구에서 이 시험을 그대로 채점 · 인쇄할 수 있어요.`);
+      if (code) msgs.push(`시험 코드 ${fmtCode(code)} — 선생님께 알려 드리면 이 시험을 그대로 채점 · 인쇄할 수 있어요.`);
       setNotice(msgs.length ? msgs.join(" ") : null);
       setItems(sel.items); setRun(null); setPhase("play");
     } catch {
@@ -553,7 +553,7 @@ function ExamFlow({ preset, scopeId, uid, toast, setToast, fixedSet = null }) {
           </button>
           <button className="sv-btn ghost full" style={{ marginTop: 8 }} disabled={phase === "loading"} onClick={rechoose}>{fixedSet ? "다른 코드 넣기" : "범위 다시 고르기"}</button>
           {fixedSet && <AskGradeButton code={fixedSet.code} style={{ marginTop: 12 }}
-            sub="선생님이 인쇄해 준 이 시험지를 종이로 풀었다면 — 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼요" />}
+            sub="선생님이 인쇄해 준 이 시험지를 종이로 풀었다면 — 찍어 보내면 바로 채점돼요" />}
         </div>
       </SolveShell>
     );

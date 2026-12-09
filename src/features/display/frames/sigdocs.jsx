@@ -18,7 +18,7 @@ function readPick() {
 }
 export const sigCode = (sig) => fmtCode(codeKey(sig?.code));
 export const sigNoFile = (sig) =>
-  `원본 PDF가 아직 올라가지 않았어요 — 강사도구 보관함에 이 프린트(코드 ${sigCode(sig)})가 등록되면 하루 안에 올라와요.`;
+  `원본 PDF가 아직 올라가지 않았어요 — 선생님이 이 프린트(코드 ${sigCode(sig)})를 올리면 하루 안에 올라와요.`;
 
 /**
  * 원본 받기 흐름 — { picks, tog, order, step, setStep, msg, confirm, down }
