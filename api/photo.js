@@ -10,12 +10,15 @@
 //               · photo_model_fallback(전사 실패 시 강한 모델 — 없으면 grade 모델) · photo_retention(labels|gated|all)
 // task: scan(problem|answer|page) · approach · essay · process   — 전부 로그인 필수, 학생 자격 게이트, 일일 한도(ai_calls)
 // task: assess — 서술형 평가(api/_lib/assess.js). 로그인 없이도 된다(기기 토큰·응시 비밀값·호출 한도)
+// task: gradereq — 선생님께 채점 요청(api/_lib/gradereq.js): 강사도구 프린트를 쪽마다 찍어 보내면 강사도구 채점 기록에 매겨 돌려준다.
+//       이 기능만 예외로 사진을 선생님의 비공개 저장 공간(teacher-tool)에 스캔본으로 남긴다(선생님이 보는 학생 풀이 기록).
 // scan 은 retry_strong:true 를 받으면 폴백(강한) 모델로 읽는다 — 클라이언트가 1차 실패 때만 보낸다(한도 1회 추가 차감).
 
 import { createClient } from "@supabase/supabase-js";
 import { parseText } from "../src/lib/mathir.js";
 import { overlapScore, decideRetention, buildLabels, normalizePolicy, GRADES } from "../src/lib/retention.js";
 import { assessHandler } from "./_lib/assess.js";
+import { gradeReqHandler } from "./_lib/gradereq.js";
 import { learnGate, GATE_MSG } from "../src/lib/learnAccess.js";
 
 export const config = { maxDuration: 60 };
@@ -339,11 +342,15 @@ export default async function handler(req, res) {
 
     const body = req.body || {};
     const task = String(body.task || "");
-    if (!["scan", "approach", "essay", "process"].includes(task)) return res.status(400).json({ error: "알 수 없는 task: " + task });
+    if (!["scan", "approach", "essay", "process", "gradereq"].includes(task)) return res.status(400).json({ error: "알 수 없는 task: " + task });
 
     // 학생 자격 게이트 — 가입을 끝까지 마쳤으면 연다 (src/lib/learnAccess.js, ai.js 와 같은 규칙)
     const gate = await learnGate(sb, userData.user);
     if (!gate.ok) return res.status(403).json({ error: GATE_MSG[gate.why] || GATE_MSG.need_verify });
+    if (task === "gradereq") {
+      const st0 = await settings(sb, ["photo_model"]);
+      return gradeReqHandler(req, res, { svc: svcClient(), uid, callClaude, parseObj, model: st0.photo_model || DEFAULT_MODEL });
+    }
     // 입력 검증은 한도 차감보다 먼저 (잘못된 요청이 하루치 호출을 갉아먹지 않게)
     const image = typeof body.image === "string" ? body.image : "";
     const question = str(body.question);

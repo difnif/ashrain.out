@@ -229,6 +229,11 @@ export function WellSheet({ open, onClose, theme = "light" }) {
         <div className="wl-find">
           <PrintFind theme={theme} onGo={() => onClose?.()} hint={false} placeholder="🔎 프린트 코드로 찾기 (예: X3K-56Q)" />
         </div>
+        <button type="button" className="wl-item wl-ask" onClick={() => go("#/solve/photo/ask")}>
+          <span className="ic">📮</span>
+          <span className="nm">선생님께 채점 요청</span>
+          <span className="ds">푼 프린트를 쪽마다 찍어 보내면 바로 채점돼서 돌아와요</span>
+        </button>
         {pend.length > 0 && (
           <button type="button" className="wl-item wl-assess" onClick={() => { onClose?.(); goAssess(pend[0].code); }}>
             <span className="ic">📝</span>
@@ -256,6 +261,7 @@ export function WellSheet({ open, onClose, theme = "light" }) {
 }
 
 export const WELL_CSS = `
+.wl-item.wl-ask { width: 100%; margin: 0 0 10px; text-align: left; }
 .wl-item.wl-assess { width: 100%; margin: 0 0 10px; border: 1.5px solid var(--ac, #0D9488); text-align: left; }
 .wl-slot { position: relative; flex: none; height: 100%; width: calc(var(--wl-d, 46px) + 26px); }
 .wl-btn { position: absolute; left: 50%; transform: translateX(-50%); width: var(--wl-d, 46px); height: var(--wl-d, 46px);

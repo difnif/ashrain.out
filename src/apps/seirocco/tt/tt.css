@@ -622,3 +622,5 @@ html.tt-full .tt-root .top{border-radius:0;padding-top:max(10px,env(safe-area-in
 .tt-root .svt-counts{display:inline-flex;gap:5px;flex-wrap:wrap}
 .tt-root .svt-notes{margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.65}
 @media (max-width:760px){.tt-root .item.svitem{grid-template-columns:34px minmax(0,1fr)}}
+.tt-root .card.req-new{border-left:4px solid var(--acc)}
+.tt-root .tag.req{background:#e0f2fe;color:#075985}

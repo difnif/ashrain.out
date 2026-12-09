@@ -5,6 +5,7 @@
 //   #/solve/photo/essay      서술형 채점·첨삭 (?cur=1)
 //   #/solve/photo/check      풀이과정 검사
 //   #/solve/photo/mine       내 기록 (이 기기)
+//   #/solve/photo/ask[/코드]  선생님께 채점 요청 — 푼 프린트를 쪽마다 찍어 보내면 강사도구에 바로 매겨져 돌아옴(2026-12-09, 이 기능만 사진이 선생님 스캔본으로 남음)
 // 원칙: 사진·문항 문장은 서버에 저장하지 않는다. 답안 원문은 보관 게이트(app_settings.photo_retention)에 따라 기기/서버.
 import { lazy, Suspense, useEffect, useState } from "react";
 import SolveShell from "../solve/SolveShell";
@@ -17,6 +18,7 @@ const PhotoMark = lazy(() => import("./PhotoMark"));
 const PhotoEssay = lazy(() => import("./PhotoEssay"));
 const PhotoCheck = lazy(() => import("./PhotoCheck"));
 const PhotoMine = lazy(() => import("./PhotoMine"));
+const AskGrade = lazy(() => import("./AskGrade"));
 
 const TILES = [
   { ic: "🔍", tt: "문장 이해하기", ds: "단서에 형광펜을 치고 끊어 읽으며 식 세우기까지. 답은 직접 구해요.", to: "#/solve/photo/read" },
@@ -42,6 +44,7 @@ export default function PhotoRouter({ sub = "", hash = "" }) {
     case "essay": el = <PhotoEssay key={hash} useCur={useCur} />; break;
     case "check": el = <PhotoCheck />; break;
     case "mine": el = <PhotoMine />; break;
+    case "ask": el = <AskGrade initial={decodeURIComponent((sub || "").split("?")[0].split("/")[1] || "")} />; break;
     default: el = <PhotoHub />;
   }
   return <Suspense fallback={<div className="sv-wrap sv-muted">불러오는 중…</div>}>{el}</Suspense>;
