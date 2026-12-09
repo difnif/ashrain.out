@@ -124,7 +124,7 @@ function EdList({ index, school, ed }) {
       ) : groups.map((gr) => (
         <div key={gr.key}>
           <p className="st-sec">{gr.title}</p>
-          {gr.exams[0]?.range && <p className="mx-grange">범위 · {gr.exams[0].range.replace(/\[\[|\]\]|[{}]/g, "")} · 선택형 {gr.exams[0].n?.mc} · 서답형 {gr.exams[0].n?.sa} · {gr.exams[0].minutes}분</p>}
+          {gr.exams[0]?.range && <p className="mx-grange">범위 · {gr.exams[0].range.replace(/\[\[|\]\]|[{}]/g, "")}{gr.exams[0].n?.mc ? ` · 선택형 ${gr.exams[0].n.mc}` : ""} · 서답형 {gr.exams[0].n?.sa} · {gr.exams[0].minutes}분</p>}
           <ExamTiles exams={gr.exams} uid={uid} />
         </div>
       ))}
