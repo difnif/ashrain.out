@@ -2822,9 +2822,29 @@ async function drawStudentReports(s) {
 
 /* ── 채점 요청 (#/tt/requests) — 학생이 학생앱에서 찍어 보낸 프린트. 서버가 읽어 이미 매겼고, 「선생님 확인」 문항만 채점 화면에서 매긴다 ── */
 const REQ_RES = { O: ["O", "o"], X: ["X", "x"], U: ["안 풂", "u"], "?": ["확인", "warn"] };
+// 보관함(등록 전) 프린트로 들어온 요청 — 강사도구를 열면 저절로 등록 · 넣기(2분에 한 번까지, 뒤에서)
+let autoLibAt = 0;
+const autoLibTold = new Set();                // 확인이 필요한 프린트는 한 번만 알림
+async function autoLibrary() {
+  if (Date.now() - autoLibAt < 120000) return;
+  autoLibAt = Date.now();
+  try {
+    const r = await B.requestsAutoLibrary();
+    if (!r) return;
+    r.left = r.left.filter((x) => !autoLibTold.has(x.code));
+    r.left.forEach((x) => autoLibTold.add(x.code));
+    if (!r.registered.length && !r.assigned && !r.left.length) return;
+    const msg = [r.registered.length ? `보관함 프린트 ${r.registered.length}개 저절로 등록` : "", r.assigned ? `채점 요청 ${r.assigned}건 넣음` : "",
+      r.left.length ? `확인이 필요한 프린트 ${r.left.length}개(${r.left.map((x) => fmtCode(x.code)).join(" · ")}) — 보관함에서 등록` : ""].filter(Boolean).join(" · ");
+    toast(`📮 ${msg}`, 6000);
+    if (location.hash.startsWith("#/tt/requests") && (r.registered.length || r.assigned)) viewRequests().catch(() => {});
+  } catch (e) { console.warn("보관함 자동 등록", e); }
+}
+setInterval(() => { if (document.visibilityState === "visible") refreshReqTab(); }, 120000);
 async function refreshReqTab() {
   const a = $("#tt-reqTab");
   if (!a) return;
+  autoLibrary().then(() => B.requestsUnseen().catch(() => 0)).then((n) => { if (typeof n === "number") { a.textContent = n ? `채점 요청 ${n}` : "채점 요청"; a.classList.toggle("tt-inbox", !!n); } });
   const n = await B.requestsUnseen().catch(() => 0);
   a.textContent = n ? `채점 요청 ${n}` : "채점 요청";
   a.classList.toggle("tt-inbox", !!n);

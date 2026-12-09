@@ -16,7 +16,7 @@ const MAX_IMAGE_B64 = 4_000_000;
 const DEFAULT_MODEL = "claude-sonnet-4-6";
 const SYS = "너는 학생 손글씨 답안을 옮겨 적는 전사기다. 문제를 풀지 않고, 학생이 적은 최종 답을 있는 그대로 옮긴다. 출력은 JSON 하나만.";
 const missing = (e) => e && ["42P01", "42703", "42883", "PGRST202", "PGRST204", "PGRST205"].includes(String(e.code || ""));
-const SQL_MSG = "선생님 쪽 준비가 아직이에요(채점 요청 SQL) — 선생님께 알려 주세요";
+const SQL_MSG = "선생님 쪽 준비가 아직이에요 — 선생님께 알려 주세요";
 
 class ReqError extends Error { constructor(msg, status = 400, extra = {}) { super(msg); this.status = status; this.extra = extra; } }
 const must = (r, what = "") => {
@@ -72,7 +72,7 @@ async function itemsFor(svc, pr, src = null) {
   return itemsOf(svc, pr.id);
 }
 const PCOLS = "id,owner,code,title,sub,pages,n_items,shelf,options";
-const LIB_WHY = "선생님 강사도구에 아직 등록하지 않은(보관함) 프린트예요 — 선생님이 등록한 뒤 넣어요";
+const LIB_WHY = "선생님이 아직 등록하지 않은 프린트예요 — 선생님이 확인한 뒤 마무리돼요";
 /** 선생님(owner)의 학생 가운데 이름이 같은 학생(쉬는 학생 빼고 · 같은 이름이 둘이면 정하지 않음) */
 async function studentByName(svc, owner, name) {
   if (!normName(name)) return null;
@@ -117,8 +117,8 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
         const p0 = prints[0];
         if (p0 && p0.options?.survey) throw new ReqError("정답이 없는 설문 프린트예요 — 「시험 보기 › 스페셜」에서 내요");
         if (p0 && p0.options?.textbook) throw new ReqError("교재는 아직 채점 요청을 받지 않아요 — 선생님께 직접 내 주세요");
-        if (p0 && p0.shelf === "library") throw new ReqError("선생님 보관함에 문항 정보가 없는 프린트예요 — 선생님께 알려 주세요", 404);
-        throw new ReqError("선생님 강사도구에 없는 코드예요 — 코드를 다시 보거나, 「코드가 없어요」로 프린트 이름을 넣어 주세요", 404, { no_code: true });
+        if (p0 && p0.shelf === "library") throw new ReqError("아직 채점 요청을 받을 수 없는 프린트예요 — 선생님께 알려 주세요", 404);
+        throw new ReqError("선생님 프린트에 없는 코드예요 — 코드를 다시 보거나, 「코드가 없어요」로 프린트 이름을 넣어 주세요", 404, { no_code: true });
       }
       ok.sort((a, b) => (a.shelf === "active" ? 0 : 1) - (b.shelf === "active" ? 0 : 1));   // 등록된 것 먼저
       pr = ok[0];          // 선생님이 여럿이면 그 이름의 학생이 있는 선생님 것
@@ -232,11 +232,12 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
     for (const x of results) if (x.result === "?" && others && /찾지 못/.test(x.why)) x.why = "다른 프린트를 찍은 것 같아요";
     const nm = nameFrom(r.pages);
     let chk = nameCheck({ typed: r.name_typed, written: nm.name, sure: nm.sure, found: !!r.student_id });
-    if (chk.ok && (r.plan.src === "manifest" || pr.shelf !== "active")) chk = { ok: false, why: LIB_WHY };      // 등록 전 프린트 — 채점만, 넣기는 선생님이
+    let nameOk = false;
+    if (chk.ok && (r.plan.src === "manifest" || pr.shelf !== "active")) { nameOk = true; chk = { ok: false, why: LIB_WHY }; }   // 등록 전 프린트 — 채점만. 선생님이 강사도구를 열면 저절로 등록 · 넣음(name_ok)
     const sm = summaryOf(results);
     const base = { results, n_items: sm.n, n_ok: sm.O, n_check: sm.check, updated_at: iso(now) };
     if (!chk.ok) {                                         // 보류 — 선생님이 학생을 골라 넣는다
-      must(await svc.from("tt_grade_requests").update({ ...base, status: "hold", name_why: chk.why, done_at: iso(now) }).eq("id", r.id));
+      must(await svc.from("tt_grade_requests").update({ ...base, status: "hold", name_why: chk.why, done_at: iso(now), ...(nameOk ? { plan: { ...r.plan, name_ok: true } } : {}) }).eq("id", r.id));
       return { id: r.id, code: r.code, status: "hold", registered: false, hold_why: chk.why, round: r.plan.round || 1, results: forStudent(results), summary: sm };
     }
     must(await svc.from("tt_grade_requests").update(base).eq("id", r.id));
@@ -244,7 +245,7 @@ export async function gradeReqCore({ svc, uid, body = {}, ai, model = DEFAULT_MO
     try { ap = must(await svc.rpc("tt_req_apply", { p_request: r.id, p_marks: null })); }
     catch (e) {
       await svc.from("tt_grade_requests").update({ status: "failed", error: String(e.message || e).slice(0, 300), updated_at: iso(now) }).eq("id", r.id);
-      throw e instanceof ReqError && e.status !== 500 ? e : new ReqError("강사도구에 적지 못했어요 — 선생님께 알려 주세요", 500);
+      throw e instanceof ReqError && e.status !== 500 ? e : new ReqError("채점 결과를 선생님께 넘기지 못했어요 — 선생님께 알려 주세요", 500);
     }
     return { id: r.id, code: r.code, status: "done", registered: true, round: ap.round, results: forStudent(results), summary: sm, closed: ap.status === "done" };
   }

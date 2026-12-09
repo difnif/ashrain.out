@@ -14,7 +14,7 @@ const CSS = `
 `;
 export const askHref = (code) => `#/solve/photo/ask${normCode(code).length === 6 ? "/" + normCode(code) : ""}`;
 
-export default function AskGradeButton({ code = "", label = "채점 요청하기", sub = "종이에 푼 시험지를 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼서 돌아와요", style }) {
+export default function AskGradeButton({ code = "", label = "채점 요청하기", sub = "종이에 푼 시험지를 찍어 보내면 바로 채점돼서 돌아와요", style }) {
   return (
     <button type="button" className="agb" style={style} onClick={() => { location.hash = askHref(code); }}>
       <style>{CSS}</style>

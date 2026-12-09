@@ -179,10 +179,11 @@ async function student(browser, port, theme) {
   await page.locator(".ag-row").nth(3).waitFor();
   const tags = await page.locator(".ag-tag").allTextContents();
   ok(tags.join(",") === "맞음,틀림,안 풂,선생님 확인", `[${theme}] 결과 — ${tags.join(" · ")}`);
-  ok((await page.locator(".ag-who.ok").textContent()).includes("등록됐어요"), `[${theme}] 강사도구에 등록됨`);
+  ok((await page.locator(".ag-who.ok").textContent()).includes("채점 결과가 전해졌어요"), `[${theme}] 선생님께 넘어감(강사도구 말 없이)`);
   ok((await page.locator(".ag-row").nth(3).textContent()).includes("단위가 빠졌어요"), `[${theme}] 선생님 확인 문항은 까닭`);
   ok(!/12cm|정답 cm/.test(await page.locator(".sv-wrap").textContent()), `[${theme}] 정답 · 정답 단위는 보여 주지 않음`);
   await page.screenshot({ path: path.join(SHOTS, `gr-2-result-${theme}.png`), fullPage: true });
+  ok(!/강사도구|보관함/.test(await page.locator("body").textContent()), `[${theme}] 학생 화면에 강사도구 · 보관함 말 없음`);
   ok(errs.length === 0, `[${theme}] 학생 화면 오류 없음 ${errs.join(" | ")}`);
   await ctx.close();
 }
@@ -254,10 +255,67 @@ async function teacher(browser, port, theme) {
   await ctx.close();
 }
 
+// 보관함(등록 전) 프린트로 온 요청 — 강사도구를 열면 저절로 등록(문항이 나뉘어 있으면 꺼내기만) · 이름이 맞았던 요청은 그 학생에게 넣음
+async function teacherAutoLib(browser, port, theme) {
+  const user = mkUser("00000000-0000-4000-8000-0000000000b1", { role: "teacher" });
+  const SESSION = sessOf(user);
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [], writes = [];
+  page.on("pageerror", (e) => errs.push(String(e)));
+  const PR = [{ id: 11, owner: user.id, code: "MNF234", title: "서술형 연습 50", sub: "", shelf: "library", options: {}, files: {}, n_items: 50, created_at: "2026-12-01T00:00:00Z" }];
+  const REQS = [
+    { id: 6, student_id: 5, print_id: 11, code: "MNF234", status: "hold", plan: { kind: "solve", round: 1, src: "manifest", name_ok: true }, results: RESULTS, grading_id: null, round: null, n_items: 4, n_ok: 1, n_check: 1, error: "", seen_at: null, created_at: "2026-12-09T08:00:00Z", done_at: "2026-12-09T08:01:00Z", pages: [], name_typed: "김지민", name_written: "김지민", name_why: "선생님이 아직 등록하지 않은 프린트예요 — 선생님이 확인한 뒤 마무리돼요", title_typed: "" },
+    { id: 5, student_id: null, print_id: 11, code: "MNF234", status: "hold", plan: { kind: "solve", round: 1, src: "manifest" }, results: RESULTS, grading_id: null, round: null, n_items: 4, n_ok: 1, n_check: 1, error: "", seen_at: null, created_at: "2026-12-09T07:00:00Z", done_at: "2026-12-09T07:01:00Z", pages: [], name_typed: "박없음", name_written: "박없음", name_why: "선생님 명단에 「박없음」 학생이 없어요", title_typed: "" },
+  ];
+  await ctx.route("https://placeholder.supabase.co/**", (route) => {
+    const req = route.request(); const u = new URL(req.url()); const accept = req.headers()["accept"] || "";
+    const json = (o, h = {}) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-expose-headers": "content-range", ...h }, body: JSON.stringify(o) });
+    if (u.pathname.startsWith("/auth/v1/user")) return json(user);
+    if (u.pathname.startsWith("/auth/v1/token")) return json(SESSION);
+    if (u.pathname.startsWith("/auth/v1/")) return json({});
+    if (u.pathname.startsWith("/storage/v1/")) return json([]);
+    if (u.pathname.startsWith("/rest/v1/rpc/")) {
+      const fn = u.pathname.split("/").pop();
+      writes.push({ fn, body: req.postData() });
+      if (fn === "tt_req_assign") return json({ grading: 78, round: 1, marked: 3, left: 1, status: "open" });
+      return json(null);
+    }
+    if (u.pathname.startsWith("/rest/v1/")) {
+      const table = u.pathname.replace("/rest/v1/", "").split("/")[0], obj = accept.includes("pgrst.object");
+      const prof = { id: user.id, role: "teacher", member_code: "TCHR22", trial_expires_at: null, merged_into: null, phone_verified: true, is_minor: false, birth_date: "1985-03-01", settings: {} };
+      if (req.method() === "PATCH") {
+        writes.push({ table, q: u.search, body: req.postData() });
+        if (table === "tt_prints") { const b = JSON.parse(req.postData() || "{}"); PR.forEach((p) => Object.assign(p, b)); }
+        return json(obj ? {} : []);
+      }
+      if (req.method() === "HEAD") return route.fulfill({ status: 200, headers: { "content-range": "*/2", "access-control-expose-headers": "content-range" }, body: "" });
+      if (table === "profiles") return json(obj ? prof : [prof]);
+      if (table === "memberships") return json([{ role: "instructor", academy_code: "SMK", rank: null, status: "active" }]);
+      if (table === "tt_grade_requests") return json(REQS);
+      if (table === "tt_students") { const st = [{ id: 5, owner: user.id, name: "김지민", grade: "중2", memo: "", active: true }]; return json(obj ? st[0] : st); }
+      if (table === "tt_prints") return json(obj ? PR[0] : PR);
+      if (table === "tt_print_items") return json([{ seq: 1, print_id: 11, answer: "3", answer_png: null, sol_png: null }]);      // 옮겨 오기 때 문항을 나눠 둔 프린트
+      return json(obj ? null : [], { "content-range": "0-0/0" });
+    }
+    return json({});
+  });
+  await ctx.route("https://cdn.jsdelivr.net/**", (route) => route.fulfill({ status: 200, contentType: "text/css", body: "" }));
+  await ctx.addInitScript(([k, s, th]) => { localStorage.setItem(k, JSON.stringify(s)); localStorage.setItem("ashrain-theme", th); }, ["sb-placeholder-auth-token", SESSION, theme]);
+  await page.goto(`http://127.0.0.1:${port}/seirocco#/tt/requests`);
+  await page.waitForFunction(() => /저절로 등록/.test(document.body.textContent), null, { timeout: 30000 }).catch(() => {});
+  const asg = writes.filter((w) => w.fn === "tt_req_assign").map((w) => JSON.parse(w.body));
+  ok(writes.some((w) => w.table === "tt_prints" && /"shelf":"active"/.test(w.body)), `[${theme}] 강사도구를 열면 보관함 프린트를 저절로 등록`);
+  ok(asg.length === 1 && asg[0].p_request === 6 && asg[0].p_student === 5, `[${theme}] 이름이 맞았던 요청만 그 학생에게 넣음 (${JSON.stringify(asg)})`);
+  ok(/보관함 프린트 1개 저절로 등록 · 채점 요청 1건 넣음/.test(await page.locator("body").textContent()), `[${theme}] 알림`);
+  ok(errs.length === 0, `[${theme}] 오류 없음 ${errs.join(" | ")}`);
+  await ctx.close();
+}
+
 const { srv, port } = await serve();
 const browser = await chromium.launch({ headless: true, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${Y4M}`] });
 try {
-  for (const th of ["light", "dark"]) { await student(browser, port, th); await teacher(browser, port, th); }
+  for (const th of ["light", "dark"]) { await student(browser, port, th); await teacher(browser, port, th); await teacherAutoLib(browser, port, th); }
 } catch (e) {
   fail++; console.log("FAIL -", e.stack || e);
 } finally {

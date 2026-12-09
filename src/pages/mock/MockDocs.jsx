@@ -143,7 +143,7 @@ export function MockDocsPanel({ exam, school, say }) {
         <button type="button" className="sv-btn" disabled={!!busy} onClick={onDown}>{busy === "down" ? `받는 중… ${prog}` : "⬇ 다운로드"}</button>
         <button type="button" className="sv-btn" onClick={() => (location.hash = `#/mock/${exam.id}/doc/${view.id}`)}>👀 화면으로 보기</button>
       </div>
-      <p className="cs-dnote">여러 개를 고르면 인쇄는 한 번에 이어서, 다운로드는 ZIP 하나 또는 파일 각각으로 받아요. {exam.n.mc > 0 ? `OMR 답안지는 선택형 ${exam.n.mc}문항을 칠하는 카드(A4 한 장)이고, ` : ""}서답형은 서답형 답안지에 풀이와 답을 함께 써요. 종이로 푼 뒤 「📮 채점 요청」으로 찍어 보내면 선생님 강사도구에 바로 채점돼요.</p>
+      <p className="cs-dnote">여러 개를 고르면 인쇄는 한 번에 이어서, 다운로드는 ZIP 하나 또는 파일 각각으로 받아요. {exam.n.mc > 0 ? `OMR 답안지는 선택형 ${exam.n.mc}문항을 칠하는 카드(A4 한 장)이고, ` : ""}서답형은 서답형 답안지에 풀이와 답을 함께 써요. 종이로 푼 뒤 「📮 채점 요청」으로 찍어 보내면 바로 채점돼요.</p>
     </div>
   );
 }

@@ -293,7 +293,7 @@ export default function AskGrade({ initial = "" }) {
       <div className="sv-card">
         <div className="sv-sec" style={{ marginTop: 0 }}>{fmtCode(res.code)} · {res.round}차 결과</div>
         <div className={`ag-who ${done ? "ok" : "warn"}`}>
-          {done ? "✓ 선생님 강사도구에 등록됐어요." : <>⏸ 선생님이 확인한 뒤 등록돼요 — {res.hold_why || "이름을 확인해야 해요"}</>}
+          {done ? "✓ 선생님께 채점 결과가 전해졌어요." : <>⏸ 선생님이 확인한 뒤 마무리돼요 — {res.hold_why || "이름을 확인해야 해요"}</>}
         </div>
         <div className="ag-sum" style={{ marginTop: 10 }}>
           <span>맞음 {s.O}</span><span>틀림 {s.X}</span>{s.U > 0 && <span>안 풂 {s.U}</span>}{s.check > 0 && <span>선생님 확인 {s.check}</span>}
@@ -324,11 +324,11 @@ export default function AskGrade({ initial = "" }) {
           {fmtCode(req.code)} · {req.teacher} 선생님께 · <b>{roundText(req.plan)}</b>
           {req.plan.kind === "retry" && <><br />이번에 매길 문항: {req.plan.labels.map(noText).join(" · ")}</>}
         </div>
-        {req.unregistered && <div className="ag-who warn">선생님이 아직 강사도구에 등록하지 않은 프린트예요 — 채점 결과는 바로 보여 주고, 강사도구에는 선생님이 등록한 뒤 넣어요.</div>}
+        {req.unregistered && <div className="ag-who warn">채점 결과는 바로 보여 주고, 선생님이 확인한 뒤 마무리돼요.</div>}
         <div className={`ag-who ${who ? (who.ok ? "ok" : "warn") : req.name_found ? "" : "warn"}`}>
-          {who ? (who.ok ? <>✓ 이름 확인 — 입력한 이름 「{req.name}」 · 종이에 적은 이름 「{who.written}」 · 선생님 명단에 있어요</> : <>⚠ {who.why}. 그대로 보내면 선생님이 확인한 뒤 등록돼요.</>)
+          {who ? (who.ok ? <>✓ 이름 확인 — 입력한 이름 「{req.name}」 · 종이에 적은 이름 「{who.written}」 · 선생님 명단에 있어요</> : <>⚠ {who.why}. 그대로 보내면 선생님이 확인한 뒤 마무리돼요.</>)
             : req.name_found ? <>이름 「{req.name}」 — 선생님 명단에 있어요. 이름 칸이 찍힌 장을 올리면 종이에 적힌 이름과 한 번 더 맞대 봐요.</>
-              : <>⚠ 선생님 강사도구에 「{req.name}」 학생이 없어요. 이름이 맞는지 확인해 주세요 — 그대로 보내면 선생님이 확인한 뒤 등록돼요.{" "}
+              : <>⚠ 선생님 명단에 「{req.name}」 학생이 없어요. 이름이 맞는지 확인해 주세요 — 그대로 보내면 선생님이 확인한 뒤 마무리돼요.{" "}
                 <button className="ag-sw" onClick={cancel}>이름 고치기</button></>}
         </div>
         <p className="sv-small" style={{ margin: "8px 0 10px", lineHeight: 1.6 }}>
@@ -370,7 +370,7 @@ export default function AskGrade({ initial = "" }) {
           <button className="sv-btn pri" onClick={finish} disabled={!nOk || busy || anyUp}>{busy ? "채점하는 중…" : "확인 — 채점받기"}</button>
           <button className="sv-btn ghost" onClick={cancel} disabled={busy}>그만두기</button>
         </div>
-        <p className="sv-small" style={{ marginTop: 8 }}>찍은 사진은 선생님 강사도구에 스캔본으로 남아요.</p>
+        <p className="sv-small" style={{ marginTop: 8 }}>찍은 사진은 선생님께 스캔본으로 전해져요.</p>
         {scan && <DocScanner count={shots.length} max={req.plan.max || 30} title={req.title || fmtCode(req.code)}
           red={red} onShot={(blob, m) => addShot(blob, { orig: m.orig, found: m.found })}
           onClose={(o) => { setScan(false); if (o?.error) setToast(o.error); }} />}
@@ -406,7 +406,7 @@ export default function AskGrade({ initial = "" }) {
             </>
           )}
           <p className="sv-small" style={{ marginTop: 10, lineHeight: 1.6 }}>
-            푼 프린트를 찍어(연속 스캔 · 앨범 · PDF 여러 장) 보내면 선생님 강사도구에 바로 채점돼서 돌아와요. 종이 맨 위에 적은 이름과 여기 넣은 이름을 같이 확인해요.
+            푼 프린트를 찍어(연속 스캔 · 앨범 · PDF 여러 장) 보내면 바로 채점돼서 돌아와요. 종이 맨 위에 적은 이름과 여기 넣은 이름을 같이 확인해요.
           </p>
         </div>
         {mine?.requests?.length > 0 && (

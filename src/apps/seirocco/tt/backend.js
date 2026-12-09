@@ -505,6 +505,39 @@ async function requestsView(q = {}) {
     students: rows.some((x) => x.status === "hold" || x.status === "failed") ? must(await T("tt_students").select("id,name,active").order("active", { ascending: false }).order("name")) : [],
     unseen: rows.filter((x) => (x.status === "done" || x.status === "hold") && !x.seen_at).length };
 }
+/**
+ * 보관함(등록 전) 프린트로 들어온 채점 요청 — 강사도구를 열면 그 프린트를 저절로 등록하고(보관함 「코드만으로 바로 등록」과 같음),
+ * 이름 2중 대조가 맞았던 요청은 그 학생 채점 기록에 바로 넣는다(tt_req_assign — 문항 번호로 이어 붙임). Park 12-09.
+ * 등록은 PDF 를 자르는 이 브라우저 엔진이 해야 해서 서버(학생이 보낼 때)에선 못 하고, 선생님이 강사도구를 여는 때에 한다.
+ * 등록 정보로 문항 자리를 다 못 찾은 프린트(확인 화면이 필요)는 그대로 두고 알려 준다.
+ */
+const LIB_HOLD = /등록하지 않은/;            // 서버(api/_lib/gradereq.js LIB_WHY)가 이름이 맞은 보관함 요청에 남기는 까닭
+let autoLibBusy = null;
+export function requestsAutoLibrary() {
+  if (!autoLibBusy) autoLibBusy = autoLibrary().finally(() => { autoLibBusy = null; });
+  return autoLibBusy;
+}
+async function autoLibrary() {
+  const out = { registered: [], assigned: 0, left: [] };
+  const r = await T("tt_grade_requests").select("id,print_id,student_id,name_why,plan,status").eq("status", "hold").limit(200);
+  if (r.error || !(r.data || []).length) return out;
+  const holds = r.data;
+  const prs = must(await T("tt_prints").select("id,code,title,shelf").in("id", [...new Set(holds.map((x) => x.print_id))]));
+  for (const pr of prs.filter((p) => p.shelf === "library")) {
+    try {
+      const x = await libraryRegister(pr.code);
+      if (x && x.done) out.registered.push({ code: pr.code, title: pr.title }); else { out.left.push({ code: pr.code, title: pr.title }); if (x && x.draft) { try { (await engine()).dropDraft(x.draft); } catch { /* */ } } }
+    } catch (e) { out.left.push({ code: pr.code, title: pr.title, why: e.message }); }
+  }
+  const active = new Set(must(await T("tt_prints").select("id,shelf").in("id", prs.map((p) => p.id))).filter((p) => p.shelf === "active").map((p) => p.id));
+  for (const h of holds) {
+    const ok = h.student_id && active.has(h.print_id) && ((h.plan && h.plan.name_ok === true) || LIB_HOLD.test(h.name_why || ""));
+    if (!ok) continue;
+    try { await rpc("tt_req_assign", { p_request: h.id, p_student: h.student_id }); log("app_request_assign", h.student_id, h.print_id, { request: h.id, auto: true }); out.assigned++; }
+    catch (e) { console.warn("채점 요청 자동 넣기 실패", h.id, e); }
+  }
+  return out;
+}
 /** 탭 뱃지 — 아직 안 본 채점 요청 수(표가 없으면 0) */
 export async function requestsUnseen() {
   const r = await T("tt_grade_requests").select("id", { count: "exact", head: true }).in("status", ["done", "hold"]).is("seen_at", null);

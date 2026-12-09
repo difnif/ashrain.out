@@ -115,7 +115,10 @@ iOS 는 첫 탭에서 권한 1회, 안 되면 화면 위=북 고정) · 흐리�
   한도: 한 요청 30장. **학생당 하루 한도 없음**(Park 12-09 — 시험 기간용 API 크레딧을 넣어 둠). 쓴 양은 `ai_calls` task `photo_gradereq` 에 남는다. DB 바꿈 없음(12-09 SQL 그대로).
 - DB: **`supabase/2026-12_tt_grade_requests.sql`**(SQL Editor 에서 한 번 — 실행 전에는 「준비가 아직」 안내). `tt_grade_requests`(선생님 것 · 보낸 학생은 읽기만 · status open/hold/done/failed/canceled),
   `tt_req_apply`(서비스 키 전용 — 선생님 계정으로 tt_open_grading · tt_mark · tt_close_grading), `tt_req_assign`(선생님 — 보류를 학생에게 넣기).
-- **보관함(강사도구에 아직 등록 전) 프린트도 받는다**: 등록 정보(`options.library.manifest`)의 정답으로 채점해 학생에게 바로 보여 주고 보류 — 선생님이 보관함에서 등록한 뒤 「이 학생으로 넣기」(문항 번호로 이어 붙임 · 하위 문제로 나뉜 문항은 남김).
+- **보관함(강사도구에 아직 등록 전) 프린트도 받는다**: 등록 정보(`options.library.manifest`)의 정답으로 채점해 학생에게 바로 보여 주고 잠깐 보류(이름이 맞았으면 `plan.name_ok`).
+  **선생님이 강사도구를 열면 저절로**(2026-12-09, `backend.js requestsAutoLibrary` — 열 때 · 2분마다) 그 프린트를 보관함 「코드만으로 바로 등록」과 똑같이 등록하고, 이름이 맞았던 요청은 그 학생 채점 기록에 넣는다(`tt_req_assign` — 문항 번호로 이어 붙임). 알림 한 줄.
+  등록은 PDF 를 자르는 강사도구(브라우저) 엔진이 해야 해서 학생이 보내는 순간(서버)에는 못 한다. 등록 정보로 문항 자리를 다 못 찾은 프린트는 「보관함에서 등록」 알림만(한 번).
+- **학생앱에는 「강사도구」 · 「보관함」 말을 쓰지 않는다**(Park 12-09) — 「선생님 명단」 · 「선생님께 전해졌어요」 · 「선생님이 확인한 뒤 마무리돼요」. 스모크가 학생 화면 글자를 검사.
 - **「📮 채점 요청하기」 단추**(`components/AskGradeButton.jsx`, 코드를 미리 넣어 `#/solve/photo/ask/<코드>`): 학교별 모의고사 첫 화면 · 시험지 그대로 막대 · 자료 안내 · 시험 보기 탭 · 코드로 시험 보기(선생님 시험) · 컨셉 문제 세트 화면. 스페셜(설문)은 정답이 없어 뺌.
 - 검사 `node tests/gradereq.test.mjs` · `node tests/docscan.test.mjs` · `npx vite build && node tests/smoke/gradereq.smoke.mjs`(가짜 카메라 영상으로 연속 스캔까지 · PDF 는 `PDFJS_DIR`=pdfjs-dist@3.11.174 build). 설계 기록: `docs/tt/설계기록.md` 2026-12-09.
 

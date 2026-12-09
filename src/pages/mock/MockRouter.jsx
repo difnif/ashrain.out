@@ -154,7 +154,7 @@ function MockHome({ exam, school, uid, say }) {
         <button type="button" className="sv-btn" onClick={() => go(nVid ? "/video" : "/av")}>🎬 해설 영상</button>
       </div>
 
-      <AskGradeButton code={exam.code} sub="종이에 푼 시험지를 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼서 돌아와요 — 서답형 풀이까지" style={{ margin: "10px 0 4px" }} />
+      <AskGradeButton code={exam.code} sub="종이에 푼 시험지 · 서답형 답안지를 찍어 보내면 바로 채점돼서 돌아와요" style={{ margin: "10px 0 4px" }} />
 
       <MockDocsPanel exam={exam} school={school} say={say} />
 
@@ -163,7 +163,7 @@ function MockHome({ exam, school, uid, say }) {
         <p className="cs-dnote" style={{ marginTop: 0 }}>{exam.n.mc > 0 ? <>「바로 풀기」 화면에서 OMR 답안지에 칠하듯 답을 고르고, 서답형은 하위 문항마다 손글씨나 타자로 써요. 제출하면 선택형은 바로 채점되고,
           서답형은 모범 답과 채점 요소를 보며 스스로 채점해요. 종이로 풀었다면 인쇄한 OMR 답안지의 답을 그대로 옮겨 칠하면 돼요.</>
           : <>「바로 풀기」 화면에서 문항마다 풀이 과정과 답을 손글씨나 타자로 쓰고, 제출하면 모범 답과 채점 요소를 보며 스스로 채점해요.</>}
-          {" "}종이로 풀었다면 「📮 채점 요청하기」로 쪽마다 찍어 보내면 선생님 강사도구에 바로 채점돼요.</p>
+          {" "}종이로 풀었다면 「📮 채점 요청하기」로 찍어 보내면 바로 채점돼요.</p>
         <div className="cs-dbtns">
           <button type="button" className="sv-btn pri" onClick={() => go("/paper")}>📝 {g ? "채점한 시험지 보기" : "시험지에 답 쓰고 채점"}</button>
           <button type="button" className="sv-btn" onClick={() => go("/key")}>✅ 정답 · 채점 기준</button>

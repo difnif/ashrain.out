@@ -208,7 +208,7 @@ await test("이름 · 코드 · 프린트 이름 — 이름 없음 · 없는 코
   assert.match((await call(db, STU, { op: "start", code: "X3K56Q", name: " " })).msg, /이름을/);
   const nc = await call(db, STU, { op: "start", code: "222222", name: "김지민" });
   assert.equal(nc.status, 404); assert.equal(nc.extra.no_code, true);
-  assert.match((await call(db, STU, { op: "start", code: "QBX-234", name: "김지민" })).msg, /문항 정보가 없는/);
+  assert.match((await call(db, STU, { op: "start", code: "QBX-234", name: "김지민" })).msg, /받을 수 없는 프린트/);
   assert.match((await call(db, STU, { op: "start", code: "SRV234", name: "김지민" })).msg, /설문/);
   const pk = await call(db, STU, { op: "start", title: "기말 대비 1회", name: "김지민" });
   assert.ok(pk.ok, pk.msg); assert.equal(pk.j.pick[0].print_id, 13); assert.ok(!pk.j.pick.some((x) => x.print_id === 12), "설문은 후보에서 빠짐");
@@ -290,6 +290,8 @@ await test("보관함(등록 전) 프린트 — 등록 정보의 정답으로 �
   await call(db, STU, { ...shot(2), id: s.j.id }, ai);
   const f = await call(db, STU, { op: "finish", id: s.j.id });
   assert.equal(f.j.status, "hold"); assert.match(f.j.hold_why, /등록하지 않은/);
+  assert.equal(db.T.tt_grade_requests[0].plan.name_ok, true, "이름이 맞았음 — 강사도구를 열면 저절로 등록 · 넣음");
+  assert.ok(!/강사도구|보관함/.test(f.j.hold_why), "학생에게 강사도구 · 보관함 말 없음");
   assert.deepEqual(f.j.results.map((r) => r.result), ["O", "X", "O"]);
   assert.equal(db.calls.applied.length, 0);
   const pk = await call(db, STU, { op: "start", title: "모의고사 10회", name: "김지민" });
