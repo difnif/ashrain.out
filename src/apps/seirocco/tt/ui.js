@@ -1094,6 +1094,7 @@ async function viewGrade(code, sid, extra) {
   // 정답 없는 설문 프린트는 O/X 채점 대신 응답 적기(고른 기호 · 쓴 글 · 까닭) — 학생 고르기만 여기서
   if (p.survey && sid !== "pick") { location.replace("#/tt/survey/" + p.code + (sid ? "/" + sid : "")); return; }
   if (!sid || sid === "pick") return gradePick(p, sid === "pick");
+  if (extra === "new") return gradeEntry(p, +sid);
   return gradeRun(p, +sid, extra);
 }
 
@@ -1125,21 +1126,21 @@ async function gradePick(p, manual) {
   const students = await api("students");
   const byStu = Object.fromEntries(p.gradings.map((g) => [g.student_id, g]).reverse());
   if (!manual && p.targets.length === 1 && !p.gradings.some((g) => g.student_id !== p.targets[0].id)) {
-    location.replace("#/tt/grade/" + p.code + "/" + p.targets[0].id);
+    location.replace("#/tt/grade/" + p.code + "/" + p.targets[0].id + (byStu[p.targets[0].id] ? "/new" : ""));
     return;
   }
   view.innerHTML = `<h1>누구 것을 채점할까요?</h1>
     <div class="card"><div class="result"><span class="codebig">${esc(p.code_fmt)}</span><div><b>${prtLink(p.code, p.title)}</b><div class="sub small">${p.survey ? `${p.n_items}문항 · 설문 — 학생이 고른 기호 · 쓴 글을 적어요` : `${p.n_items}문항 · 정답 ${p.n_answers}/${p.n_items} 입력됨`}</div></div></div></div>
     <div class="card"><h2>이 프린트를 받은 학생</h2><div class="chips" id="tg">${p.targets.length ? p.targets.map((t) => {
       const g = byStu[t.id];
-      return `<a class="chip ${g ? "" : "pick"}" style="font-size:16px;padding:8px 14px;text-decoration:none" href="#/tt/grade/${p.code}/${t.id}">${esc(t.name)} ${g ? statusTag(g.status) : ""}</a>`;
+      return `<a class="chip ${g ? "" : "pick"}" style="font-size:16px;padding:8px 14px;text-decoration:none" href="#/tt/grade/${p.code}/${t.id}${g ? "/new" : ""}"${g ? ` title="채점한 기록이 있어요 — 재응시인지 다음 차 채점인지 골라요"` : ""}>${esc(t.name)} ${g ? statusTag(g.status) : ""}</a>`;
     }).join("") : `<span class="empty">대상을 정하지 않은 프린트예요. 아래에서 학생을 골라 주세요.</span>`}</div></div>
     <div class="card"><h2>다른 학생</h2><div class="row"><input class="tin" id="newName" placeholder="이름으로 찾기 — 한 명이면 Enter" autocomplete="off"><button class="btn" id="newGo">이 학생으로 채점</button></div>
       <div class="chips" id="others" style="margin-top:8px"></div></div>`;
   const others = students.filter((s) => s.active && !p.targets.some((t) => t.id === s.id));
   const drawO = () => {
     const q = $("#newName").value.trim(), list = q ? findStudents(others, q) : others;
-    $("#others").innerHTML = list.map((s) => `<a class="chip pick" style="text-decoration:none" href="#/tt/grade/${p.code}/${s.id}">${esc(s.name)}</a>`).join("")
+    $("#others").innerHTML = list.map((s) => `<a class="chip pick" style="text-decoration:none" href="#/tt/grade/${p.code}/${s.id}${byStu[s.id] ? "/new" : ""}">${esc(s.name)}</a>`).join("")
       || (q ? `<span class="sub small">「${esc(q)}」 학생이 없어요 — 「이 학생으로 채점」을 누르면 새 학생으로 넣어요</span>` : "");
   };
   // 이름이 같은(또는 이름에 들어간) 학생이 하나면 그 학생, 없으면 새 학생으로 넣을지 묻고 — 오타로 학생이 새로 생기지 않게
@@ -1154,12 +1155,54 @@ async function gradePick(p, manual) {
       if (!v) return;
     }
     const r = !hit.length || !hit[0].active ? await api("students", { names: [hit.length ? hit[0].name : n] }) : { ids: [hit[0].id] };     // 쉬는 학생이면 다시 다니는 것으로
-    location.hash = "#/tt/grade/" + p.code + "/" + r.ids[0];
+    location.hash = "#/tt/grade/" + p.code + "/" + r.ids[0] + (byStu[r.ids[0]] ? "/new" : "");
   };
   $("#newGo").onclick = go;
   $("#newName").oninput = drawO;
   $("#newName").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) go(); };
   drawO();
+}
+
+/* 또 채점하러 들어올 때(#/tt/grade/코드/학생/new — 학생 고르기 · 프린트 내기에서): 이 학생 · 프린트에 채점 기록이 있으면
+   무엇을 매길지 묻는다 — 재응시(처음부터 다시 푼 것 → 다음 응시) · 다음 차 채점(틀리거나 안 푼 · 넘어간 문항만 다시 푼 것) · 이어서 채점 / 채점 수정.
+   기록이 없으면(출제만 했으면) 묻지 않고 1차 응시 1차 채점으로. 고른 뒤에는 /new 를 뺀 주소로 바꿔 뒤로 가기가 이 창으로 돌아오지 않게 (2026-12-09) */
+async function gradeEntry(p, sid) {
+  const plain = "#/tt/grade/" + p.code + "/" + sid;
+  let g = null;
+  try { g = await api(`gradings/find?code=${encodeURIComponent(p.code)}&student=${encodeURIComponent(sid)}`); } catch { g = null; }
+  if (!g) { location.replace(plain); return; }
+  if (g.book) { location.replace("#/tt/books/" + g.book); return; }
+  const d = await api("gradings/" + g.id);
+  const ch = await entryChoice(d);
+  if (!ch) { if (history.length > 1) history.back(); else location.replace("#/tt/grade/" + p.code + "/pick"); return; }
+  if (ch === "retry" || ch === "reattempt") {
+    try { await api("gradings", { code: p.code, student_id: sid, purpose: ch }); }
+    catch (e) { toast(e.message, 5000); location.replace(plain + "/done"); return; }
+    toast(ch === "retry" ? "다음 차 채점을 시작했어요 — 다시 풀 문항만 보여요" : "재응시 — 새 응시를 1차 채점부터 매겨요");
+  }
+  location.replace(plain);
+}
+// 또 채점할 때 고르는 창 — 돌려주는 것: "reattempt" · "retry" · "same" · null(그만두기)
+function entryChoice(d) {
+  const A = d.attempts || [], aMax = Math.max(1, ...A.map((x) => x.attempt || 1));
+  const R = d.rounds || [], last = R[R.length - 1] || { round: 1 };
+  const done = d.grading.status === "done", nextN = (d.retry_candidates || []).length;
+  const s = d.summary || {};
+  const now = `${A.length > 1 ? `<b>${d.grading.attempt || 1}차 응시</b> · ` : ""}${last.round > 1 ? `${last.round}차까지 · ` : ""}O ${s.O || 0} · X ${s.X || 0}${s.U ? ` · 안 풂 ${s.U}` : ""}${s.P ? ` · 넘어감 ${s.P}` : ""}${s.none ? ` · 남음 ${s.none}` : ""}`;
+  const opt = (v, head, sub, on = true, main = false) => `<button type="button" class="btn ${main ? "" : "ghost"} entopt" data-ch="${v}"${on ? "" : " disabled"}><b>${head}</b><span class="small">${sub}</span></button>`;
+  return modal(`<h2>${esc(d.student.name)} · ${esc(d.print.title)} — 무엇을 매길까요?</h2>
+    <p class="small" style="margin:0 0 8px">이미 매긴 기록이 있어요: ${now} ${statusTag(d.grading.status)}${A.length > 1 ? ` <span class="sub">(응시 ${A.length}번)</span>` : ""}</p>
+    <div class="entopts">
+      ${opt("reattempt", `재응시 — ${aMax + 1}차 응시`, `처음부터 다시 풀었어요 · 모든 문항을 1차 채점부터 새로 매겨요 (지금 기록은 ${aMax}차 응시로 그대로)`, true, done && !nextN)}
+      ${opt("retry", `${last.round + 1}차 채점${nextN ? ` — ${s.P ? "넘어간·" : ""}틀린·안 푼 ${nextN}문항` : ""}`, nextN ? `틀리거나 안 푼 · 넘어간 문항만 다시 풀었어요 · 그 문항만 매겨요${done ? "" : ` (${last.round}차는 지금 매긴 데까지로 닫혀요)`}` : "다시 풀 문항(틀림 · 안 풂 · 넘어감)이 없어요", nextN > 0, done && nextN > 0)}
+      ${opt("same", done ? `${last.round}차 채점 수정` : `${last.round > 1 ? last.round + "차 " : ""}이어서 채점`, done ? "새로 푼 것이 아니에요 · 매긴 결과만 고쳐요" : "지난번에 다 매기지 못한 것을 이어서 매겨요", true, !done)}
+    </div>
+    <p class="sub small" style="margin:8px 0 0">재응시로 만든 응시의 차례(어느 것이 1차 응시인지)는 결과 화면의 「응시 차례 바꾸기」에서 나중에 고칠 수 있어요.</p>`,
+  [{ label: "그만두기", value: null, cls: "ghost" }], { cls: "entmodal", onOpen: (box, fin) => {
+    $$("[data-ch]", box).forEach((b) => (b.onclick = () => fin(b.dataset.ch)));
+    const main = $(".entopt:not(.ghost)", box) || $(".entopt:not([disabled])", box);
+    if (main) main.focus();
+  } });
 }
 
 // 머리 오른쪽 전체화면 단추 그림 — 펼치기 · 접기(네 귀퉁이)
@@ -2274,7 +2317,8 @@ viewGrade = async function (code, sid, extra) {
     ? `1차 <b>${fmtPts(s1.got)}</b> → 지금 <b>${fmtPts(sNow.got)}</b>` : `<b>${fmtPts(s1.got)}</b>`}<small> / ${fmtPts(PM.max)}점</small></span>`;
   view.innerHTML = `<h1><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a> · ${prtLink(d.print.code, d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span> ${attTag(aNo, A.length)}</h1>
     ${A.length > 1 ? `<div class="row attnav">${A.map((x) => (x.attempt || 1) === aNo ? `<span class="chip on">${x.attempt || 1}차 응시</span>`
-      : `<a class="chip" href="#/tt/grade/${d.print.code}/${sid}${(x.attempt || 1) < aMax ? "/a" + x.attempt : ""}/done" title="${shortWhen(x.created_at)}에 시작">${x.attempt || 1}차 응시 ${x.status === "done" ? "" : statusTag(x.status)}</a>`).join("")}</div>` : ""}
+      : `<a class="chip" href="#/tt/grade/${d.print.code}/${sid}${(x.attempt || 1) < aMax ? "/a" + x.attempt : ""}/done" title="${shortWhen(x.created_at)}에 시작">${x.attempt || 1}차 응시 ${x.status === "done" ? "" : statusTag(x.status)}</a>`).join("")}
+      <button class="btn ghost small" id="attOrder" title="어느 것이 1차 응시 · 2차 응시인지 고쳐요 — 나중에 푼 것을 먼저 매겼거나 차례를 잘못 골랐을 때">응시 차례 바꾸기</button></div>` : ""}
     <div class="card"><div class="gsum">${scoreBig}<span class="n o">O ${d.summary.O}</span>${d.summary.T ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${d.summary.T}</span>` : ""}<span class="n x">X ${d.summary.X}</span>${d.summary.S ? `<span class="n st" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${d.summary.S}</span>` : ""}<span class="n u">안 풂 ${d.summary.U}</span>${d.summary.P ? `<span class="n p">넘어감 ${d.summary.P}</span>` : ""}${d.summary.none ? `<span class="n">남음 ${d.summary.none}</span>` : ""} ${statusTag(d.grading.status)}
       ${R.length > 1 ? `<span class="tag ses">${last.round}차까지</span>` : ""}</div>
       ${d.summary.P ? `<p class="sub small" style="margin:6px 0 0">넘어감 ${d.summary.P}문항은 푼 데까지만 채점하고 다음 번에 풀 문제로 넘긴 문항이에요 — 틀림으로 세지 않고, 다음 차 채점에 들어가요(넘어간 문항부터).</p>` : ""}
@@ -2315,6 +2359,7 @@ viewGrade = async function (code, sid, extra) {
   scanPanel($("#scanBox"), g.id, d.scans || [], (sc) => { d.scans = sc; }, { rounds: last.round || 1, meta: { title: d.print.title, student: d.student.name } });
   if ($("#retryGo")) $("#retryGo").onclick = () => startRetry(d.print.code, sid, d, aNo < aMax ? aNo : null);
   if ($("#reattGo")) $("#reattGo").onclick = () => startReattempt(d.print.code, sid, d);
+  if ($("#attOrder")) $("#attOrder").onclick = () => reorderAttempts(d, sid);
   $$("[data-setmo]").forEach((b) => (b.onclick = async () => {
     const rd = +b.dataset.setmo, ri = R.find((x) => x.round === rd) || {};
     const mo = await pickMonth({ head: `${R.length > 1 ? `${rd}차를 ` : ""}몇 월 데이터로 넣을까요?`, sub: `${esc(d.student.name)} · ${esc(d.print.title)}${ri.graded_first ? ` · 채점 ${dayRange(ri.graded_first, ri.graded_last)}` : ""}`,
@@ -2363,6 +2408,42 @@ viewGrade = async function (code, sid, extra) {
     } catch (e) { toast(e.message); }
   };
 };
+
+/* 응시 차례 바꾸기 — 재응시로 생긴 응시들의 번호(1차 응시 · 2차 응시 …)를 고친다. 채점 기록 · 차 · 스캔본 · 넣은 달은 응시를 따라가고
+   번호만 바뀐다. 가장 큰 번호가 「지금 응시」(목록 · 재응시 · 보고서). DB 함수 supabase/2026-12_tt_attempt_order.sql (2026-12-09) */
+async function reorderAttempts(d, sid) {
+  const A = (d.attempts || []).slice().sort((a, b) => (a.attempt || 1) - (b.attempt || 1));
+  const byId = new Map(A.map((a) => [a.id, a]));
+  let order = A.map((a) => a.id);
+  const info = (a) => [a.marked && a.marked.first ? `채점 ${dayRange(a.marked.first, a.marked.last)}` : `시작 ${shortWhen(a.created_at)}`,
+    a.marked ? `O ${a.marked.O} · X ${a.marked.X} · 매긴 문항 ${a.marked.n}` : ""].filter(Boolean).join(" · ");
+  const v = await modal(`<h2>응시 차례 바꾸기</h2>
+    <p class="small" style="margin:0 0 4px">${esc(d.student.name)} · <b>${esc(d.print.title)}</b> — ▲ ▼로 차례를 바꾼 뒤 저장해요. 맨 위가 <b>1차 응시</b>(처음 푼 것)예요.</p>
+    <p class="sub small" style="margin:0 0 6px">번호만 바뀌고, 응시마다 매긴 기록 · 차 · 스캔본 · 넣은 달은 그대로 따라가요. 맨 아래(가장 큰 번호)가 지금 응시가 돼요.</p>
+    <div class="attord" id="aoList"></div>`,
+  [{ label: "그만두기", value: null, cls: "ghost" }, { label: "이 차례로 저장", value: "save" }], { cls: "ordmodal", onOpen: (box) => {
+    const draw = () => {
+      $("#aoList", box).innerHTML = order.map((id, i) => {
+        const a = byId.get(id), moved = (a.attempt || 1) !== i + 1;
+        return `<div class="ao${moved ? " moved" : ""}"><span class="no">${i + 1}차 응시</span>
+          <span class="tx small">${moved ? `<b>지금 ${a.attempt || 1}차</b> · ` : ""}${esc(info(a))} ${statusTag(a.status)}${a.id === d.grading.id ? ` <span class="tag att">보고 있는 응시</span>` : ""}</span>
+          <button type="button" class="btn ghost small" data-up="${i}"${i ? "" : " disabled"} aria-label="위로" title="위로(앞 응시로)">▲</button>
+          <button type="button" class="btn ghost small" data-dn="${i}"${i < order.length - 1 ? "" : " disabled"} aria-label="아래로" title="아래로(뒤 응시로)">▼</button></div>`;
+      }).join("");
+      const swap = (i, j) => { const o = order.slice(); [o[i], o[j]] = [o[j], o[i]]; order = o; draw(); };
+      $$("[data-up]", box).forEach((b) => (b.onclick = () => swap(+b.dataset.up, +b.dataset.up - 1)));
+      $$("[data-dn]", box).forEach((b) => (b.onclick = () => swap(+b.dataset.dn, +b.dataset.dn + 1)));
+    };
+    draw();
+  } });
+  if (v !== "save") return;
+  if (order.every((id, i) => (byId.get(id).attempt || 1) === i + 1)) return toast("바뀐 차례가 없어요");
+  try { await api("gradings/attempts", { code: d.print.code, student_id: sid, order }); } catch (e) { return toast(e.message, 6000); }
+  const no = order.indexOf(d.grading.id) + 1;
+  toast(`응시 차례를 바꿨어요 — 보고 있던 응시는 이제 ${no}차 응시예요`);
+  const to = "#/tt/grade/" + d.print.code + "/" + sid + (no < order.length ? "/a" + no : "") + "/done";
+  if (location.hash === to) route(); else location.hash = to;
+}
 
 /* 채점 데이터 정리 (#/tt/gradedata) — 프린트 채점의 차마다 몇 월 데이터로 넣을지. 최신순 · 프린트(제목 · 코드) · 학생 이름으로 찾고
    여럿 골라 한 번에. 한 프린트여도 1차 풀이는 11월, 2차 고친 것은 12월일 수 있어 차마다 정한다. 보고서는 이 달로 채점 기록을 고른다 */
@@ -2634,7 +2715,9 @@ function addPrintCard(s, prints, just) {
       ? `<div class="apdone"><span class="tag done">${esc(HOW_KO[just.how] || HOW_KO.book)}</span> <b>${esc(just.title)}</b><a class="btn small ghost" style="margin-left:auto" href="#/tt/books/${just.code}">교재 화면</a></div>`
       : `<div class="apdone"><span class="tag ${just.how === "already" ? "pause" : "done"}">${esc(HOW_KO[just.how] || HOW_KO.assigned)}</span> <span class="code">${esc(fmtCode(just.code))}</span> <b>${esc(just.title)}</b>
         ${jp && jp.grading ? statusTag(jp.grading.status) : ""}<span class="row" style="gap:6px;margin-left:auto"><button class="btn small ghost" data-pout="${just.code}" title="${esc(s.name)} 이름을 넣은 시험지">이름 넣어 출력</button>
-        <a class="btn small" href="${gradeHref(just.code, s.id, jp && jp.grading)}">${gradeWord(jp && jp.grading)}</a></span></div>`}</div>
+        ${just.how === "already" && jp && jp.grading
+          ? `${jp.grading.status === "done" ? `<a class="btn small ghost" href="${gradeHref(just.code, s.id, jp.grading)}">채점 보기</a>` : ""}<a class="btn small" href="#/tt/grade/${just.code}/${s.id}/new" title="이미 채점한 기록이 있어요 — 재응시인지 다음 차 채점인지 골라요">또 채점</a>`
+          : `<a class="btn small" href="${gradeHref(just.code, s.id, jp && jp.grading)}">${gradeWord(jp && jp.grading)}</a>`}</span></div>`}</div>
     ${todo.length ? `<div class="sub small" style="margin:12px 0 4px">아직 채점을 끝내지 않은 프린트 ${todo.length}</div><table class="t aptodo">
       ${todo.slice(0, MAX).map((p) => `<tr><td class="code">${esc(p.code_fmt)}</td><td><b>${prtLink(p.code, p.title)}</b> <span class="sub small">${shortWhen(p.issued_at)} 냄</span></td>
         <td>${p.grading ? statusTag(p.grading.status) : `<span class="muted small">채점 전</span>`}</td>
@@ -4296,7 +4379,7 @@ const EV = {
   class_used: "수업 사용", class_graded: "채점 기록", class_reviewed: "오답 풀이", class_homework: "숙제",
   print_out: "출력", scan_add: "스캔본 올림", scan_upload: "스캔본 올림", scan_round: "스캔본 차수 바꿈", scan_delete: "스캔본 지움", export_transcribe: "전사용 내보내기", export_analysis: "분석용 내보내기",
   import_transcripts: "전사 결과 가져옴", anon_backfill: "예전 프린트 이름 지움", cloud_conflict: "기록 충돌 보관",
-  grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", reattempt_start: "재응시 시작", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
+  grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", reattempt_start: "재응시 시작", attempt_reorder: "응시 차례 바꿈", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
   print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
   grading_pass: "푼 데까지만 채점 완료", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", print_variant: "동물 버전 출력", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",

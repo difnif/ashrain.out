@@ -85,6 +85,7 @@ export async function itemsOf(pid) {
 let taughtCol = true, starCol = true, ptsCol = true;
 const TAUGHT_SQL = "「풀어 줌」은 DB에 supabase/2026-11_tt_taught.sql 을 넣어야 써요";
 const STAR_SQL = "「별표」는 DB에 supabase/2026-12_tt_star.sql 을 넣어야 써요";
+const ORDER_SQL = "응시 차례 바꾸기는 DB에 supabase/2026-12_tt_attempt_order.sql 을 넣어야 써요";
 const PTS_SQL = "부분점수 · 감점은 DB에 supabase/2026-12_tt_mark_points.sql 을 넣어야 써요";
 // 매기는 함수가 'T' · 'S'를 아직 못 받을 때(옛 함수 · 칸 없음)의 오류 → 무엇을 넣어야 하는지
 const colSqlErr = (result, e) => {
@@ -353,6 +354,15 @@ export async function gradingDetail(gid) {
   const rmm = await roundMonthsOf([gid]);         // 차마다 넣은 달(「몇 월 데이터」)
   // 이 학생 · 프린트의 응시들(1차 응시 · 2차 응시 …) — 결과 화면에서 오가기 · 재응시
   const attempts = must(await T("tt_gradings").select("id,attempt,status,created_at,updated_at").eq("print_id", g.print_id).eq("student_id", g.student_id).order("attempt"));
+  if (attempts.length > 1) {         // 응시마다 매긴 날 · 지금 결과(응시 차례 바꾸기 창에서 어느 것이 먼저 푼 것인지 가늠)
+    const am = await chunkIn("tt_marks", "id,grading_id,seq,result,at", "grading_id", attempts.map((a) => a.id)).catch(() => []);
+    for (const a of attempts) {
+      const ms = am.filter((m) => m.grading_id === a.id).sort((x, y) => x.id - y.id);
+      const cur = new Map(ms.map((m) => [m.seq, m.result]));
+      a.marked = { first: ms.length ? localDay(ms[0].at) : null, last: ms.length ? localDay(ms[ms.length - 1].at) : null,
+        O: [...cur.values()].filter((r) => r === "O").length, X: [...cur.values()].filter((r) => r === "X").length, n: cur.size };
+    }
+  }
   g.attempt = g.attempt || 1;
   return {
     pass, attempts, variant, latest: g.attempt >= Math.max(1, ...attempts.map((a) => a.attempt || 1)),
@@ -1917,6 +1927,14 @@ export async function api(path, body) {
     if (!g) return null;
     const bk = bookOf(pr);
     return { ...g, code: pr.code, book: bk ? bk.master_code || pr.code : null };
+  }
+  // 응시 차례 바꾸기 — order = 그 학생 · 프린트의 채점 기록 id 를 1차 응시부터 차례로 모두 (supabase/2026-12_tt_attempt_order.sql)
+  if (p === "gradings/attempts" && post) {
+    const pr = await printRow(body.code);
+    if (!pr) throw new Error("그런 코드의 프린트가 없어요");
+    const order = (Array.isArray(body.order) ? body.order : []).map(Number).filter((x) => x > 0);
+    try { return await rpc("tt_reorder_attempts", { p_print: pr.id, p_student: Number(body.student_id), p_order: order }); }
+    catch (e) { if (/tt_reorder_attempts|schema cache|does not exist/i.test(String(e.message || e))) throw new Error(ORDER_SQL); throw e; }
   }
   if (p === "gradings" && post) {
     const pr = await printRow(body.code);
