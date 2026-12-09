@@ -1240,7 +1240,7 @@ async function gradeRun(p, sid, extra) {
     <div class="stickybar"><div class="card" style="margin:0">
       <div class="row" style="justify-content:space-between">
         <div><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로"><b style="font-size:19px">${esc(d.student.name)}</b></a> <span class="sub">· ${prtLink(p.code, p.title)}</span> <span class="code sub">${esc(p.code_fmt)}</span>
-          ${attTag(d.grading.attempt, (d.attempts || []).length)} ${cur.round > 1 ? `<span class="tag ses">${cur.round}차</span>` : ""} <span id="stTag"></span></div>
+          ${attTag(d.grading.attempt, (d.attempts || []).length)} ${cur.round > 1 ? `<span class="tag ses">${cur.round}차</span>` : ""} ${reqTag(d.requests)} <span id="stTag"></span></div>
         <div class="row"><div id="modeSeg"></div>
           ${p.sheet_pages && p.sheet_pages.length ? `<button class="btn ghost small" id="showSheet">시험지 보기</button>` : ""}
           ${p.answer_pages.length ? `<button class="btn ghost small" id="showAns">정답해설 보기</button>` : ""}
@@ -2273,7 +2273,7 @@ viewGrade = async function (code, sid, extra) {
   const scCell = (r) => (PM ? `<td><b>${fmtPts(itemsScore(PM, d.items, r).got)}</b></td>` : "");
   const scoreBig = !PM ? "" : `<span class="n s" title="문항 배점으로 환산한 점수 — 맞음 = 배점, 틀림 · 안 풂 = 0, 부분점수 · 감점 반영">${R.length > 1 && s1.got !== sNow.got
     ? `1차 <b>${fmtPts(s1.got)}</b> → 지금 <b>${fmtPts(sNow.got)}</b>` : `<b>${fmtPts(s1.got)}</b>`}<small> / ${fmtPts(PM.max)}점</small></span>`;
-  view.innerHTML = `<h1><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a> · ${prtLink(d.print.code, d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span> ${attTag(aNo, A.length)}</h1>
+  view.innerHTML = `<h1><a class="stulink" href="#/tt/students/${d.student.id}" title="${esc(d.student.name)} 학생 화면으로">${esc(d.student.name)}</a> · ${prtLink(d.print.code, d.print.title)} <span class="code sub">${esc(d.print.code_fmt)}</span> ${attTag(aNo, A.length)} ${reqTag(d.requests)}</h1>
     ${A.length > 1 ? `<div class="row attnav">${A.map((x) => (x.attempt || 1) === aNo ? `<span class="chip on">${x.attempt || 1}차 응시</span>`
       : `<a class="chip" href="#/tt/grade/${d.print.code}/${sid}${(x.attempt || 1) < aMax ? "/a" + x.attempt : ""}/done" title="${shortWhen(x.created_at)}에 시작">${x.attempt || 1}차 응시 ${x.status === "done" ? "" : statusTag(x.status)}</a>`).join("")}</div>` : ""}
     <div class="card"><div class="gsum">${scoreBig}<span class="n o">O ${d.summary.O}</span>${d.summary.T ? `<span class="n t" title="O 가운데 선생님이 풀어 준 문제">풀어 줌 ${d.summary.T}</span>` : ""}<span class="n x">X ${d.summary.X}</span>${d.summary.S ? `<span class="n st" title="X 가운데 학생이 몰라서 스스로 별표 친 문제">★ 별표 ${d.summary.S}</span>` : ""}<span class="n u">안 풂 ${d.summary.U}</span>${d.summary.P ? `<span class="n p">넘어감 ${d.summary.P}</span>` : ""}${d.summary.none ? `<span class="n">남음 ${d.summary.none}</span>` : ""} ${statusTag(d.grading.status)}
@@ -2285,7 +2285,7 @@ viewGrade = async function (code, sid, extra) {
       ${PM ? scoreNote(PM, d, sNow) : ""}
       ${R.length === 1 && R[0].graded_first ? `<div class="sub small" style="margin-top:6px">채점한 날 ${dayRange(R[0].graded_first, R[0].graded_last)}</div>` : ""}
       ${R.length > 1 ? `<table class="t" style="margin-top:10px;max-width:${PM ? 720 : 640}px"><tr><th>차</th><th>무엇을</th><th>문항</th><th>O</th><th>X</th><th>안 풂</th>${hasP ? "<th>넘어감</th>" : ""}<th>남음</th>${PM ? `<th title="그 차까지 매긴 결과로 환산한 점수">점수</th>` : ""}<th>채점한 날</th></tr>
-        ${R.map((r) => `<tr><td><b>${r.round}차</b></td><td class="small">${r.kind === "retry" ? "다시 풀기" : "처음 풀기"}</td><td>${r.summary.total}</td>${sm(r.summary)}${scCell(r.round)}<td class="sub small">${r.graded_first ? dayRange(r.graded_first, r.graded_last) : "-"}</td></tr>`).join("")}
+        ${R.map((r) => `<tr><td><b>${r.round}차</b></td><td class="small">${r.kind === "retry" ? "다시 풀기" : "처음 풀기"}${(d.requests || []).some((q) => q.round === r.round) ? " · 📮 채점 요청" : ""}</td><td>${r.summary.total}</td>${sm(r.summary)}${scCell(r.round)}<td class="sub small">${r.graded_first ? dayRange(r.graded_first, r.graded_last) : "-"}</td></tr>`).join("")}
         <tr style="font-weight:800"><td>최종</td><td></td><td>${d.summary.total}</td>${sm(d.summary)}${PM ? `<td>${fmtPts(sNow.got)}</td>` : ""}<td></td></tr></table>` : ""}
       ${PM ? scoreTable(PM, d) : ""}
       <div class="row gmonth" style="margin-top:8px"><span class="sub small" title="보고서에 이 달의 학습으로 들어가요(채점한 날과 따로)">넣은 달</span>
@@ -2737,31 +2737,6 @@ async function drawStudentReports(s) {
   }));
 }
 
-/* ── 학생앱 계정 잇기 (학생 화면) — 학생앱 마이페이지의 고유번호로. 이으면 학생이 앱 「선생님께 채점 요청」으로 푼 프린트를 찍어 보내 바로 매겨진다 ── */
-function appCard(app) {
-  if (!app) return "";
-  const head = `<h2 style="margin:0">학생앱 계정 <span class="sub small">채점 요청을 받으려면 이어요</span></h2>`;
-  if (!app.ready) return `<div class="card">${head}<p class="sub small" style="margin:6px 0 0">${esc(B.REQ_SQL)}</p></div>`;
-  if (app.linked) return `<div class="card"><div class="row" style="justify-content:space-between">${head}<button class="btn ghost small" id="appUnlink">끊기</button></div>
-    <p class="small" style="margin:6px 0 0"><span class="tag done">이어짐</span> ${esc(app.name || "")}${app.nickname ? ` <span class="sub">(${esc(app.nickname)})</span>` : ""}
-      — 학생이 학생앱 우물 › 「선생님께 채점 요청」으로 푼 프린트를 찍어 보내면 이 학생 채점 기록에 바로 매겨져요(애매한 문항은 「채점 요청」 탭에서 확인).</p></div>`;
-  return `<div class="card">${head}<div class="row" style="margin-top:8px"><input class="tin" id="appCode" placeholder="고유번호 (예: 7KQ-3MP)" maxlength="9" autocomplete="off" style="min-width:0;width:12em">
-      <button class="btn" id="appLink">잇기</button></div>
-    <p class="sub small" style="margin:6px 0 0">학생앱 마이페이지의 「고유번호」를 넣어요. 이으면 학생이 앱에서 푼 프린트를 쪽마다 찍어 보낼 수 있어요 — 서버가 답을 읽어 이 학생 채점 기록에 바로 매기고, 애매한 문항만 남겨요.</p></div>`;
-}
-function bindAppCard(s, app) {
-  const here = location.hash;
-  const go = async (code, ok) => {
-    try { await api(`students/${s.id}/applink`, { code }); toast(ok); if (location.hash === here) route(); }
-    catch (e) { toast(e.message, 4500); }
-  };
-  if ($("#appLink")) {
-    $("#appCode").addEventListener("input", (e) => { const c = normCode(e.target.value); e.target.value = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3, 6) : c; });
-    $("#appLink").onclick = () => { const c = normCode($("#appCode").value); if (c.length < 4) return toast("고유번호를 넣어 주세요"); go(c, `${s.name} — 학생앱 계정을 이었어요`); };
-  }
-  if ($("#appUnlink")) $("#appUnlink").onclick = () => { if (confirmInline($("#appUnlink"), "끊을까요?")) go("", "끊었어요 — 이제 이 학생의 채점 요청은 받지 않아요"); };
-}
-
 /* ── 채점 요청 (#/tt/requests) — 학생이 학생앱에서 찍어 보낸 프린트. 서버가 읽어 이미 매겼고, 「선생님 확인」 문항만 채점 화면에서 매긴다 ── */
 const REQ_RES = { O: ["O", "o"], X: ["X", "x"], U: ["안 풂", "u"], "?": ["확인", "warn"] };
 async function refreshReqTab() {
@@ -2771,37 +2746,59 @@ async function refreshReqTab() {
   a.textContent = n ? `채점 요청 ${n}` : "채점 요청";
   a.classList.toggle("tt-inbox", !!n);
 }
+// 「📮 채점 요청」 표시 — 채점 화면 · 결과 화면 · 학생 화면(이 채점이 학생앱 채점 요청으로 들어왔는지)
+const reqTag = (rq) => (!rq || !rq.length ? "" : `<span class="tag req" title="학생이 학생앱 「선생님께 채점 요청」으로 찍어 보낸 것을 서버가 읽어 매긴 기록 — ${rq.map((x) => `${x.round}차 ${x.auto.length}문항 자동${x.check.length ? ` · 확인 ${x.check.length}` : ""}${x.at ? ` (${shortWhen(x.at)})` : ""}`).join(" / ")}">📮 채점 요청 ${[...new Set(rq.map((x) => x.round))].sort().map((r) => r + "차").join(" · ")}</span>`);
 async function viewRequests() {
   const d = await api("requests");
   if (!d.ready) { view.innerHTML = `<h1>채점 요청</h1><div class="card"><p class="sub">${esc(d.msg || B.REQ_SQL)}</p></div>`; return; }
+  const lb = (l) => esc(/^\d+$/.test(l) ? l + "번" : l);
+  const exact = (x) => d.students.find((s) => s.name.replace(/\s/g, "") === String(x.written || x.typed).replace(/\s/g, "")) || d.students.find((s) => s.name.replace(/\s/g, "") === String(x.typed).replace(/\s/g, ""));
   const row = (x) => {
     const chk = x.results.filter((r) => r.result === "?");
     const cnt = (k) => x.results.filter((r) => r.result === k).length;
-    return `<div class="card${x.status === "done" && !x.seen ? " req-new" : ""}" data-req="${x.id}">
+    const hold = x.status === "hold" || (x.status === "failed" && !x.grading_id);
+    const names = `<span class="sub small">입력 「${esc(x.typed)}」 · 종이 1쪽 「${esc(x.written || "못 읽음")}」</span>`;
+    const pick = hold ? `<div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><span class="small warn-t">⏸ 보류 — ${esc(x.why || x.error || "학생을 확인해 주세요")}</span>
+        <select class="tin" data-stu="${x.id}" style="min-width:0">${(() => { const e = exact(x); return `<option value="">학생 고르기…</option>` + d.students.map((s) => `<option value="${s.id}"${e && e.id === s.id ? " selected" : ""}>${esc(s.name)}${s.active ? "" : " (쉬는 중)"}</option>`).join(""); })()}</select>
+        <button class="btn small" data-assign="${x.id}">이 학생으로 넣기</button><button class="btn small ghost" data-drop="${x.id}">버리기</button></div>` : "";
+    return `<div class="card${(x.status === "done" || x.status === "hold") && !x.seen ? " req-new" : ""}" data-req="${x.id}">
       <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
-        <div><b><a href="#/tt/students/${x.sid}">${esc(x.name)}</a></b> · ${prtLink(x.code, x.title || x.code_fmt)} <span class="code small">${esc(x.code_fmt)}</span>
-          <div class="sub small">${shortWhen(x.at)} · ${x.round}차${x.kind === "retry" ? " (다시 풀기)" : ""} · ${x.n}문항${x.pages.length ? ` · 사진 ${x.pages.length}쪽` : ""}</div></div>
+        <div><b>${x.sid ? `<a href="#/tt/students/${x.sid}">${esc(x.name)}</a>` : `<span class="warn-t">${esc(x.typed || "이름 없음")}</span>`}</b> · ${prtLink(x.code, x.title || x.code_fmt)} <span class="code small">${esc(x.code_fmt)}</span>
+          <div class="sub small">${shortWhen(x.at)} · ${x.round}차${x.kind === "retry" ? " (다시 풀기)" : ""} · ${x.n}문항${x.pages.length ? ` · 사진 ${x.pages.length}쪽` : ""}${x.title_typed ? ` · 프린트 이름으로 찾음 「${esc(x.title_typed)}」` : ""}</div>
+          <div>${names}</div></div>
         <div class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
           ${x.status === "done" ? `${x.grading_id ? `<button class="btn small ghost" data-scan="${x.grading_id}" data-r="${x.round}" data-t="${esc(x.title)}" data-n="${esc(x.name)}">사진</button>` : ""}
-            <a class="btn small ${chk.length ? "" : "ghost"}" href="#/tt/grade/${x.code}/${x.sid}">${chk.length ? `확인할 ${chk.length}문항 매기기` : "채점 기록"}</a>
-            <button class="btn small ghost" data-seen="${x.id}" data-v="${x.seen ? 1 : 0}">${x.seen ? "확인함 ✓" : "확인함"}</button>`
-          : x.status === "failed" ? `<span class="tag warn">못 적음</span>` : `<span class="tag">보내는 중</span>`}
+            <a class="btn small ${chk.length ? "" : "ghost"}" href="#/tt/grade/${x.code}/${x.sid}">${chk.length ? `확인할 ${chk.length}문항 매기기` : "채점 기록"}</a>` : ""}
+          ${x.status === "done" || x.status === "hold" ? `<button class="btn small ghost" data-seen="${x.id}" data-v="${x.seen ? 1 : 0}">${x.seen ? "확인함 ✓" : "확인함"}</button>` : ""}
+          ${x.status === "failed" ? `<span class="tag warn">못 적음</span>` : x.status === "open" ? `<span class="tag">보내는 중</span>` : x.status === "hold" ? `<span class="tag warn">보류</span>` : ""}
         </div></div>
-      ${x.status === "done" ? `<div class="small" style="margin-top:6px"><span class="tag o">O ${cnt("O")}</span> <span class="tag x">X ${cnt("X")}</span>${cnt("U") ? ` <span class="tag u">안 풂 ${cnt("U")}</span>` : ""}${chk.length ? ` <span class="tag warn">확인 ${chk.length}</span>` : ""}</div>
+      ${x.results.length ? `<div class="small" style="margin-top:6px"><span class="tag o">O ${cnt("O")}</span> <span class="tag x">X ${cnt("X")}</span>${cnt("U") ? ` <span class="tag u">안 풂 ${cnt("U")}</span>` : ""}${chk.length ? ` <span class="tag warn">확인 ${chk.length}</span>` : ""}${hold ? ` <span class="sub small">(아직 채점 기록에 안 넣음)</span>` : ""}</div>
         <div class="small" style="margin-top:6px;line-height:1.8">${x.results.map((r) => { const [t, c] = REQ_RES[r.result] || [r.result, ""];
-          return `<span class="tag ${c}" title="${esc(r.why || "")}${r.read ? ` · 읽은 답 ${esc(r.read)}` : ""}">${esc(/^\d+$/.test(r.label) ? r.label + "번" : r.label)} ${t}</span>`; }).join(" ")}</div>
-        ${chk.length ? `<div class="sub small" style="margin-top:6px">${chk.map((r) => `${esc(/^\d+$/.test(r.label) ? r.label + "번" : r.label)} — ${esc(r.why || "")}${r.read ? ` (읽은 답 「${esc(r.read)}」)` : ""}`).join("<br>")}</div>` : ""}`
-      : x.error ? `<div class="sub small warn-t" style="margin-top:6px">${esc(x.error)}</div>` : ""}
+          return `<span class="tag ${c}" title="${esc(r.why || "")}${r.read ? ` · 읽은 답 ${esc(r.read)}` : ""}">${lb(r.label)} ${t}</span>`; }).join(" ")}</div>
+        ${chk.length ? `<div class="sub small" style="margin-top:6px">${chk.map((r) => `${lb(r.label)} — ${esc(r.why || "")}${r.read ? ` (읽은 답 「${esc(r.read)}」)` : ""}`).join("<br>")}</div>` : ""}` : ""}
+      ${x.status === "failed" && x.error ? `<div class="sub small warn-t" style="margin-top:6px">${esc(x.error)}</div>` : ""}
+      ${pick}
     </div>`;
   };
   view.innerHTML = `<div class="row" style="justify-content:space-between"><h1 style="margin:0">채점 요청 <span class="sub small">학생이 학생앱에서 찍어 보낸 프린트</span></h1>
       ${d.unseen ? `<button class="btn ghost small" id="reqAllSeen">모두 확인함</button>` : ""}</div>
-    <p class="sub small">서버가 답을 읽어 정답과 맞댄 뒤 채점 기록에 이미 매겼어요(맞음 · 틀림 · 안 풂). 글씨가 애매하거나 단위 · 서술형처럼 기계로 못 정한 문항만 「확인」으로 남아요 — 채점 화면에서 매겨 주세요.
-      학생 계정은 학생 화면의 「학생앱 계정」에서 이어요.</p>
+    <p class="sub small">서버가 답을 읽어 정답과 맞댄 뒤 채점 기록에 바로 매겼어요(맞음 · 틀림 · 안 풂). 학생이 입력한 이름 · 종이 1쪽에 적힌 이름 · 이 강사도구의 학생 이름이 모두 맞을 때만 바로 넣고,
+      아니면 「보류」 — 학생을 골라 넣어 주세요. 글씨가 애매하거나 단위 · 서술형처럼 기계로 못 정한 문항은 「확인」으로 남아요(채점 화면에서 매겨요). 이렇게 들어온 채점은 채점 화면 · 학생 화면에 📮 가 붙어요.</p>
     ${d.rows.length ? d.rows.map(row).join("") : `<div class="card"><div class="empty">아직 받은 채점 요청이 없어요</div></div>`}`;
   bindScanButtons(view);
   $$("[data-seen]").forEach((b) => (b.onclick = async () => {
     try { await api(`requests/${b.dataset.seen}/seen`, { unseen: b.dataset.v === "1" }); route(); } catch (e) { toast(e.message); }
+  }));
+  $$("[data-assign]").forEach((b) => (b.onclick = async () => {
+    const sid = Number($(`[data-stu="${b.dataset.assign}"]`).value);
+    if (!sid) return toast("넣을 학생을 골라 주세요");
+    b.disabled = true;
+    try { const r = await api(`requests/${b.dataset.assign}/assign`, { student: sid }); toast(`넣었어요 — ${r.round || 1}차 ${r.marked || 0}문항${r.left ? ` · 남은 ${r.left}문항은 채점 화면에서` : ""}`); route(); }
+    catch (e) { b.disabled = false; toast(e.message, 4500); }
+  }));
+  $$("[data-drop]").forEach((b) => (b.onclick = async () => {
+    if (!confirmInline(b, "버릴까요?")) return;
+    try { await api(`requests/${b.dataset.drop}/drop`, {}); toast("버렸어요"); route(); } catch (e) { toast(e.message); }
   }));
   if ($("#reqAllSeen")) $("#reqAllSeen").onclick = async () => { try { await api("requests/seen", {}); route(); } catch (e) { toast(e.message); } };
 }
@@ -2824,7 +2821,6 @@ async function studentDetail(id) {
       <label class="k">학년</label>${gradeSel("eGrade", s.grade)}
       <label class="k">메모</label><input class="tin" id="eMemo" value="${esc(s.memo)}">
     </div><div class="row" style="margin-top:10px"><button class="btn" id="eSave">저장</button><span class="sub small">다니는지는 아래 「재원 · 원비」에서 달마다 적어요</span></div></div>
-    ${appCard(d.app)}
     ${monthCard(d)}
     ${attCard(d)}
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">오답 · 기록 받기</h2>
@@ -2849,7 +2845,7 @@ async function studentDetail(id) {
         : `<div class="empty">아직 붙인 교재가 없어요</div>`}</div>
     <div class="card"><h2>받은 프린트</h2>${d.prints.length ? `<table class="t"><tr><th>출제일</th><th>코드</th><th>제목</th><th>채점</th><th>결과</th><th></th></tr>
       ${d.prints.map((p) => `<tr><td class="sub small">${shortWhen(p.issued_at)}</td><td class="code">${esc(p.code_fmt)}</td><td>${prtLink(p.code, p.title)}${(p.open_attempts || []).map((x) => ` <a class="tag att" href="#/tt/grade/${p.code}/${s.id}/a${x.attempt}" title="${x.attempt}차 응시를 아직 다 매기지 못했어요 — 눌러서 이어서 채점">${x.attempt}차 응시 이어서</a>`).join("")}</td>
-        <td>${p.survey ? `<span class="tag sv" title="정답 없는 설문 — 고른 기호 · 쓴 글을 적어요">설문</span> <span class="small">${p.survey.n}/${p.n_items} 적음</span>` : p.grading ? statusTag(p.grading.status) + " " + attTag(p.grading.attempt, p.grading.n_attempts) : `<span class="muted small">안 함</span>`}${p.n_rounds > 1 ? ` <span class="tag ses">${p.n_rounds}차</span>` : ""}${gdLine(p.graded_days)}</td><td>${sumText(p.summary)}${scoreTag(p)}${roundNote(p)}</td>
+        <td>${p.survey ? `<span class="tag sv" title="정답 없는 설문 — 고른 기호 · 쓴 글을 적어요">설문</span> <span class="small">${p.survey.n}/${p.n_items} 적음</span>` : p.grading ? statusTag(p.grading.status) + " " + attTag(p.grading.attempt, p.grading.n_attempts) : `<span class="muted small">안 함</span>`}${p.n_rounds > 1 ? ` <span class="tag ses">${p.n_rounds}차</span>` : ""}${p.req ? ` <span class="tag req" title="학생이 학생앱 「선생님께 채점 요청」으로 보낸 것을 서버가 매긴 채점(${p.req}번)">📮 채점 요청</span>` : ""}${gdLine(p.graded_days)}</td><td>${sumText(p.summary)}${scoreTag(p)}${roundNote(p)}</td>
         <td class="row" style="gap:4px;flex-wrap:wrap"><button class="btn small ghost" data-pout="${p.code}" title="${esc(s.name)} 이름을 넣은 시험지">출력</button>
           ${p.grading ? `<button class="btn small ghost" data-scan="${p.grading.id}" data-r="${p.n_rounds || 1}" data-t="${esc(p.title)}" title="학생이 푼 종이 스캔본 올리기 · 1차·2차 표시">${scanLabel({ length: p.n_scans || 0 })}</button>` : ""}
           ${p.grading ? Array.from({ length: p.n_rounds || 1 }, (_, k) => k + 1).filter((r) => p.grading.status === "done" || r < (p.n_rounds || 1))
@@ -2863,7 +2859,6 @@ async function studentDetail(id) {
       <p class="sub small">고치려면 수업 기록 탭에서 그 날짜와 이 학생을 불러와 다시 확인하세요.</p>` : `<div class="empty">아직 없어요</div>`}</div>`;
   bindMonthCard(d);
   bindAttCard(d);
-  bindAppCard(s, d.app);
   bindAddPrint(s, here);
   drawStudentReports(s);
   $$("[data-unassign]").forEach((b) => (b.onclick = async () => {

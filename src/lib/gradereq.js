@@ -1,9 +1,11 @@
 // ashrain.out — 선생님께 채점 요청(학생이 푼 프린트를 쪽마다 찍어 보내면 강사도구에 바로 매겨져 돌아온다) — 순수 부분 (2026-12-09)
 // 서버(api/_lib/gradereq.js) · 학생 화면(pages/photo/AskGrade.jsx) · 강사도구 · 시험이 같이 쓴다. DOM · 네트워크 없음.
 //
-// 흐름: 학생이 프린트 코드를 넣음 → 서버가 그 학생과 이어진 선생님의 프린트를 찾음(강사도구 학생 ↔ 학생앱 계정, tt_students.app_user)
-//   → 이번에 매길 문항(처음이면 전부, 다시 풀기 차면 틀린 · 안 푼 문항만)과 찍을 쪽을 알려 줌 → 쪽마다 찍어 보냄(서버가 사진을 강사도구 저장 공간에 두고 답을 읽음)
-//   → 다 보내면 정답과 맞대어(강사도구 judge 그대로) 강사도구 채점 기록에 적고 결과를 돌려줌.
+// 흐름(Park 12-09): 채점 요청 → 학생 이름 입력 → 프린트 코드 입력(없으면 프린트 이름 — 모의고사 · 매쓰플랫 변환 프린트) → 확인
+//   → 쪽마다 찍기 · 올리기(그동안 서버가 강사도구의 학생 이름 · 코드 · 비슷한 프린트 이름을 미리 맞대 봄) → 확인
+//   → 자동 채점(강사도구 judge 그대로) · 강사도구에 바로 반영 → 결과.
+// 학생 확인 = 2중 대조: 입력한 이름 = 종이 1쪽 맨 위에 적힌 이름(AI 가 읽음) = 강사도구에 등록된 학생 이름. 셋이 맞으면 바로 등록,
+//   아니면 「보류」로 두고 강사도구 「채점 요청」 탭에서 선생님이 학생을 골라 넣는다(자동 채점 결과는 그대로 쓴다).
 // 원칙: 모르면 쓰지 않는다 — 글씨가 애매하거나 · 다르게 읽힐 수도 있는데 그게 정답이면 · 단위만 다르거나 · 서술형이면 「선생님 확인」으로 남기고
 //   강사도구에는 매기지 않는다(그 문항은 채점 화면에 안 매김으로 남아 선생님이 매긴다). 답을 AI 에게 알려 주지 않는다(학생 글씨만 옮겨 적게).
 import { judge } from "../apps/seirocco/tt/logic.js";
@@ -13,6 +15,31 @@ export const REQ_DAILY_PAGES = 30;           // 하루에 읽는 쪽 수(학생 
 export const A4_PT = { w: 595.3, h: 841.9 }; // 문항 자리(bbox)는 PDF pt(왼쪽 위 원점) — 쪽 크기를 모르면 A4 세로로 본다
 
 export const RESULT_KO = { O: "맞음", X: "틀림", U: "안 풂", "?": "선생님 확인" };
+
+/** 이름 맞대기 꼴 — 빈칸 · 점 · 괄호 꼬리 빼고(「김 지민」 = 「김지민」) */
+export const normName = (s) => String(s || "").normalize("NFC").replace(/\(.*?\)/g, "").replace(/[\s·.\-_]/g, "").trim();
+export const sameName = (a, b) => !!normName(a) && normName(a) === normName(b);
+
+/** 프린트 이름 비슷함(0~1) — 빈칸 · 기호를 빼고 같으면 1, 한쪽이 다른 쪽을 품으면 길이 비율로, 아니면 두 글자 묶음(Dice) */
+export function titleScore(q, t) {
+  const n = (x) => String(x || "").normalize("NFC").toLowerCase().replace(/[\s\-_·.,()\[\]「」『』<>:~!?'"]/g, "");
+  const a = n(q), b = n(t);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (b.includes(a) || a.includes(b)) return 0.6 + 0.35 * (Math.min(a.length, b.length) / Math.max(a.length, b.length));
+  const bg = (x) => { const m = new Map(); for (let i = 0; i < x.length - 1; i++) { const k = x.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const A = bg(a), B = bg(b);
+  let hit = 0, na = 0, nb = 0;
+  for (const v of A.values()) na += v;
+  for (const v of B.values()) nb += v;
+  for (const [k, v] of A) hit += Math.min(v, B.get(k) || 0);
+  return na + nb ? (2 * hit) / (na + nb) : 0;
+}
+/** 프린트 이름으로 찾기 — prints [{id, title, sub}] → 비슷한 순 상위 max개(0.3 아래는 버림). boost(print) 는 더할 점수(그 학생에게 낸 프린트 등) */
+export function titleMatches(q, prints, { max = 6, boost = () => 0 } = {}) {
+  return prints.map((p) => ({ p, s: Math.max(titleScore(q, p.title), titleScore(q, `${p.title} ${p.sub || ""}`)) + boost(p) }))
+    .filter((x) => x.s >= 0.3).sort((x, y) => y.s - x.s).slice(0, max).map((x) => ({ ...x.p, score: Math.round(x.s * 100) / 100 }));
+}
 
 /** 정답이 기계로 맞댈 만한 꼴인지 — 기호 · 수 · 짧은 식 · 단위. 문장으로 된 답(서술형)은 선생님이 본다 */
 export function autoable(key) {
@@ -47,12 +74,13 @@ export function decide(item, read) {
   return { result: "?", why: "선생님이 봐요" };
 }
 
-/** 이번에 매길 문항들 · 찍을 쪽들. items [{ seq, label, page }] · targets(다시 풀기 차의 문항 seq) · pages(프린트 쪽 수) */
+/** 이번에 매길 문항들 · 찍을 쪽들(1쪽은 늘 — 이름). items [{ seq, label, page }] · targets(다시 풀기 차의 문항 seq) · pages(프린트 쪽 수) */
 export function planOf(items, { targets = null, pages = 0 } = {}) {
   const want = targets && targets.length ? items.filter((it) => targets.includes(it.seq)) : items.slice();
   const known = want.every((it) => Number.isInteger(it.page) && it.page >= 1);
   const total = Math.max(1, Math.min(REQ_MAX_PAGES, Number(pages) || Math.max(1, ...items.map((it) => it.page || 1))));
-  const need = known ? [...new Set(want.map((it) => it.page))].sort((a, b) => a - b).filter((p) => p <= REQ_MAX_PAGES)
+  // 1쪽은 늘 찍는다 — 맨 위에 적힌 이름으로 학생을 2중 대조
+  const need = known ? [...new Set([1, ...want.map((it) => it.page)])].sort((a, b) => a - b).filter((p) => p <= REQ_MAX_PAGES)
     : Array.from({ length: total }, (_, k) => k + 1);
   return { items: want, pages: need, known };
 }
@@ -71,7 +99,7 @@ export function regionText(bbox, size = A4_PT) {
 
 /** AI 에게 보낼 지시 — 정답은 넣지 않는다 */
 export function readPrompt(code, page, list) {
-  const lines = list.map((it) => `- seq ${it.seq} · 문항 「${it.label || it.seq}」${it.choice ? " · 객관식" : ""}${it.bbox ? ` · 자리 ${regionText(it.bbox)}` : ""}`);
+  const lines = !list.length ? ["- (이 쪽에서 이번에 매길 문항은 없어요 — 이름 · 코드 · 제목만 읽어요)"] : list.map((it) => `- seq ${it.seq} · 문항 「${it.label || it.seq}」${it.choice ? " · 객관식" : ""}${it.bbox ? ` · 자리 ${regionText(it.bbox)}` : ""}`);
   // 예시 숫자를 넣지 않는다(읽는 쪽이 예시에 끌려가지 않게)
   return [
     `학생이 풀어서 낸 수학 프린트(코드 ${code})의 ${page}쪽 사진이에요. 아래 문항마다 학생이 적은 「최종 답」만 그대로 옮겨 적어 주세요.`,
@@ -86,8 +114,10 @@ export function readPrompt(code, page, list) {
     "- 아무것도 안 썼으면 blank: true. 글씨가 애매하면 sure: false 로 두고, 다르게 읽힐 수 있는 후보를 alt 에 적어요.",
     "- 목록에 없는 문항은 적지 마세요. 사진에서 찾지 못한 문항은 found: false.",
     "- 사진 오른쪽 위의 「코드 XXX-XXX」를 읽을 수 있으면 code 에 6글자로(하이픈 없이). 다른 프린트로 보이면 other_print: true.",
+    "- 맨 위 제목(프린트 이름)을 읽을 수 있으면 title 에 그대로.",
+    ...(page === 1 ? ["- 맨 위 이름 칸(「이름」 옆 · 밑줄 위)에 학생이 손으로 쓴 이름을 name 에 그대로 옮겨요. 인쇄된 글자가 아니라 손글씨만. 애매하면 name_sure: false, 없으면 빈 칸."] : []),
     "",
-    'JSON 하나만: {"code":"","other_print":false,"items":[{"seq":1,"found":true,"answer":"","blank":false,"sure":true,"alt":[]}]}',
+    `JSON 하나만: {"code":"","title":""${page === 1 ? ',"name":"","name_sure":true' : ""},"other_print":false,"items":[{"seq":1,"found":true,"answer":"","blank":false,"sure":true,"alt":[]}]}`,
   ].join("\n");
 }
 
@@ -137,3 +167,15 @@ export function summaryOf(results) {
 export const studentWhy = (w) => (/인지 .*인지 애매/.test(String(w || "")) ? "글씨가 애매해서 선생님이 봐요"
   : String(w || "").replace(/\s*\([^)]*정답[^)]*\)/g, "").replace(/\s*—\s*값은 같아요/, "") || (w ? "선생님이 보고 매겨요" : ""));
 export const forStudent = (results) => (results || []).map((r) => ({ seq: r.seq, label: r.label, read: r.read, result: r.result, why: r.result === "?" ? studentWhy(r.why) : "" }));
+
+/**
+ * 학생 2중 대조 — 입력한 이름(typed) · 종이 1쪽 맨 위에 적힌 이름(written, AI 가 읽음) · 강사도구 학생(found = 입력한 이름의 학생이 있는지)
+ * → { ok, why }  ok 면 바로 등록, 아니면 보류(선생님이 학생을 골라 넣음)
+ */
+export function nameCheck({ typed, written, sure = true, found }) {
+  if (!found) return { ok: false, why: `선생님 강사도구에 「${String(typed || "").trim()}」 학생이 없어요` };
+  if (!normName(written)) return { ok: false, why: "종이 1쪽 맨 위에 적힌 이름을 읽지 못했어요" };
+  if (!sameName(typed, written)) return { ok: false, why: `종이에 적힌 이름이 「${String(written).trim()}」로 읽혀요 — 입력한 이름과 달라요` };
+  if (sure === false) return { ok: false, why: "종이의 이름 글씨가 애매해요" };
+  return { ok: true, why: "" };
+}
