@@ -624,3 +624,16 @@ html.tt-full .tt-root .top{border-radius:0;padding-top:max(10px,env(safe-area-in
 @media (max-width:760px){.tt-root .item.svitem{grid-template-columns:34px minmax(0,1fr)}}
 .tt-root .card.req-new{border-left:4px solid var(--acc)}
 .tt-root .tag.req{background:#e0f2fe;color:#075985}
+/* 또 채점할 때 묻는 창(재응시 · 다음 차 · 이어서) · 응시 차례 바꾸기 (2026-12-09) */
+.tt-root .modal-box.entmodal{width:min(640px,96vw)}
+.tt-root .entopts{display:flex;flex-direction:column;gap:8px}
+.tt-root .entopt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 14px;white-space:normal;line-height:1.4}
+.tt-root .entopt b{font-size:16px}
+.tt-root .entopt[disabled]{opacity:.45;cursor:not-allowed}
+.tt-root .modal-box.ordmodal{width:min(640px,96vw)}
+.tt-root .attord{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.tt-root .attord .ao{display:flex;align-items:center;gap:10px;border:1px solid #e5e7eb;border-radius:12px;padding:8px 10px;background:#fff}
+.tt-root .attord .ao .no{font-weight:800;font-size:16px;min-width:64px}
+.tt-root .attord .ao .tx{flex:1;min-width:0}
+.tt-root .attord .ao.moved{border-color:#f59e0b;background:#fffbeb}
+.tt-root .attord .ao button{min-width:40px}
