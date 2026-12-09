@@ -143,7 +143,7 @@ export function MockDocsPanel({ exam, school, say }) {
         <button type="button" className="sv-btn" disabled={!!busy} onClick={onDown}>{busy === "down" ? `받는 중… ${prog}` : "⬇ 다운로드"}</button>
         <button type="button" className="sv-btn" onClick={() => (location.hash = `#/mock/${exam.id}/doc/${view.id}`)}>👀 화면으로 보기</button>
       </div>
-      <p className="cs-dnote">여러 개를 고르면 인쇄는 한 번에 이어서, 다운로드는 ZIP 하나 또는 파일 각각으로 받아요. OMR 답안지는 선택형 {exam.n.mc}문항을 칠하는 카드(A4 한 장)이고, 서답형은 서답형 답안지에 풀이와 답을 함께 써요.</p>
+      <p className="cs-dnote">여러 개를 고르면 인쇄는 한 번에 이어서, 다운로드는 ZIP 하나 또는 파일 각각으로 받아요. {exam.n.mc > 0 ? `OMR 답안지는 선택형 ${exam.n.mc}문항을 칠하는 카드(A4 한 장)이고, ` : ""}서답형은 서답형 답안지에 풀이와 답을 함께 써요. 종이로 푼 뒤 「📮 채점 요청」으로 찍어 보내면 선생님 강사도구에 바로 채점돼요.</p>
     </div>
   );
 }
@@ -248,7 +248,8 @@ export function MockKey({ exam, uid }) {
   const go = (i) => { location.hash = `#/mock/${exam.id}/q/${i}`; };
   return (
     <div className="cs-wrap mx-keypage">
-      {g && <div className="mx-keysum">시험지 채점 <b>{g.score}</b>/{g.max} · 선택형 {g.mc.ok}/{g.mc.n} 맞힘 — 표의 ○ ✗는 그 채점이에요</div>}
+      {g && <div className="mx-keysum">시험지 채점 <b>{g.score}</b>/{g.max}{mcs.length ? ` · 선택형 ${g.mc.ok}/${g.mc.n} 맞힘 — 표의 ○ ✗는 그 채점이에요` : ""}</div>}
+      {mcs.length > 0 && <>
       <div className="cs-sec">선택형 <small>{mcs.length}문항 · {exam.pts.mc}점</small></div>
       <div className="mx-ktab" role="table" aria-label="선택형 정답">
         <div className="mx-kr head" role="row"><span>번호</span><span>정답</span><span>배점</span><span>단원 · 유형</span>{g && <span>내 답</span>}</div>
@@ -266,6 +267,7 @@ export function MockKey({ exam, uid }) {
           );
         })}
       </div>
+      </>}
       <div className="cs-sec">서답형 <small>{sas.length}문항 · {exam.pts.sa}점</small></div>
       {sas.map((it) => {
         const r = rowOf[it.i];
