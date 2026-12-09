@@ -109,6 +109,8 @@ iOS 는 첫 탭에서 권한 1회, 안 되면 화면 위=북 고정) · 흐리�
   한도(초안): 한 번 12쪽 · 하루 30쪽(`ai_calls` task `photo_gradereq`).
 - DB: **`supabase/2026-12_tt_grade_requests.sql`**(SQL Editor 에서 한 번 — 실행 전에는 「준비가 아직」 안내). `tt_grade_requests`(선생님 것 · 보낸 학생은 읽기만 · status open/hold/done/failed/canceled),
   `tt_req_apply`(서비스 키 전용 — 선생님 계정으로 tt_open_grading · tt_mark · tt_close_grading), `tt_req_assign`(선생님 — 보류를 학생에게 넣기).
+- **보관함(강사도구에 아직 등록 전) 프린트도 받는다**: 등록 정보(`options.library.manifest`)의 정답으로 채점해 학생에게 바로 보여 주고 보류 — 선생님이 보관함에서 등록한 뒤 「이 학생으로 넣기」(문항 번호로 이어 붙임 · 하위 문제로 나뉜 문항은 남김).
+- **「📮 채점 요청하기」 단추**(`components/AskGradeButton.jsx`, 코드를 미리 넣어 `#/solve/photo/ask/<코드>`): 학교별 모의고사 첫 화면 · 시험지 그대로 막대 · 자료 안내 · 시험 보기 탭 · 코드로 시험 보기(선생님 시험) · 컨셉 문제 세트 화면. 스페셜(설문)은 정답이 없어 뺌.
 - 검사 `node tests/gradereq.test.mjs` · `npx vite build && node tests/smoke/gradereq.smoke.mjs`. 설계 기록: `docs/tt/설계기록.md` 2026-12-09.
 
 ### 공부하기 — 빠른 목록 · 개념 검색 (2026-09-21)
@@ -444,6 +446,11 @@ iOS 는 첫 탭에서 권한 1회, 안 되면 화면 위=북 고정) · 흐리�
 3D 대본 추가: `sim3d/scenes/` 에 `{ key(2D 장면과 같게), dur, world(t), overlay(mode, t, C, P, W) }` 를 만들어 `sim3d/index.js` 에 넣으면 `stories.js` 가 같은 key 의 장면에 붙인다 — `timeline([{ kind: "play", tw, dur, speed? } | { kind: "hold", dur, spot? }])` · `actor({ keys, acts })` · `ballPath([...])` · `shots([...])` · `makeWorld(...)`, 설명 컷은 `frameCam(점들, { yaw, pitch, box })`.
 장면 추가: `scenes/` 에 `{ key, dur, title:{e,m}, sub:{e,m}, render(mode, t, C, P), controls? }` 를 만들고 수업 장면이면 `pairs.js` 의 묶음(`GEO`·`DATA`), 장면 묶음 액자면 `stories.js` 의 `STORIES`, 실험 액자의 풀이면 `EXPLAIN` 에 넣는다. `dur` 은 수(ms) 또는 설정을 받는 함수 `(P) => ms`, `controls` 는 `[{ key, label, kind: "step" | "seg", options, def, unit? }]`. 두 판이 같은 `beats([...])` 박자표를 쓰게 하면 토글 겹침이 자연스럽다.
 액자 추가: `frames/index.js` 에 `{ key, title, desc, lab? | story? | lesson? }` 를 더하고 `AdminDisplay.jsx` 의 `FrameStage` · 액자 목록 그림에서 key 로 그릴 것을 고른다.
+
+### 학교별 모의고사 — 「✍️ 서술형 대비」 판 (2026-12-09)
+판(edition) 「서술형」(`lib/mockexams.js` EDITIONS — 이름 「서술형 대비」)을 더했다. 서답형만 있는 시험(첫 번째: 문정중 2-2 기말 대비 「서술형 연습 50」 GN6-RFH, 보관함 저장소 PR #32)은
+첫 화면에서 「선택형 0」을 감추고, 정답 · 채점 기준 화면은 서답형 표만, 시험지 그대로 막대는 「답안지」로 보인다. 문항 · 해설 영상(해설 줄 50문항) · 자료(문제지 · 서답형 답안지 · 빠른 정답 · 해설지)는
+보관함 저장소의 `mock/exams/<id>.json` · `mock/steps/` 에서 오므로 그 PR 이 병합되면 앱 배포 없이 보인다.
 
 ### 공부하기 › 컨셉 문제 — 경우의 수·확률 130세트 · 일차함수 13세트 (`#/study/sets` · `#/sets/<범주>/*`, 2026-11-18)
 공부하기 서브탭 「컨셉 문제」 → 범주 폴더 둘 — 「경우의 수와 확률」(prob · 중2-2) · 「일차함수와 그래프」(lin · 중2-1) → 세트 아이콘. 확률은 130세트(스포츠 · 패션·뷰티 · 음악 · 한국사 · 유럽사 · 중국사 · 일본사 · 사회 · 과학 · 영상 · 애니메이션 · 웹툰 · 게임 — 39번 태권도는 2026-10-30에 스포츠 묶음에 추가, 2026-10-31에 애니메이션 묶음(36 종합 + 40 ~ 69 작품별 30)과 웹툰 묶음(70 종합 + 71 ~ 90 작품별 20)을 더함, 2026-11-18에 게임 묶음(124 ~ 130)을 더함). 세트마다 50문항(하 15 · 중 25 · 상 10), 실제 자료로 만든 주제 문항.

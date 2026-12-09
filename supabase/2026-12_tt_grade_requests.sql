@@ -1,6 +1,7 @@
 -- ashrain.out — 선생님께 채점 요청 (2026-12-09)
 -- 학생이 학생앱에서 푼 프린트를 쪽마다 찍어 보내면 → 서버가 답을 읽어 정답과 맞대고 → 강사도구 채점 기록(tt_gradings · tt_sessions · tt_marks)에
 -- 바로 매기고 → 스캔본(tt_scans)으로 붙이고 → 결과를 학생에게 돌려준다. 애매한 문항(글씨 · 단위 · 서술형)은 매기지 않고 「선생님 확인」으로 남긴다.
+--   · 강사도구에 아직 등록하지 않은(보관함) 프린트도 받는다 — 등록 정보(ashrain-print.json)의 정답으로 채점만 하고 보류, 선생님이 등록한 뒤 넣으면 문항 번호로 이어 붙인다.
 --   ① 학생 확인 = 2중 대조: 학생이 입력한 이름 · 종이 1쪽 맨 위에 적힌 이름 · 강사도구 학생 이름이 맞으면 서버가 바로 넣는다(student_id).
 --      맞지 않으면 「보류」(hold) — 선생님이 강사도구 「채점 요청」 탭에서 학생을 골라 넣는다(tt_req_assign).
 --   ② 채점 요청 한 건 = tt_grade_requests 한 줄(선생님 것 · 보낸 학생 계정은 자기 것을 읽기만).
@@ -98,11 +99,18 @@ begin
                 where g.id is not null and m2.grading_id = g.id and x2.round = v_round));
   end if;
 
-  v_marks := coalesce(p_marks, (select coalesce(jsonb_agg(jsonb_build_object('seq', e->'seq', 'result', e->>'result', 'answer', coalesce(e->>'read', ''))), '[]'::jsonb)
+  -- 등록 전(보관함) 등록 정보로 매긴 요청이면 문항 번호(label)로 이어 붙인다 — 등록하면서 하위 문제로 나뉘었으면 그 문항은 남겨 선생님이 매김
+  v_marks := coalesce(p_marks, (select coalesce(jsonb_agg(jsonb_build_object('seq',
+                                  case when r.plan->>'src' = 'manifest'
+                                       then (select i.seq from public.tt_print_items i where i.print_id = r.print_id
+                                              and regexp_replace(i.label, '\s', '', 'g') = regexp_replace(e->>'label', '\s', '', 'g') limit 1)
+                                       else (e->>'seq')::integer end,
+                                  'result', e->>'result', 'answer', coalesce(e->>'read', ''))), '[]'::jsonb)
                                   from jsonb_array_elements(r.results) e where e->>'result' in ('O', 'X', 'U')));
   v_gid := public.tt_open_grading(r.print_id, r.student_id, v_purpose);
   select * into s from public.tt_sessions where grading_id = v_gid order by no desc limit 1;
   for m in select * from jsonb_array_elements(v_marks) loop
+    if m->>'seq' is null then continue; end if;
     v_seq := (m->>'seq')::integer;
     if coalesce(m->>'result', '') not in ('O', 'X', 'U') then continue; end if;
     if s.kind = 'retry' and not (v_seq = any(coalesce(s.targets, array[]::integer[]))) then continue; end if;
@@ -150,6 +158,10 @@ begin
   if r.status not in ('hold', 'failed') then raise exception '이미 넣었거나 그만둔 요청이에요' using errcode = 'P0001'; end if;
   if not exists (select 1 from public.tt_students where id = p_student and owner = auth.uid()) then
     raise exception '그런 학생이 없어요' using errcode = 'P0001';
+  end if;
+  if not exists (select 1 from public.tt_prints p where p.id = r.print_id and p.shelf = 'active'
+                  and exists (select 1 from public.tt_print_items i where i.print_id = p.id)) then
+    raise exception '이 프린트를 먼저 보관함에서 강사도구에 등록해 주세요 — 등록한 뒤 넣으면 문항 번호로 이어 붙여요' using errcode = 'P0001';
   end if;
   update public.tt_grade_requests set student_id = p_student, error = '', updated_at = now() where id = r.id;
   v := public.tt_req_apply(r.id, null, false);
