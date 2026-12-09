@@ -21,7 +21,6 @@ export const fileUrl = (exam, name) => mockUrl(`${exam.id}/${name}`);
 export const EDITIONS = [
   { id: "융합", icon: "🧪", title: "융합", desc: "과학 · 사회 · 역사 · 국어 · 영어 내용과 엮은 실전 모의고사", always: true },
   { id: "기본", icon: "📘", title: "기본", desc: "같은 범위를 교과서 수준 문장으로 — 개념을 다지는 모의고사", always: true },
-  { id: "서술형", icon: "✍️", title: "서술형", desc: "풀이 과정까지 써 보는 서답형 연습 — 채점 기준을 보며 스스로 채점" },
   { id: "기출 분석", icon: "🔍", title: "기출 분석", desc: "그 학교 기출 문제의 경향을 분석해 만든 실전 모의고사" },
   { id: "서술형", icon: "✍️", title: "서술형 대비", desc: "풀이 과정까지 쓰는 서답형만 — 채점 요소 · 부분점수 · 감점 기준이 든 해설지와 해설 영상" },
 ];
