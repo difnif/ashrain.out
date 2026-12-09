@@ -9,6 +9,7 @@ import { sunPos, shadowOf } from "../lib/sun";
 import { WELL_FEATURES, WELL_DEFAULT, clampWellCfg, wellMode } from "../lib/well";
 import { assessList, pendingSets } from "../lib/assess/notify";
 import { goAssess } from "../lib/assess/api";
+import PrintFind from "./PrintFind";
 
 /** 번들 기본 이미지 — 템페라 화풍 돌우물 (배경 오려낸 원형 메달) */
 export const WELL_BUNDLED = "/brand/well/base.webp";
@@ -225,6 +226,14 @@ export function WellSheet({ open, onClose, theme = "light" }) {
       <div className="wl-panel">
         <div className="wl-grip" aria-hidden="true" />
         <p className="wl-title">⛲ 우물 <span>문제를 찍으면, 여기서 길어 올려요</span></p>
+        <div className="wl-find">
+          <PrintFind theme={theme} onGo={() => onClose?.()} hint={false} placeholder="🔎 프린트 코드로 찾기 (예: X3K-56Q)" />
+        </div>
+        <button type="button" className="wl-item wl-ask" onClick={() => go("#/solve/photo/ask")}>
+          <span className="ic">📮</span>
+          <span className="nm">선생님께 채점 요청</span>
+          <span className="ds">푼 프린트를 쪽마다 찍어 보내면 바로 채점돼서 돌아와요</span>
+        </button>
         {pend.length > 0 && (
           <button type="button" className="wl-item wl-assess" onClick={() => { onClose?.(); goAssess(pend[0].code); }}>
             <span className="ic">📝</span>
@@ -252,6 +261,7 @@ export function WellSheet({ open, onClose, theme = "light" }) {
 }
 
 export const WELL_CSS = `
+.wl-item.wl-ask { width: 100%; margin: 0 0 10px; text-align: left; }
 .wl-item.wl-assess { width: 100%; margin: 0 0 10px; border: 1.5px solid var(--ac, #0D9488); text-align: left; }
 .wl-slot { position: relative; flex: none; height: 100%; width: calc(var(--wl-d, 46px) + 26px); }
 .wl-btn { position: absolute; left: 50%; transform: translateX(-50%); width: var(--wl-d, 46px); height: var(--wl-d, 46px);
@@ -285,6 +295,7 @@ export const WELL_CSS = `
   animation: wl-rise .22s cubic-bezier(.2,.9,.3,1); }
 .wl-grip { width: 40px; height: 4px; border-radius: 99px; background: var(--wsbd); margin: 2px auto 8px; }
 .wl-title { margin: 0 0 10px; font-size: 15px; font-weight: 800; }
+.wl-find { margin: 0 0 10px; }
 .wl-title span { font-size: 11.5px; font-weight: 600; color: var(--wsm); margin-left: 7px; }
 .wl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .wl-item { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left;

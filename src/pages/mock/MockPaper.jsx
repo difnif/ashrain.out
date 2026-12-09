@@ -205,7 +205,7 @@ export default function MockPaper({ exam, school, say, startMode = "student" }) 
       {g && (
         <div className="cs-gsum mx-gsum" role="status">
           <b>{g.score}<small>/{g.max}</small></b>
-          <span><i>선택형 {g.mc.got}/{g.mc.max}</i><i>서답형 {g.sa.got}/{g.sa.max}</i></span>
+          <span>{g.mc.max > 0 && <i>선택형 {g.mc.got}/{g.mc.max}</i>}<i>서답형 {g.sa.got}/{g.sa.max}</i></span>
           {g.counts.pending > 0 && <span className="cs-gx warn">서답형 스스로 채점 {g.counts.pending}개 남음</span>}
           <span className="cs-gx">문항을 누르면 해설 · 🎬 시청각 해설</span>
         </div>

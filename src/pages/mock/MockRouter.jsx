@@ -126,7 +126,7 @@ function MockHome({ exam, school, uid, say }) {
           <h1>{exam.title}{exam.sub ? ` · ${exam.sub}` : ""}</h1>
           <div className="sub">{school?.name || exam.school} · {exam.year}학년도 {exam.grade} {exam.term}</div>
           <div className="mx-meta">
-            <span className="cs-tagx">선택형 {exam.n.mc} · {exam.pts.mc}점</span>
+            {exam.n.mc > 0 && <span className="cs-tagx">선택형 {exam.n.mc} · {exam.pts.mc}점</span>}
             <span className="cs-tagx">서답형 {exam.n.sa} · {exam.pts.sa}점</span>
             <span className="cs-tagx">⏱ {exam.minutes}분</span>
             <span className="cs-tagx">{pages}면</span>

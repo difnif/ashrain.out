@@ -58,6 +58,7 @@ const AdminCalendar = lazy(() => import("./components/AdminCalendar"));
 const AdminWell = lazy(() => import("./pages/AdminWell"));
 const AdminDisplay = lazy(() => import("./pages/AdminDisplay"));   // 교실 모니터(가로 화면 도형 애니메이션)
 const AdminGames = lazy(() => import("./pages/AdminGames"));       // 게임 — 기울기 샷(일차함수) · 포의 민족(이차함수) · 선빵스타즈(직선 레일 난투) · 관리자 전용
+const PrintFindPage = lazy(() => import("./pages/PrintFindPage"));   // 프린트 찾기 — 코드 → 놓인 곳(#/print/<코드>, 2026-12-09)
 const AvPlayer = lazy(() => import("./pages/AvPlayer"));   // 공부하기 › 시청각 학습 — 교실 모니터 콘텐츠를 학생이 직접(#/av/<key>)
 const SeiroccoApp = lazy(() => import("./apps/seirocco/SeiroccoApp"));
 const JongseongApp = lazy(() => import("./apps/jongseong/JongseongApp"));
@@ -393,6 +394,7 @@ function AppRoutes() {
     // 개념 목록은 공부하기 탭으로 (리다이렉트는 StudentApp 에서 — 여기는 안전망)
     return <Rx theme={theme}><Study sub="concept" theme={theme} /></Rx>;
   }
+  if (hash.startsWith("#/print")) return <Rx theme={theme}><PrintFindPage hash={hash} theme={theme} /></Rx>;
   if (hash.startsWith("#/solve")) return <Rx theme={theme}><SolveRouter hash={hash} theme={theme} /></Rx>;
   if (hash.startsWith("#/sets/")) return <Rx theme={theme}><SetsRouter hash={hash} theme={theme} /></Rx>;
   if (hash.startsWith("#/mock/")) return <Rx theme={theme}><MockRouter hash={hash} theme={theme} /></Rx>;

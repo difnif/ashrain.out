@@ -622,6 +622,8 @@ html.tt-full .tt-root .top{border-radius:0;padding-top:max(10px,env(safe-area-in
 .tt-root .svt-counts{display:inline-flex;gap:5px;flex-wrap:wrap}
 .tt-root .svt-notes{margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.65}
 @media (max-width:760px){.tt-root .item.svitem{grid-template-columns:34px minmax(0,1fr)}}
+.tt-root .card.req-new{border-left:4px solid var(--acc)}
+.tt-root .tag.req{background:#e0f2fe;color:#075985}
 /* 또 채점할 때 묻는 창(재응시 · 다음 차 · 이어서) · 응시 차례 바꾸기 (2026-12-09) */
 .tt-root .modal-box.entmodal{width:min(640px,96vw)}
 .tt-root .entopts{display:flex;flex-direction:column;gap:8px}
