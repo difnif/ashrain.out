@@ -296,11 +296,12 @@ import { l10Plan } from ${F("lin10.js")};
 import { L10Art, layoutOf } from ${F("frames/lin10.jsx")};
 import { STAGE_REGION as L10_BOX } from ${F("board.js")};
 import { FigDsl } from ${F("frames/figdsl.jsx")};
-import { avDocHtml, avManifest, avCard, problemPages } from ${F("frames/avprint.js")};
+import { avDocHtml, avManifest, avCard, problemPages, flowSizes, isFlow, mathHtml as mathHtmlOf } from ${F("frames/avprint.js")};
 import { avDownloadName, avFileBase } from ${F("frames/docsmenu.jsx")};
 import { PRINT_C } from ${F("frames/avfig.jsx")};
 import { weekItem, weekCard, unitCard, avOfCat, avItem } from ${JSON.stringify(path.join(ROOT, "src/lib/av.js"))};
 import { recommend, defaultPicks, personalPicks, profileEnough, masteryOf, unitOfConcept, masteryFrom, MAX } from ${JSON.stringify(path.join(ROOT, "src/lib/recommend.js"))};
+export { flowSizes, isFlow, mathHtmlOf };
 export { l10Plan, layoutOf, L10_BOX, avDocHtml, avManifest, avCard, problemPages, avDownloadName, avFileBase, weekItem, weekCard, unitCard, avOfCat, avItem,
   recommend, defaultPicks, personalPicks, profileEnough, masteryOf, unitOfConcept, masteryFrom, MAX };
 const svg = (el) => renderToStaticMarkup(<svg>{el}</svg>);
@@ -348,6 +349,44 @@ export const figPrint = (it, when) => { const P = l10Plan(it); const t = when ==
         assert.ok(s2.length > 300 && !BAD.test(s2), `${tag} 문제: ${bad(s2)}`);
       }
     }
+  });
+
+  test("문제지 쪽 배치: 회차는 단계마다 새 쪽이 아니라 이어서 — 1,248회차 모두 네 쪽 6 · 6 · 4 · 4(윗부분에 4문항만 몰리지 않게) · 단원 문제지는 그대로", () => {
+    assert.deepEqual([20, 18, 12, 13, 7, 6, 5, 2, 1].map((k) => m.flowSizes(k)), [[6, 6, 4, 4], [6, 6, 6], [6, 6], [6, 4, 3], [4, 3], [6], [5], [2], [1]]);
+    for (const k of [1, 2, 5, 6, 7, 11, 19, 20, 21, 40, 100]) {
+      const z = m.flowSizes(k);
+      assert.equal(z.reduce((a, b) => a + b, 0), k, `${k} 합`);
+      assert.equal(z.length, Math.ceil(k / 6), `${k} 쪽 수는 6문항씩일 때와 같다`);
+      assert.ok(z.every((x) => x >= 1 && x <= 6), `${k} ${z}`);
+    }
+    let all = 0;
+    for (const g of WGRADES) for (const meta of IDX[g.gk].sessions) {
+      const set = SETS[meta.id], pg = m.problemPages(set), tag = meta.id;
+      all++;
+      assert.ok(m.isFlow(set), `${tag} 이어 싣기`);
+      assert.deepEqual(pg.map((p) => p.items.length), [6, 6, 4, 4], `${tag} 쪽마다 문항 수`);
+      assert.deepEqual(pg.flatMap((p) => p.items.map((it) => it.no)), set.items.map((it) => it.no), `${tag} 번호 차례 그대로`);
+      assert.deepEqual(pg.map((p) => p.segs.map((x) => `${x.st}${x.first ? "" : "+"}:${x.items.length}`).join(" ")), ["1:4 2:2", "2+:2 3:4", "4:4", "5:4"], `${tag} 단계 토막`);
+    }
+    assert.equal(all, 1248);
+    for (const g of WGRADES) {
+      const meta = IDX[g.gk].sessions[5], set = SETS[meta.id], P = m.avDocHtml(meta, set, "problems", m.figPrint);
+      assert.equal((P.match(/<section class="pg fl">/g) || []).length, 4, `${meta.id} 네 쪽`);
+      assert.equal((P.match(/\(이어서\)/g) || []).length, 1, `${meta.id} 쪽을 넘어간 단계는 2단계 하나`);
+      assert.equal((P.match(/<div class="stg/g) || []).length, 6, `${meta.id} 단계 머리 5 + 이어서 1`);
+      // 줄 수: 쪽마다 토막의 줄 수 합이 3 · 3 · 2 · 2 — 칸이 쪽을 가득 채운다(flex 로 줄 수만큼 나눔)
+      const rows = [...P.matchAll(/<section class="pg fl">([\s\S]*?)<\/section>/g)].map((x) => [...x[1].matchAll(/flex:(\d) 1 0;grid-template-rows:repeat\((\d),/g)].map((y) => { assert.equal(y[1], y[2]); return Number(y[1]); }));
+      assert.deepEqual(rows, [[2, 1], [1, 2], [2], [2]], `${meta.id} 줄 수`);
+      const man = m.avManifest(meta, set);
+      assert.deepEqual(man.items.map((x) => x.page), [1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4], `${meta.id} 등록 정보의 쪽`);
+      const tips = new Set(Object.values(set.tips || {}));
+      if (tips.size === 1) assert.equal(P.split(m.mathHtmlOf([...tips][0])).length - 1, 1, `${meta.id} 같은 도움말은 한 번만`);
+    }
+    // 단원(유형별 문제 세트) · 유형 하나는 예전대로 단계마다 새 쪽
+    const unit = { id: "e-add", pp: 10, items: Array.from({ length: 100 }, (_, i) => ({ no: i + 1, st: Math.floor(i / 20) + 1 })) };
+    assert.ok(!m.isFlow(unit));
+    assert.deepEqual(m.problemPages(unit).map((p) => p.items.length), Array(10).fill(10));
+    assert.ok(m.problemPages(unit).every((p) => !p.flow && !p.segs));
   });
 
   test("문서: 학년마다 세 회차 — 문제지 · 해설지 · 빠른 정답(20문항 · 코드 · @ashrain.out) · 등록 정보 · OMR 1쪽 · 받는 파일 이름", () => {
