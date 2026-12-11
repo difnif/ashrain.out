@@ -121,7 +121,7 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
           const L = S.scenes(set.key, sp, 0);
           // 프린트 해설(eprint · mprint)은 세트 = 프린트 한 장 — 장면 수 = 그 프린트의 문항 수(스무 문항 남짓도 있다)
           if (SIG2F.has(k)) assert.equal(L.length, m.printCached(k, set.key).length, `${k}/${set.key} 장면 수 = 문항 수`);
-          else assert.ok(L.length >= 60, `${k}/${set.key} 장면 수 ${L.length}`);
+          else assert.ok(L.length >= (k === "graph" && set.key.startsWith("prop") ? 30 : 60), `${k}/${set.key} 장면 수 ${L.length}`);   // 중1 정비례 30제 셋
           if (sp !== 1 || (S.setMenu && set.key !== S.sets[0].key && set.key !== S.sets.at(-1).key)) continue;
           assert.equal(new Set(L.map((x) => x.key)).size, L.length, `${k} 장면 key`);
           for (const sc of L) {
