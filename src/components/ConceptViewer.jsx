@@ -3,6 +3,7 @@ import { getConcept, getAdoptedQna, askQuestion, listConcepts } from "../lib/con
 import { supabase } from "../supabaseClient";
 import { qcode } from "../lib/qcode";
 import QuestionChat from "./QuestionChat";
+import NumLinePanel from "./NumLinePanel";   // 「수직선 세트」 패널(kind numline — 문장 · 컬러 수직선 · 부등호 카드, 2026-12-11)
 import { AnimScene } from "./AnimFigure";
 import { FigModeContext } from "./StageFigure";
 import ReviewMode from "./ReviewMode";
@@ -297,6 +298,7 @@ function Panels({ panels, figure, conceptId, blockId, isAdmin, theme, sz }) {
             {p.kind === "grid" && (
               <div className="cv-grid">{(p.items || []).map((it, i) => <span key={i} className="cv-gitem"><Rich text={it} tn={p.tone || "slate"} theme={theme} /></span>)}</div>
             )}
+            {p.kind === "numline" && p.src && <NumLinePanel src={p.src} theme={theme} />}
             {p.links?.length > 0 && (
               <div className="cv-plinks">
                 {p.links.map((lk) => (

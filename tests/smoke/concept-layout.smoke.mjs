@@ -1,5 +1,5 @@
 // 개념 화면 레이아웃 점검 — 휴대폰 세로·가로, 태블릿, 데스크톱에서 오른쪽이 잘리거나 튀어나오는 곳을 찾는다.
-//   node tests/smoke/concept-layout.smoke.mjs [--quick] [--shots] [--only=stress|elem|defs|screen|scenes|list|practice|majors|theme]
+//   node tests/smoke/concept-layout.smoke.mjs [--quick] [--shots] [--only=stress|elem|defs|screen|scenes|numline|list|practice|majors|theme]
 // 준비: `npx vite build` (dist/ 필요) · playwright(전역) + Chromium. Supabase 는 모의 응답으로 바꾼다.
 // 재는 것
 //   page   문서 가로 넘침(document.scrollWidth > clientWidth) — 화면이 옆으로 밀리는 것
@@ -57,7 +57,13 @@ const SCENE_CS = [
       panels: [{ id: "naming", tone: "slate", title: "🤔 증명 스케치", lines: ["같은 정사각형의 넓이를 두 가지로 셉니다.", "[[fig:t]]", "양변에서 2ab를 지우면 a² + b² = c²."] }],
       figure: { kind: "animset", scenes: [{ id: "t", anim: "stage", label: "넓이 재배열", layers: [], subs: [] }] } }] },
 ];
-const ROWS = new Map([[STRESS.id, STRESS], ...ELEM.map((c) => [c.id, c]), ...DEFS.map((c) => [c.id, c]), ...SCENE_CS.map((c) => [c.id, c])]);
+// 「수직선 세트」 패널(kind numline · public/concept-numline/m1-1.json) — 대소 60세트 · 절댓값 사례 30이 한 개념에(--only=numline)
+const NUMLINE_C = { id: "m1-1-14", unit_id: "m1-1", title: "부등호의 사용 — 수직선 세트 점검", subtitle: "", sort_order: 960, cover: null, ext_panels: null, ext_figure: null,
+  blocks: [{ id: "b3", type: "text", label: "범위를 한 줄로", icon: { kind: "emoji", value: "🎯" }, style: { size: "md", tone: "coral", width: "full" },
+    lines: ["문장 하나를 수직선 하나 · 부등호 하나로."],
+    panels: [{ id: "examples", kind: "numline", tone: "coral", src: "m1-1-14-sets", title: "🧺 문장 → 수직선 → 부등호 60세트 — 「또는」까지", lines: ["경계마다 **포함 ●**인지 **빠짐 ○**인지부터."] },
+      { id: "cases", kind: "numline", tone: "teal", src: "m1-1-12-cases", title: "🧭 절댓값 사례 30 — 수직선으로 찾기", lines: ["절댓값 = **원점에서의 거리**."] }] }] };
+const ROWS = new Map([[STRESS.id, STRESS], ...ELEM.map((c) => [c.id, c]), ...DEFS.map((c) => [c.id, c]), ...SCENE_CS.map((c) => [c.id, c]), [NUMLINE_C.id, NUMLINE_C]]);
 const LIST = [STRESS, ...FX.siblings, ...ELEM, ...DEFS.filter((c) => !ELEM_BY_ID.has(c.id))].map(({ id, unit_id, title, subtitle, sort_order }) => ({ id, unit_id, title, subtitle, sort_order }));
 
 // 예제·유제 — 긴 낱말 · 긴 보기
@@ -439,6 +445,29 @@ async function shot(page, name) {
         await menu(page, "처음 화면으로");
         const back = await page.evaluate(() => ({ rot: !!document.querySelector(".sv-frame.sv-rot"), wide: !!document.querySelector(".cv-wide"), z: getComputedStyle(document.querySelector(".cv-wrap")).zoom }));
         if (back.rot || back.wide || String(back.z) !== "1") bad("처음 화면", view, theme, JSON.stringify(back));
+        await ctx.close();
+      }
+    }
+
+    // 2-2b) 「수직선 세트」 패널(components/NumLinePanel.jsx) — 휴대폰 세로 · 가로 · 태블릿 · 데스크톱 × 두 테마:
+    //       카드 90장(60세트 + 사례 30) · 수직선 90장 · NaN 없음 · 가로로 넘치거나 잘리는 곳 없음
+    if (want("numline")) {
+      const nv = (QUICK ? [[280, 653], [390, 844], [768, 1024]] : [[280, 653], [320, 568], [360, 740], [390, 844], [430, 932], [667, 375], [768, 1024], [1366, 768]])
+        .map(([w, h]) => ({ w, h, mobile: w < 1100 }));
+      for (const theme of ["dark", "light"]) for (const view of nv) {
+        const { ctx, page } = await newPage(view, theme);
+        await page.goto(`${base}/walking#/c/${NUMLINE_C.id}`);
+        await page.waitForFunction((t) => document.querySelector(".cv-title")?.textContent === t, NUMLINE_C.title, { timeout: 15000 }).catch(() => {});
+        await openAll(page);
+        await page.waitForFunction(() => document.querySelectorAll(".nlp-card").length >= 90, null, { timeout: 10000 }).catch(() => {});
+        const st = await page.evaluate(() => ({ cards: document.querySelectorAll(".nlp-card").length, svgs: document.querySelectorAll(".nlp-card .nlp-svg").length,
+          nan: /NaN|undefined|Infinity/.test(document.querySelector(".nlp")?.parentElement?.innerHTML || "") }));
+        if (st.cards !== 90 || st.svgs !== 90 || st.nan) {
+          checks++;
+          findings.push({ scope: "numline", view: `${view.w}x${view.h}`, theme, state: "카드", bad: [`카드 ${st.cards} · 수직선 ${st.svgs} · NaN ${st.nan}`], n: 1 });
+        }
+        record("numline", view, theme, "본문", await audit(page));
+        await shot(page, `numline-${theme}-${view.w}x${view.h}`);
         await ctx.close();
       }
     }
