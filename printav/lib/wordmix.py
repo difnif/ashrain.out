@@ -1,5 +1,5 @@
 # 혼합계산 활용(한 구절씩 식으로) 프린트 해설 — 문항 자료를 받아 해설 문항을 만드는 공용 틀
-#   쓰는 곳: p/A3WRPY.py(단계별 40제) · p/T9QWUA.py(테스트 A) · p/NGECJF.py(테스트 B). p/PUQZP8.py(흐린 글씨 20제)는 같은 틀을 제 안에 따로 둠.
+#   쓰는 곳: p/A3WRPY.py(단계별 40제) · p/T9QWUA.py(테스트 A) · p/NGECJF.py(테스트 B) · p/HWD4MC.py(예제와 비교 20제 — by_rows). p/PUQZP8.py(흐린 글씨 20제)는 같은 틀을 제 안에 따로 둠.
 #   문항 자료(DATA)는 프린트 생성기(보관함 각 코드의 src1.py)에서 옮긴 것: q · rows(구절, 식 조각) · eq[(글자, 구절 번호)] · steps · x · kind(fwd/unk/fix) · ans
 #   판서: 구절마다 식 조각(메모 = 그 구절) → 모은 식 → 풀이(메모 = 왜 이 계산 — □는 거꾸로 되돌리기)
 #   그림: 모은 식을 제자리에 — 구절이 나올 때 그 조각이 나타나 밑줄, 「( ··· )」로 앞의 것을 감싸는 조각은 포장 상자, 답 때 □ 값
@@ -162,13 +162,40 @@ PLAN = {"fwd": "구절마다 식 조각 → 조각을 모아 식 하나로 → �
         "fix": "잘못 계산한 구절로 식을 세워 □ 구하기(거꾸로) → □를 바른 식에 넣어 계산"}
 
 
-def make_solve(DATA):
-    """DATA[번호 − 1] → solve(c)"""
+def raw_lines(c):
+    """문항 자리의 흐리지 않은 글자를 모두 줄로 — 그림 덩어리의 이름표로 빠진 글자까지.
+    바탕을 칠한 강조(회색 바탕 · 괄호 묶음)와 밑줄 · 번호가 많은 프린트는 그 칠이 그림으로 읽혀 글자가 발문에서 빠지기 때문(HWD-4MC · 72A-SVV)"""
+    R = c.x.R
+    return [c.text(l.s) for l in R.text_lines(spans=[s for s in R.spans if not s.faint], bars=[])]
+
+
+def rows_in_order(it, lines):
+    """구절의 글(끼움 말 · 칸 □ 빼고)이 찍힌 글 안에 낱말 차례대로 있는지 — 긴 구절이 여러 줄로 꺾여 옆 칸 글(도움말 조각)과
+    한 줄에 섞여 읽혀도 되게 낱말마다 찾는다"""
+    txt = re.sub(r"[\u2460-\u2473\u2776-\u277f]", "", nsp("".join(lines))).replace("□", "")   # ❶ · ① 같은 바뀐 곳 번호는 빼고
+    pos = 0
+    for ph, _ in it["rows"]:
+        for seg in re.split(r"\{[^}]*\}", ph):
+            for wd in seg.split():
+                s = nsp(wd).replace("□", "")
+                if not s:
+                    continue
+                j = txt.find(s, pos)
+                need(j >= 0, f"구절 {seg.strip()} — 「{wd}」")
+                pos = j + len(s)
+
+
+def make_solve(DATA, by_rows=False):
+    """DATA[번호 − 1] → solve(c)
+    by_rows: 문제 글 사이사이에 바뀐 곳 번호(❶)가 끼거나 구절 표로 나뉘어 찍힌 프린트(HWD-4MC) — 구절 차례로 맞춰 본다"""
     def solve(c):
         k = int(c.no)
         need(1 <= k <= len(DATA), "문항 번호")
         it = DATA[k - 1]
-        need(nsp(it["q"]) in nsp("".join(c.qlines())), "문제 글")
+        if by_rows:
+            rows_in_order(it, raw_lines(c))
+        else:
+            need(nsp(it["q"]) in nsp("".join(c.qlines())), "문제 글")
         eq = "".join(s for s, _ in it["eq"])
         if it.get("role") == "faint":
             fa = nsp("".join(c.faint))
