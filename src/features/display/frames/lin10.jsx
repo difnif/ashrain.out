@@ -22,6 +22,7 @@ import { LexCards, LEX_FIG } from "./lexcards.jsx";
 import { SeatsFig, GradesFig, BagFig } from "./c100fig.jsx";
 import { FigDsl } from "./figdsl.jsx";
 import { OutsFig, outsBox } from "./outfig.jsx";
+import { PegsFig, pegsBox } from "./drop32fig.jsx";      // 공 떨어뜨리기 확률 32제(frames/drop32.jsx) — 못 판
 
 import { boardLayout, STAGE_REGION, PANE_REGION } from "../board.js";
 import { Board, FigSlot } from "./board.jsx";
@@ -40,6 +41,7 @@ const FIGS = {
   grades: { draw: (p) => <GradesFig {...p} />, box: (f, it) => gradesBox(f, it) },
   bag: { draw: (p) => <BagFig {...p} />, box: (f, it) => bagBox(f, it) },
   dsl: { draw: (p) => <FigDsl {...p} />, box: (f) => dslBox(f) },          // 기본기 해설(frames/basics.jsx)
+  pegs: { draw: (p) => <PegsFig {...p} />, box: (f) => pegsBox(f) },       // 못 판 — 길의 수 · 그릇에 든 공(공 떨어뜨리기 확률 32제)
   outs: { draw: (p) => <OutsFig {...p} />, box: (f) => outsBox(f) },       // 경우 카드 — 주사위 눈 · 동전 · 갈림길(개념 설명의 움직이는 예시 · ../concept-av.js)
 };
 const AREA9 = { draw: (p) => <Figure {...p} />, box: (f) => area9Box(f), ts: true };

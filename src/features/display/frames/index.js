@@ -6,7 +6,8 @@
 //                 「풀이 보기」를 고르면 설명 장면(../stories.js 의 EXPLAIN)을 돌린다(frames/xkit.jsx).
 //   lesson: true — 해설 액자. 학원 프린트 문항을 한 문항씩 풀이 순서대로 보인다(장면 묶음과 같은 재생기)
 //                 — 그래프 그리기(frames/graphdraw.jsx) · 10단계 계산(frames/lin10.jsx) · 그래프와 넓이(frames/area.jsx) ·
-//                 두 점을 지나는 일차함수의 식 · 직선의 교점과 만날 조건(frames/prints.jsx — 세트 문항은 고를 때 들여옴) · 경우의 수와 확률 100제(frames/cnt100.jsx).
+//                 두 점을 지나는 일차함수의 식 · 직선의 교점과 만날 조건(frames/prints.jsx — 세트 문항은 고를 때 들여옴) · 경우의 수와 확률 100제(frames/cnt100.jsx) ·
+//                 공 떨어뜨리기 확률 32제(frames/drop32.jsx — 1단계 카드뉴스 열 장을 먼저, 2 ~ 9단계 문항 32).
 //                 해설 액자는 모두 공통 틀(frames/lesson.jsx — 단일 | 듀얼 · 세트 · 빠르기 0.75× ~ 2× · 목록 · 두 막대 · ⇄)과
 //                 글자 판 배치(../board.js — 글자 크기 두 벌 · 그림은 남은 빈자리)를 쓴다.
 //   수학 호기심 열여섯(frames/curio.jsx) — 하노이의 탑처럼 계속 도는 그림 액자: 실제 경기 자료로 그리는 직선 셋(축구 · 농구 · 야구),
@@ -20,7 +21,7 @@
 //            code 로 원본 프린트(문제지 · 정답)를 받는다 — 강사도구 보관함에 등록된 원본을 워크플로 push-sig-files 가 공개 저장소에 올린다(lib/sigprint.js).
 //            단계(1 ~ 5단계 · 10단계)는 프린트 안에 — 액자의 단계 목록(L)으로 고른다. 새 시그니처 프린트를 넣으면 여기에 한 줄.
 //            초등 · 중등 프린트 해설(eprint · mprint)은 프린트마다 학년 · 단원 · after 가 달라 프린트 쪽에 적는다(생성기 printav/ → ../prints/sig2.js).
-// 순서: 하노이의 탑 · 해설 액자 여섯 · 기본기 해설 셋(초등 · 중등 · 고등) · 프린트 해설 둘(초등 · 중등) · 실험 액자 셋 · 장면 묶음 둘 · 수학 호기심 열여섯
+// 순서: 하노이의 탑 · 해설 액자 일곱 · 기본기 해설 셋(초등 · 중등 · 고등) · 프린트 해설 둘(초등 · 중등) · 실험 액자 셋 · 장면 묶음 둘 · 수학 호기심 열여섯
 import { LEVELS } from "../basics/index.js";
 import { SIG2 } from "../prints/sig2.js";
 
@@ -84,6 +85,12 @@ export const FRAMES = [
         desc: "A, B, C부터 단어 카드의 ○번째 · 몇 번째까지 5단계 100문항 — 숫자 분석부터 세어 나가요." },
       { set: "line", code: "Z2W-3KQ", icon: "🧍", n: 100, title: "한 줄로 세우기 100제 — 이웃 · 양 끝", short: "줄 세우기 100",
         desc: "자리 고정 → 양 끝 → 이웃 · 이웃하지 않기 → 이웃 + 양 끝 · 확률 → 빈자리에 넣기, 5단계 100문항." },
+    ] },
+  { key: "drop32", lesson: true, grade: "중2", level: "중등", unit: "m2-2:확률", after: "m-prob", title: "공 떨어뜨리기 확률 32제 해설",
+    desc: "카드뉴스 열 장으로 「공 4개 → A 1 · B 1 · C 2」를 먼저 풀어 보이고, 그릇 3 · 4개 × 공 3 ~ 6개 32가지를 골라 풀이를 봐요. 못 판에 길의 수가 한 줄씩 나타나고(파스칼 삼각형), 그릇마다 공이 떨어져 쌓여요.",
+    prints: [
+      { set: "main", code: "9KJ-HG2", icon: "🪣", n: 32, title: "공 떨어뜨리기 확률 32제 — 카드뉴스 먼저 · 서술형", short: "공 떨어뜨리기 32",
+        desc: "카드뉴스로 먼저 보고 → 그릇 3개 · 4개 × 공 3 ~ 6개 32가지. 길 세기(파스칼 삼각형) → 공 1개의 확률 → 순서의 수 × 한 순서의 확률." },
     ] },
   ...LEVELS.map((L) => ({ key: L.frame, lesson: true, basics: true, level: L.level, title: L.title, desc: L.desc })),
   { key: "eprint", lesson: true, grade: "초2~초6", level: "초등", unit: "e3-2:분수", title: SIG2.eprint.title,
