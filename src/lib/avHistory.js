@@ -25,10 +25,10 @@ export function noteOpen(key, n, { now = Date.now(), storage = globalThis.localS
 }
 /** 몇 번째 문항(1부터)까지 봤다 */
 export function noteSeen(key, no, n, { now = Date.now(), storage = globalThis.localStorage } = {}) {
-  if (!key || !no) return;
+  if (!key || !no || !Number.isFinite(Number(no))) return;      // 번호 없는 머리 장면(카드뉴스 「카1」 · 서술형 「서1」)은 남기지 않는다
   const h = readHist(storage);
   const r = h[key] || { t: 0, v: 1, max: 0, n: n || 0 };
-  r.t = now; r.max = Math.max(r.max || 0, no); if (n) r.n = n;
+  r.t = now; r.max = Math.max(r.max || 0, Number(no)); if (n) r.n = n;
   h[key] = r;
   write(h, storage);
 }

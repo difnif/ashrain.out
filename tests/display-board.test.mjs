@@ -42,6 +42,8 @@ import { layoutOf as l10Layout } from ${F("frames/lin10.jsx")};
 import { layoutOf as areaLayout } from ${F("frames/area.jsx")};
 import { L10_SPEC } from ${F("frames/lin10.jsx")};
 import { C100_SPEC } from ${F("frames/cnt100.jsx")};
+import { DROP32_SPEC } from ${F("frames/drop32.jsx")};
+import { DROP32_ITEMS } from ${F("drop32.js")};
 import { AREA_SPEC } from ${F("frames/area.jsx")};
 import { GD_SPEC } from ${F("frames/graphdraw.jsx")};
 import { basicsSpec } from ${F("frames/basics.jsx")};
@@ -54,7 +56,7 @@ import { arPlan, AREA_SETS } from ${F("area.js")};
 import { L10_SETS } from ${F("lin10.js")};
 import { C100_SETS } from ${F("cnt100.js")};
 export { FRAMES, boardLayout, boardScroll, STAGE_REGION, PANE_REGION, BOARD_TYPE, FIG_AREA, FIG_MIN, wrapMath, LESSON_SPEEDS, paneLoad, l10Plan, arPlan, printCached, sigOf };
-export const SPECS = { lin10: L10_SPEC, cnt100: C100_SPEC, area: AREA_SPEC, graph: GD_SPEC, lin2: LIN2_SPEC, meet: MEET_SPEC, eprint: EPRINT_SPEC, mprint: MPRINT_SPEC,
+export const SPECS = { lin10: L10_SPEC, cnt100: C100_SPEC, drop32: DROP32_SPEC, area: AREA_SPEC, graph: GD_SPEC, lin2: LIN2_SPEC, meet: MEET_SPEC, eprint: EPRINT_SPEC, mprint: MPRINT_SPEC,
   ...Object.fromEntries(LEVELS.map((L) => [L.frame, basicsSpec(L.key)])) };
 export const loadAll = () => Promise.all([...BASICS.map((b) => loadBasic(b.id)), ...["lin2", "meet", "eprint", "mprint"].map(loadPrintFrame)]);
 export const loadOne = (id) => loadBasic(id);
@@ -63,6 +65,7 @@ export const basicReady = (id) => !!basicCached(id);
 export const fams = () => [
   ["lin10", Object.values(L10_SETS).flatMap((s) => s.items), l10Layout, l10Plan],
   ["cnt100", Object.values(C100_SETS).flatMap((s) => s.items), l10Layout, l10Plan],
+  ["drop32", DROP32_ITEMS, l10Layout, l10Plan],
   ["area", Object.values(AREA_SETS).flatMap((s) => s.items), areaLayout, arPlan],
   ["basics", BASICS.flatMap((b) => basicCached(b.id).items), l10Layout, l10Plan],
   ["prints", ["lin2", "meet"].flatMap((fk) => PRINT_FRAMES[fk].keys.flatMap((k) => printCached(fk, k))), l10Layout, l10Plan],
@@ -105,8 +108,8 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
   await m.loadAll();
   const FAMS = m.fams();
 
-  test("해설 액자 열하나가 모두 공통 틀 — 세트 · 단계 · 장면(반쪽 판 그리기 · 풀이 눈금 · 목록 글자 · 큰 제목)", () => {
-    assert.equal(LESSONS.length, 11);
+  test("해설 액자 열둘이 모두 공통 틀 — 세트 · 단계 · 장면(반쪽 판 그리기 · 풀이 눈금 · 목록 글자 · 큰 제목)", () => {
+    assert.equal(LESSONS.length, 12);
     assert.deepEqual(m.LESSON_SPEEDS, [0.75, 1, 1.5, 2]);
     const lsks = new Set();
     for (const k of LESSONS) {
@@ -121,6 +124,8 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
           const L = S.scenes(set.key, sp, 0);
           // 프린트 해설(eprint · mprint)은 세트 = 프린트 한 장 — 장면 수 = 그 프린트의 문항 수(스무 문항 남짓도 있다)
           if (SIG2F.has(k)) assert.equal(L.length, m.printCached(k, set.key).length, `${k}/${set.key} 장면 수 = 문항 수`);
+          // 공 떨어뜨리기 32제는 카드뉴스 열일곱 장 + 문항 32
+          else if (k === "drop32") assert.equal(L.length, 49, `${k} 장면 수 = 카드 17 + 문항 32`);
           else assert.ok(L.length >= (k === "graph" && set.key.startsWith("prop") ? 30 : 60), `${k}/${set.key} 장면 수 ${L.length}`);   // 중1 정비례 30제 셋
           if (sp !== 1 || (S.setMenu && set.key !== S.sets[0].key && set.key !== S.sets.at(-1).key)) continue;
           assert.equal(new Set(L.map((x) => x.key)).size, L.length, `${k} 장면 key`);
@@ -135,7 +140,7 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
     }
   });
 
-  test("단일 · 듀얼 그리기: 열한 액자 모두 같은 단추(보기 · 세트/단원 · 빠르기 넷 · 목록 · 두 막대 · 듀얼은 판마다 · ⇄) — 두 테마 오류 없음", () => {
+  test("단일 · 듀얼 그리기: 열두 액자 모두 같은 단추(보기 · 세트/단원 · 빠르기 넷 · 목록 · 두 막대 · 듀얼은 판마다 · ⇄) — 두 테마 오류 없음", () => {
     let cnt = 0;
     for (const k of LESSONS) {
       const S = m.SPECS[k];
