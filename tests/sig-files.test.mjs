@@ -1,6 +1,6 @@
 // node tests/sig-files.test.mjs — 시그니처 프린트 원본 받기(lib/sigprint.js · scripts/sig-files.mjs) 시험. 실패 시 exit 1.
-// ① 프린트 코드: 해설 액자 시그니처 프린트 108장 모두 코드(6글자 · 프린트 코드 글자) · 겹침 없음 · 액자 세트에 적힌 코드와 같음.
-//    학생 한 명을 위해 만든 초등 · 중등 프린트(orig 0 — 원본에 그 학생 이름)는 올리지 않는다 → 올리는 코드 60개.
+// ① 프린트 코드: 해설 액자 시그니처 프린트 110장 모두 코드(6글자 · 프린트 코드 글자) · 겹침 없음 · 액자 세트에 적힌 코드와 같음.
+//    학생 한 명을 위해 만든 초등 · 중등 프린트(orig 0 — 원본에 그 학생 이름)는 올리지 않는다 → 올리는 코드 64개.
 // ② 앱: sigOf(key) — 시그니처 프린트만 · 공개 주소 av/sig/<코드>/{problems,answers}.pdf · 받은 파일 이름.
 // ③ 워크플로 스크립트: 정답 문서 고르기(빠른정답 > 정답해설 > 해설 > 정답 PDF) · 보관함 자리(<선생님>/tt/<경로>) ·
 //    가짜 서버로 collect — 표에서 코드 찾기(가장 최근) · PDF 받기 · 20 MB · PDF 아님 · 없는 코드 건너뛰기 · build-sig.json.
@@ -23,13 +23,13 @@ const { AREA_SETS } = await imp("src/features/display/area.js");
 const { PRINT_FRAMES } = await imp("src/features/display/prints/index.js");
 const SP = await imp("src/lib/sigprint.js");
 
-await test("프린트 코드: 시그니처 프린트 108장 모두 · 6글자 · 겹침 없음 · 세트에 적힌 코드와 같음 · 학생 이름 원본(orig 0) 44장은 올리지 않음", () => {
+await test("프린트 코드: 시그니처 프린트 110장 모두 · 6글자 · 겹침 없음 · 세트에 적힌 코드와 같음 · 학생 이름 원본(orig 0) 46장은 올리지 않음", () => {
   const L = S.sigCodes(FRAMES);
   const all = FRAMES.filter((f) => f.lesson && !f.basics).flatMap((f) => f.prints.map((p) => ({ key: `${f.key}:${p.set}`, p })));
-  assert.equal(all.length, 108);
+  assert.equal(all.length, 110);
   assert.ok(all.every(({ p }) => /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}-?[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/.test(p.code)), "모든 시그니처 프린트에 코드");
   const prints = all.filter(({ p }) => p.orig !== 0).map((x) => x.key);
-  assert.equal(all.filter(({ p }) => p.orig === 0).length, 44, "학생 이름이 적힌 원본");
+  assert.equal(all.filter(({ p }) => p.orig === 0).length, 46, "학생 이름이 적힌 원본");
   assert.deepEqual(L.map((x) => x.key), prints, "올리는 시그니처 프린트");
   assert.equal(new Set(L.map((x) => x.code)).size, prints.length, "코드 겹침");
   for (const x of L) assert.match(x.code, /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/, x.key);

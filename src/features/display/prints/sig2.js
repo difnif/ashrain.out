@@ -1292,6 +1292,27 @@ export const SIG2 = {
     "orig": 0
    },
    {
+    "key": "FURXDS",
+    "code": "FUR-XDS",
+    "icon": "🎚️",
+    "n": 160,
+    "title": "수의 대소관계 5단계 100 — 예시 60세트",
+    "short": "대소관계 100",
+    "desc": "수직선에서 오른쪽에 있을수록 큰 수 — 문장 하나 · 컬러 수직선 하나 · 부등호 하나로 읽는 예시 60세트(「또는」 포함)와 두 수의 대소 → 말을 부등호로 → 부등호를 보고 정수 찾기 → 말을 읽고 정수 찾기 → 대소 종합 100문항.",
+    "grade": "중1",
+    "level": "중등",
+    "unit": "m1-1:정수와 유리수",
+    "after": "m-int",
+    "stage": {
+     "1": "두 수의 대소 비교",
+     "2": "말을 부등호로",
+     "3": "부등호를 보고 정수 찾기",
+     "4": "말을 읽고 정수 찾기",
+     "5": "대소 종합"
+    },
+    "orig": 0
+   },
+   {
     "key": "H994UC",
     "code": "H99-4UC",
     "icon": "🧭",
@@ -1311,6 +1332,27 @@ export const SIG2 = {
      "5": "다른 수를 중심으로 반 바퀴",
      "6": "섞어서"
     }
+   },
+   {
+    "key": "RP6NMW",
+    "code": "RP6-NMW",
+    "icon": "📏",
+    "n": 130,
+    "title": "절댓값 5단계 100 — 사례 30가지",
+    "short": "절댓값 100",
+    "desc": "절댓값 = 원점까지의 거리 — 단계마다 사례 6개를 컬러 수직선으로 보고 문제 20개: 절댓값 구하기 → 절댓값이 주어진 수 → 조건이 하나 붙은 절댓값 → 범위와 정수 → 자연수 조건(배수 · 약수 · 짝수 · 홀수는 자연수에서). 사례 30 + 100문항.",
+    "grade": "중1",
+    "level": "중등",
+    "unit": "m1-1:정수와 유리수",
+    "after": "m-int",
+    "stage": {
+     "1": "절댓값 구하기",
+     "2": "절댓값이 주어진 수 찾기",
+     "3": "조건이 하나 붙은 절댓값",
+     "4": "절댓값의 범위와 정수",
+     "5": "자연수 조건까지"
+    },
+    "orig": 0
    },
    {
     "key": "SNKUPU",
@@ -1769,6 +1811,7 @@ export const SIG2_LOADERS = {
   "eprint:ED7M9E": () => avPrint("eprint-ED7M9E"),
   "eprint:EXBPH4": () => avPrint("eprint-EXBPH4"),
   "eprint:FMRWXA": () => avPrint("eprint-FMRWXA"),
+  "mprint:FURXDS": () => avPrint("mprint-FURXDS"),
   "eprint:GDR7A7": () => avPrint("eprint-GDR7A7"),
   "eprint:GECNZU": () => avPrint("eprint-GECNZU"),
   "mprint:GWPCNX": () => avPrint("mprint-GWPCNX"),
@@ -1788,6 +1831,7 @@ export const SIG2_LOADERS = {
   "eprint:R7DDPS": () => avPrint("eprint-R7DDPS"),
   "mprint:RCB854": () => avPrint("mprint-RCB854"),
   "mprint:RCEPAV": () => avPrint("mprint-RCEPAV"),
+  "mprint:RP6NMW": () => avPrint("mprint-RP6NMW"),
   "eprint:RXRHP7": () => avPrint("eprint-RXRHP7"),
   "mprint:S5WU73": () => avPrint("mprint-S5WU73"),
   "mprint:SNKUPU": () => avPrint("mprint-SNKUPU"),
