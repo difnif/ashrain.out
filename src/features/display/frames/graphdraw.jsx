@@ -326,7 +326,7 @@ export function graphScenes(setKey, sp = 1) {
   const S = GD_SETS[setKey];
   const list = S.items.map((it) => {
     const plan = gdPlan(it);
-    const title = "일차함수 그래프 그리기";
+    const title = S.title || "일차함수 그래프 그리기";
     const sub = `${S.name} ${it.no}번 · ${GD_KIND[it.kind]}`;
     return {
       key: `gd-${setKey}-${it.no}`, no: it.no, kind: it.kind, dur: Math.round(plan.dur / sp),
@@ -344,7 +344,9 @@ export function graphScenes(setKey, sp = 1) {
 export const GD_SPEC = {
   lsk: "ash.display.graph", title: "일차함수 그래프 그리기 해설", defSet: "basic", cols: 6,
   topExtra: sigTop("graph"),                                 // 오른쪽 위 📄 — 원본 프린트(문제지 · 정답) 받기
-  sets: [{ key: "basic", name: "기본 96제", short: "기본 96" }, { key: "hard", name: "심화 64제", short: "심화 64" }],
+  sets: [{ key: "basic", name: "기본 96제", short: "기본 96" }, { key: "hard", name: "심화 64제", short: "심화 64" },
+    { key: "prop", name: "정비례 30제", short: "정비례 30" }, { key: "propUp", name: "정비례 위로 30제", short: "위로 이동 30" },
+    { key: "propRt", name: "정비례 오른쪽 30제", short: "오른쪽 이동 30" }],
   stages: () => [],
   scenes: (set, sp) => graphScenes(set, sp),
   posKey: (lsk, set) => `${lsk}.${set}`,

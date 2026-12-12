@@ -126,7 +126,7 @@ export const framePick = (spec, pick, th) => renderToStaticMarkup(<LessonFrame s
           if (SIG2F.has(k)) assert.equal(L.length, m.printCached(k, set.key).length, `${k}/${set.key} 장면 수 = 문항 수`);
           // 공 떨어뜨리기 32제는 카드뉴스 열일곱 장 + 문항 32
           else if (k === "drop32") assert.equal(L.length, 49, `${k} 장면 수 = 카드 17 + 문항 32`);
-          else assert.ok(L.length >= 60, `${k}/${set.key} 장면 수 ${L.length}`);
+          else assert.ok(L.length >= (k === "graph" && set.key.startsWith("prop") ? 30 : 60), `${k}/${set.key} 장면 수 ${L.length}`);   // 중1 정비례 30제 셋
           if (sp !== 1 || (S.setMenu && set.key !== S.sets[0].key && set.key !== S.sets.at(-1).key)) continue;
           assert.equal(new Set(L.map((x) => x.key)).size, L.length, `${k} 장면 key`);
           for (const sc of L) {

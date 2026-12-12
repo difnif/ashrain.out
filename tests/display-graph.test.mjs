@@ -17,7 +17,7 @@ function test(name, fn) {
   try { fn(); console.log(`✓ ${name}`); }
   catch (e) { failed++; console.log(`✗ ${name}\n   ${e.message}`); }
 }
-const ALL = [...GD_SETS.basic.items.map((it) => ["기본", it]), ...GD_SETS.hard.items.map((it) => ["심화", it])];
+const ALL = Object.values(GD_SETS).flatMap((S) => S.items.map((it) => [S.name, it]));
 
 /* ══════════ 일차식 읽기 (발문을 따로 읽는다) ══════════ */
 /** "3x − 4y − 12" · "−(3/4)x + 4" · "3 − 2x" → { x, y, c } (분수) */
@@ -64,6 +64,17 @@ function solve(it) {
     return { m: L.m, b: qadd(P[1], qneg(qmul(L.m, P[0]))), par: L.b };
   }
   if ((g = s.match(/^일차함수 (y = .+?)의 그래프를/))) return fromY(g[1]);
+  // 중1 정비례: y = ax 를 위 · 아래 · 오른쪽으로 k칸 평행이동 — 옮긴 뒤의 식(괄호 꼴 a(x − p) 포함)도 따로 읽어 맞춘다
+  if ((g = s.match(/^정비례 (y = .+?)의 그래프를 (위|아래|오른쪽)으?로 (\d+)칸 평행이동한 (y = .+?)의 그래프를/))) {
+    const { m, b: b0 } = fromY(g[1]); assert.ok(qeq(b0, q(0)), "정비례가 아님");
+    const k = q(g[3]), b = g[2] === "위" ? k : g[2] === "아래" ? qneg(k) : qneg(qmul(m, k));
+    const t = g[4].match(/^y = (−?)(?:\((\d+\/\d+)\)|(\d+))?\(x − (\d+)\)$/);
+    const r = t ? { m: (t[1] ? qneg : (x) => x)(q(t[2] || t[3] || "1")), b: null } : fromY(g[4]);
+    if (t) r.b = qneg(qmul(r.m, q(t[4])));
+    assert.ok(qeq(r.m, m) && qeq(r.b, b), "옮긴 식 ≠ 평행이동: " + s);
+    return { m, b, par: q(0) };
+  }
+  if ((g = s.match(/^정비례 (y = .+?)의 그래프를/))) { const r = fromY(g[1]); assert.ok(qeq(r.b, q(0)), "정비례가 아님"); return r; }
   if ((g = s.match(/^기울기가 일차함수 (y = .+?)의 그래프와 같고 y절편이 (\S+)인/))) return { m: fromY(g[1]).m, b: num(g[2]) };
   if ((g = s.match(/^기울기가 (\S+)이고 y절편이 (\S+)인/))) return { m: num(g[1]), b: num(g[2]) };
   if ((g = s.match(/^기울기가 (\S+)이고 점 \((\S+), (\S+)\)[을를] 지나는/))) {
@@ -86,15 +97,15 @@ function solve(it) {
 }
 
 /* ══════════ 문항 ══════════ */
-test("문항 수 · 번호: 기본 96 · 심화 64, 1번부터 빠짐없이", () => {
-  for (const [k, cnt] of [["basic", 96], ["hard", 64]]) {
+test("문항 수 · 번호: 기본 96 · 심화 64 · 중1 정비례 30 × 3, 1번부터 빠짐없이", () => {
+  for (const [k, cnt] of [["basic", 96], ["hard", 64], ["prop", 30], ["propUp", 30], ["propRt", 30]]) {
     const L = GD_SETS[k].items;
     assert.equal(L.length, cnt);
     L.forEach((it, i) => assert.equal(it.no, i + 1, `${k} ${i}`));
   }
 });
 
-test("발문을 따로 읽은 직선 = 정답 직선 (160문항, 평행은 다른 직선 · 두 점은 주어진 두 점)", () => {
+test("발문을 따로 읽은 직선 = 정답 직선 (250문항, 평행은 다른 직선 · 두 점은 주어진 두 점)", () => {
   for (const [S, it] of ALL) {
     const r = solve(it), m = q(it.m), b = q(it.b), tag = `${S} ${it.no}`;
     assert.ok(qeq(r.m, m), `${tag} 기울기 ${qstr(r.m)} ≠ ${qstr(m)}`);
@@ -239,7 +250,7 @@ export const thumb = (th) => svg(<GraphThumb C={PALETTE[th]} />);
     for (const th of ["dark", "light"]) { const s = m.thumb(th); assert.ok(s.length > 5000 && !BAD.test(s), `${th}: ${bad(s)}`); }
   });
 
-  test("그리기 훑기: 160문항 × (시작 · 줄마다 형광펜 · 칸 채우기 · 그림 중간 · 정답 · 끝) × 두 테마 — 오류 · NaN 없음", () => {
+  test("그리기 훑기: 250문항 × (시작 · 줄마다 형광펜 · 칸 채우기 · 그림 중간 · 정답 · 끝) × 두 테마 — 오류 · NaN 없음", () => {
     let cnt = 0;
     for (const [S, it] of ALL) {
       const P = gdPlan(it);
@@ -284,7 +295,7 @@ export const thumb = (th) => svg(<GraphThumb C={PALETTE[th]} />);
   });
 
   test("장면 목록(재생기 형식): 세트 × 빠르기 — 1.5× 는 길이가 2/3, 같은 순간을 그린다", () => {
-    for (const k of ["basic", "hard"]) {
+    for (const k of Object.keys(GD_SETS)) {
       const a = m.graphScenes(k, 1), b = m.graphScenes(k, 1.5);
       assert.equal(a.length, GD_SETS[k].items.length);
       assert.equal(new Set(a.map((s) => s.key)).size, a.length);

@@ -2,17 +2,22 @@
 // 문항(graphdraw-items.js)마다 박자표를 만든다: 풀이 순서 ①②③④를 차례로 형광펜 → 네모 칸에 답이 채워짐 → 그 줄이 하는 일을
 // 좌표평면에 그린다(점 찍기 · 기울기만큼 가로로 세며 옮기고 세로로 세며 옮기기 · 두 점을 지나는 직선). 끝나면 정답 직선의 식.
 // 그리기는 frames/graphdraw.jsx. 수는 모두 분수로 계산한다(분모 2·3·4·5) — 검산: tests/display-graph.test.mjs
-import { GD_BASIC, GD_HARD } from "./graphdraw-items.js";
+import { GD_BASIC, GD_HARD, GD_PROP, GD_PROPUP, GD_PROPRT } from "./graphdraw-items.js";
 
 export const GD_SETS = {
   basic: { key: "basic", name: "기본", items: GD_BASIC },
   hard: { key: "hard", name: "심화", items: GD_HARD },
+  // 중1 정비례 — 식을 보고 직접 그리기 · 위로 평행이동 · 오른쪽으로 평행이동(각 30제)
+  prop: { key: "prop", name: "정비례", title: "정비례 그래프 그리기", items: GD_PROP },
+  propUp: { key: "propUp", name: "정비례 심화①", title: "정비례 그래프 — 위로 평행이동", items: GD_PROPUP },
+  propRt: { key: "propRt", name: "정비례 심화②", title: "정비례 그래프 — 오른쪽으로 평행이동", items: GD_PROPRT },
 };
 export const GD_SPEEDS = [1, 1.5];
 
 export const GD_KIND = {
   "식": "식", "기울기y절편": "기울기 · y절편", "두절편": "x절편 · y절편", "두점": "두 점", "기울기한점": "기울기 · 한 점",
   "평행y절편": "평행", "평행한점": "평행", "평행": "평행 (일차방정식)", "증가량": "증가량", "방정식": "일차방정식",
+  "정비례": "정비례 y = ax", "위로": "위 · 아래로 평행이동", "오른쪽": "오른쪽으로 평행이동",
 };
 
 /* ══════════ 박자 (1배속 ms) ══════════ */
