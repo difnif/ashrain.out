@@ -1,0 +1,89 @@
+// node tests/silcheon.test.mjs — 사회복지실천론 예상문제(src/lib/silcheon.js · src/data/silcheon/*.json) 검사
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { MODES, fileGroups, pick, shuffle, score, labelOf, PETS, CHEERS, OOPS, fillName, reaction, addResults, wrongRank, clearWrong, seeded } from "../src/lib/silcheon.js";
+
+const load = (f) => JSON.parse(readFileSync(new URL(`../src/data/silcheon/${f}.json`, import.meta.url), "utf8"));
+const SETS = { short: load("short"), infer: load("infer") };
+
+let n = 0, failed = 0;
+function test(name, fn) {
+  n++;
+  try { fn(); console.log("ok   -", name); }
+  catch (e) { failed++; console.log("FAIL -", name); console.log("      " + String(e?.message || e)); }
+}
+
+for (const [kind, set] of Object.entries(SETS)) {
+  test(`${kind}: 200문항 · 번호 1~200 · 빈 문제/정답 없음`, () => {
+    assert.equal(set.items.length, 200);
+    assert.deepEqual(set.items.map((x) => x.n), Array.from({ length: 200 }, (_, i) => i + 1));
+    for (const x of set.items) { assert.ok(x.q.trim() && x.a.trim() && x.x.trim(), `#${x.n}`); assert.ok(x.src.length, `#${x.n} 자료`); }
+  });
+  test(`${kind}: 5회분 — 회차마다 40문항, 겹침 없음`, () => {
+    assert.equal(set.rounds.length, 5);
+    const seen = new Set();
+    for (let r = 1; r <= 5; r++) {
+      const l = pick(set.items, { mode: "round", round: r });
+      assert.equal(l.length, 40, `${r}회`);
+      l.forEach((x) => { assert.ok(!seen.has(x.n)); seen.add(x.n); });
+    }
+  });
+  test(`${kind}: 랜덤 40 — 40개 · 중복 없음 · 같은 씨앗이면 같은 묶음`, () => {
+    const a = pick(set.items, { mode: "rand", seed: 42 }), b = pick(set.items, { mode: "rand", seed: 42 }), c = pick(set.items, { mode: "rand", seed: 43 });
+    assert.equal(a.length, 40); assert.equal(new Set(a.map((x) => x.n)).size, 40);
+    assert.deepEqual(a.map((x) => x.n), b.map((x) => x.n));
+    assert.notDeepEqual(a.map((x) => x.n), c.map((x) => x.n));
+  });
+  test(`${kind}: 파일별 — 모든 문항이 어느 파일엔가 속하고, 주차 순 정렬`, () => {
+    const g = fileGroups(set.items);
+    assert.ok(g.length >= 10);
+    const covered = new Set(g.flatMap((x) => x.ns));
+    assert.equal(covered.size, 200);
+    for (const x of g) assert.equal(pick(set.items, { mode: "file", file: x.f }).length, x.ns.length);
+    const weeks = g.map((x) => Number(/^(\d+)/.exec(x.f)?.[1] ?? 99));
+    assert.deepEqual(weeks, [...weeks].sort((p, q) => p - q));
+  });
+}
+
+test("모드 4가지 · 셔플은 원본을 바꾸지 않음 · 점수", () => {
+  assert.deepEqual(MODES.map((m) => m.id), ["all", "round", "rand", "file"]);
+  const src = [1, 2, 3, 4, 5]; shuffle(src, 7); assert.deepEqual(src, [1, 2, 3, 4, 5]);
+  assert.deepEqual(score({ 1: "o", 2: "x", 3: "o" }), { ok: 2, done: 3, pct: 67 });
+  assert.equal(labelOf("5_6_7주_전체 사회복지실천의 준거틀_rev4 (이론９가지_동영상 제작용）"), "5·6·7주 전체 사회복지실천의 준거틀");
+  assert.equal(labelOf("15주_사례관리_대면용 rev"), "15주 사례관리");
+  assert.equal(labelOf("(학생용) 부교재_2026-2-1 (1)"), "부교재");
+});
+
+test("동물 리액션 — 펫 97종 그림 있음 · 조사 맞춤 · 정답/오답 문구 구분", () => {
+  assert.equal(PETS.length, 97);
+  for (const a of PETS) assert.ok(existsSync(new URL(`../public/haeuso/pets/${a.id}-f.webp`, import.meta.url)), a.id);
+  assert.equal(fillName("{A가} 정답이래요!", "웰시코기"), "웰시코기가 정답이래요!");
+  assert.equal(fillName("{A가} 토닥토닥", "진돗개"), "진돗개가 토닥토닥");
+  assert.equal(fillName("{A는} 신났어요", "알파카"), "알파카는 신났어요");
+  assert.equal(fillName("{A랑} 하이파이브", "시바견"), "시바견이랑 하이파이브");
+  const rnd = seeded(5);
+  for (let i = 0; i < 200; i++) {
+    const r = reaction(i % 2 === 0, rnd);
+    assert.ok(!/[{}]/.test(r.text), r.text);
+    assert.ok(r.img.startsWith("/haeuso/pets/"));
+    assert.equal(/틀|아까|아깝|괜찮|다시|정답을 한 번 더/.test(r.text), !r.ok, r.text);
+  }
+  assert.ok(CHEERS.length >= 6 && OOPS.length >= 6);
+});
+
+test("오답 기록 — 푼 횟수 · 틀린 횟수 누적 · 오답률 순 · 지우기는 그 세트만", () => {
+  const items = SETS.short.items;
+  let st = addResults({}, "short", { 1: "o", 2: "x", 3: "x" }, 1);
+  st = addResults(st, "short", { 1: "x", 2: "x", 3: "o" }, 2);
+  st = addResults(st, "infer", { 5: "x" }, 3);
+  assert.deepEqual(st["short:2"], { t: 2, w: 2, at: 2 });
+  const r = wrongRank(st, "short", items).map((x) => [x.it.n, x.w, x.t]);
+  assert.deepEqual(r, [[2, 2, 2], [1, 1, 2], [3, 1, 2]]);
+  assert.equal(wrongRank(st, "infer", SETS.infer.items).length, 1);
+  const c = clearWrong(st, "short");
+  assert.equal(wrongRank(c, "short", items).length, 0);
+  assert.equal(wrongRank(c, "infer", SETS.infer.items).length, 1);
+});
+
+console.log(`\n${n - failed}/${n} 통과`);
+if (failed) process.exit(1);
