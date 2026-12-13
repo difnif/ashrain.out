@@ -2,7 +2,7 @@
 // 데이터: src/data/silcheon/content.json — cards[{ f 파일, type, t 제목, ... }]
 //   model(모델 카드) · mnemo(첫음절 암기) · tree(갈래 구조) · flow(흐름) · cycle(순환) · ladder(층) · compare(표) · case(그림 사례) · code(부호 읽기) · calc(계산)
 // 첫음절 · 계산 값은 lib/silcheon.js(keyOf · calcRows)가 만들고 tests/silcheon.test.mjs 가 검산한다.
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { keyOf, calcRows, labelOf, PETS, glossFor } from "../lib/silcheon";
 import { animalImg } from "../lib/animals";
 import Art, { ART_CSS, artFor } from "./SilcheonArt";
@@ -145,6 +145,16 @@ ${ROW_CSS}
 .ct-hero .txt { min-width: 0; flex: 1; }
 .ct-hero { scroll-margin-top: 190px; }
 .ct-sec + .ct-sec { margin-top: 26px; }
+/* 맨 위로(반투명 떠 있는 단추) */
+.ct-top { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 40;
+  width: 54px; height: 54px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  background: color-mix(in srgb, var(--card) 62%, transparent); color: var(--ink); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(0,0,0,.22); display: grid; place-items: center; align-content: center; gap: 0; cursor: pointer; font: inherit;
+  opacity: 0; transform: translateY(12px) scale(.9); pointer-events: none; transition: opacity .2s, transform .2s; }
+.ct-top.on { opacity: .82; transform: none; pointer-events: auto; }
+.ct-top.on:hover { opacity: 1; }
+.ct-top span { font-size: 20px; font-weight: 900; line-height: 1; }
+.ct-top small { font-size: 9.5px; font-weight: 800; margin-top: 1px; }
 /* 한 번에 보기 목차 */
 .ct-toc { margin-top: 12px; background: var(--card); border: 1px solid var(--bd); border-radius: 18px; padding: 12px 13px 4px; }
 .ct-toc-h { font-weight: 900; font-size: 16px; } .ct-toc-h small { display: block; font-weight: 400; font-size: 12px; color: var(--mut); margin-top: 2px; }
@@ -495,6 +505,23 @@ function Toc({ data, onPick }) {
   );
 }
 
+// 한 번에 보기 — 조금 내려가면 오른쪽 아래에 반투명 「맨 위로」
+function ToTop() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const on = () => setShow(scrollY > 600);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return (
+    <button type="button" className={`ct-top${show ? " on" : ""}`} aria-label="맨 위로" tabIndex={show ? 0 : -1}
+      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+      <span aria-hidden="true">↑</span><small>맨 위로</small>
+    </button>
+  );
+}
+
 export default function SilcheonContent({ data, file, nav, view = "all" }) {
   const scrollTo = (id) => document.getElementById(`ct-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   // 카드 이동 · 파일 열기는 부모가 주소에 기록(뒤로가기 = 직전 자리)한 뒤 그 카드로 스크롤
@@ -510,6 +537,7 @@ export default function SilcheonContent({ data, file, nav, view = "all" }) {
     };
     return (
       <>
+        <ToTop />
         <Toc data={data} onPick={pick} />
         {data.files.map((f) => {
           const cards = data.cards.filter((c) => c.f === f);
