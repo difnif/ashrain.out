@@ -19,9 +19,11 @@
 // 한 단이 바로 아래 단과 똑같으면 판 머리에 「해설 3단(2단과 같음)」 — 고장 난 것처럼 보이지 않게.
 // 줄이 없는 문항은 ② ③ 대신 보관함 해설그림(items[].sol — 해설지에서 그 문항 칸)을 보여 주고, 그것도 없으면 정답 카드.
 // 판서가 넘치면 가장 작은 글자에서 문제 칸과 판서가 함께 위로 흐른다(지금 줄이 늘 보이게 — 무대 밖으로 나가지 않는다).
+// 따로 만든 그림 해설이 있는 시험(./extras — 고사성어 20)은 문항마다 그 장면들을 판서 장면 앞에 끼운다(같은 번호 · 「서1」을 고르면 첫 덧장면부터).
 import { MText, Caption, mathWidth } from "../../features/display/draw.jsx";
 import { seg, win, E, clamp } from "../../features/display/core.js";
 import { fileUrl, CIRCLED } from "../../lib/mockexams.js";
+import { extraScenes } from "./extras/index.js";      // 시험마다 따로 만든 그림 해설(고사성어 20 — 한자 풀이 · 이야기 · 그림으로 풀기)을 판서 장면 앞에
 
 /** 해설 단 — 1단 = 모든 줄 + 설명 · 2단 = 핵심 변형까지 · 3단 = 식 세우기 · 결과 · 답만 */
 export const MOCK_LEVELS = [[1, "1단"], [2, "2단"], [3, "3단"]];
@@ -415,7 +417,10 @@ export function mockScenes(exam, sp = 1, st = 0, lv = 1) {
   const k = `${sp}|${st}|${lv}`;
   if (m.has(k)) return m.get(k);
   const items = (exam.items || []).filter((it) => !st || (st === 1 ? it.kind === "mc" : it.kind === "sa"));
-  const list = (items.length ? items : exam.items || []).map((it) => sceneOf(exam, it, lv, sp));
+  const list = (items.length ? items : exam.items || []).flatMap((it) => {
+    const sc = sceneOf(exam, it, lv, sp);
+    return [...extraScenes(exam, it, sp, lv, sc), sc];
+  });
   m.set(k, list);
   return list;
 }
