@@ -154,5 +154,24 @@ test("콘텐츠 — GAS 계산 0.475 · TAS 14/20", () => {
   assert.equal(pts.reduce((a, b) => a + b, 0), 14); assert.equal(pts.length * 4, 20);
 });
 
+const NARR = load("narr");
+test("이야기치료 세트 — 40문항 이상 · 주제 5묶음 모두 채움 · 번호 1부터 · 문제/정답/해설/자료 있음 · 랜덤 40", () => {
+  assert.ok(NARR.items.length >= 40, `${NARR.items.length}`);
+  assert.equal(NARR.rounds.length, 5);
+  assert.deepEqual(NARR.items.map((x) => x.n), NARR.items.map((_, i) => i + 1));
+  for (let r = 1; r <= 5; r++) assert.ok(pick(NARR.items, { mode: "round", round: r }).length >= 5, `${r}묶음`);
+  for (const x of NARR.items) { assert.ok(x.q && x.a && x.x && x.src.length, `#${x.n}`); }
+  const fromOld = NARR.items.filter((x) => x.from).length;
+  assert.ok(fromOld >= 10 && NARR.items.length - fromOld >= 25, `기존 ${fromOld} · 새 ${NARR.items.length - fromOld}`);
+  const r40 = pick(NARR.items, { mode: "rand", seed: 9 });
+  assert.equal(r40.length, 40); assert.equal(new Set(r40.map((x) => x.n)).size, 40);
+  assert.equal(new Set(fileGroups(NARR.items).flatMap((g) => g.ns)).size, NARR.items.length);
+});
+test("콘텐츠 — 파일 키(주소용) 13개 · 파일과 짝", () => {
+  assert.equal(CT.keys.length, CT.files.length);
+  assert.equal(new Set(CT.keys).size, CT.keys.length);
+  for (const k of CT.keys) assert.match(k, /^[a-z0-9]+$/);
+});
+
 console.log(`\n${n - failed}/${n} 통과`);
 if (failed) process.exit(1);

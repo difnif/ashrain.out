@@ -4,7 +4,7 @@
 // 오답보기: 기록된 오답을 오답률 높은 순으로 — 상위 N개로 시험. 기록은 이 기기 localStorage 에만(서버 저장 없음).
 // 묶음: 전체 200 · 5회분(단답형은 40개씩, 추론형은 난이도 1~5단계) · 랜덤 40 · 파일별. 로직은 lib/silcheon.js
 // 나중에 시록고로 옮길 예정 — 화면은 이 파일 하나, 데이터는 src/data/silcheon/
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import SilcheonContent, { CONTENT_CSS } from "./SilcheonContent";
 import { MODES, fileGroups, labelOf, pick, score, reaction, loadWrong, saveWrong, addResults, wrongRank, clearWrong } from "../lib/silcheon";
 
@@ -38,7 +38,8 @@ const CSS = `
 .sc-seg button { border: 0; background: transparent; color: var(--mut); font: inherit; font-weight: 700; font-size: 14px;
   padding: 8px 6px; border-radius: 9px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
 .sc-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-.sc-seg.sub button { font-size: 13px; padding: 6px; }
+.sc-seg.sub button { font-size: 13px; padding: 6px 3px; word-break: keep-all; }
+.sc-seg button small { display: block; font-size: 10.5px; font-weight: 600; opacity: .75; margin-top: 1px; }
 .sc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .sc-chip { border: 1.5px solid var(--bd); background: var(--card); color: var(--ink); font: inherit; font-weight: 700;
   font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
@@ -115,7 +116,7 @@ function Src({ src }) {
 function QHead({ it }) {
   return (
     <>
-      <div><span className="sc-num">{it.n}</span><span className="sc-sec">{it.sec}</span></div>
+      <div><span className="sc-num">{it.n}</span><span className="sc-sec">{it.sec}{it.from ? ` · ${it.from}번에서` : ""}</span></div>
       {it.stem ? <div className="sc-stem"><Marked text={it.stem} /></div> : null}
       <div className="sc-q"><Marked text={it.q} /></div>
     </>
@@ -125,8 +126,8 @@ function QHead({ it }) {
 function AnswerBlock({ it, kind }) {
   return (
     <>
-      <div className="sc-ans"><span className="sc-tag">{kind === "infer" ? "모범답안" : "정답"}</span><Marked text={it.a} /></div>
-      {it.x ? <div className="sc-x"><span className="sc-tag">{kind === "infer" ? "해설" : "코멘트"}</span><Marked text={it.x} /></div> : null}
+      <div className="sc-ans"><span className="sc-tag">{kind !== "short" ? "모범답안" : "정답"}</span><Marked text={it.a} /></div>
+      {it.x ? <div className="sc-x"><span className="sc-tag">{kind !== "short" ? "해설" : "코멘트"}</span><Marked text={it.x} /></div> : null}
       <Src src={it.src} />
     </>
   );
@@ -147,18 +148,13 @@ function StudyCard({ it, kind, hide }) {
 
 function Study({ list, kind }) {
   const [hide, setHide] = useState(false);
-  const [limit, setLimit] = useState(30);
-  useEffect(() => setLimit(30), [list]);
   return (
     <>
       <div className="sc-row" style={{ marginTop: 10 }}>
         <span className="sc-note">{list.length}문항</span>
         <label className="sc-tog"><input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> 정답 가리기</label>
       </div>
-      {list.slice(0, limit).map((it) => <StudyCard key={it.n} it={it} kind={kind} hide={hide} />)}
-      {limit < list.length
-        ? <div className="sc-btns" style={{ "--n": 1 }}><button className="sc-btn ghost" onClick={() => setLimit((l) => l + 40)}>더 보기 ({list.length - limit}문항 남음)</button></div>
-        : null}
+      {list.map((it) => <StudyCard key={it.n} it={it} kind={kind} hide={hide} />)}
     </>
   );
 }
@@ -180,17 +176,30 @@ function Dialog({ title, children }) {
 }
 
 // 시험 — 채점 방식(바로 · 다 풀고) 고르기 → 풀기 → (다 풀고면) 채점 → 결과. 나가거나 끝낼 때 오답 기록 여부를 묻는다.
-function Quiz({ list, kind, title, onRunning, onSaved }) {
-  const [phase, setPhase] = useState("setup"); // setup · solve · grade · result
-  const [grading, setGrading] = useState("now"); // now 바로 채점 · later 다 풀고 채점
-  const [order, setOrder] = useState(null); // 틀린 것만 다시 — 문항 번호들
-  const [idx, setIdx] = useState(0);
-  const [typed, setTyped] = useState({});
-  const [shown, setShown] = useState(false);
-  const [marks, setMarks] = useState({});
+// 진행 중인 시험은 sessionStorage(skey)에 — 새로고침해도 이어서. 뒤로가기는 부모가 막고 askExit 로 「그만할까요?」를 띄운다.
+const QKEY = (k) => `silcheon.quiz.${k}`;
+function loadQuiz(k) { try { return JSON.parse(sessionStorage.getItem(QKEY(k)) || "null"); } catch { return null; } }
+
+function Quiz({ list, kind, title, onRunning, onSaved, skey, askExit, onStart, onLeave }) {
+  const s0 = useMemo(() => (skey ? loadQuiz(skey) : null), [skey]);
+  const [phase, setPhase] = useState(s0?.phase || "setup"); // setup · solve · grade · result
+  const [grading, setGrading] = useState(s0?.grading || "now"); // now 바로 채점 · later 다 풀고 채점
+  const [order, setOrder] = useState(s0?.order || null); // 틀린 것만 다시 — 문항 번호들
+  const [idx, setIdx] = useState(s0?.idx || 0);
+  const [typed, setTyped] = useState(s0?.typed || {});
+  const [shown, setShown] = useState(!!s0?.shown);
+  const [marks, setMarks] = useState(s0?.marks || {});
   const [react, setReact] = useState(null); // 방금 표시한 ○ · × 의 동물 리액션 — 다음 문제로 넘어갈 때까지
   const [ask, setAsk] = useState(null); // null · "exit"
-  const [saved, setSaved] = useState(null); // null · "yes" · "no" — 이번 판을 기록했는지
+  const [saved, setSaved] = useState(s0?.saved || null); // null · "yes" · "no" — 이번 판을 기록했는지
+  useEffect(() => {
+    if (!skey) return;
+    try {
+      if (phase === "setup") sessionStorage.removeItem(QKEY(skey));
+      else sessionStorage.setItem(QKEY(skey), JSON.stringify({ phase, grading, order, idx, typed, shown, marks, saved }));
+    } catch { /* 저장 못 해도 진행 */ }
+  }, [skey, phase, grading, order, idx, typed, shown, marks, saved]);
+  useEffect(() => { if (askExit && phase !== "setup") setAsk("exit"); }, [askExit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const seq = order ? list.filter((it) => order.includes(it.n)) : list;
   const it = seq[idx];
@@ -206,10 +215,11 @@ function Quiz({ list, kind, title, onRunning, onSaved }) {
 
   const graded = Object.keys(marks).length;
   const begin = (only) => {
+    if (phase === "setup") onStart?.();
     setOrder(only || null); setIdx(0); setTyped({}); setShown(false); setMarks({}); setSaved(null); setReact(null); setPhase("solve");
     window.scrollTo({ top: 0 });
   };
-  const leave = () => { setAsk(null); setPhase("setup"); setOrder(null); setMarks({}); setTyped({}); setSaved(null); };
+  const leave = () => { setAsk(null); setPhase("setup"); setOrder(null); setMarks({}); setTyped({}); setSaved(null); onLeave?.(); };
   const record = () => {
     const st = addResults(loadWrong(), kind, marks);
     saveWrong(st); onSaved?.(st); setSaved("yes");
@@ -389,21 +399,21 @@ function WrongRow({ it, kind, mine }) {
 }
 
 // 오답보기 — 기록된 오답을 오답률 높은 순으로. 위에서부터 N개로 시험 보기 · 기록 지우기
-function Wrongs({ set, kind, wrong, setWrong, onRunning }) {
+function Wrongs({ set, kind, wrong, setWrong, wq, setWq, quizProps }) {
   const rank = useMemo(() => wrongRank(wrong, kind, set.items), [wrong, kind, set]);
   const [cnt, setCnt] = useState(20);
-  const [quiz, setQuiz] = useState(null);
   const [sure, setSure] = useState(false);
-  const [limit, setLimit] = useState(30);
-  useEffect(() => { setQuiz(null); setSure(false); setLimit(30); }, [kind]);
+  useEffect(() => { setSure(false); }, [kind]);
+  // 시험 문항은 시작할 때의 오답률 순서로 고정(시험 중에 기록이 바뀌어도 흔들리지 않게)
+  const quiz = useMemo(() => (wq ? rank.slice(0, wq).map((x) => x.it) : null), [wq, kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (quiz) {
+  if (quiz && quiz.length) {
     return (
       <>
         <div className="sc-btns" style={{ "--n": 1, marginTop: 10 }}>
-          <button className="sc-btn ghost" onClick={() => setQuiz(null)}>← 오답 목록으로</button>
+          <button className="sc-btn ghost" onClick={() => setWq(0)}>← 오답 목록으로</button>
         </div>
-        <Quiz list={quiz} kind={kind} title={`오답 상위 ${quiz.length}`} onRunning={onRunning} onSaved={setWrong} />
+        <Quiz list={quiz} kind={kind} title={`오답 상위 ${quiz.length}`} skey={`wrong|${kind}|${wq}`} {...quizProps} />
       </>
     );
   }
@@ -426,65 +436,140 @@ function Wrongs({ set, kind, wrong, setWrong, onRunning }) {
           {opts.map((c) => <button key={c} className="sc-chip sm" aria-pressed={n === c} onClick={() => setCnt(c)}>{c === rank.length ? `전체 ${c}` : `상위 ${c}`}</button>)}
         </div>
         <div className="sc-btns">
-          <button className="sc-btn" onClick={() => setQuiz(rank.slice(0, n).map((x) => x.it))}>오답률 순 {n}문항 시험 보기</button>
+          <button className="sc-btn" onClick={() => setWq(n)}>오답률 순 {n}문항 시험 보기</button>
           {sure
             ? <button className="sc-btn ng" onClick={() => { const st = clearWrong(wrong, kind); saveWrong(st); setWrong(st); setSure(false); }}>정말 지울까요? (한 번 더)</button>
             : <button className="sc-btn ghost" onClick={() => setSure(true)}>이 세트 기록 지우기</button>}
         </div>
       </div>
-      {rank.slice(0, limit).map((x) => (
+      {rank.map((x) => (
         <div key={x.it.n}>
           <div style={{ marginTop: 14, marginBottom: -6 }}><span className="sc-rate">오답률 {Math.round(x.rate * 100)}% · {x.t}번 중 {x.w}번 틀림</span></div>
           <StudyCard it={x.it} kind={kind} hide />
         </div>
       ))}
-      {limit < rank.length
-        ? <div className="sc-btns" style={{ "--n": 1 }}><button className="sc-btn ghost" onClick={() => setLimit((l) => l + 40)}>더 보기 ({rank.length - limit}문항 남음)</button></div>
-        : null}
     </>
   );
 }
 
+// 주소 ⇄ 화면 상태. 기본값은 주소에서 뺀다 — /seirocco/silcheonlon?t=study&k=content&cf=w57&c=w57-12
+const NAV0 = { t: "study", k: "short", m: "all", r: 1, f: "", s: 0, v: "all", cf: "", c: "", wq: 0 };
+function readNav() {
+  const q = new URLSearchParams(location.search), n = { ...NAV0 };
+  for (const key of Object.keys(NAV0)) if (q.has(key)) n[key] = typeof NAV0[key] === "number" ? Number(q.get(key)) || 0 : q.get(key);
+  if (!["study", "exam", "wrong"].includes(n.t)) n.t = "study";
+  if (!["short", "infer", "narr", "content"].includes(n.k) || (n.k === "content" && n.t !== "study")) n.k = "short";
+  if (!["all", "file"].includes(n.v)) n.v = "all";
+  if (!MODES.some((m) => m.id === n.m) || (n.t === "study" && n.m === "rand")) n.m = "all";
+  if (n.m === "rand" && !n.s) n.s = (Date.now() % 100000) + 1;
+  n.r = n.r || 1;
+  return n;
+}
+function navURL(n) {
+  const q = new URLSearchParams();
+  for (const [key, v] of Object.entries(n)) if (v !== NAV0[key] && v !== "" && v !== 0) q.set(key, String(v));
+  const qs = q.toString();
+  return location.pathname + (qs ? `?${qs}` : "");
+}
+
 export default function Silcheon({ theme = "light" }) {
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState("study"); // study · exam · wrong
-  const [kind, setKind] = useState("short");
-  const [mode, setMode] = useState("all");
-  const [round, setRound] = useState(1);
-  const [file, setFile] = useState("");
-  const [seed, setSeed] = useState(() => (Date.now() % 100000) + 1);
+  const [nav, setNav] = useState(readNav);
   const [running, setRunning] = useState(false);
+  const [askExit, setAskExit] = useState(0);
   const [wrong, setWrong] = useState(loadWrong);
+  const runRef = useRef(false), navRef = useRef(nav), skipPop = useRef(false);
+  runRef.current = running; navRef.current = nav;
+  const { t: tab, k: kind, m: mode, r: round, s: seed } = nav;
 
   useEffect(() => {
     document.title = "사회복지실천론 예상문제";
     const meta = document.createElement("meta");
     meta.name = "robots"; meta.content = "noindex, nofollow";
     document.head.appendChild(meta);
-    Promise.all([import("../data/silcheon/short.json"), import("../data/silcheon/infer.json"), import("../data/silcheon/content.json")])
-      .then(([a, b, c]) => setData({ short: a.default, infer: b.default, content: c.default }));
+    Promise.all([import("../data/silcheon/short.json"), import("../data/silcheon/infer.json"), import("../data/silcheon/narr.json"), import("../data/silcheon/content.json")])
+      .then(([a, b, n, c]) => setData({ short: a.default, infer: b.default, narr: n.default, content: c.default }));
+    try { history.scrollRestoration = "manual"; } catch { /* 옛 브라우저 */ }
+    history.replaceState({ ...(history.state || {}), nav: readNav() }, "", navURL(readNav()));
     return () => meta.remove();
   }, []);
 
-  const [cfile, setCfile] = useState("");
+  // 화면 이동: 지금 자리(스크롤)를 현재 기록에 남기고 새 기록을 쌓는다
+  const go = (patch, { push = true, keep = false } = {}) => {
+    const next = { ...navRef.current, ...patch };
+    if (patch.t && patch.t !== "study" && next.k === "content") next.k = "short";
+    if (next.t === "study" && next.m === "rand") next.m = "all";
+    if (next.m === "rand" && !next.s) next.s = (Date.now() % 100000) + 1;
+    if (!("c" in patch)) next.c = "";
+    if (!("wq" in patch) && (patch.t || patch.k)) next.wq = 0;
+    if (push) {
+      history.replaceState({ ...(history.state || {}), y: scrollY }, "", location.href);
+      history.pushState({ nav: next, y: 0 }, "", navURL(next));
+    } else history.replaceState({ ...(history.state || {}), nav: next }, "", navURL(next));
+    setNav(next);
+    if (push && !keep && !next.c) requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+  };
+
+  // 뒤로 · 앞으로: 그 기록의 화면과 스크롤로. 시험 중이면 나가지 않고 「그만할까요?」
+  useEffect(() => {
+    const onPop = (e) => {
+      if (skipPop.current) { skipPop.current = false; return; }
+      if (runRef.current) {
+        history.pushState({ nav: navRef.current, quiz: true }, "", navURL(navRef.current));
+        setAskExit((n) => n + 1);
+        return;
+      }
+      const n = e.state?.nav || readNav();
+      setNav(n);
+      const y = e.state?.y || 0;
+      setTimeout(() => { if (y || !n.c) window.scrollTo({ top: y }); else document.getElementById(`ct-${n.c}`)?.scrollIntoView({ block: "start" }); }, 60);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  // 새로고침해도 보던 자리 — 스크롤 위치를 현재 기록에 계속 적어 둔다
+  useEffect(() => {
+    let tm = 0;
+    const onScroll = () => { clearTimeout(tm); tm = setTimeout(() => { try { history.replaceState({ ...(history.state || {}), y: scrollY }, "", location.href); } catch { /* 무시 */ } }, 150); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); clearTimeout(tm); };
+  }, []);
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!data || restored.current) return;
+    restored.current = true;
+    const y = history.state?.y || 0, c = navRef.current.c;
+    setTimeout(() => { if (y) window.scrollTo({ top: y }); else if (c) document.getElementById(`ct-${c}`)?.scrollIntoView({ block: "start" }); }, 80);
+  }, [data]);
+
+  // 시험 시작 = 기록 하나(뒤로가기를 붙잡을 자리), 나가기 = 그 기록을 걷어 낸다
+  const quizProps = {
+    onRunning: setRunning, onSaved: setWrong, askExit,
+    onStart: () => { history.replaceState({ ...(history.state || {}), y: scrollY }, "", location.href); history.pushState({ nav: navRef.current, quiz: true }, "", navURL(navRef.current)); },
+    onLeave: () => { if (history.state?.quiz) { skipPop.current = true; history.back(); } },
+  };
+
+  const keyOfFile = (f) => (data ? data.content.keys[data.content.files.indexOf(f)] : "");
+  const fileOfKey = (k) => (data ? data.content.files[data.content.keys.indexOf(k)] || "" : "");
   const isContent = tab === "study" && kind === "content";
-  useEffect(() => { if (tab !== "study" && kind === "content") setKind("short"); }, [tab, kind]);
-  useEffect(() => { if (data && !cfile) setCfile(data.content.files[0]); }, [data, cfile]);
+  const cfile = (data && fileOfKey(nav.cf)) || data?.content.files[0] || "";
   const set = data?.[kind === "content" ? "short" : kind];
   const groups = useMemo(() => (set ? fileGroups(set.items) : []), [set]);
-  useEffect(() => { if (groups.length && !groups.some((g) => g.f === file)) setFile(groups[0].f); }, [groups, file]);
+  const file = (data && fileOfKey(nav.f) && groups.some((g) => g.f === fileOfKey(nav.f)) ? fileOfKey(nav.f) : groups[0]?.f) || "";
   const modes = tab === "study" ? MODES.filter((m) => m.id !== "rand") : MODES;
-  useEffect(() => { if (tab === "study" && mode === "rand") setMode("all"); }, [tab, mode]);
   const list = useMemo(() => (set ? pick(set.items, { mode, round, file, seed }) : []), [set, mode, round, file, seed]);
   const quizKey = [kind, mode, round, file, seed].join("|");
+  const KN = { short: "단답형", infer: "추론형", narr: "이야기치료" };
   const titleOf = () => {
-    const k = kind === "short" ? "단답형" : "추론형";
-    if (mode === "round") return `${k} · ${kind === "infer" ? set?.rounds[round - 1]?.t.split(" · ")[0] : `${round}회`}`;
-    if (mode === "rand") return `${k} · 랜덤 40`;
+    const k = KN[kind] || "";
+    if (mode === "round") return `${k} · ${kind === "short" ? `${round}회` : kind === "infer" ? set?.rounds[round - 1]?.t.split(" · ")[0] : set?.rounds[round - 1]?.t}`;
+    if (mode === "rand") return `${k} · 랜덤 ${Math.min(40, set?.items.length || 40)}`;
     if (mode === "file") return `${k} · ${groups.find((g) => g.f === file)?.label || "파일별"}`;
-    return `${k} · 전체 200`;
+    return `${k} · 전체 ${set?.items.length || ""}`;
   };
   const wrongCount = (k) => Object.entries(wrong).filter(([key, v]) => key.startsWith(k + ":") && v.w > 0).length;
+  const total = (k) => data?.[k]?.items.length || "";
 
   return (
     <div className={`sc-root sc-${theme === "dark" ? "dark" : "light"}`}>
@@ -492,50 +577,59 @@ export default function Silcheon({ theme = "light" }) {
       <div className="sc-wrap">
         <div className="sc-head">
           <h1>사회복지실천론</h1>
-          <p>예상문제 · 단답형 200 · 추론형 200 (5단계)</p>
+          <p>예상문제 · 단답형 200 · 추론형 200 · 이야기치료 {data?.narr.items.length || ""}</p>
           <span className="sc-ver" title="배포 버전 — 머지가 반영됐는지 볼 때">{BUILD}</span>
         </div>
         {running ? null : (
           <div className="sc-bar">
             <div className="sc-seg" style={{ "--n": 3 }}>
-              <button aria-pressed={tab === "study"} onClick={() => setTab("study")}>📖 공부하기</button>
-              <button aria-pressed={tab === "exam"} onClick={() => setTab("exam")}>✏️ 시험 보기</button>
-              <button aria-pressed={tab === "wrong"} onClick={() => setTab("wrong")}>🗂 오답보기</button>
+              <button aria-pressed={tab === "study"} onClick={() => go({ t: "study" })}>📖 공부하기</button>
+              <button aria-pressed={tab === "exam"} onClick={() => go({ t: "exam" })}>✏️ 시험 보기</button>
+              <button aria-pressed={tab === "wrong"} onClick={() => go({ t: "wrong" })}>🗂 오답보기</button>
             </div>
-            <div className="sc-seg sub" style={{ "--n": tab === "study" ? 3 : 2 }}>
-              <button aria-pressed={kind === "short"} onClick={() => setKind("short")}>단답형 200{tab === "wrong" ? ` · ${wrongCount("short")}` : ""}</button>
-              <button aria-pressed={kind === "infer"} onClick={() => setKind("infer")}>추론형 200{tab === "wrong" ? ` · ${wrongCount("infer")}` : ""}</button>
-              {tab === "study" ? <button aria-pressed={kind === "content"} onClick={() => setKind("content")}>🧩 콘텐츠</button> : null}
+            <div className="sc-seg sub" style={{ "--n": tab === "study" ? 4 : 3 }}>
+              {[["short", "단답형"], ["infer", "추론형"], ["narr", "🌱 이야기치료"]].map(([k, name]) => (
+                <button key={k} aria-pressed={kind === k} onClick={() => go({ k, ...(k === "narr" && mode === "round" ? { r: 1 } : {}) })}>
+                  {name}<small>{total(k)}문항{tab === "wrong" ? ` · 오답 ${wrongCount(k)}` : ""}</small>
+                </button>
+              ))}
+              {tab === "study" ? <button aria-pressed={kind === "content"} onClick={() => go({ k: "content" })}>🧩 콘텐츠<small>카드 {data?.content.cards.length || ""}</small></button> : null}
             </div>
-            {isContent && data ? (
-              <select className="sc-sel" value={cfile} onChange={(e) => { setCfile(e.target.value); window.scrollTo({ top: 0 }); }}>
+            {isContent ? (
+              <div className="sc-seg sub" style={{ "--n": 2 }}>
+                <button aria-pressed={nav.v === "all"} onClick={() => go({ v: "all" })}>📚 한 번에 보기</button>
+                <button aria-pressed={nav.v === "file"} onClick={() => go({ v: "file" })}>📂 파일별로 보기</button>
+              </div>
+            ) : null}
+            {isContent && data && nav.v === "file" ? (
+              <select className="sc-sel" value={cfile} onChange={(e) => go({ cf: keyOfFile(e.target.value) })}>
                 {data.content.files.map((f) => <option key={f} value={f}>{labelOf(f)} ({data.content.cards.filter((c) => c.f === f).length})</option>)}
               </select>
             ) : null}
             {tab === "wrong" || isContent ? null : (
               <>
                 <div className="sc-chips">
-                  {modes.map((m) => <button key={m.id} className="sc-chip" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>{m.label}</button>)}
+                  {modes.map((m) => <button key={m.id} className="sc-chip" aria-pressed={mode === m.id} onClick={() => go({ m: m.id })}>{kind === "narr" ? m.label.replace("200", String(total("narr"))).replace("5회분 · 40", "주제별 5묶음") : m.label}</button>)}
                 </div>
                 {mode === "round" && set ? (
                   <div className="sc-chips">
                     {set.rounds.map((r) => (
-                      <button key={r.r} className="sc-chip sm" aria-pressed={round === r.r} onClick={() => setRound(r.r)}>
-                        {kind === "infer" ? r.t : `${r.r}회`}
+                      <button key={r.r} className="sc-chip sm" aria-pressed={round === r.r} onClick={() => go({ r: r.r })}>
+                        {kind === "short" ? `${r.r}회` : r.t}
                       </button>
                     ))}
                   </div>
                 ) : null}
-                {mode === "round" && set && kind === "infer" ? <div className="sc-note">{set.rounds[round - 1]?.d}</div> : null}
+                {mode === "round" && set && kind !== "short" ? <div className="sc-note">{set.rounds[round - 1]?.d}</div> : null}
                 {mode === "file" ? (
-                  <select className="sc-sel" value={file} onChange={(e) => setFile(e.target.value)}>
+                  <select className="sc-sel" value={file} onChange={(e) => go({ f: keyOfFile(e.target.value) })}>
                     {groups.map((g) => <option key={g.f} value={g.f}>{g.label} ({g.ns.length})</option>)}
                   </select>
                 ) : null}
                 {mode === "rand" ? (
                   <div className="sc-row">
-                    <span className="sc-note">200문항 중 40개를 무작위로</span>
-                    <button className="sc-chip sm" onClick={() => setSeed((s) => (s * 7919 + 13) % 100000 + 1)}>🔀 새로 뽑기</button>
+                    <span className="sc-note">{total(kind)}문항 중 {Math.min(40, total(kind) || 40)}개를 무작위로</span>
+                    <button className="sc-chip sm" onClick={() => go({ s: (seed * 7919 + 13) % 100000 + 1 })}>🔀 새로 뽑기</button>
                   </div>
                 ) : null}
               </>
@@ -543,10 +637,14 @@ export default function Silcheon({ theme = "light" }) {
           </div>
         )}
         {!set ? <div className="sc-card sc-note">불러오는 중…</div>
-          : isContent ? <SilcheonContent data={data.content} file={cfile} setFile={setCfile} />
+          : isContent ? <SilcheonContent data={data.content} file={cfile} view={nav.v} nav={{
+              go: (card) => go({ cf: keyOfFile(card.f), c: card.id ?? card.id }),
+              open: (f) => go({ cf: keyOfFile(f), v: "file" }),
+              mark: () => go({}, { keep: true }),
+            }} />
           : tab === "study" ? <Study list={list} kind={kind} />
-          : tab === "exam" ? <Quiz key={quizKey} list={list} kind={kind} title={titleOf()} onRunning={setRunning} onSaved={setWrong} />
-          : <Wrongs set={set} kind={kind} wrong={wrong} setWrong={setWrong} onRunning={setRunning} />}
+          : tab === "exam" ? <Quiz key={quizKey} list={list} kind={kind} title={titleOf()} skey={`exam|${quizKey}`} {...quizProps} />
+          : <Wrongs set={set} kind={kind} wrong={wrong} setWrong={setWrong} wq={nav.wq} setWq={(n) => go({ wq: n })} quizProps={quizProps} />}
       </div>
     </div>
   );
