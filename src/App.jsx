@@ -64,7 +64,7 @@ const AvPlayer = lazy(() => import("./pages/AvPlayer"));   // 공부하기 › �
 const SeiroccoApp = lazy(() => import("./apps/seirocco/SeiroccoApp"));
 const JongseongApp = lazy(() => import("./apps/jongseong/JongseongApp"));
 const AnswerKey = lazy(() => import("./pages/AnswerKey"));
-const Silcheon = lazy(() => import("./pages/Silcheon")); // 사회복지실천론 예상문제 — 링크를 아는 사람만(비공개 주소)
+const Silcheon = lazy(() => import("./pages/Silcheon")); // 사회복지실천론 예상문제 /seirocco/silcheonlon — 로그인 없이 · 링크를 아는 사람만
 const SetsRouter = lazy(() => import("./pages/sets/SetsRouter"));   // 공부하기 › 컨셉 문제 (#/sets/*)
 const MockRouter = lazy(() => import("./pages/mock/MockRouter"));
 const GuestEssay = lazy(() => import("./pages/mock/GuestEssay"));       // 로그인 없이 서술형 대비(#/guest, 12월 16일까지 — lib/guest.js)
@@ -448,8 +448,7 @@ function StudentApp() {
   );
 }
 
-const SILCHEON_SEG = "silcheon-k8r4"; // 사회복지실천론 예상문제 — 메뉴에 걸지 않는 주소(지인에게만 링크 공유)
-const KNOWN_SEGS = ["", "walking", "running", "seirocco", "jongseong", "answers", "answerswebview", "e", SILCHEON_SEG];
+const KNOWN_SEGS = ["", "walking", "running", "seirocco", "jongseong", "answers", "answerswebview", "e"];
 
 function usePathSeg() {
   const read = () => location.pathname.split("/")[1] || "";
@@ -527,13 +526,14 @@ function PathRouter() {
   if (seg === "answers" || seg === "answerswebview")   // answerswebview = 시험판 시절 주소 — 위 효과가 /answers 로 바꿔 준다
     return <Suspense fallback={null}><AnswerKey theme={theme} web /></Suspense>;
 
-  // 사회복지실천론 예상문제 — 로그인 없이 열람(단독 페이지)
-  if (seg === SILCHEON_SEG) return <Suspense fallback={<PageFall />}><Silcheon theme={theme} /></Suspense>;
-
   // 서술형 평가 — QR(/e/<코드>)·앱 알림이 여는 단독 페이지. 로그인돼 있으면 계정에, 아니면 기기·2쪽 이름으로 남는다
   if (seg === "e") return <Suspense fallback={<PageFall />}><AssessApp theme={theme} /></Suspense>;
 
   if (seg === "walking" || seg === "running") return <StudentApp />;
+
+  // 사회복지실천론 예상문제 — 시록고 주소 밑이지만 로그인 없이 여는 단독 페이지(시록고 화면 · 메뉴에는 없음, 지인에게 링크만 공유)
+  if (seg === "seirocco" && location.pathname.split("/")[2] === "silcheonlon")
+    return <Suspense fallback={<PageFall />}><Silcheon theme={theme} /></Suspense>;
 
   if (seg === "seirocco" || seg === "jongseong") {
     if (session === undefined) return null;
