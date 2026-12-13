@@ -9,7 +9,7 @@ const 회 = (r) => `${r.r}회`;
 
 export const SUBJECTS = {
   silcheonlon: {
-    slug: "silcheonlon", title: "사회복지실천론", store: "silcheon", unit: "file", roundN: 40, randN: 40,
+    slug: "silcheonlon", mark: "실", title: "사회복지실천론", store: "silcheon", unit: "file", roundN: 40, randN: 40,
     sub: (d) => `예상문제 · 단답형 200 · 추론형 200 · 이야기치료 ${d?.narr?.items.length || ""}`,
     sets: [
       { k: "short", name: "단답형", ans: "정답", x: "코멘트", chip: 회, roundTitle: 회 },
@@ -23,7 +23,7 @@ export const SUBJECTS = {
     ]).then(([a, b, n, c]) => ({ short: a.default, infer: b.default, narr: n.default, content: c.default, art: null })),
   },
   medicbok: {
-    slug: "medicbok", title: "의료사회복지론", store: "medicbok", unit: "chapter", roundN: 25, randN: 25,
+    slug: "medicbok", mark: "의", title: "의료사회복지론", store: "medicbok", unit: "chapter", roundN: 25, randN: 25,
     sub: (d) => `기본 200 · 실전 200 · 세트마다 객관식 150 + 단답 50 · 카드 ${d?.content?.cards.length || ""}`,
     sets: [
       { k: "basic", name: "기본", ans: "정답", x: "해설", chip: 회, roundTitle: 회 },
@@ -35,7 +35,7 @@ export const SUBJECTS = {
     ]).then(([a, b, c, art]) => ({ basic: a.default, real: b.default, content: c.default, art: art.ART })),
   },
   disablebok: {
-    slug: "disablebok", title: "장애인복지론", store: "disablebok", unit: "chapter", roundN: 25, randN: 25,
+    slug: "disablebok", mark: "장", title: "장애인복지론", store: "disablebok", unit: "chapter", roundN: 25, randN: 25,
     sub: (d) => `기본 200 · 실전 200 · 세트마다 객관식 150 + 단답 50 · 카드 ${d?.content?.cards.length || ""}`,
     sets: [
       { k: "basic", name: "기본", ans: "정답", x: "해설", chip: 회, roundTitle: 회 },
