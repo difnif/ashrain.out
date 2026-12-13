@@ -5,7 +5,7 @@
 // 묶음: 전체 200 · 5회분(단답형은 40개씩, 추론형은 난이도 1~5단계) · 랜덤 40 · 파일별. 로직은 lib/silcheon.js
 // 나중에 시록고로 옮길 예정 — 화면은 이 파일 하나, 데이터는 src/data/silcheon/
 import { useEffect, useMemo, useRef, useState } from "react";
-import SilcheonContent, { CONTENT_CSS } from "./SilcheonContent";
+import SilcheonContent, { CONTENT_CSS, ToTop } from "./SilcheonContent";
 import { MODES, fileGroups, labelOf, pick, score, reaction, loadWrong, saveWrong, addResults, wrongRank, clearWrong } from "../lib/silcheon";
 
 // 배포 버전 코드 — 커밋 7자리 · 빌드 시각(한국 시간). vite.config.js 의 define 이 넣어 준다
@@ -579,6 +579,7 @@ export default function Silcheon({ theme = "light" }) {
   return (
     <div className={`sc-root sc-${theme === "dark" ? "dark" : "light"}`}>
       <style>{CSS + CONTENT_CSS}</style>
+      <ToTop />
       <div className="sc-wrap">
         <div className="sc-head">
           <h1>사회복지실천론</h1>
