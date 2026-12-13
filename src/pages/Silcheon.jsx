@@ -74,12 +74,11 @@ const CSS = `
 .sc-opt { text-align: left; border: 1.5px solid var(--bd); background: var(--card); color: var(--ink); font: inherit; padding: 11px 13px; border-radius: 12px; cursor: pointer; }
 .sc-opt b { display: block; font-size: 15px; } .sc-opt span { color: var(--mut); font-size: 13px; }
 .sc-opt[aria-pressed="true"] { border-color: var(--pri); background: var(--pri-soft); }
-.sc-toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50; pointer-events: none;
-  display: flex; align-items: flex-end; gap: 8px; width: min(92vw, 420px); animation: sc-pop .28s ease-out; }
-.sc-toast img { width: 92px; height: 120px; object-fit: contain; flex: 0 0 auto; filter: drop-shadow(0 4px 8px rgba(0,0,0,.25)); animation: sc-hop .6s ease-out; }
+.sc-react { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; animation: sc-pop .28s ease-out; }
+.sc-react img { width: 92px; height: 120px; object-fit: contain; flex: 0 0 auto; filter: drop-shadow(0 4px 8px rgba(0,0,0,.25)); animation: sc-hop .6s ease-out; }
 .sc-bub { background: var(--card); color: var(--ink); border: 2px solid var(--c); border-radius: 16px 16px 16px 4px; padding: 10px 13px; font-weight: 800; font-size: 15px;
-  box-shadow: 0 6px 18px rgba(0,0,0,.18); margin-bottom: 18px; overflow-wrap: anywhere; }
-@keyframes sc-pop { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  box-shadow: 0 4px 12px rgba(0,0,0,.12); margin-bottom: 18px; overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0; }
+@keyframes sc-pop { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes sc-hop { 0% { transform: translateY(12px) scale(.9); } 55% { transform: translateY(-10px) scale(1.04); } 100% { transform: none; } }
 .sc-dim { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 16px; }
 .sc-dlg { background: var(--card); color: var(--ink); border-radius: 16px; padding: 18px 16px 14px; width: min(100%, 380px); }
@@ -152,10 +151,11 @@ function Study({ list, kind }) {
 }
 
 
-function Toast({ r }) {
+// ○ · × 를 누르면 그 문제 밑에 동물 한 마리가 한마디 — 「다음 문제」를 누를 때까지 그대로 있다
+function PetSays({ r }) {
   if (!r) return null;
   return (
-    <div className="sc-toast" key={r.key} role="status" aria-live="polite" style={{ "--c": r.ok ? "var(--ok)" : "var(--ng)" }}>
+    <div className="sc-react" key={r.key} role="status" aria-live="polite" style={{ "--c": r.ok ? "var(--ok)" : "var(--ng)" }}>
       <img src={r.img} alt={r.name} />
       <div className="sc-bub">{r.text}</div>
     </div>
@@ -175,7 +175,7 @@ function Quiz({ list, kind, title, onRunning, onSaved }) {
   const [typed, setTyped] = useState({});
   const [shown, setShown] = useState(false);
   const [marks, setMarks] = useState({});
-  const [toast, setToast] = useState(null);
+  const [react, setReact] = useState(null); // 방금 표시한 ○ · × 의 동물 리액션 — 다음 문제로 넘어갈 때까지
   const [ask, setAsk] = useState(null); // null · "exit"
   const [saved, setSaved] = useState(null); // null · "yes" · "no" — 이번 판을 기록했는지
 
@@ -190,11 +190,10 @@ function Quiz({ list, kind, title, onRunning, onSaved }) {
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
   }, [running]);
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 1500); return () => clearTimeout(t); }, [toast]);
 
   const graded = Object.keys(marks).length;
   const begin = (only) => {
-    setOrder(only || null); setIdx(0); setTyped({}); setShown(false); setMarks({}); setSaved(null); setPhase("solve");
+    setOrder(only || null); setIdx(0); setTyped({}); setShown(false); setMarks({}); setSaved(null); setReact(null); setPhase("solve");
     window.scrollTo({ top: 0 });
   };
   const leave = () => { setAsk(null); setPhase("setup"); setOrder(null); setMarks({}); setTyped({}); setSaved(null); };
@@ -203,7 +202,7 @@ function Quiz({ list, kind, title, onRunning, onSaved }) {
     saveWrong(st); onSaved?.(st); setSaved("yes");
   };
   const next = (lastPhase) => {
-    setShown(false);
+    setShown(false); setReact(null);
     if (idx + 1 < seq.length) setIdx(idx + 1);
     else if (lastPhase === "solve" && grading === "later") { setIdx(0); setPhase("grade"); }
     else setPhase("result");
@@ -211,9 +210,9 @@ function Quiz({ list, kind, title, onRunning, onSaved }) {
   };
   const mark = (v) => {
     setMarks((m) => ({ ...m, [it.n]: v }));
-    setToast({ ...reaction(v === "o"), key: Date.now() });
-    next(phase);
+    setReact({ ...reaction(v === "o"), key: Date.now() });
   };
+  const last = idx + 1 >= seq.length;
   const quit = () => (phase === "result" && saved ? leave() : setAsk("exit"));
 
   if (!list.length) return <div className="sc-card sc-note">문항이 없습니다.</div>;
@@ -306,7 +305,6 @@ function Quiz({ list, kind, title, onRunning, onSaved }) {
           ) : null}
         </div>
         {exitDlg}
-        <Toast r={toast} />
       </>
     );
   }
@@ -330,10 +328,20 @@ function Quiz({ list, kind, title, onRunning, onSaved }) {
         {showAns ? (
           <>
             <AnswerBlock it={it} kind={kind} />
-            <div className="sc-btns">
-              <button className="sc-btn ok" onClick={() => mark("o")}>○ 맞음</button>
-              <button className="sc-btn ng" onClick={() => mark("x")}>× 틀림</button>
-            </div>
+            {react ? (
+              <>
+                <PetSays r={react} />
+                <div className="sc-btns">
+                  <button className="sc-btn ghost" onClick={() => setReact(null)}>표시 바꾸기</button>
+                  <button className="sc-btn" onClick={() => next(phase)}>{last ? "결과 보기" : "다음 문제 →"}</button>
+                </div>
+              </>
+            ) : (
+              <div className="sc-btns">
+                <button className="sc-btn ok" onClick={() => mark("o")}>○ 맞음</button>
+                <button className="sc-btn ng" onClick={() => mark("x")}>× 틀림</button>
+              </div>
+            )}
           </>
         ) : grading === "now" ? (
           <div className="sc-btns">
@@ -348,7 +356,6 @@ function Quiz({ list, kind, title, onRunning, onSaved }) {
         )}
       </div>
       {exitDlg}
-      <Toast r={toast} />
     </>
   );
 }
