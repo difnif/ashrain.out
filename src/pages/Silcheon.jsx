@@ -7,7 +7,7 @@
 // 묶음: 전체 · 회차(실천론 5회분 · 40 / 두 과목 8회분 · 25) · 랜덤 · 파일별(대제목별). 로직은 lib/silcheon.js
 import { useEffect, useMemo, useRef, useState } from "react";
 import SilcheonContent, { CONTENT_CSS, ToTop } from "./SilcheonContent";
-import { SUBJECTS } from "./subjects";
+import { SUBJECTS, SUBJECT_SLUGS } from "./subjects";
 import { modesFor, fileGroups, labelOf, pick, score, reaction, loadWrong, saveWrong, wrongKey, addResults, wrongRank, clearWrong,
   CIRCLED, isChoice, answerSet, checkChoice, answerText, chosenText } from "../lib/silcheon";
 
@@ -32,6 +32,12 @@ const CSS = `
 .sc-wrap { max-width: 760px; margin: 0 auto; padding: 14px 16px 64px; }
 .sc-head h1 { font-size: 21px; font-weight: 800; margin: 4px 0 0; letter-spacing: -.01em; }
 .sc-head { position: relative; }
+.sc-head h1 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.sc-subj { display: inline-flex; gap: 4px; }
+.sc-subj a { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; font-weight: 700;
+  color: var(--pri); background: var(--pri-soft); text-decoration: none; position: relative; }
+.sc-subj a::before { content: ""; position: absolute; inset: -6px; }
+.sc-subj a:active { opacity: .7; }
 .sc-head p { color: var(--mut); font-size: 12.5px; margin: 2px 0 0; padding-right: 150px; }
 .sc-ver { position: absolute; right: 0; bottom: 1px; font-size: 10.5px; color: var(--mut); opacity: .8; font-variant-numeric: tabular-nums;
   font-family: ui-monospace, Menlo, Consolas, monospace; background: var(--soft); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
@@ -693,7 +699,14 @@ export default function Silcheon({ theme = "light", subject = "silcheonlon" }) {
       <ToTop />
       <div className="sc-wrap">
         <div className="sc-head">
-          <h1>{cfg.title}</h1>
+          <h1>
+            {cfg.title}
+            <span className="sc-subj">
+              {SUBJECT_SLUGS.filter((x) => x !== cfg.slug).map((x) => (
+                <a key={x} href={`/seirocco/${x}`} title={`${SUBJECTS[x].title} 예상문제로`} aria-label={`${SUBJECTS[x].title}로 가기`}>{SUBJECTS[x].mark}</a>
+              ))}
+            </span>
+          </h1>
           <p>{cfg.sub(data)}</p>
           <span className="sc-ver" title="배포 버전 — 머지가 반영됐는지 볼 때">{BUILD}</span>
         </div>

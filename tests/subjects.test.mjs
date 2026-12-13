@@ -25,6 +25,7 @@ test("과목 설정 — 세 과목 · 새 두 과목은 대제목 단위 · 25�
     assert.equal(c.sets[1].roundTitle({ r: 3 }), "3회 모의고사");
   }
   assert.equal(new Set(Object.values(SUBJECTS).map((c) => wrongKey(c.store))).size, 3);
+  assert.deepEqual(SUBJECT_SLUGS.map((x) => SUBJECTS[x].mark), ["실", "의", "장"], "제목 옆 과목 단추 글자");
 });
 
 test("보기 방식 이름 — 25문항 기준(8회분 · 25 · 랜덤 25 · 대제목별) · 실천론 이름은 그대로", () => {
