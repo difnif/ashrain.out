@@ -40,7 +40,11 @@ const CSS = `
 .sc-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .sc-seg.sub button { font-size: 13px; padding: 6px 3px; word-break: keep-all; }
 .sc-seg button small { display: block; font-size: 10.5px; font-weight: 600; opacity: .75; margin-top: 1px; }
-.sc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.sc-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.sc-hide { order: 99; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; color: var(--mut);
+  cursor: pointer; user-select: none; letter-spacing: .02em; }
+.sc-hide input { width: 14px; height: 14px; margin: 0; accent-color: var(--pri); }
+@media (max-width: 359px) { .sc-chip { font-size: 12px; padding: 5px 9px; } .sc-chips { gap: 5px; } }
 .sc-chip { border: 1.5px solid var(--bd); background: var(--card); color: var(--ink); font: inherit; font-weight: 700;
   font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
 .sc-chip[aria-pressed="true"] { background: var(--pri); border-color: var(--pri); color: #fff; }
@@ -146,13 +150,12 @@ function StudyCard({ it, kind, hide }) {
   );
 }
 
-function Study({ list, kind }) {
-  const [hide, setHide] = useState(false);
+// 정답 가리기(hide)는 위 고정 막대에 — 부모가 들고 있다
+function Study({ list, kind, hide }) {
   return (
     <>
       <div className="sc-row" style={{ marginTop: 10 }}>
         <span className="sc-note">{list.length}문항</span>
-        <label className="sc-tog"><input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> 정답 가리기</label>
       </div>
       {list.map((it) => <StudyCard key={it.n} it={it} kind={kind} hide={hide} />)}
     </>
@@ -478,6 +481,8 @@ export default function Silcheon({ theme = "light" }) {
   const [running, setRunning] = useState(false);
   const [askExit, setAskExit] = useState(0);
   const [wrong, setWrong] = useState(loadWrong);
+  const [hide, setHide] = useState(() => { try { return localStorage.getItem("silcheon.hide") === "1"; } catch { return false; } });
+  const toggleHide = (v) => { setHide(v); try { localStorage.setItem("silcheon.hide", v ? "1" : "0"); } catch { /* 무시 */ } };
   const runRef = useRef(false), navRef = useRef(nav), skipPop = useRef(false);
   runRef.current = running; navRef.current = nav;
   const { t: tab, k: kind, m: mode, r: round, s: seed } = nav;
@@ -609,6 +614,11 @@ export default function Silcheon({ theme = "light" }) {
             {tab === "wrong" || isContent ? null : (
               <>
                 <div className="sc-chips">
+                  {tab === "study" ? (
+                    <label className="sc-hide" title="정답 가리기 — 카드마다 눌러서 보기">
+                      <input type="checkbox" checked={hide} onChange={(e) => toggleHide(e.target.checked)} />hide
+                    </label>
+                  ) : null}
                   {modes.map((m) => <button key={m.id} className="sc-chip" aria-pressed={mode === m.id} onClick={() => go({ m: m.id })}>{kind === "narr" ? m.label.replace("200", String(total("narr"))).replace("5회분 · 40", "주제별 5묶음") : m.label}</button>)}
                 </div>
                 {mode === "round" && set ? (
@@ -642,7 +652,7 @@ export default function Silcheon({ theme = "light" }) {
               open: (f) => go({ cf: keyOfFile(f), v: "file" }),
               mark: () => go({}, { keep: true }),
             }} />
-          : tab === "study" ? <Study list={list} kind={kind} />
+          : tab === "study" ? <Study list={list} kind={kind} hide={hide} />
           : tab === "exam" ? <Quiz key={quizKey} list={list} kind={kind} title={titleOf()} skey={`exam|${quizKey}`} {...quizProps} />
           : <Wrongs set={set} kind={kind} wrong={wrong} setWrong={setWrong} wq={nav.wq} setWq={(n) => go({ wq: n })} quizProps={quizProps} />}
       </div>
