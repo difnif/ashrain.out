@@ -1,7 +1,7 @@
 // node tests/silcheon.test.mjs — 사회복지실천론 예상문제(src/lib/silcheon.js · src/data/silcheon/*.json) 검사
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
-import { MODES, fileGroups, pick, shuffle, score, labelOf, PETS, CHEERS, OOPS, fillName, reaction, addResults, wrongRank, clearWrong, seeded, keyOf, calcRows } from "../src/lib/silcheon.js";
+import { MODES, fileGroups, pick, shuffle, score, labelOf, PETS, CHEERS, OOPS, fillName, reaction, addResults, wrongRank, clearWrong, seeded, keyOf, calcRows, modelFor, glossFor } from "../src/lib/silcheon.js";
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../src/data/silcheon/${f}.json`, import.meta.url), "utf8"));
 const SETS = { short: load("short"), infer: load("infer") };
@@ -115,6 +115,34 @@ test("콘텐츠 — 카드 id 고유 · 스티커 이모지 · 모델 카드 12�
   const models = CT.cards.filter((c) => c.type === "model");
   assert.equal(models.length, 12);
   assert.equal(models.filter((c) => c.see).length, 9, "장민호 씨 적용은 강의안 9개 모델만");
+});
+test("콘텐츠 — 구조도 속 모델 이름은 모두 모델 카드로 이어진다(말풍선)", () => {
+  const trees = CT.cards.filter((c) => c.type === "tree" && /9가지|9 \+ 3/u.test(c.t));
+  assert.equal(trees.length, 2);
+  for (const t of trees) for (const b of t.kids) for (const k of b.kids) assert.ok(modelFor(k.h, CT.cards), `${t.t} · ${k.h}`);
+  assert.equal(modelFor("반억압 모델", CT.cards).t, "반억압적 실천모델");
+  assert.equal(modelFor("생태체계적 접근", CT.cards).t, "생태체계 관점");
+  assert.equal(modelFor("표적체계", CT.cards), null);
+});
+test("콘텐츠 — 말풍선 사전: 이어지는 카드가 있고 · 설명은 짧게(60자 이내) · 카드 속에서 실제로 누를 낱말이 있다", () => {
+  const texts = [];
+  for (const c of CT.cards) {
+    if (c.type === "tree") for (const b of c.kids) for (const k of b.kids || []) texts.push([c.id, k.h]);
+    if (["flow", "cycle", "ladder"].includes(c.type)) for (const s of c.steps) texts.push([c.id, s.h]);
+    if (c.type === "compare") for (const r of c.rows) texts.push([c.id, r[0]]);
+    if (c.type === "mnemo") for (const it of c.items) texts.push([c.id, it.w]);
+    if (c.type === "model") for (const k of c.keys) texts.push([c.id, k]);
+  }
+  const ids = new Set(CT.cards.map((c) => c.id));
+  let taps = 0;
+  for (const g of CT.gloss) {
+    assert.ok(ids.has(g.id), g.k[0]);
+    assert.ok([...g.t].length <= 60, `${g.k[0]}: ${[...g.t].length}자`);
+    const hits = texts.filter(([id, x]) => id !== g.id && glossFor(x, [g]));
+    assert.ok(hits.length, `${g.k[0]}: 누를 곳이 없음`);
+    taps += hits.length;
+  }
+  assert.ok(taps >= 40, `누를 수 있는 낱말 ${taps}개`);
 });
 test("콘텐츠 — GAS 계산 0.475 · TAS 14/20", () => {
   const g = CT.cards.find((c) => c.type === "calc");

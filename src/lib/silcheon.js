@@ -136,3 +136,19 @@ export function calcRows(rows) {
   const out = rows.map((r) => ({ ...r, p: r4(r.w * r.v) }));
   return { rows: out, sum: r4(out.reduce((a, r) => a + r.p, 0)) };
 }
+
+/** 구조도 속 모델 이름 → 모델 카드(이름이 조금 달라도 — 「반억압 모델」 = 반억압적 실천모델, 「생태체계적 접근」 = 생태체계 관점) */
+const MODEL_ALIAS = { 반억압모델: "반억압적실천모델", 생태체계적접근: "생태체계관점" };
+export function modelFor(name, cards) {
+  const norm = (x) => String(x).replace(/\s+/gu, "");
+  const n = norm(name);
+  const want = MODEL_ALIAS[n] || n;
+  return cards.find((c) => c.type === "model" && norm(c.t) === want) || null;
+}
+
+/** 카드 속 낱말 → 말풍선 사전 항목(띄어쓰기 · 가운뎃점 둘레 공백 무시, 별칭 포함). 없으면 null */
+export function glossFor(text, gloss) {
+  const norm = (x) => String(x).replace(/\s+/gu, "");
+  const n = norm(text);
+  return (gloss || []).find((g) => g.k.some((k) => norm(k) === n)) || null;
+}
