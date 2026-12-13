@@ -85,7 +85,9 @@ ${ROW_CSS}
 .ct-bub .x { position: absolute; right: 6px; top: 6px; border: 0; background: transparent; color: var(--mut); font-size: 14px; cursor: pointer; padding: 2px 6px; }
 .ct-bub .hd { display: flex; align-items: center; gap: 6px; padding-right: 20px; }
 .ct-bub .hd .ic { font-size: 20px; } .ct-bub .hd b { color: var(--mc); font-size: 15px; overflow-wrap: anywhere; }
-.ct-bub .one { margin-top: 6px; font-size: 13.5px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.ct-bub .one { margin-top: 6px; font-size: 14px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
+.ct-bub .row { margin-top: 8px; font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; display: grid; gap: 1px; }
+.ct-bub .row .lb { font-size: 11.5px; font-weight: 800; color: var(--mc); }
 .ct-bub .ks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
 .ct-bub .ks span { font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 99px; color: var(--mc); background: color-mix(in srgb, var(--mc) 12%, var(--card)); }
 .ct-bub .see { margin-top: 7px; font-size: 12.5px; color: var(--mut); overflow-wrap: anywhere; }
@@ -217,8 +219,10 @@ function Bubble({ ctx }) {
     <div className="ct-bub" style={{ "--mc": AXC[card.ax] || colorOf(card), "--ax": `${b.ax}px` }} role="dialog" aria-label={`${b.label} 설명`}>
       <button type="button" className="x" onClick={ctx.close} aria-label="닫기">✕</button>
       <div className="hd"><span className="ic">{g.icon || card.e.slice(0, 2)}</span><b>{b.label}</b></div>
-      <div className="one">{g.t}</div>
+      <div className="one">{g.m}</div>
       {g.keys ? <div className="ks">{g.keys.map((k, i) => <span key={i}>{k}</span>)}</div> : null}
+      <div className="row"><span className="lb">💡 예 · 시험 포인트</span><span>{g.ex}</span></div>
+      {g.cf ? <div className="row"><span className="lb">📌 헷갈리기 쉬운 것</span><span>{g.cf}</span></div> : null}
       <div className="btns">
         <button type="button" className="go ghost" onClick={() => ctx.openFile(card.f)}>📂 {labelOf(card.f).replace(/\s.*$/u, "")} 파일 열기</button>
         <button type="button" className="go" onClick={() => ctx.go(card)}>카드로 이동 →</button>
@@ -405,7 +409,7 @@ export function ContentCard({ c, ctx }) {
     tap: (at, g, el) => {
       if (bub && bub.at === at) return setBub(null);
       const r = el.getBoundingClientRect(), b0 = body.current?.getBoundingClientRect();
-      setBub({ at, g, label: ((el.innerText || el.textContent || "").replace("💬", "").trim() || g.k[0]), ax: b0 ? Math.max(16, Math.min(r.left + r.width / 2 - b0.left - 15, b0.width - 46)) : 30 });
+      setBub({ at, g, label: ((el.innerText || el.textContent || "").replace("💬", "").replace(g.icon || "\u0000", "").trim() || g.k[0]), ax: b0 ? Math.max(16, Math.min(r.left + r.width / 2 - b0.left - 15, b0.width - 46)) : 30 });
     },
   };
   return (
