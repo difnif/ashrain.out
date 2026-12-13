@@ -134,7 +134,7 @@ const ART = {
       <path className="k d" d="M46 40 Q80 52 112 34 Q156 46 142 88" />
       <path className="k" d="M136 82 l6 8 5 -9" />
       <circle className="s ff" cx="46" cy="40" r="4" /><circle className="s ff" cx="112" cy="34" r="4" /><circle className="s ff" cx="142" cy="90" r="4" />
-      <text x="40" y="76">북한</text><text x="120" y="76" className="t">중국 5년</text><text x="186" y="100">한국 2016</text>
+      <text x="40" y="76">북한</text><text x="120" y="76" className="t">중국 5년</text><text x="170" y="100">한국 2016</text>
     </>
   ),
   명수네: (
@@ -149,13 +149,16 @@ const ART = {
   // ── 개념
   "사회복지실천의 6체계": (
     <>
-      {[[100, 60, "클라이언트"], [40, 30, "표적"], [160, 30, "행동"], [40, 92, "변화매개"], [160, 92, "의뢰-반응"], [100, 112, "전문가집단"]].map(([x, y, t], i) => (
+      {/* 가운데 클라이언트, 둘레에 다섯 체계 — 선을 먼저 그려 칸 뒤로 숨긴다. 글자는 모두 칸 안에 */}
+      {[[100, 16], [166, 46], [144, 100], [56, 100], [34, 46]].map(([x, y], i) => <path key={`l${i}`} className="k d" d={`M100 62 L${x} ${y}`} />)}
+      {[[100, 16, "표적", 1], [166, 46, "행동", 1], [144, 100, "의뢰-반응", 2], [56, 100, "전문가집단", 2], [34, 46, "변화매개", 1]].map(([x, y, t, g], i) => (
         <g key={i}>
-          {i ? <path className="k d" d={`M100 60 L${x} ${y}`} /> : null}
-          <circle className={`s ${i ? "w" : "ff"}`} cx={x} cy={y} r={i ? 13 : 17} />
-          <text x={x} y={y + (i ? 26 : 30)} className={i ? "" : "t"}>{t}</text>
+          <rect className={`s ${g === 2 ? "ff d" : "w"}`} x={x - 30} y={y - 11} width="60" height="22" rx="11" />
+          <text x={x} y={y + 4}>{t}</text>
         </g>
       ))}
+      <rect className="s ff" x="62" y="48" width="76" height="28" rx="14" />
+      <text x="100" y="66" className="t" style={{ fontSize: 12.5 }}>클라이언트</text>
     </>
   ),
   "세계관 축의 이동": (

@@ -7,18 +7,35 @@ import { keyOf, calcRows, labelOf, PETS, glossFor } from "../lib/silcheon";
 import { animalImg } from "../lib/animals";
 import Art, { ART_CSS, artFor } from "./SilcheonArt";
 
+// 넓은 화면: 위 줄기 → 가로 막대 → 가지(┬) — 갈래 수(n)만큼 한 줄에 들어갈 때만(컨테이너 폭 기준)
+const ROW_CSS = [[2, 300], [3, 500], [4, 660], [5, 820]].map(([n, w]) => {
+  const t = `.ct-tree[data-n="${n}"]`;
+  return `@container (min-width: ${w}px) {
+  ${t} > .ct-root { text-align: center; }
+  ${t} > .ct-root::after { left: calc(50% - 1px); }
+  ${t} > .ct-branches { grid-template-columns: repeat(${n}, minmax(0, 1fr)); padding-left: 0; margin-top: calc(var(--st) * 2); }
+  ${t} > .ct-branches::before { content: ""; position: absolute; top: calc(-1 * var(--st) - 1px); height: 2px; background: var(--ln);
+    left: calc((100% - ${n - 1} * var(--g)) / ${2 * n}); right: calc((100% - ${n - 1} * var(--g)) / ${2 * n}); }
+  ${t} > .ct-branches > .ct-br::before { left: calc(50% - 1px); top: calc(-1 * var(--st) - 2px); width: 2px; height: var(--st); }
+  ${t} > .ct-branches > .ct-br::after { display: none; }
+  ${t} > .ct-branches > .ct-bub { margin-left: 0; width: 100%; }
+  ${t} .ct-br > .h, ${t} .ct-br > .d { text-align: center; }
+}`;
+}).join("\n");
+
 export const CONTENT_CSS = ART_CSS + `
 .ct-card { scroll-margin-top: 190px; background: var(--card); border: 1px solid var(--bd); border-radius: 18px; margin-top: 14px; min-width: 0; overflow: hidden;
   box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--tc) 60%, transparent); }
 .ct-head { position: relative; padding: 13px 15px 12px; background:
   radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--tc) 34%, transparent), transparent 60%),
   linear-gradient(135deg, color-mix(in srgb, var(--tc) 18%, var(--card)), var(--card)); border-bottom: 1px solid color-mix(in srgb, var(--tc) 25%, var(--bd)); }
-.ct-sticker { position: absolute; right: 12px; top: 8px; font-size: 34px; letter-spacing: -6px; line-height: 1.1;
+.ct-trow { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; }
+.ct-trow .ct-t { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; }
+.ct-sticker { flex: 0 0 auto; font-size: 30px; letter-spacing: -5px; line-height: 1.1; margin-top: -4px; white-space: nowrap;
   filter: drop-shadow(0 3px 4px rgba(0,0,0,.18)); transform: rotate(-6deg); pointer-events: none; }
 .ct-headimg { display: block; width: 100%; max-height: 170px; object-fit: contain; margin-top: 6px; }
 .ct-bodyin { padding: 13px 15px 15px; }
-.ct-head .ct-t { padding-right: 86px; margin: 6px 0 0; }
-.ct-head .ct-t:has(+ .ar) { padding-right: 0; }
+.ct-head > .ct-t { margin: 6px 0 0; }
 .ct-kind { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: var(--tc); color: #fff; letter-spacing: .02em; }
 .ct-t { font-weight: 900; font-size: 17.5px; line-height: 1.35; overflow-wrap: anywhere; letter-spacing: -.01em; }
 .ct-note { margin-top: 10px; font-size: 13px; color: var(--mut); background: var(--soft); border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; }
@@ -35,14 +52,25 @@ export const CONTENT_CSS = ART_CSS + `
 .ct-mi .w { font-size: 15.5px; overflow-wrap: anywhere; }
 .ct-mi .w b { color: var(--sc); font-size: 1.35em; font-weight: 900; }
 .ct-mi .d { grid-column: 2; font-size: 13px; color: var(--mut); }
-/* 갈래 구조 */
-.ct-root { text-align: center; }
-.ct-root span { display: inline-block; background: var(--tc); color: #fff; font-weight: 900; padding: 7px 18px; border-radius: 99px; box-shadow: 0 3px 0 color-mix(in srgb, var(--tc) 55%, #000); }
-.ct-branches { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); grid-auto-flow: dense; gap: 10px; margin-top: 14px; position: relative; }
+/* 갈래 구조 — 줄기 → 가로 막대 → 가지(┬). 좁으면 왼쪽 줄기에 가지가 달린 꼴(├) */
+.ct-tree { container-type: inline-size; --g: 10px; --st: 16px; --ln: color-mix(in srgb, var(--tc) 70%, var(--mut)); }
+.ct-root { text-align: center; position: relative; }
+.ct-root span { display: inline-block; position: relative; z-index: 1; background: var(--tc); color: #fff; font-weight: 900; padding: 7px 18px; border-radius: 99px; box-shadow: 0 3px 0 color-mix(in srgb, var(--tc) 55%, #000); }
+.ct-branches { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--g); position: relative; margin-top: var(--st); padding-left: 22px; }
 .ct-br { border: 2px solid var(--bc); background: color-mix(in srgb, var(--bc) 8%, var(--card)); border-radius: 14px; padding: 8px 9px 9px; position: relative; min-width: 0; }
-.ct-br::before { content: ""; position: absolute; top: -15px; left: 50%; width: 2px; height: 13px; background: var(--bc); }
-.ct-br > .h { font-weight: 900; color: var(--bc); text-align: center; overflow-wrap: anywhere; }
-.ct-br > .d { font-size: 12px; color: var(--mut); text-align: center; margin-top: 1px; }
+/* 좁은 화면: 왼쪽 줄기(├) */
+.ct-tree .ct-root { text-align: left; }
+.ct-tree .ct-root::after { content: ""; position: absolute; left: 9px; top: 100%; width: 2px; height: var(--st); background: var(--ln); }
+.ct-branches > .ct-br::before { content: ""; position: absolute; left: -15px; top: 18px; width: 13px; height: 2px; background: var(--ln); }
+.ct-branches > .ct-br::after { content: ""; position: absolute; left: -15px; top: calc(-1 * var(--g) - 2px); width: 2px; height: calc(100% + var(--g) + 4px); background: var(--ln); }
+.ct-branches > .ct-br:first-child::after { top: calc(-1 * var(--st) - 2px); height: calc(100% + var(--st) + 4px); }
+.ct-branches > .ct-br.last::after { height: calc(var(--g) + 22px); }
+.ct-branches > .ct-br.last:first-child::after { height: calc(var(--st) + 22px); }
+.ct-branches > .ct-bub { margin-left: -22px; width: calc(100% + 22px); }
+.ct-br > .h, .ct-br > .d { text-align: left; }
+${ROW_CSS}
+.ct-br > .h { font-weight: 900; color: var(--bc); overflow-wrap: anywhere; }
+.ct-br > .d { font-size: 12px; color: var(--mut); margin-top: 1px; }
 .ct-kids { display: grid; gap: 5px; margin-top: 7px; }
 .ct-kid { background: var(--card); border: 1px solid color-mix(in srgb, var(--bc) 30%, var(--bd)); border-radius: 9px; padding: 5px 8px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .ct-kid small { display: block; color: var(--mut); font-size: 12px; }
@@ -202,12 +230,12 @@ const bubAt = (ctx, prefix) => (ctx?.bub && String(ctx.bub.at).startsWith(prefix
 
 function Tree({ c, ctx }) {
   return (
-    <>
+    <div className="ct-tree" data-n={c.kids.length} style={{ "--n": c.kids.length }}>
       <div className="ct-root"><span>{c.root}</span></div>
       <div className="ct-branches">
         {c.kids.map((b, i) => (
           <Fragment key={i}>
-          <div className="ct-br" style={{ "--bc": BRC[i % BRC.length] }}>
+          <div className={`ct-br${i === c.kids.length - 1 ? " last" : ""}`} style={{ "--bc": BRC[i % BRC.length] }}>
             <div className="h">{b.h}</div>
             {b.d ? <div className="d">{b.d}</div> : null}
             {b.kids ? (
@@ -227,7 +255,7 @@ function Tree({ c, ctx }) {
           </Fragment>
         ))}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -383,14 +411,18 @@ export function ContentCard({ c, ctx }) {
   return (
     <div className="ct-card" id={`ct-${c.id}`} style={{ "--tc": colorOf(c) }}>
       <div className="ct-head">
-        {c.img || artFor(c.t) ? null : <span className="ct-sticker" aria-hidden="true">{c.e}</span>}
         <span className="ct-kind">{c.type === "model" ? `${KIND.model} · ${c.axis}` : KIND[c.type]}</span>
         {c.type === "model" ? (
           <div className="ct-mtop" style={{ marginTop: 8 }}>
             <span className="ct-micon" aria-hidden="true">{c.icon}</span>
             <div className="ct-t" style={{ padding: 0, fontSize: 20 }}>{c.t}</div>
           </div>
-        ) : <div className="ct-t">{c.t}</div>}
+        ) : (
+          <div className="ct-trow">
+            <div className="ct-t">{c.t}</div>
+            {c.img || artFor(c.t) ? null : <span className="ct-sticker" aria-hidden="true">{c.e}</span>}
+          </div>
+        )}
         {c.img ? <img className="ct-headimg" src={`/silcheon/img/${c.id}.webp`} alt="" loading="lazy" /> : <Art title={c.t} />}
       </div>
       <div className="ct-bodyin" ref={body}>
