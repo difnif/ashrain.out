@@ -1,54 +1,67 @@
 // 사회복지실천론 › 공부하기 › 콘텐츠 — 강의안 · 부교재 파일별 구조도 · 첫음절 암기 · 그림 사례 카드
 // 데이터: src/data/silcheon/content.json — cards[{ f 파일, type, t 제목, ... }]
-//   mnemo(첫음절 암기) · tree(갈래 구조) · flow(흐름) · cycle(순환) · ladder(층) · compare(표) · case(그림 사례) · code(부호 읽기) · calc(계산)
+//   model(모델 카드) · mnemo(첫음절 암기) · tree(갈래 구조) · flow(흐름) · cycle(순환) · ladder(층) · compare(표) · case(그림 사례) · code(부호 읽기) · calc(계산)
 // 첫음절 · 계산 값은 lib/silcheon.js(keyOf · calcRows)가 만들고 tests/silcheon.test.mjs 가 검산한다.
-import { keyOf, calcRows, labelOf } from "../lib/silcheon";
+import { keyOf, calcRows, labelOf, PETS } from "../lib/silcheon";
+import { animalImg } from "../lib/animals";
+import Art, { ART_CSS, artFor } from "./SilcheonArt";
 
-export const CONTENT_CSS = `
-.ct-card { background: var(--card); border: 1px solid var(--bd); border-radius: 14px; padding: 14px 15px; margin-top: 12px; min-width: 0; }
-.ct-kind { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 99px; background: var(--pri-soft); color: var(--pri); }
-.ct-kind.mnemo { background: var(--warm-soft); color: var(--warm); }
-.ct-kind.case { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
-.ct-t { font-weight: 800; font-size: 16px; margin: 6px 0 10px; overflow-wrap: anywhere; }
+export const CONTENT_CSS = ART_CSS + `
+.ct-card { background: var(--card); border: 1px solid var(--bd); border-radius: 18px; margin-top: 14px; min-width: 0; overflow: hidden;
+  box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--tc) 60%, transparent); }
+.ct-head { position: relative; padding: 13px 15px 12px; background:
+  radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--tc) 34%, transparent), transparent 60%),
+  linear-gradient(135deg, color-mix(in srgb, var(--tc) 18%, var(--card)), var(--card)); border-bottom: 1px solid color-mix(in srgb, var(--tc) 25%, var(--bd)); }
+.ct-sticker { position: absolute; right: 12px; top: 8px; font-size: 34px; letter-spacing: -6px; line-height: 1.1;
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,.18)); transform: rotate(-6deg); pointer-events: none; }
+.ct-headimg { display: block; width: 100%; max-height: 170px; object-fit: contain; margin-top: 6px; }
+.ct-bodyin { padding: 13px 15px 15px; }
+.ct-head .ct-t { padding-right: 86px; margin: 6px 0 0; }
+.ct-head .ct-t:has(+ .ar) { padding-right: 0; }
+.ct-kind { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: var(--tc); color: #fff; letter-spacing: .02em; }
+.ct-t { font-weight: 900; font-size: 17.5px; line-height: 1.35; overflow-wrap: anywhere; letter-spacing: -.01em; }
 .ct-note { margin-top: 10px; font-size: 13px; color: var(--mut); background: var(--soft); border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; }
 /* 첫음절 암기 */
 .ct-hook { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
-.ct-syl { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 19px;
-  color: #fff; background: var(--warm); box-shadow: 0 2px 0 color-mix(in srgb, var(--warm) 60%, #000); }
+.ct-syl { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; font-weight: 900; font-size: 21px;
+  color: #fff; background: var(--sc); box-shadow: 0 3px 0 color-mix(in srgb, var(--sc) 55%, #000); transform: rotate(var(--rot)); animation: ct-bob .5s ease-out both; animation-delay: var(--dl); }
+@keyframes ct-bob { from { transform: translateY(-10px) rotate(var(--rot)); opacity: 0; } to { transform: rotate(var(--rot)); opacity: 1; } }
 .ct-sep { color: var(--mut); font-weight: 800; }
-.ct-hint { font-size: 13px; color: var(--mut); margin: 2px 0 8px; }
+.ct-hint { font-size: 14px; color: var(--ink); margin: 6px 0 8px; font-weight: 700; }
+.ct-hint small { color: var(--mut); font-weight: 400; }
 .ct-mi { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 8px; padding: 6px 0; border-top: 1px dashed var(--bd); align-items: baseline; }
 .ct-mi .no { color: var(--mut); font-size: 12px; font-weight: 700; text-align: right; }
 .ct-mi .w { font-size: 15.5px; overflow-wrap: anywhere; }
-.ct-mi .w b { color: var(--warm); font-size: 1.3em; font-weight: 900; }
+.ct-mi .w b { color: var(--sc); font-size: 1.35em; font-weight: 900; }
 .ct-mi .d { grid-column: 2; font-size: 13px; color: var(--mut); }
 /* 갈래 구조 */
 .ct-root { text-align: center; }
-.ct-root span { display: inline-block; background: var(--pri); color: #fff; font-weight: 800; padding: 6px 16px; border-radius: 99px; }
+.ct-root span { display: inline-block; background: var(--tc); color: #fff; font-weight: 900; padding: 7px 18px; border-radius: 99px; box-shadow: 0 3px 0 color-mix(in srgb, var(--tc) 55%, #000); }
 .ct-branches { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; position: relative; }
-.ct-br { border: 1.5px solid var(--pri); border-radius: 12px; padding: 8px 9px 9px; position: relative; min-width: 0; }
-.ct-br::before { content: ""; position: absolute; top: -15px; left: 50%; width: 2px; height: 13px; background: var(--pri); }
-.ct-br > .h { font-weight: 800; color: var(--pri); text-align: center; overflow-wrap: anywhere; }
+.ct-br { border: 2px solid var(--bc); background: color-mix(in srgb, var(--bc) 8%, var(--card)); border-radius: 14px; padding: 8px 9px 9px; position: relative; min-width: 0; }
+.ct-br::before { content: ""; position: absolute; top: -15px; left: 50%; width: 2px; height: 13px; background: var(--bc); }
+.ct-br > .h { font-weight: 900; color: var(--bc); text-align: center; overflow-wrap: anywhere; }
 .ct-br > .d { font-size: 12px; color: var(--mut); text-align: center; margin-top: 1px; }
 .ct-kids { display: grid; gap: 5px; margin-top: 7px; }
-.ct-kid { background: var(--soft); border-radius: 8px; padding: 5px 8px; font-size: 14px; overflow-wrap: anywhere; }
+.ct-kid { background: var(--card); border: 1px solid color-mix(in srgb, var(--bc) 30%, var(--bd)); border-radius: 9px; padding: 5px 8px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .ct-kid small { display: block; color: var(--mut); font-size: 12px; }
 /* 흐름 · 층 */
 .ct-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
-.ct-step { background: var(--soft); border-radius: 10px; padding: 7px 10px; min-width: 0; max-width: 100%; display: flex; flex-direction: column; justify-content: center; }
+.ct-step { background: color-mix(in srgb, var(--tc) calc(8% + var(--i) * 4%), var(--card)); border: 1.5px solid color-mix(in srgb, var(--tc) 40%, var(--bd)); border-radius: 12px; padding: 7px 10px; min-width: 0; max-width: 100%; display: flex; flex-direction: column; justify-content: center; }
 .ct-step .h { font-weight: 800; overflow-wrap: anywhere; }
 .ct-step .d { font-size: 12.5px; color: var(--mut); overflow-wrap: anywhere; }
-.ct-arrow { align-self: center; color: var(--pri); font-weight: 900; }
+.ct-arrow { align-self: center; color: var(--tc); font-weight: 900; font-size: 18px; }
 .ct-pair { display: inline-flex; gap: 6px; align-items: stretch; max-width: 100%; min-width: 0; }
 .ct-ladder { display: grid; gap: 5px; justify-items: center; }
-.ct-rung { background: var(--pri-soft); border: 1.5px solid var(--pri); border-radius: 10px; padding: 7px 10px; text-align: center; max-width: 100%; }
-.ct-rung .h { font-weight: 800; color: var(--pri); } .ct-rung .d { font-size: 12.5px; color: var(--mut); }
+.ct-rung { background: color-mix(in srgb, var(--tc) calc(10% + var(--i) * 6%), var(--card)); border: 1.5px solid var(--tc); border-radius: 10px; padding: 7px 10px; text-align: center; max-width: 100%; }
+.ct-rung .h { font-weight: 900; color: var(--tc); } .ct-rung .d { font-size: 12.5px; color: var(--mut); }
 .ct-end { font-size: 12px; color: var(--mut); font-weight: 700; }
 /* 표 */
 .ct-tw { overflow-x: auto; }
 .ct-table { border-collapse: collapse; width: 100%; font-size: 14px; }
 .ct-table th, .ct-table td { border: 1px solid var(--bd); padding: 6px 8px; text-align: left; vertical-align: top; word-break: keep-all; overflow-wrap: anywhere; }
-.ct-table th { background: var(--soft); font-size: 13px; }
+.ct-table th { background: color-mix(in srgb, var(--tc) 18%, var(--card)); font-size: 13px; }
+.ct-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--tc) 5%, transparent); }
 .ct-table td:first-child { font-weight: 800; white-space: nowrap; }
 /* 그림 사례 */
 .ct-who { font-weight: 700; color: var(--mut); font-size: 13.5px; margin-bottom: 8px; }
@@ -57,7 +70,7 @@ export const CONTENT_CSS = `
 .ct-scene::after { content: counter(sc); position: absolute; top: 6px; right: 8px; font-size: 11px; color: var(--mut); font-weight: 800; }
 .ct-scene .e { font-size: 30px; line-height: 1.15; }
 .ct-scene .t { font-size: 13.5px; margin-top: 3px; overflow-wrap: anywhere; }
-.ct-hookbox { margin-top: 10px; border: 2px solid var(--ok); border-radius: 12px; padding: 9px 11px; font-weight: 800; overflow-wrap: anywhere; }
+.ct-hookbox { margin-top: 10px; border: 2px solid var(--tc); background: color-mix(in srgb, var(--tc) 10%, var(--card)); border-radius: 12px; padding: 9px 11px; font-weight: 800; overflow-wrap: anywhere; }
 .ct-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ct-links span { font-size: 12.5px; background: var(--pri-soft); color: var(--pri); border-radius: 99px; padding: 4px 10px; overflow-wrap: anywhere; }
 /* 부호 · 계산 */
@@ -66,24 +79,51 @@ export const CONTENT_CSS = `
 .ct-dig .s { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 24px; font-weight: 900; background: var(--soft); border-radius: 8px; padding: 2px 0; }
 .ct-dig.dot { flex: 0 0 10px; } .ct-dig.dot .s { background: transparent; }
 .ct-dig .h { font-size: 11.5px; color: var(--pri); font-weight: 800; margin-top: 3px; } .ct-dig .d { font-size: 11.5px; color: var(--mut); }
-.ct-sum td { font-weight: 900; color: var(--pri); }
+.ct-sum td { font-weight: 900; color: var(--tc); }
+/* 파일 머리 */
+.ct-hero { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; padding: 14px 14px 0; border-radius: 20px; overflow: hidden;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--hc) 30%, var(--card)), color-mix(in srgb, var(--hc) 8%, var(--card))); border: 1px solid color-mix(in srgb, var(--hc) 30%, var(--bd)); }
+.ct-hero .wk { font-size: 30px; font-weight: 900; color: var(--hc); line-height: 1; }
+.ct-hero .tt { font-size: 17px; font-weight: 900; margin-top: 4px; overflow-wrap: anywhere; }
+.ct-hero .sub { font-size: 12.5px; color: var(--mut); margin: 3px 0 14px; }
+.ct-hero img { width: 92px; height: 112px; object-fit: contain; flex: 0 0 auto; margin-left: auto; filter: drop-shadow(0 4px 6px rgba(0,0,0,.2)); }
+.ct-hero .txt { min-width: 0; flex: 1; }
+.ct-jump { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.ct-jump a { font-size: 12.5px; font-weight: 700; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--bd); border-radius: 99px; padding: 4px 10px; }
+/* 모델 카드 */
+.ct-model .ax { display: inline-block; font-size: 11.5px; font-weight: 800; color: #fff; background: var(--tc); border-radius: 99px; padding: 2px 9px; }
+.ct-mtop { display: flex; gap: 12px; align-items: center; }
+.ct-micon { width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; font-size: 32px; flex: 0 0 auto;
+  background: color-mix(in srgb, var(--tc) 22%, var(--card)); border: 2px solid var(--tc); }
+.ct-one { margin-top: 10px; font-size: 15.5px; font-weight: 800; line-height: 1.5; padding: 10px 12px; border-left: 4px solid var(--tc);
+  background: color-mix(in srgb, var(--tc) 8%, var(--card)); border-radius: 0 12px 12px 0; overflow-wrap: anywhere; }
+.ct-keys { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ct-keys span { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 99px; color: var(--tc); background: color-mix(in srgb, var(--tc) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--tc) 35%, transparent); }
+.ct-mrow { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 8px; margin-top: 10px; align-items: start; }
+.ct-mrow .ic { font-size: 18px; line-height: 1.3; } .ct-mrow .lb { font-size: 12px; font-weight: 800; color: var(--mut); }
+.ct-mrow .tx { grid-column: 2; font-size: 14.5px; overflow-wrap: anywhere; }
+.ct-who2 { margin-top: 10px; font-size: 12.5px; color: var(--mut); overflow-wrap: anywhere; }
 `;
 
-function Kind({ type }) {
-  const L = { mnemo: "첫음절 암기", case: "그림 사례", tree: "구조도", flow: "흐름도", cycle: "순환도", ladder: "층 구조", compare: "비교표", code: "부호 읽기", calc: "계산" };
-  return <span className={`ct-kind ${type}`}>{L[type] || type}</span>;
-}
+const KIND = { model: "모델 카드", mnemo: "첫음절 암기", case: "그림 사례", tree: "구조도", flow: "흐름도", cycle: "순환도", ladder: "층 구조", compare: "비교표", code: "부호 읽기", calc: "계산" };
+// 카드 모양마다 색 — 한눈에 무슨 카드인지
+const TC = { mnemo: "#F59E0B", tree: "#3B82F6", flow: "#14B8A6", cycle: "#6366F1", ladder: "#8B5CF6", compare: "#EC4899", case: "#22C55E", code: "#06B6D4", calc: "#F97316" };
+const AXC = { 질서: "#3B82F6", 임파워먼트: "#F97316", 변화: "#E11D48" };
+const SYL = ["#F97316", "#EAB308", "#22C55E", "#06B6D4", "#6366F1", "#A855F7", "#EC4899", "#EF4444"];
+const BRC = ["#3B82F6", "#F97316", "#E11D48", "#22C55E", "#A855F7"];
+const colorOf = (c) => (c.type === "model" ? AXC[c.ax] : TC[c.type]) || "#64748B";
 
 function Mnemo({ c }) {
   const syl = c.items.map(keyOf);
+  const sc = (i) => ({ "--sc": SYL[i % SYL.length], "--rot": `${((i * 7) % 5) - 2}deg`, "--dl": `${i * 60}ms` });
   return (
     <>
-      <div className="ct-hook">{syl.map((s, i) => <span key={i} className="ct-syl">{s}</span>)}</div>
-      <div className="ct-hint">{c.hook}{c.hint ? ` · ${c.hint}` : ""}</div>
+      <div className="ct-hook">{syl.map((s, i) => <span key={i} className="ct-syl" style={sc(i)}>{s}</span>)}</div>
+      <div className="ct-hint">🗣 {c.hook}{c.hint ? <small> · {c.hint}</small> : null}</div>
       {c.items.map((it, i) => {
         const k = keyOf(it), at = it.w.indexOf(k);
         return (
-          <div className="ct-mi" key={i}>
+          <div className="ct-mi" key={i} style={sc(i)}>
             <span className="no">{i + 1}</span>
             <span className="w">{it.w.slice(0, at)}<b>{k}</b>{it.w.slice(at + k.length)}</span>
             {it.d ? <span className="d">{it.d}</span> : null}
@@ -100,7 +140,7 @@ function Tree({ c }) {
       <div className="ct-root"><span>{c.root}</span></div>
       <div className="ct-branches">
         {c.kids.map((b, i) => (
-          <div className="ct-br" key={i}>
+          <div className="ct-br" key={i} style={{ "--bc": BRC[i % BRC.length] }}>
             <div className="h">{b.h}</div>
             {b.d ? <div className="d">{b.d}</div> : null}
             {b.kids ? <div className="ct-kids">{b.kids.map((k, j) => <div className="ct-kid" key={j}>{k.h}{k.d ? <small>{k.d}</small> : null}</div>)}</div> : null}
@@ -117,7 +157,7 @@ function Flow({ c, loop }) {
       {c.steps.map((s, i) => (
         <span key={i} className="ct-pair">{/* 화살표는 다음 칸에 붙여서 줄이 바뀌어도 화살표만 남지 않게 */}
           {i ? <span className="ct-arrow">→</span> : null}
-          <div className="ct-step"><span className="h">{s.h}</span>{s.d ? <span className="d">{s.d}</span> : null}</div>
+          <div className="ct-step" style={{ "--i": Math.min(i, 6) }}><span className="h">{s.h}</span>{s.d ? <span className="d">{s.d}</span> : null}</div>
         </span>
       ))}
       {loop ? <span className="ct-pair"><span className="ct-arrow">↺</span><div className="ct-step"><span className="d">다시 처음으로</span></div></span> : null}
@@ -132,17 +172,17 @@ function Cycle({ c }) {
   return (
     <svg viewBox="0 0 320 280" style={{ width: "100%", maxWidth: 360, display: "block", margin: "0 auto" }} role="img" aria-label={c.t}>
       <defs><marker id="ct-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M0,0 L10,5 L0,10 z" fill="var(--pri)" /></marker></defs>
+        <path d="M0,0 L10,5 L0,10 z" fill="var(--tc)" /></marker></defs>
       {c.steps.map((_, i) => {
         const a = (2 * Math.PI * (i + 0.28)) / n, b = (2 * Math.PI * (i + 0.72)) / n;
         const [x1, y1] = [cx + R * Math.sin(a), cy - R * Math.cos(a)], [x2, y2] = [cx + R * Math.sin(b), cy - R * Math.cos(b)];
-        return <path key={i} d={`M${x1},${y1} A${R},${R} 0 0 1 ${x2},${y2}`} fill="none" stroke="var(--pri)" strokeWidth="2" markerEnd="url(#ct-ah)" />;
+        return <path key={i} d={`M${x1},${y1} A${R},${R} 0 0 1 ${x2},${y2}`} fill="none" stroke="var(--tc)" strokeWidth="2.5" markerEnd="url(#ct-ah)" />;
       })}
       {c.steps.map((s, i) => {
         const [x, y] = pt(i);
         return (
           <g key={i}>
-            <rect x={x - 46} y={y - 16} width="92" height="32" rx="16" fill="var(--pri-soft)" stroke="var(--pri)" strokeWidth="1.5" />
+            <rect x={x - 46} y={y - 16} width="92" height="32" rx="16" fill="var(--card)" stroke="var(--tc)" strokeWidth="2" />
             <text x={x} y={y + 5} textAnchor="middle" fontSize="13.5" fontWeight="800" fill="var(--ink)">{s.h}</text>
           </g>
         );
@@ -157,7 +197,7 @@ function Ladder({ c }) {
     <div className="ct-ladder">
       <span className="ct-end">▲ {c.top}</span>
       {c.steps.map((s, i) => (
-        <div className="ct-rung" key={i} style={{ width: `${55 + (45 * i) / Math.max(1, n - 1)}%` }}>
+        <div className="ct-rung" key={i} style={{ width: `${55 + (45 * i) / Math.max(1, n - 1)}%`, "--i": i }}>
           <div className="h">{s.h}</div>{s.d ? <div className="d">{s.d}</div> : null}
         </div>
       ))}
@@ -216,28 +256,66 @@ function Calc({ c }) {
   );
 }
 
-const BODY = { mnemo: Mnemo, tree: Tree, flow: Flow, ladder: Ladder, compare: Compare, case: Case, code: Code, calc: Calc };
-
-export function ContentCard({ c }) {
-  const Body = c.type === "cycle" ? Cycle : BODY[c.type];
+function Model({ c }) {
   return (
-    <div className="ct-card">
-      <Kind type={c.type} />
-      <div className="ct-t">{c.t}</div>
-      {Body ? <Body c={c} /> : null}
-      {c.note ? <div className="ct-note">💡 {c.note}</div> : null}
+    <div className="ct-model">
+      <div className="ct-one">“{c.one}”</div>
+      <div className="ct-keys">{c.keys.map((k, i) => <span key={i}>{k}</span>)}</div>
+      {c.see ? <div className="ct-mrow"><span className="ic">🔍</span><span className="lb">민호 씨라면 — 문제는</span><span className="tx">{c.see}</span></div> : null}
+      {c.do ? <div className="ct-mrow"><span className="ic">🛠️</span><span className="lb">이렇게 돕는다</span><span className="tx">{c.do}</span></div> : null}
+      {c.watch ? <div className="ct-mrow"><span className="ic">📌</span><span className="lb">짚을 점</span><span className="tx">{c.watch}</span></div> : null}
+      <div className="ct-who2">👤 {c.who}</div>
     </div>
   );
 }
 
+const BODY = { model: Model, mnemo: Mnemo, tree: Tree, flow: Flow, ladder: Ladder, compare: Compare, case: Case, code: Code, calc: Calc };
+
+// 그림: content.json 의 img 가 true 면 public/silcheon/img/<id>.webp (미드저니로 만든 그림 — docs/silcheon-mj-prompts.md), 아니면 이모지 스티커
+export function ContentCard({ c }) {
+  const Body = c.type === "cycle" ? Cycle : BODY[c.type];
+  return (
+    <div className="ct-card" id={`ct-${c.id}`} style={{ "--tc": colorOf(c) }}>
+      <div className="ct-head">
+        {c.img || artFor(c.t) ? null : <span className="ct-sticker" aria-hidden="true">{c.e}</span>}
+        <span className="ct-kind">{c.type === "model" ? `${KIND.model} · ${c.axis}` : KIND[c.type]}</span>
+        {c.type === "model" ? (
+          <div className="ct-mtop" style={{ marginTop: 8 }}>
+            <span className="ct-micon" aria-hidden="true">{c.icon}</span>
+            <div className="ct-t" style={{ padding: 0, fontSize: 20 }}>{c.t}</div>
+          </div>
+        ) : <div className="ct-t">{c.t}</div>}
+        {c.img ? <img className="ct-headimg" src={`/silcheon/img/${c.id}.webp`} alt="" loading="lazy" /> : <Art title={c.t} />}
+      </div>
+      <div className="ct-bodyin">
+        {Body ? <Body c={c} /> : null}
+        {c.note ? <div className="ct-note">💡 {c.note}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+const HUES = ["#F97316", "#3B82F6", "#E11D48", "#22C55E", "#A855F7", "#06B6D4", "#EAB308", "#EC4899", "#14B8A6", "#6366F1", "#F59E0B", "#84CC16", "#0EA5E9"];
+
 export default function SilcheonContent({ data, file }) {
   const cards = data.cards.filter((c) => c.f === file);
+  const fi = Math.max(0, data.files.indexOf(file));
+  const label = labelOf(file);
+  const m = /^([\d·]+주)\s*(.*)$/u.exec(label);
+  const pet = PETS[(fi * 37 + 11) % PETS.length];
+  const kinds = [...new Set(cards.map((c) => c.type))];
   return (
     <>
-      <div className="sc-row" style={{ marginTop: 10 }}>
-        <span className="sc-note">{labelOf(file)} · 카드 {cards.length}장</span>
+      <div className="ct-hero" style={{ "--hc": HUES[fi % HUES.length] }}>
+        <div className="txt">
+          <div className="wk">{m ? m[1] : "📗"}</div>
+          <div className="tt">{m ? m[2] : label}</div>
+          <div className="sub">카드 {cards.length}장 · {kinds.map((k) => KIND[k]).join(" · ")}</div>
+        </div>
+        <img src={animalImg(pet, "f")} alt={pet.name} />
       </div>
-      {cards.map((c, i) => <ContentCard key={i} c={c} />)}
+      <div className="ct-jump">{cards.map((c) => <a key={c.id} href={`#ct-${c.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(`ct-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{c.e.slice(0, 2)} {c.t.replace(/ — .*$/u, "").slice(0, 14)}</a>)}</div>
+      {cards.map((c) => <ContentCard key={c.id} c={c} />)}
     </>
   );
 }

@@ -100,13 +100,21 @@ test("콘텐츠 — 첫음절 암기: 굵게 할 글자가 낱말 안에 있고,
 });
 test("콘텐츠 — 카드 모양별 필수 칸", () => {
   const need = { mnemo: ["items", "hook"], tree: ["root", "kids"], flow: ["steps"], cycle: ["steps"], ladder: ["steps", "top", "bottom"],
-    compare: ["cols", "rows"], case: ["who", "scenes", "hook", "links"], code: ["code", "parts"], calc: ["rows"] };
+    compare: ["cols", "rows"], case: ["who", "scenes", "hook", "links"], code: ["code", "parts"], calc: ["rows"],
+    model: ["axis", "icon", "one", "who", "keys"] };
   for (const c of CT.cards) {
     assert.ok(need[c.type], `${c.t}: 모르는 모양 ${c.type}`);
     for (const k of need[c.type]) assert.ok(c[k] && (!Array.isArray(c[k]) || c[k].length), `${c.t}: ${k}`);
     if (c.type === "compare") for (const r of c.rows) assert.equal(r.length, c.cols.length + 1, `${c.t}: 칸 수`);
     if (c.type === "code") assert.equal(c.parts.map((p) => p.s).join(""), c.code, c.t);
   }
+});
+test("콘텐츠 — 카드 id 고유 · 스티커 이모지 · 모델 카드 12장(9 + 부교재 3)", () => {
+  assert.equal(new Set(CT.cards.map((c) => c.id)).size, CT.cards.length);
+  for (const c of CT.cards) assert.ok(c.e, c.t);
+  const models = CT.cards.filter((c) => c.type === "model");
+  assert.equal(models.length, 12);
+  assert.equal(models.filter((c) => c.see).length, 9, "장민호 씨 적용은 강의안 9개 모델만");
 });
 test("콘텐츠 — GAS 계산 0.475 · TAS 14/20", () => {
   const g = CT.cards.find((c) => c.type === "calc");
