@@ -1,7 +1,7 @@
 // node tests/silcheon.test.mjs — 사회복지실천론 예상문제(src/lib/silcheon.js · src/data/silcheon/*.json) 검사
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
-import { MODES, fileGroups, pick, shuffle, score, labelOf, PETS, CHEERS, OOPS, fillName, reaction, addResults, wrongRank, clearWrong, seeded } from "../src/lib/silcheon.js";
+import { MODES, fileGroups, pick, shuffle, score, labelOf, PETS, CHEERS, OOPS, fillName, reaction, addResults, wrongRank, clearWrong, seeded, keyOf, calcRows } from "../src/lib/silcheon.js";
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../src/data/silcheon/${f}.json`, import.meta.url), "utf8"));
 const SETS = { short: load("short"), infer: load("infer") };
@@ -83,6 +83,38 @@ test("오답 기록 — 푼 횟수 · 틀린 횟수 누적 · 오답률 순 · �
   const c = clearWrong(st, "short");
   assert.equal(wrongRank(c, "short", items).length, 0);
   assert.equal(wrongRank(c, "infer", SETS.infer.items).length, 1);
+});
+
+const CT = load("content");
+test("콘텐츠 — 13개 파일 모두 카드 2장 이상 · 파일 이름은 문항 자료 이름과 같음", () => {
+  const names = new Set(SETS.short.items.flatMap((x) => x.src.map((s) => s.f)));
+  assert.equal(CT.files.length, 13);
+  for (const f of CT.files) { assert.ok(names.has(f), f); assert.ok(CT.cards.filter((c) => c.f === f).length >= 2, f); }
+  for (const c of CT.cards) assert.ok(CT.files.includes(c.f), c.t);
+});
+test("콘텐츠 — 첫음절 암기: 굵게 할 글자가 낱말 안에 있고, 외우는 말(hook)의 한글과 차례대로 같음", () => {
+  for (const c of CT.cards.filter((x) => x.type === "mnemo")) {
+    for (const it of c.items) assert.ok(it.w.includes(keyOf(it)), `${c.t} · ${it.w}`);
+    assert.equal(c.items.map(keyOf).join(""), c.hook.replace(/[^가-힣]/gu, ""), c.t);
+  }
+});
+test("콘텐츠 — 카드 모양별 필수 칸", () => {
+  const need = { mnemo: ["items", "hook"], tree: ["root", "kids"], flow: ["steps"], cycle: ["steps"], ladder: ["steps", "top", "bottom"],
+    compare: ["cols", "rows"], case: ["who", "scenes", "hook", "links"], code: ["code", "parts"], calc: ["rows"] };
+  for (const c of CT.cards) {
+    assert.ok(need[c.type], `${c.t}: 모르는 모양 ${c.type}`);
+    for (const k of need[c.type]) assert.ok(c[k] && (!Array.isArray(c[k]) || c[k].length), `${c.t}: ${k}`);
+    if (c.type === "compare") for (const r of c.rows) assert.equal(r.length, c.cols.length + 1, `${c.t}: 칸 수`);
+    if (c.type === "code") assert.equal(c.parts.map((p) => p.s).join(""), c.code, c.t);
+  }
+});
+test("콘텐츠 — GAS 계산 0.475 · TAS 14/20", () => {
+  const g = CT.cards.find((c) => c.type === "calc");
+  assert.equal(calcRows(g.rows).sum, 0.475);
+  assert.equal(calcRows([{ w: 0.4, v: 0.5 }]).rows[0].p, 0.2);
+  const tas = CT.cards.find((c) => c.t.startsWith("TAS"));
+  const pts = tas.steps.filter((s) => /^\d$/.test(s.h)).map((s) => Number(s.h));
+  assert.equal(pts.reduce((a, b) => a + b, 0), 14); assert.equal(pts.length * 4, 20);
 });
 
 console.log(`\n${n - failed}/${n} 통과`);

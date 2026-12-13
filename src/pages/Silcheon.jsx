@@ -5,7 +5,8 @@
 // 묶음: 전체 200 · 5회분(단답형은 40개씩, 추론형은 난이도 1~5단계) · 랜덤 40 · 파일별. 로직은 lib/silcheon.js
 // 나중에 시록고로 옮길 예정 — 화면은 이 파일 하나, 데이터는 src/data/silcheon/
 import { useEffect, useMemo, useState } from "react";
-import { MODES, fileGroups, pick, score, reaction, loadWrong, saveWrong, addResults, wrongRank, clearWrong } from "../lib/silcheon";
+import SilcheonContent, { CONTENT_CSS } from "./SilcheonContent";
+import { MODES, fileGroups, labelOf, pick, score, reaction, loadWrong, saveWrong, addResults, wrongRank, clearWrong } from "../lib/silcheon";
 
 const CSS = `
 .sc-root { min-height: 100vh; background: var(--bg); color: var(--ink);
@@ -448,12 +449,16 @@ export default function Silcheon({ theme = "light" }) {
     const meta = document.createElement("meta");
     meta.name = "robots"; meta.content = "noindex, nofollow";
     document.head.appendChild(meta);
-    Promise.all([import("../data/silcheon/short.json"), import("../data/silcheon/infer.json")])
-      .then(([a, b]) => setData({ short: a.default, infer: b.default }));
+    Promise.all([import("../data/silcheon/short.json"), import("../data/silcheon/infer.json"), import("../data/silcheon/content.json")])
+      .then(([a, b, c]) => setData({ short: a.default, infer: b.default, content: c.default }));
     return () => meta.remove();
   }, []);
 
-  const set = data?.[kind];
+  const [cfile, setCfile] = useState("");
+  const isContent = tab === "study" && kind === "content";
+  useEffect(() => { if (tab !== "study" && kind === "content") setKind("short"); }, [tab, kind]);
+  useEffect(() => { if (data && !cfile) setCfile(data.content.files[0]); }, [data, cfile]);
+  const set = data?.[kind === "content" ? "short" : kind];
   const groups = useMemo(() => (set ? fileGroups(set.items) : []), [set]);
   useEffect(() => { if (groups.length && !groups.some((g) => g.f === file)) setFile(groups[0].f); }, [groups, file]);
   const modes = tab === "study" ? MODES.filter((m) => m.id !== "rand") : MODES;
@@ -471,7 +476,7 @@ export default function Silcheon({ theme = "light" }) {
 
   return (
     <div className={`sc-root sc-${theme === "dark" ? "dark" : "light"}`}>
-      <style>{CSS}</style>
+      <style>{CSS + CONTENT_CSS}</style>
       <div className="sc-wrap">
         <div className="sc-head">
           <h1>사회복지실천론</h1>
@@ -484,11 +489,17 @@ export default function Silcheon({ theme = "light" }) {
               <button aria-pressed={tab === "exam"} onClick={() => setTab("exam")}>✏️ 시험 보기</button>
               <button aria-pressed={tab === "wrong"} onClick={() => setTab("wrong")}>🗂 오답보기</button>
             </div>
-            <div className="sc-seg sub">
+            <div className="sc-seg sub" style={{ "--n": tab === "study" ? 3 : 2 }}>
               <button aria-pressed={kind === "short"} onClick={() => setKind("short")}>단답형 200{tab === "wrong" ? ` · ${wrongCount("short")}` : ""}</button>
               <button aria-pressed={kind === "infer"} onClick={() => setKind("infer")}>추론형 200{tab === "wrong" ? ` · ${wrongCount("infer")}` : ""}</button>
+              {tab === "study" ? <button aria-pressed={kind === "content"} onClick={() => setKind("content")}>🧩 콘텐츠</button> : null}
             </div>
-            {tab === "wrong" ? null : (
+            {isContent && data ? (
+              <select className="sc-sel" value={cfile} onChange={(e) => { setCfile(e.target.value); window.scrollTo({ top: 0 }); }}>
+                {data.content.files.map((f) => <option key={f} value={f}>{labelOf(f)} ({data.content.cards.filter((c) => c.f === f).length})</option>)}
+              </select>
+            ) : null}
+            {tab === "wrong" || isContent ? null : (
               <>
                 <div className="sc-chips">
                   {modes.map((m) => <button key={m.id} className="sc-chip" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>{m.label}</button>)}
@@ -519,6 +530,7 @@ export default function Silcheon({ theme = "light" }) {
           </div>
         )}
         {!set ? <div className="sc-card sc-note">불러오는 중…</div>
+          : isContent ? <SilcheonContent data={data.content} file={cfile} />
           : tab === "study" ? <Study list={list} kind={kind} />
           : tab === "exam" ? <Quiz key={quizKey} list={list} kind={kind} title={titleOf()} onRunning={setRunning} onSaved={setWrong} />
           : <Wrongs set={set} kind={kind} wrong={wrong} setWrong={setWrong} onRunning={setRunning} />}

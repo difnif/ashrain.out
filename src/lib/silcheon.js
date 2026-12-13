@@ -123,3 +123,16 @@ export function wrongRank(st, kind, items) {
 export function clearWrong(st, kind) {
   return Object.fromEntries(Object.entries(st).filter(([k]) => !k.startsWith(kind + ":")));
 }
+
+// ───────────── 콘텐츠 카드(공부하기 › 콘텐츠) 도우미
+/** 첫음절 암기 항목의 굵게 할 글자 — k 가 있으면 그것(낱말 안에 있어야 함), 없으면 첫 글자 */
+export function keyOf(it) {
+  return it.k || [...it.w][0];
+}
+
+/** 가중치 × 성과 표 — 곱과 합을 계산(부동소수 오차는 소수 넷째 자리에서 정리) */
+export function calcRows(rows) {
+  const r4 = (x) => Math.round(x * 10000) / 10000;
+  const out = rows.map((r) => ({ ...r, p: r4(r.w * r.v) }));
+  return { rows: out, sum: r4(out.reduce((a, r) => a + r.p, 0)) };
+}
