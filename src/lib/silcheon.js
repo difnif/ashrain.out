@@ -1,14 +1,20 @@
-// 사회복지실천론 예상문제 — 묶음 고르기(전체 · 회차 · 랜덤 40 · 파일별) · 점수 · 동물 리액션 · 오답 기록. 화면은 pages/Silcheon.jsx
-// 데이터: src/data/silcheon/{short,infer}.json — items[{ n, sec, stem?, q, a, x, src:[{f,p}], r }]
+// 예상문제 페이지(사회복지실천론 · 의료사회복지론 · 장애인복지론) — 묶음 고르기(전체 · 회차 · 랜덤 · 파일별/대제목별) · 채점 · 동물 리액션 · 오답 기록.
+// 화면은 pages/Silcheon.jsx, 과목 설정은 pages/subjects.js
+// 데이터: items[{ n, sec, stem?, q, a, x, src:[{f,p}], r, t? }]
+//   t 없음 · "short" = 서술/단답(스스로 ○ · ×) / "mc" = 객관식 하나 고르기(o 보기들, a 정답 번호 0부터) / "ms" = 모두 고르기(a 정답 번호 배열)
 
 import { ANIMALS, animalImg, josa } from "./animals.js";
 
-export const MODES = [
-  { id: "all", label: "전체 200" },
-  { id: "round", label: "5회분 · 40" },
-  { id: "rand", label: "랜덤 40" },
-  { id: "file", label: "파일별" },
-];
+/** 묶음 4가지 — 과목마다 회차 크기(roundN) · 랜덤 개수(randN) · 파일별/대제목별(unit)이 다르다 */
+export function modesFor({ total = 200, roundN = 40, randN = roundN, unit = "file" } = {}) {
+  return [
+    { id: "all", label: `전체 ${total}` },
+    { id: "round", label: `${Math.ceil(total / roundN)}회분 · ${roundN}` },
+    { id: "rand", label: `랜덤 ${randN}` },
+    { id: "file", label: unit === "chapter" ? "대제목별" : "파일별" },
+  ];
+}
+export const MODES = modesFor();
 
 // 파일 이름 앞의 주차 숫자로 정렬(부교재는 맨 뒤)
 function weekOf(f) {
@@ -22,16 +28,18 @@ export function labelOf(f) {
   return f.replace(/^(\d+)_(\d+)_(\d+)주/u, "$1·$2·$3주").replace(/_(rev|대면용).*$|\s*\(이론.*$/u, "").replace(/_/g, " ").trim();
 }
 
-export function fileGroups(items) {
+/** 자료(파일 · 대제목)별 묶음 — order(대제목 순서)를 주면 그 순서, 없으면 주차 순 */
+export function fileGroups(items, order) {
   const map = new Map();
   for (const it of items) for (const s of it.src || []) {
     if (!map.has(s.f)) map.set(s.f, []);
     const arr = map.get(s.f);
     if (!arr.includes(it.n)) arr.push(it.n);
   }
+  const rank = (f) => (order ? (order.indexOf(f) + 1 || 999) : weekOf(f));
   return [...map.entries()]
     .map(([f, ns]) => ({ f, ns, label: labelOf(f) }))
-    .sort((a, b) => weekOf(a.f) - weekOf(b.f) || a.f.localeCompare(b.f, "ko"));
+    .sort((a, b) => rank(a.f) - rank(b.f) || a.f.localeCompare(b.f, "ko"));
 }
 
 // 씨앗이 같으면 같은 순서 — 새로고침해도 랜덤 40이 바뀌지 않게
@@ -53,10 +61,10 @@ export function shuffle(arr, seed) {
   return a;
 }
 
-/** pick(items, { mode, round, file, seed }) → 문항 배열 */
-export function pick(items, { mode = "all", round = 1, file = "", seed = 1 } = {}) {
+/** pick(items, { mode, round, file, seed, n }) → 문항 배열 (n = 랜덤 개수) */
+export function pick(items, { mode = "all", round = 1, file = "", seed = 1, n = 40 } = {}) {
   if (mode === "round") return items.filter((it) => it.r === round);
-  if (mode === "rand") return shuffle(items, seed).slice(0, 40);
+  if (mode === "rand") return shuffle(items, seed).slice(0, n);
   if (mode === "file") return items.filter((it) => (it.src || []).some((s) => s.f === file));
   return items;
 }
@@ -90,13 +98,39 @@ export function reaction(ok, rand = Math.random) {
   return { ok, id: a.id, name: a.name, img: animalImg(a, "f"), text: fillName(lines[Math.floor(rand() * lines.length)], a.name) };
 }
 
-// ───────────── 오답 기록 — 이 기기 localStorage 에만. { "short:12": { t: 푼 횟수, w: 틀린 횟수, at } }
-const WKEY = "silcheon.wrong.v1";
-export function loadWrong() {
-  try { return JSON.parse(localStorage.getItem(WKEY) || "{}") || {}; } catch { return {}; }
+// ───────────── 객관식 — 보기 번호는 0부터(화면에는 ① ② …). 모두 고르기는 정답 번호를 빠짐없이 · 더하지 않고 골라야 정답
+export const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧"];
+export const isChoice = (it) => it?.t === "mc" || it?.t === "ms";
+export function answerSet(it) {
+  return it.t === "ms" ? [...it.a].sort((p, q) => p - q) : [it.a];
 }
-export function saveWrong(st) {
-  try { localStorage.setItem(WKEY, JSON.stringify(st)); } catch { /* 저장 못 해도 진행 */ }
+/** 고른 것(mc: 번호 · ms: 번호 배열)이 정답인가 — 안 고르면 틀림 */
+export function checkChoice(it, chosen) {
+  if (it.t === "mc") return chosen === it.a;
+  const want = answerSet(it), got = [...new Set(Array.isArray(chosen) ? chosen : [])].sort((p, q) => p - q);
+  return want.length === got.length && want.every((v, i) => v === got[i]);
+}
+/** 정답 표시 — 「③ 보기 글」 · 「①, ③, ④」 · 단답은 글 그대로 */
+export function answerText(it) {
+  if (it.t === "mc") return `${CIRCLED[it.a]} ${it.o[it.a]}`;
+  if (it.t === "ms") return answerSet(it).map((i) => CIRCLED[i]).join(", ");
+  return it.a;
+}
+/** 고른 것 표시 — 안 골랐으면 (고르지 않음) */
+export function chosenText(it, chosen) {
+  const arr = it.t === "ms" ? [...new Set(chosen || [])].sort((p, q) => p - q) : chosen == null ? [] : [chosen];
+  return arr.length ? arr.map((i) => CIRCLED[i]).join(", ") : "(고르지 않음)";
+}
+
+// ───────────── 오답 기록 — 이 기기 localStorage 에만. { "short:12": { t: 푼 횟수, w: 틀린 횟수, at } }
+// 과목마다 따로(실천론 silcheon.wrong.v1 · 의료사회복지론 medicbok.wrong.v1 · 장애인복지론 disablebok.wrong.v1)
+const WKEY = "silcheon.wrong.v1";
+export const wrongKey = (store = "silcheon") => `${store}.wrong.v1`;
+export function loadWrong(key = WKEY) {
+  try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; }
+}
+export function saveWrong(st, key = WKEY) {
+  try { localStorage.setItem(key, JSON.stringify(st)); } catch { /* 저장 못 해도 진행 */ }
 }
 
 /** 채점한 문항(맞음 · 틀림 모두)을 기록에 더한다 — 오답률 = 틀린 횟수 ÷ 푼 횟수 */

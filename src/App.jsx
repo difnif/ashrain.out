@@ -64,7 +64,8 @@ const AvPlayer = lazy(() => import("./pages/AvPlayer"));   // 공부하기 › �
 const SeiroccoApp = lazy(() => import("./apps/seirocco/SeiroccoApp"));
 const JongseongApp = lazy(() => import("./apps/jongseong/JongseongApp"));
 const AnswerKey = lazy(() => import("./pages/AnswerKey"));
-const Silcheon = lazy(() => import("./pages/Silcheon")); // 사회복지실천론 예상문제 /seirocco/silcheonlon — 로그인 없이 · 링크를 아는 사람만
+const Silcheon = lazy(() => import("./pages/Silcheon")); // 예상문제 /seirocco/silcheonlon · medicbok · disablebok — 로그인 없이 · 링크를 아는 사람만
+const SC_SLUGS = ["silcheonlon", "medicbok", "disablebok"]; // 사회복지실천론 · 의료사회복지론 · 장애인복지론 (pages/subjects.js)
 const SetsRouter = lazy(() => import("./pages/sets/SetsRouter"));   // 공부하기 › 컨셉 문제 (#/sets/*)
 const MockRouter = lazy(() => import("./pages/mock/MockRouter"));
 const GuestEssay = lazy(() => import("./pages/mock/GuestEssay"));       // 로그인 없이 서술형 대비(#/guest, 12월 16일까지 — lib/guest.js)
@@ -531,9 +532,9 @@ function PathRouter() {
 
   if (seg === "walking" || seg === "running") return <StudentApp />;
 
-  // 사회복지실천론 예상문제 — 시록고 주소 밑이지만 로그인 없이 여는 단독 페이지(시록고 화면 · 메뉴에는 없음, 지인에게 링크만 공유)
-  if (seg === "seirocco" && location.pathname.split("/")[2] === "silcheonlon")
-    return <Suspense fallback={<PageFall />}><Silcheon theme={theme} /></Suspense>;
+  // 예상문제(사회복지실천론 · 의료사회복지론 · 장애인복지론) — 시록고 주소 밑이지만 로그인 없이 여는 단독 페이지(시록고 화면 · 메뉴에는 없음, 지인에게 링크만 공유)
+  if (seg === "seirocco" && SC_SLUGS.includes(location.pathname.split("/")[2]))
+    return <Suspense fallback={<PageFall />}><Silcheon theme={theme} subject={location.pathname.split("/")[2]} /></Suspense>;
 
   if (seg === "seirocco" || seg === "jongseong") {
     if (session === undefined) return null;

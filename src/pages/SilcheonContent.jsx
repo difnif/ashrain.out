@@ -1,5 +1,5 @@
-// 사회복지실천론 › 공부하기 › 콘텐츠 — 강의안 · 부교재 파일별 구조도 · 첫음절 암기 · 그림 사례 카드
-// 데이터: src/data/silcheon/content.json — cards[{ f 파일, type, t 제목, ... }]
+// 예상문제 페이지 › 공부하기 › 콘텐츠 — 파일별(실천론: 강의안 · 부교재) 또는 대제목별(의료사회복지론 · 장애인복지론: 요약본) 구조도 · 첫음절 암기 · 그림 사례 카드
+// 데이터: src/data/<과목>/content.json — files(파일 이름 또는 대제목) · keys(주소용) · short?(대제목 줄임말) · cards[{ f, type, t 제목, ... }] · gloss · toc
 //   model(모델 카드) · mnemo(첫음절 암기) · tree(갈래 구조) · flow(흐름) · cycle(순환) · ladder(층) · compare(표) · case(그림 사례) · code(부호 읽기) · calc(계산)
 // 첫음절 · 계산 값은 lib/silcheon.js(keyOf · calcRows)가 만들고 tests/silcheon.test.mjs 가 검산한다.
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -247,7 +247,7 @@ function Bubble({ ctx }) {
       <div className="row"><span className="lb">💡 예 · 시험 포인트</span><span>{g.ex}</span></div>
       {g.cf ? <div className="row"><span className="lb">📌 헷갈리기 쉬운 것</span><span>{g.cf}</span></div> : null}
       <div className="btns">
-        <button type="button" className="go ghost" onClick={() => ctx.openFile(card.f)}>📂 {labelOf(card.f).replace(/\s.*$/u, "")} 파일 열기</button>
+        <button type="button" className="go ghost" onClick={() => ctx.openFile(card.f)}>📂 {ctx.fileBtn(card.f)}</button>
         <button type="button" className="go" onClick={() => ctx.go(card)}>카드로 이동 →</button>
       </div>
     </div>
@@ -412,7 +412,7 @@ function Model({ c, ctx }) {
       <div className="ct-one">“{c.one}”</div>
       <div className="ct-keys">{c.keys.map((k, i) => <span key={i}><Tap ctx={ctx} at={`k${i}`} text={k} /></span>)}</div>
       {bubAt(ctx, "k")}
-      {c.see ? <div className="ct-mrow"><span className="ic">🔍</span><span className="lb">민호 씨라면 — 문제는</span><span className="tx">{c.see}</span></div> : null}
+      {c.see ? <div className="ct-mrow"><span className="ic">🔍</span><span className="lb">{c.seeL || "민호 씨라면 — 문제는"}</span><span className="tx">{c.see}</span></div> : null}
       {c.do ? <div className="ct-mrow"><span className="ic">🛠️</span><span className="lb">이렇게 돕는다</span><span className="tx">{c.do}</span></div> : null}
       {c.watch ? <div className="ct-mrow"><span className="ic">📌</span><span className="lb">짚을 점</span><span className="tx">{c.watch}</span></div> : null}
       <div className="ct-who2">👤 {c.who}</div>
@@ -447,10 +447,10 @@ export function ContentCard({ c, ctx }) {
         ) : (
           <div className="ct-trow">
             <div className="ct-t">{c.t}</div>
-            {c.img || artFor(c.t) ? null : <span className="ct-sticker" aria-hidden="true">{c.e}</span>}
+            {c.img || artFor(c.t, ctx?.art) ? null : <span className="ct-sticker" aria-hidden="true">{c.e}</span>}
           </div>
         )}
-        {c.img ? <img className="ct-headimg" src={`/silcheon/img/${c.id}.webp`} alt="" loading="lazy" /> : <Art title={c.t} />}
+        {c.img ? <img className="ct-headimg" src={`/silcheon/img/${c.id}.webp`} alt="" loading="lazy" /> : <Art title={c.t} map={ctx?.art} />}
       </div>
       <div className="ct-bodyin" ref={body}>
         {Body ? <Body c={c} ctx={cctx} /> : null}
@@ -462,11 +462,11 @@ export function ContentCard({ c, ctx }) {
 
 const HUES = ["#F97316", "#3B82F6", "#E11D48", "#22C55E", "#A855F7", "#06B6D4", "#EAB308", "#EC4899", "#14B8A6", "#6366F1", "#F59E0B", "#84CC16", "#0EA5E9"];
 
-// 파일 머리(주차 · 해우소 펫)
-function FileHero({ data, file, count }) {
+// 파일 머리(주차 · 해우소 펫) — 대제목이면 번호(01 · 02 …)와 대제목
+function FileHero({ data, file, count, unit }) {
   const fi = Math.max(0, data.files.indexOf(file));
   const label = labelOf(file);
-  const m = /^([\d·]+주)\s*(.*)$/u.exec(label);
+  const m = unit === "chapter" ? [null, String(fi + 1).padStart(2, "0"), file] : /^([\d·]+주)\s*(.*)$/u.exec(label);
   const pet = PETS[(fi * 37 + 11) % PETS.length];
   const kinds = [...new Set(data.cards.filter((c) => c.f === file).map((c) => c.type))];
   return (
@@ -474,7 +474,7 @@ function FileHero({ data, file, count }) {
       <div className="txt">
         <div className="wk">{m ? m[1] : "📗"}</div>
         <div className="tt">{m ? m[2] : label}</div>
-        <div className="sub">카드 {count}장 · {kinds.map((k) => KIND[k]).join(" · ")}</div>
+        <div className="sub">{unit === "chapter" && data.pages?.[fi] ? `요약본 ${data.pages[fi]} · ` : ""}카드 {count}장 · {kinds.map((k) => KIND[k]).join(" · ")}</div>
       </div>
       <img src={animalImg(pet, "f")} alt={pet.name} />
     </div>
@@ -482,15 +482,15 @@ function FileHero({ data, file, count }) {
 }
 
 // 한 번에 보기 목차 — 파일마다 강의안 소제목 · 주요 소재. 카드가 있는 것은 눌러서 이동, 없는 것은 원본 쪽만
-function Toc({ data, onPick }) {
+function Toc({ data, onPick, unit }) {
   return (
     <div className="ct-toc">
-      <div className="ct-toc-h">📚 전체 목차 <small>색칠된 칸 = 카드로 이동 · 회색 칸 = 원본 파일의 그 쪽에서 보기</small></div>
+      <div className="ct-toc-h">📚 전체 목차 <small>{unit === "chapter" ? "색칠된 칸 = 카드로 이동 · 회색 칸 = 요약본의 그 쪽에서 보기" : "색칠된 칸 = 카드로 이동 · 회색 칸 = 원본 파일의 그 쪽에서 보기"}</small></div>
       {data.files.map((f, fi) => {
         const rows = data.toc?.[data.keys[fi]] || [];
         return (
           <div className="ct-toc-f" key={f} style={{ "--hc": HUES[fi % HUES.length] }}>
-            <button type="button" className="ct-toc-t" onClick={() => onPick({ file: f })}>{labelOf(f)}</button>
+            <button type="button" className="ct-toc-t" onClick={() => onPick({ file: f })}>{unit === "chapter" ? `${fi + 1}. ${f}` : labelOf(f)}</button>
             <div className="ct-toc-chips">
               {rows.map((r, i) => r.id ? (
                 <button type="button" key={i} className="on" onClick={() => onPick({ id: r.id, file: f })}>{r.t}</button>
@@ -522,11 +522,13 @@ export function ToTop() {
   );
 }
 
-export default function SilcheonContent({ data, file, nav, view = "all" }) {
+export default function SilcheonContent({ data, file, nav, view = "all", unit = "file", art = null }) {
   const scrollTo = (id) => document.getElementById(`ct-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   // 카드 이동 · 파일 열기는 부모가 주소에 기록(뒤로가기 = 직전 자리)한 뒤 그 카드로 스크롤
+  const shortOf = (f) => data.short?.[data.files.indexOf(f)] || f;
   const ctx = {
-    cards: data.cards, gloss: data.gloss,
+    cards: data.cards, gloss: data.gloss, art,
+    fileBtn: (f) => (unit === "chapter" ? `${shortOf(f)} 대제목 보기` : `${labelOf(f).replace(/\s.*$/u, "")} 파일 열기`),
     go: (m) => { nav.go(m); setTimeout(() => scrollTo(m.id), view === "all" || m.f === file ? 0 : 150); },
     openFile: (f) => nav.open(f),
   };
@@ -537,12 +539,12 @@ export default function SilcheonContent({ data, file, nav, view = "all" }) {
     };
     return (
       <>
-        <Toc data={data} onPick={pick} />
+        <Toc data={data} onPick={pick} unit={unit} />
         {data.files.map((f) => {
           const cards = data.cards.filter((c) => c.f === f);
           return (
             <section key={f} className="ct-sec">
-              <FileHero data={data} file={f} count={cards.length} />
+              <FileHero data={data} file={f} count={cards.length} unit={unit} />
               {cards.map((c) => <ContentCard key={c.id} c={c} ctx={ctx} />)}
             </section>
           );
@@ -553,7 +555,7 @@ export default function SilcheonContent({ data, file, nav, view = "all" }) {
   const cards = data.cards.filter((c) => c.f === file);
   return (
     <>
-      <FileHero data={data} file={file} count={cards.length} />
+      <FileHero data={data} file={file} count={cards.length} unit={unit} />
       <div className="ct-jump">{cards.map((c) => <a key={c.id} href={`#ct-${c.id}`} onClick={(e) => { e.preventDefault(); scrollTo(c.id); }}>{c.e.slice(0, 2)} {c.t.replace(/ — .*$/u, "").slice(0, 14)}</a>)}</div>
       {cards.map((c) => <ContentCard key={c.id} c={c} ctx={ctx} />)}
     </>

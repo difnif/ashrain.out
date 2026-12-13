@@ -15,7 +15,7 @@ export const ART_CSS = `
 `;
 
 // 사람 하나(머리 + 몸) — x, y 는 발 기준
-const P = ({ x, y, s = 1, c = "s", f = "f" }) => (
+export const P = ({ x, y, s = 1, c = "s", f = "f" }) => (
   <g transform={`translate(${x},${y}) scale(${s})`}>
     <circle className={`${c} ${f}`} cx="0" cy="-34" r="8" />
     <path className={`${c} ${f}`} d="M-11 0 V-14 Q-11 -24 0 -24 Q11 -24 11 -14 V0 Z" />
@@ -192,12 +192,13 @@ ART["반억압 실천 — 억압의 세 층(PCS)"] = ART["반억압적 실천모
 delete ART.반억압적실천모델;
 delete ART.탈식민주의관점;
 
-export function artFor(title) {
-  return ART[title] || null;
+// map 을 주면 그 과목의 그림만(의료사회복지론 · 장애인복지론은 MedicArt · DisableArt) — 다른 과목 그림이 섞이지 않게
+export function artFor(title, map) {
+  return (map || ART)[title] || null;
 }
 
-export default function Art({ title }) {
-  const a = artFor(title);
+export default function Art({ title, map }) {
+  const a = artFor(title, map);
   if (!a) return null;
   return <svg className="ar" viewBox="0 0 200 120" role="img" aria-label={`${title} 그림`}>{a}</svg>;
 }
