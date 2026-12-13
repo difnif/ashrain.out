@@ -124,7 +124,7 @@ test("콘텐츠 — 구조도 속 모델 이름은 모두 모델 카드로 이�
   assert.equal(modelFor("생태체계적 접근", CT.cards).t, "생태체계 관점");
   assert.equal(modelFor("표적체계", CT.cards), null);
 });
-test("콘텐츠 — 말풍선 사전: 이어지는 카드가 있고 · 설명은 짧게(60자 이내) · 카드 속에서 실제로 누를 낱말이 있다", () => {
+test("콘텐츠 — 말풍선 사전: 이어지는 카드가 있고 · 설명은 뜻 · 예 · 헷갈림 150~250자 · 카드 속에서 실제로 누를 낱말이 있다", () => {
   const texts = [];
   for (const c of CT.cards) {
     if (c.type === "tree") for (const b of c.kids) for (const k of b.kids || []) texts.push([c.id, k.h]);
@@ -137,7 +137,8 @@ test("콘텐츠 — 말풍선 사전: 이어지는 카드가 있고 · 설명은
   let taps = 0;
   for (const g of CT.gloss) {
     assert.ok(ids.has(g.id), g.k[0]);
-    assert.ok([...g.t].length <= 60, `${g.k[0]}: ${[...g.t].length}자`);
+    const len = [...g.m].length + [...g.ex].length + [...(g.cf || "")].length;
+    assert.ok(len >= 150 && len <= 250, `${g.k[0]}: ${len}자`);
     const hits = texts.filter(([id, x]) => id !== g.id && glossFor(x, [g]));
     assert.ok(hits.length, `${g.k[0]}: 누를 곳이 없음`);
     taps += hits.length;
