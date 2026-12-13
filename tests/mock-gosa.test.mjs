@@ -19,11 +19,11 @@ function test(name, fn) {
 }
 
 const page = { img: "problems-1-aaaa.webp", w: 1700, h: 2400 };
-const mkExam = (id) => ({
+const mkExam = (id, N = 20) => ({
   v: 1, id, school: "munjeong", ed: "서술형", grade: "중2", year: 2026, term: "2학기 기말고사 대비", no: 2, title: "서술형 연습 — 고사성어 20", sub: "",
   n: { mc: 0, sa: 20 }, pts: { mc: 0, sa: 122 },
   docs: [{ id: "problems", label: "문제지", pdf: "problems-x.pdf", bytes: 1000, pages: [page] }],
-  items: Array.from({ length: 20 }, (_, k) => ({
+  items: Array.from({ length: N }, (_, k) => ({
     i: k + 1, kind: "sa", no: k + 1, label: `서답형 ${k + 1}`, pts: 6, title: "고사성어", answer: "1", box: { p: 0, x: 0.07, y: 0.2, w: 0.42, h: 0.3 },
     steps: { plan: "방침", lines: [{ t: 3, k: "define", e: "y = 2x" }, { t: 1, k: "calc", e: "2 × 3 = 6" }, { t: 3, k: "answer", e: "6" }] },
   })),
@@ -39,10 +39,11 @@ try {
 import { renderToStaticMarkup } from "react-dom/server";
 import { mockScenes, sceneNo } from ${P("src/pages/mock/mockScenes.jsx")};
 import { GOSA20 } from ${P("src/pages/mock/extras/gosa20-data.js")};
-import { GOSA20_EXAM } from ${P("src/pages/mock/extras/gosa20.jsx")};
+import { DEEP12 } from ${P("src/pages/mock/extras/deep12-data.js")};
+import { GOSA20_EXAM, DEEP12_EXAM } from ${P("src/pages/mock/extras/gosa20.jsx")};
 import { hasExtras } from ${P("src/pages/mock/extras/index.js")};
 import { PALETTE } from ${P("src/features/display/draw.jsx")};
-export { mockScenes, sceneNo, GOSA20, GOSA20_EXAM, hasExtras };
+export { mockScenes, sceneNo, GOSA20, GOSA20_EXAM, DEEP12, DEEP12_EXAM, hasExtras };
 export const single = (sc, t, th) => renderToStaticMarkup(<svg viewBox="0 0 1600 900">{sc.render("m", t, PALETTE[th])}</svg>);
 export const pane = (sc, t, th, uid = "dL") => renderToStaticMarkup(<svg viewBox="0 0 800 900">{sc.pane(t, PALETTE[th], uid)}</svg>);
 `);
@@ -55,15 +56,17 @@ export const pane = (sc, t, th, uid = "dL") => renderToStaticMarkup(<svg viewBox
   });
   const m = await import(pathToFileURL(out).href);
   const BAD = /NaN|undefined|\[object Object\]/;
-  const G = m.GOSA20;
+  const SETS = [["고사성어 20", m.GOSA20, 20], ["경전 · 사기 12", m.DEEP12, 12]];
 
   console.log("데이터");
-  test("20문항 · 번호 1 ~ 20 · 한자 네 글자마다 한자 · 훈 · 음 · 뜻 · 쓰임 · 출전", () => {
+  for (const [SN, G, N] of SETS) {
+  test(`${SN}: ${N}문항 · 번호 1 ~ ${N} · 한자마다 한자 · 훈 · 음 · 뜻 · 쓰임 · 출전`, () => {
     assert.equal(m.GOSA20_EXAM, "munjeong-2026-2f-w02");
-    assert.deepEqual(G.map((g) => g.no), Array.from({ length: 20 }, (_, i) => i + 1));
+    assert.equal(m.DEEP12_EXAM, "munjeong-2026-2f-w03");
+    assert.deepEqual(G.map((g) => g.no), Array.from({ length: N }, (_, i) => i + 1));
     for (const g of G) {
-      assert.equal(g.hz.length, 4, g.name);
-      assert.equal(g.name.length, 4, g.name);
+      assert.ok([4, 7].includes(g.hz.length), g.name);
+      assert.equal(g.name.length, g.hz.length, g.name);
       g.hz.forEach(([h, hoon, eum], i) => {
         assert.ok(/^[㐀-鿿豈-﫿]$/.test(h), `${g.name} 한자 ${h}`);
         assert.ok(hoon && eum === g.name[i], `${g.name} ${i + 1}째 음 ${eum}`);
@@ -71,7 +74,7 @@ export const pane = (sc, t, th, uid = "dL") => renderToStaticMarkup(<svg viewBox
       assert.ok(g.lit && g.mean.length >= 1 && g.use.includes(g.name) && g.src, g.name);
     }
   });
-  test("이야기 · 수학으로 바꾸면 · 풀이 줄 — 차례대로 나타나고 장면이 끝나기 전에", () => {
+  test(`${SN}: 이야기 · 수학으로 바꾸면 · 풀이 줄 — 차례대로 나타나고 장면이 끝나기 전에`, () => {
     for (const g of G) {
       for (const [nm, L, dur] of [["이야기", [...g.story.lines, ...g.story.map], g.story.dur], ["풀이", g.solve.lines, g.solve.dur]]) {
         assert.ok(L.length >= 3, `${g.name} ${nm} 줄 수`);
@@ -82,7 +85,7 @@ export const pane = (sc, t, th, uid = "dL") => renderToStaticMarkup(<svg viewBox
       assert.ok(g.solve.lines.some((x) => /^\(1\)/.test(x.s)) && g.solve.lines.some((x) => /^\(2\)/.test(x.s)), `${g.name} (1) · (2) 결론 줄`);
     }
   });
-  test("그림 요소 — 그림 칸(660 × 680) 안 · 장면이 끝나기 전에 나타남 · 아는 종류", () => {
+  test(`${SN}: 그림 요소 — 그림 칸(660 × 680) 안 · 장면이 끝나기 전에 나타남 · 아는 종류`, () => {
     const KINDS = new Set(["L", "P", "R", "C", "D", "T", "A", "G", "X"]);
     for (const g of G) {
       for (const [nm, S] of [["이야기", g.story], ["풀이", g.solve]]) {
@@ -97,6 +100,7 @@ export const pane = (sc, t, th, uid = "dL") => renderToStaticMarkup(<svg viewBox
       }
     }
   });
+  }
 
   console.log("장면");
   const ex = mkExam("munjeong-2026-2f-w02");
@@ -128,6 +132,21 @@ export const pane = (sc, t, th, uid = "dL") => renderToStaticMarkup(<svg viewBox
     }
   });
 
+  test("경전 · 사기 12(w03) — 12문항 × (한자 풀이 · 이야기 · 그림으로 풀기 · 판서) · 일곱 글자 한자도 그린다", () => {
+    const ex3 = mkExam("munjeong-2026-2f-w03", 12);
+    const L = m.mockScenes(ex3, 1, 0, 1);
+    assert.equal(L.length, 48);
+    assert.deepEqual(L.slice(32, 36).map((s) => s.extra || "board"), ["han", "story", "solve", "board"]);
+    assert.ok(m.hasExtras(ex3.id));
+    const han9 = m.single(L[32], L[32].dur - 10, "dark");
+    for (const h of "三人行必有我師") assert.ok(han9.includes(`>${h}<`), `한자 ${h}`);
+    assert.ok(!BAD.test(han9));
+    for (const s of L.filter((x) => x.extra)) for (const k of [0.3, 0.999]) {
+      const a = m.single(s, Math.round(s.dur * k), "light");
+      assert.ok(!BAD.test(a), `${s.title.e} ${k}`);
+    }
+  });
+
   console.log("그리기");
   test("덧장면 60개 × 여러 순간 × 두 테마 × 단일 · 반쪽 — NaN · undefined 없음", () => {
     const L = m.mockScenes(ex, 1, 0, 1).filter((s) => s.extra);
@@ -144,7 +163,7 @@ export const pane = (sc, t, th, uid = "dL") => renderToStaticMarkup(<svg viewBox
   });
   test("다 그려진 순간 — 한자 · 훈음 · 이야기 줄 · 풀이 줄 · 그림이 판에 있다", () => {
     const L = m.mockScenes(ex, 1, 0, 1);
-    const g = G[0];
+    const g = m.GOSA20[0];
     const han = m.single(L[0], L[0].dur - 10, "dark");
     for (const [h, hoon, eum] of g.hz) assert.ok(han.includes(`>${h}<`) && han.includes(hoon) && han.includes(eum), `한자 ${h}`);
     assert.ok(han.includes("아침에 셋") && han.includes("쓰임"), "글자 그대로 · 쓰임");
