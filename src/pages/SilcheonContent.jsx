@@ -143,6 +143,19 @@ ${ROW_CSS}
 .ct-hero .sub { font-size: 12.5px; color: var(--mut); margin: 3px 0 14px; }
 .ct-hero img { width: 92px; height: 112px; object-fit: contain; flex: 0 0 auto; margin-left: auto; filter: drop-shadow(0 4px 6px rgba(0,0,0,.2)); }
 .ct-hero .txt { min-width: 0; flex: 1; }
+.ct-hero { scroll-margin-top: 190px; }
+.ct-sec + .ct-sec { margin-top: 26px; }
+/* 한 번에 보기 목차 */
+.ct-toc { margin-top: 12px; background: var(--card); border: 1px solid var(--bd); border-radius: 18px; padding: 12px 13px 4px; }
+.ct-toc-h { font-weight: 900; font-size: 16px; } .ct-toc-h small { display: block; font-weight: 400; font-size: 12px; color: var(--mut); margin-top: 2px; }
+.ct-toc-f { padding: 10px 0; border-top: 1px dashed var(--bd); margin-top: 8px; }
+.ct-toc-t { border: 0; background: transparent; font: inherit; font-weight: 900; font-size: 14.5px; color: var(--hc); padding: 0; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.ct-toc-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.ct-toc-chips .on { border: 1.5px solid color-mix(in srgb, var(--hc) 55%, transparent); background: color-mix(in srgb, var(--hc) 14%, var(--card)); color: var(--ink);
+  font: inherit; font-size: 12.5px; font-weight: 700; padding: 4px 9px; border-radius: 99px; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.ct-toc-chips .on:hover { background: color-mix(in srgb, var(--hc) 26%, var(--card)); }
+.ct-toc-chips .off { border: 1px dashed var(--bd); color: var(--mut); font-size: 12.5px; padding: 4px 9px; border-radius: 99px; overflow-wrap: anywhere; }
+.ct-toc-chips .off small { margin-left: 4px; font-size: 10.5px; opacity: .8; }
 .ct-jump { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .ct-jump a { font-size: 12.5px; font-weight: 700; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--bd); border-radius: 99px; padding: 4px 10px; }
 /* 모델 카드 */
@@ -439,30 +452,81 @@ export function ContentCard({ c, ctx }) {
 
 const HUES = ["#F97316", "#3B82F6", "#E11D48", "#22C55E", "#A855F7", "#06B6D4", "#EAB308", "#EC4899", "#14B8A6", "#6366F1", "#F59E0B", "#84CC16", "#0EA5E9"];
 
-export default function SilcheonContent({ data, file, setFile }) {
-  const cards = data.cards.filter((c) => c.f === file);
-  const scrollTo = (id) => document.getElementById(`ct-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  // 말풍선의 「모델 카드 자세히」 — 다른 파일의 카드면 파일을 바꾼 뒤 그 카드로
-  const ctx = {
-    cards: data.cards, gloss: data.gloss,
-    go: (m) => { if (m.f !== file && setFile) { setFile(m.f); setTimeout(() => scrollTo(m.id), 150); } else scrollTo(m.id); },
-    openFile: (f) => { if (f !== file && setFile) setFile(f); window.scrollTo({ top: 0, behavior: "smooth" }); },
-  };
+// 파일 머리(주차 · 해우소 펫)
+function FileHero({ data, file, count }) {
   const fi = Math.max(0, data.files.indexOf(file));
   const label = labelOf(file);
   const m = /^([\d·]+주)\s*(.*)$/u.exec(label);
   const pet = PETS[(fi * 37 + 11) % PETS.length];
-  const kinds = [...new Set(cards.map((c) => c.type))];
+  const kinds = [...new Set(data.cards.filter((c) => c.f === file).map((c) => c.type))];
+  return (
+    <div className="ct-hero" id={`ctf-${data.keys[fi]}`} style={{ "--hc": HUES[fi % HUES.length] }}>
+      <div className="txt">
+        <div className="wk">{m ? m[1] : "📗"}</div>
+        <div className="tt">{m ? m[2] : label}</div>
+        <div className="sub">카드 {count}장 · {kinds.map((k) => KIND[k]).join(" · ")}</div>
+      </div>
+      <img src={animalImg(pet, "f")} alt={pet.name} />
+    </div>
+  );
+}
+
+// 한 번에 보기 목차 — 파일마다 강의안 소제목 · 주요 소재. 카드가 있는 것은 눌러서 이동, 없는 것은 원본 쪽만
+function Toc({ data, onPick }) {
+  return (
+    <div className="ct-toc">
+      <div className="ct-toc-h">📚 전체 목차 <small>색칠된 칸 = 카드로 이동 · 회색 칸 = 원본 파일의 그 쪽에서 보기</small></div>
+      {data.files.map((f, fi) => {
+        const rows = data.toc?.[data.keys[fi]] || [];
+        return (
+          <div className="ct-toc-f" key={f} style={{ "--hc": HUES[fi % HUES.length] }}>
+            <button type="button" className="ct-toc-t" onClick={() => onPick({ file: f })}>{labelOf(f)}</button>
+            <div className="ct-toc-chips">
+              {rows.map((r, i) => r.id ? (
+                <button type="button" key={i} className="on" onClick={() => onPick({ id: r.id, file: f })}>{r.t}</button>
+              ) : (
+                <span key={i} className="off" title="아직 카드가 없어요 — 원본 파일에서 보세요">{r.t}<small>{r.p}</small></span>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function SilcheonContent({ data, file, nav, view = "all" }) {
+  const scrollTo = (id) => document.getElementById(`ct-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // 카드 이동 · 파일 열기는 부모가 주소에 기록(뒤로가기 = 직전 자리)한 뒤 그 카드로 스크롤
+  const ctx = {
+    cards: data.cards, gloss: data.gloss,
+    go: (m) => { nav.go(m); setTimeout(() => scrollTo(m.id), view === "all" || m.f === file ? 0 : 150); },
+    openFile: (f) => nav.open(f),
+  };
+  if (view === "all") {
+    const pick = ({ id, file: f }) => {
+      if (id) { nav.go({ id, f }); setTimeout(() => scrollTo(id), 0); }
+      else { nav.mark(); document.getElementById(`ctf-${data.keys[data.files.indexOf(f)]}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    };
+    return (
+      <>
+        <Toc data={data} onPick={pick} />
+        {data.files.map((f) => {
+          const cards = data.cards.filter((c) => c.f === f);
+          return (
+            <section key={f} className="ct-sec">
+              <FileHero data={data} file={f} count={cards.length} />
+              {cards.map((c) => <ContentCard key={c.id} c={c} ctx={ctx} />)}
+            </section>
+          );
+        })}
+      </>
+    );
+  }
+  const cards = data.cards.filter((c) => c.f === file);
   return (
     <>
-      <div className="ct-hero" style={{ "--hc": HUES[fi % HUES.length] }}>
-        <div className="txt">
-          <div className="wk">{m ? m[1] : "📗"}</div>
-          <div className="tt">{m ? m[2] : label}</div>
-          <div className="sub">카드 {cards.length}장 · {kinds.map((k) => KIND[k]).join(" · ")}</div>
-        </div>
-        <img src={animalImg(pet, "f")} alt={pet.name} />
-      </div>
+      <FileHero data={data} file={file} count={cards.length} />
       <div className="ct-jump">{cards.map((c) => <a key={c.id} href={`#ct-${c.id}`} onClick={(e) => { e.preventDefault(); scrollTo(c.id); }}>{c.e.slice(0, 2)} {c.t.replace(/ — .*$/u, "").slice(0, 14)}</a>)}</div>
       {cards.map((c) => <ContentCard key={c.id} c={c} ctx={ctx} />)}
     </>
