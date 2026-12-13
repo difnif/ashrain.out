@@ -8,6 +8,15 @@ import { useEffect, useMemo, useState } from "react";
 import SilcheonContent, { CONTENT_CSS } from "./SilcheonContent";
 import { MODES, fileGroups, labelOf, pick, score, reaction, loadWrong, saveWrong, addResults, wrongRank, clearWrong } from "../lib/silcheon";
 
+// 배포 버전 코드 — 커밋 7자리 · 빌드 시각(한국 시간). vite.config.js 의 define 이 넣어 준다
+const BUILD = (() => {
+  const sha = typeof __BUILD_SHA__ === "string" ? __BUILD_SHA__ : "dev";
+  const at = typeof __BUILD_AT__ === "string" ? new Date(__BUILD_AT__) : null;
+  const kst = at ? new Date(at.getTime() + 9 * 3600e3) : null;
+  const p = (n) => String(n).padStart(2, "0");
+  return kst ? `v${sha} · ${p(kst.getUTCMonth() + 1)}/${p(kst.getUTCDate())} ${p(kst.getUTCHours())}:${p(kst.getUTCMinutes())}` : `v${sha}`;
+})();
+
 const CSS = `
 .sc-root { min-height: 100vh; background: var(--bg); color: var(--ink);
   font-family: 'Pretendard Variable', Pretendard, 'Malgun Gothic', system-ui, sans-serif;
@@ -19,7 +28,10 @@ const CSS = `
   --pri:#8AB0F0; --pri-soft:#22304A; --warm:#F0B46A; --warm-soft:#3A2D1C; --ok:#5CC28F; --ng:#EE7A66; --stem:#23262E; color-scheme: dark; }
 .sc-wrap { max-width: 760px; margin: 0 auto; padding: 14px 16px 64px; }
 .sc-head h1 { font-size: 21px; font-weight: 800; margin: 4px 0 0; letter-spacing: -.01em; }
-.sc-head p { color: var(--mut); font-size: 12.5px; margin: 2px 0 0; }
+.sc-head { position: relative; }
+.sc-head p { color: var(--mut); font-size: 12.5px; margin: 2px 0 0; padding-right: 150px; }
+.sc-ver { position: absolute; right: 0; bottom: 1px; font-size: 10.5px; color: var(--mut); opacity: .8; font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, Menlo, Consolas, monospace; background: var(--soft); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
 .sc-bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
   margin: 10px -16px 0; padding: 10px 16px; border-bottom: 1px solid var(--bd); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .sc-seg { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); background: var(--soft); border-radius: 12px; padding: 3px; gap: 3px; }
@@ -481,6 +493,7 @@ export default function Silcheon({ theme = "light" }) {
         <div className="sc-head">
           <h1>사회복지실천론</h1>
           <p>예상문제 · 단답형 200 · 추론형 200 (5단계)</p>
+          <span className="sc-ver" title="배포 버전 — 머지가 반영됐는지 볼 때">{BUILD}</span>
         </div>
         {running ? null : (
           <div className="sc-bar">
@@ -530,7 +543,7 @@ export default function Silcheon({ theme = "light" }) {
           </div>
         )}
         {!set ? <div className="sc-card sc-note">불러오는 중…</div>
-          : isContent ? <SilcheonContent data={data.content} file={cfile} />
+          : isContent ? <SilcheonContent data={data.content} file={cfile} setFile={setCfile} />
           : tab === "study" ? <Study list={list} kind={kind} />
           : tab === "exam" ? <Quiz key={quizKey} list={list} kind={kind} title={titleOf()} onRunning={setRunning} onSaved={setWrong} />
           : <Wrongs set={set} kind={kind} wrong={wrong} setWrong={setWrong} onRunning={setRunning} />}

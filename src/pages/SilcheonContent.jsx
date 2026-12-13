@@ -2,12 +2,13 @@
 // 데이터: src/data/silcheon/content.json — cards[{ f 파일, type, t 제목, ... }]
 //   model(모델 카드) · mnemo(첫음절 암기) · tree(갈래 구조) · flow(흐름) · cycle(순환) · ladder(층) · compare(표) · case(그림 사례) · code(부호 읽기) · calc(계산)
 // 첫음절 · 계산 값은 lib/silcheon.js(keyOf · calcRows)가 만들고 tests/silcheon.test.mjs 가 검산한다.
-import { keyOf, calcRows, labelOf, PETS } from "../lib/silcheon";
+import { Fragment, useRef, useState } from "react";
+import { keyOf, calcRows, labelOf, PETS, glossFor } from "../lib/silcheon";
 import { animalImg } from "../lib/animals";
 import Art, { ART_CSS, artFor } from "./SilcheonArt";
 
 export const CONTENT_CSS = ART_CSS + `
-.ct-card { background: var(--card); border: 1px solid var(--bd); border-radius: 18px; margin-top: 14px; min-width: 0; overflow: hidden;
+.ct-card { scroll-margin-top: 190px; background: var(--card); border: 1px solid var(--bd); border-radius: 18px; margin-top: 14px; min-width: 0; overflow: hidden;
   box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--tc) 60%, transparent); }
 .ct-head { position: relative; padding: 13px 15px 12px; background:
   radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--tc) 34%, transparent), transparent 60%),
@@ -37,7 +38,7 @@ export const CONTENT_CSS = ART_CSS + `
 /* 갈래 구조 */
 .ct-root { text-align: center; }
 .ct-root span { display: inline-block; background: var(--tc); color: #fff; font-weight: 900; padding: 7px 18px; border-radius: 99px; box-shadow: 0 3px 0 color-mix(in srgb, var(--tc) 55%, #000); }
-.ct-branches { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; position: relative; }
+.ct-branches { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); grid-auto-flow: dense; gap: 10px; margin-top: 14px; position: relative; }
 .ct-br { border: 2px solid var(--bc); background: color-mix(in srgb, var(--bc) 8%, var(--card)); border-radius: 14px; padding: 8px 9px 9px; position: relative; min-width: 0; }
 .ct-br::before { content: ""; position: absolute; top: -15px; left: 50%; width: 2px; height: 13px; background: var(--bc); }
 .ct-br > .h { font-weight: 900; color: var(--bc); text-align: center; overflow-wrap: anywhere; }
@@ -45,6 +46,30 @@ export const CONTENT_CSS = ART_CSS + `
 .ct-kids { display: grid; gap: 5px; margin-top: 7px; }
 .ct-kid { background: var(--card); border: 1px solid color-mix(in srgb, var(--bc) 30%, var(--bd)); border-radius: 9px; padding: 5px 8px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .ct-kid small { display: block; color: var(--mut); font-size: 12px; }
+.ct-kid.tap { position: relative; text-align: left; font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; padding-right: 26px; width: 100%; }
+.ct-kid.tap i { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 13px; opacity: .75; }
+.ct-kid.tap:hover, .ct-kid.tap[aria-expanded="true"] { border-color: var(--bc); background: color-mix(in srgb, var(--bc) 16%, var(--card)); }
+.ct-bub { grid-column: 1 / -1; position: relative; margin-top: 10px; width: 100%; box-sizing: border-box; background: var(--card); border: 2px solid var(--mc); border-radius: 14px; padding: 10px 11px 11px;
+  box-shadow: 0 8px 20px -8px rgba(0,0,0,.35); animation: ct-pop .18s ease-out; text-align: left; }
+.ct-bub::before { content: ""; position: absolute; top: -9px; left: calc(var(--ax) - 9px); width: 14px; height: 14px; background: var(--card);
+  border-left: 2px solid var(--mc); border-top: 2px solid var(--mc); transform: rotate(45deg); }
+@keyframes ct-pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+.ct-bub .x { position: absolute; right: 6px; top: 6px; border: 0; background: transparent; color: var(--mut); font-size: 14px; cursor: pointer; padding: 2px 6px; }
+.ct-bub .hd { display: flex; align-items: center; gap: 6px; padding-right: 20px; }
+.ct-bub .hd .ic { font-size: 20px; } .ct-bub .hd b { color: var(--mc); font-size: 15px; overflow-wrap: anywhere; }
+.ct-bub .one { margin-top: 6px; font-size: 13.5px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.ct-bub .ks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.ct-bub .ks span { font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 99px; color: var(--mc); background: color-mix(in srgb, var(--mc) 12%, var(--card)); }
+.ct-bub .see { margin-top: 7px; font-size: 12.5px; color: var(--mut); overflow-wrap: anywhere; }
+.ct-bub .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.ct-bub .go { border: 0; background: var(--mc); color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; padding: 6px 11px; border-radius: 99px; cursor: pointer; }
+.ct-bub .go.ghost { background: color-mix(in srgb, var(--mc) 14%, var(--card)); color: var(--ink); border: 1px solid color-mix(in srgb, var(--mc) 40%, transparent); }
+.ct-tap { border: 0; background: transparent; color: inherit; font: inherit; padding: 0; cursor: pointer; text-align: inherit;
+  text-decoration: underline dotted color-mix(in srgb, var(--tc) 70%, transparent); text-underline-offset: 3px; }
+.ct-tap i { font-style: normal; font-size: .72em; margin-left: 3px; opacity: .7; vertical-align: 1px; }
+.ct-tap[aria-expanded="true"] { color: var(--tc); }
+.ct-bubrow td { background: transparent !important; border-left: 0; border-right: 0; padding: 4px 0 8px; }
+.ct-flow + .ct-bub, .ct-ladder .ct-bub, svg + .ct-bub { margin-top: 12px; }
 /* 흐름 · 층 */
 .ct-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
 .ct-step { background: color-mix(in srgb, var(--tc) calc(8% + var(--i) * 4%), var(--card)); border: 1.5px solid color-mix(in srgb, var(--tc) 40%, var(--bd)); border-radius: 12px; padding: 7px 10px; min-width: 0; max-width: 100%; display: flex; flex-direction: column; justify-content: center; }
@@ -113,7 +138,7 @@ const SYL = ["#F97316", "#EAB308", "#22C55E", "#06B6D4", "#6366F1", "#A855F7", "
 const BRC = ["#3B82F6", "#F97316", "#E11D48", "#22C55E", "#A855F7"];
 const colorOf = (c) => (c.type === "model" ? AXC[c.ax] : TC[c.type]) || "#64748B";
 
-function Mnemo({ c }) {
+function Mnemo({ c, ctx }) {
   const syl = c.items.map(keyOf);
   const sc = (i) => ({ "--sc": SYL[i % SYL.length], "--rot": `${((i * 7) % 5) - 2}deg`, "--dl": `${i * 60}ms` });
   return (
@@ -125,8 +150,9 @@ function Mnemo({ c }) {
         return (
           <div className="ct-mi" key={i} style={sc(i)}>
             <span className="no">{i + 1}</span>
-            <span className="w">{it.w.slice(0, at)}<b>{k}</b>{it.w.slice(at + k.length)}</span>
+            <span className="w"><Tap ctx={ctx} at={`m${i}`} text={it.w}>{it.w.slice(0, at)}<b>{k}</b>{it.w.slice(at + k.length)}</Tap></span>
             {it.d ? <span className="d">{it.d}</span> : null}
+            {ctx?.bub?.at === `m${i}` ? <div style={{ gridColumn: "1 / -1" }}><Bubble ctx={ctx} /></div> : null}
           </div>
         );
       })}
@@ -134,42 +160,100 @@ function Mnemo({ c }) {
   );
 }
 
-function Tree({ c }) {
+// ── 말풍선: 카드 속 낱말(모델 이름 · 과정 단계 · 원칙 등)을 누르면 짧은 설명 + [파일 열기] [카드로 이동] + ✕
+// 사전은 content.json 의 gloss. 자기 카드로 이어지는 낱말은 누를 수 없게 둔다.
+function tapOf(ctx, at, text) {
+  const g = ctx && glossFor(text, ctx.gloss);
+  if (!g || g.id === ctx.self) return null;
+  return { g, open: ctx.bub?.at === at, onClick: (e) => { e.stopPropagation(); ctx.tap(at, g, e.currentTarget); } };
+}
+
+// 누를 수 있는 낱말 — 점선 밑줄 + 💬
+function Tap({ ctx, at, text, children, className = "" }) {
+  const t = tapOf(ctx, at, text);
+  if (!t) return children ?? text;
+  return (
+    <button type="button" className={`ct-tap ${className}`} aria-expanded={t.open} onClick={t.onClick}>
+      {children ?? text}<i aria-hidden="true">💬</i>
+    </button>
+  );
+}
+
+function Bubble({ ctx }) {
+  const b = ctx.bub;
+  if (!b) return null;
+  const { g } = b;
+  const card = ctx.cards.find((c) => c.id === g.id);
+  if (!card) return null;
+  return (
+    <div className="ct-bub" style={{ "--mc": AXC[card.ax] || colorOf(card), "--ax": `${b.ax}px` }} role="dialog" aria-label={`${b.label} 설명`}>
+      <button type="button" className="x" onClick={ctx.close} aria-label="닫기">✕</button>
+      <div className="hd"><span className="ic">{g.icon || card.e.slice(0, 2)}</span><b>{b.label}</b></div>
+      <div className="one">{g.t}</div>
+      {g.keys ? <div className="ks">{g.keys.map((k, i) => <span key={i}>{k}</span>)}</div> : null}
+      <div className="btns">
+        <button type="button" className="go ghost" onClick={() => ctx.openFile(card.f)}>📂 {labelOf(card.f).replace(/\s.*$/u, "")} 파일 열기</button>
+        <button type="button" className="go" onClick={() => ctx.go(card)}>카드로 이동 →</button>
+      </div>
+    </div>
+  );
+}
+const bubAt = (ctx, prefix) => (ctx?.bub && String(ctx.bub.at).startsWith(prefix) ? <Bubble ctx={ctx} /> : null);
+
+function Tree({ c, ctx }) {
   return (
     <>
       <div className="ct-root"><span>{c.root}</span></div>
       <div className="ct-branches">
         {c.kids.map((b, i) => (
-          <div className="ct-br" key={i} style={{ "--bc": BRC[i % BRC.length] }}>
+          <Fragment key={i}>
+          <div className="ct-br" style={{ "--bc": BRC[i % BRC.length] }}>
             <div className="h">{b.h}</div>
             {b.d ? <div className="d">{b.d}</div> : null}
-            {b.kids ? <div className="ct-kids">{b.kids.map((k, j) => <div className="ct-kid" key={j}>{k.h}{k.d ? <small>{k.d}</small> : null}</div>)}</div> : null}
+            {b.kids ? (
+              <div className="ct-kids">
+                {b.kids.map((k, j) => {
+                  const t = tapOf(ctx, `b${i}-${j}`, k.h);
+                  return t ? (
+                    <button type="button" className="ct-kid tap" key={j} aria-expanded={t.open} onClick={t.onClick}>
+                      <span>{t.g.icon ? `${t.g.icon} ` : ""}{k.h}</span>{k.d ? <small>{k.d}</small> : null}<i aria-hidden="true">💬</i>
+                    </button>
+                  ) : <div className="ct-kid" key={j}>{k.h}{k.d ? <small>{k.d}</small> : null}</div>;
+                })}
+              </div>
+            ) : null}
           </div>
+          {bubAt(ctx, `b${i}-`)}
+          </Fragment>
         ))}
       </div>
     </>
   );
 }
 
-function Flow({ c, loop }) {
+function Flow({ c, loop, ctx }) {
   return (
+    <>
     <div className="ct-flow">
       {c.steps.map((s, i) => (
         <span key={i} className="ct-pair">{/* 화살표는 다음 칸에 붙여서 줄이 바뀌어도 화살표만 남지 않게 */}
           {i ? <span className="ct-arrow">→</span> : null}
-          <div className="ct-step" style={{ "--i": Math.min(i, 6) }}><span className="h">{s.h}</span>{s.d ? <span className="d">{s.d}</span> : null}</div>
+          <div className="ct-step" style={{ "--i": Math.min(i, 6) }}><span className="h"><Tap ctx={ctx} at={`f${i}`} text={s.h} /></span>{s.d ? <span className="d">{s.d}</span> : null}</div>
         </span>
       ))}
       {loop ? <span className="ct-pair"><span className="ct-arrow">↺</span><div className="ct-step"><span className="d">다시 처음으로</span></div></span> : null}
     </div>
+    {bubAt(ctx, "f")}
+    </>
   );
 }
 
 // 순환 — 원 위에 단계를 고르게 놓고 화살표로 잇는다(SVG)
-function Cycle({ c }) {
+function Cycle({ c, ctx }) {
   const n = c.steps.length, R = 108, cx = 160, cy = 140;
   const pt = (i, r = R) => [cx + r * Math.sin((2 * Math.PI * i) / n), cy - r * Math.cos((2 * Math.PI * i) / n)];
   return (
+    <>
     <svg viewBox="0 0 320 280" style={{ width: "100%", maxWidth: 360, display: "block", margin: "0 auto" }} role="img" aria-label={c.t}>
       <defs><marker id="ct-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
         <path d="M0,0 L10,5 L0,10 z" fill="var(--tc)" /></marker></defs>
@@ -180,40 +264,51 @@ function Cycle({ c }) {
       })}
       {c.steps.map((s, i) => {
         const [x, y] = pt(i);
+        const t = tapOf(ctx, `c${i}`, s.h);
         return (
-          <g key={i}>
+          <g key={i} onClick={t ? t.onClick : undefined} style={t ? { cursor: "pointer" } : undefined} role={t ? "button" : undefined} aria-label={t ? `${s.h} 설명` : undefined}>
             <rect x={x - 46} y={y - 16} width="92" height="32" rx="16" fill="var(--card)" stroke="var(--tc)" strokeWidth="2" />
-            <text x={x} y={y + 5} textAnchor="middle" fontSize="13.5" fontWeight="800" fill="var(--ink)">{s.h}</text>
+            <text x={x} y={y + 5} textAnchor="middle" fontSize="13.5" fontWeight="800" fill="var(--ink)" textDecoration={t ? "underline dotted" : undefined}>{s.h}{t ? " 💬" : ""}</text>
           </g>
         );
       })}
     </svg>
+    {bubAt(ctx, "c")}
+    </>
   );
 }
 
-function Ladder({ c }) {
+function Ladder({ c, ctx }) {
   const n = c.steps.length;
   return (
     <div className="ct-ladder">
       <span className="ct-end">▲ {c.top}</span>
       {c.steps.map((s, i) => (
         <div className="ct-rung" key={i} style={{ width: `${55 + (45 * i) / Math.max(1, n - 1)}%`, "--i": i }}>
-          <div className="h">{s.h}</div>{s.d ? <div className="d">{s.d}</div> : null}
+          <div className="h"><Tap ctx={ctx} at={`l${i}`} text={s.h} /></div>{s.d ? <div className="d">{s.d}</div> : null}
         </div>
       ))}
       <span className="ct-end">▼ {c.bottom}</span>
+      {bubAt(ctx, "l")}
     </div>
   );
 }
 
-function Compare({ c }) {
+function Compare({ c, ctx }) {
   return (
+    <>
     <div className="ct-tw">
       <table className="ct-table">
         <thead><tr><th></th>{c.cols.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-        <tbody>{c.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j}>{v}</td>)}</tr>)}</tbody>
+        <tbody>{c.rows.map((r, i) => (
+          <Fragment key={i}>
+            <tr>{r.map((v, j) => <td key={j}>{j === 0 ? <Tap ctx={ctx} at={`r${i}`} text={v} /> : v}</td>)}</tr>
+          </Fragment>
+        ))}</tbody>
       </table>
     </div>
+    {bubAt(ctx, "r")}
+    </>
   );
 }
 
@@ -256,11 +351,12 @@ function Calc({ c }) {
   );
 }
 
-function Model({ c }) {
+function Model({ c, ctx }) {
   return (
     <div className="ct-model">
       <div className="ct-one">“{c.one}”</div>
-      <div className="ct-keys">{c.keys.map((k, i) => <span key={i}>{k}</span>)}</div>
+      <div className="ct-keys">{c.keys.map((k, i) => <span key={i}><Tap ctx={ctx} at={`k${i}`} text={k} /></span>)}</div>
+      {bubAt(ctx, "k")}
       {c.see ? <div className="ct-mrow"><span className="ic">🔍</span><span className="lb">민호 씨라면 — 문제는</span><span className="tx">{c.see}</span></div> : null}
       {c.do ? <div className="ct-mrow"><span className="ic">🛠️</span><span className="lb">이렇게 돕는다</span><span className="tx">{c.do}</span></div> : null}
       {c.watch ? <div className="ct-mrow"><span className="ic">📌</span><span className="lb">짚을 점</span><span className="tx">{c.watch}</span></div> : null}
@@ -272,8 +368,18 @@ function Model({ c }) {
 const BODY = { model: Model, mnemo: Mnemo, tree: Tree, flow: Flow, ladder: Ladder, compare: Compare, case: Case, code: Code, calc: Calc };
 
 // 그림: content.json 의 img 가 true 면 public/silcheon/img/<id>.webp (미드저니로 만든 그림 — docs/silcheon-mj-prompts.md), 아니면 이모지 스티커
-export function ContentCard({ c }) {
+export function ContentCard({ c, ctx }) {
   const Body = c.type === "cycle" ? Cycle : BODY[c.type];
+  const [bub, setBub] = useState(null); // { at, g, label, ax } — 이 카드에 열린 말풍선 하나
+  const body = useRef(null);
+  const cctx = ctx && {
+    ...ctx, self: c.id, bub, close: () => setBub(null),
+    tap: (at, g, el) => {
+      if (bub && bub.at === at) return setBub(null);
+      const r = el.getBoundingClientRect(), b0 = body.current?.getBoundingClientRect();
+      setBub({ at, g, label: ((el.innerText || el.textContent || "").replace("💬", "").trim() || g.k[0]), ax: b0 ? Math.max(16, Math.min(r.left + r.width / 2 - b0.left - 15, b0.width - 46)) : 30 });
+    },
+  };
   return (
     <div className="ct-card" id={`ct-${c.id}`} style={{ "--tc": colorOf(c) }}>
       <div className="ct-head">
@@ -287,8 +393,8 @@ export function ContentCard({ c }) {
         ) : <div className="ct-t">{c.t}</div>}
         {c.img ? <img className="ct-headimg" src={`/silcheon/img/${c.id}.webp`} alt="" loading="lazy" /> : <Art title={c.t} />}
       </div>
-      <div className="ct-bodyin">
-        {Body ? <Body c={c} /> : null}
+      <div className="ct-bodyin" ref={body}>
+        {Body ? <Body c={c} ctx={cctx} /> : null}
         {c.note ? <div className="ct-note">💡 {c.note}</div> : null}
       </div>
     </div>
@@ -297,8 +403,15 @@ export function ContentCard({ c }) {
 
 const HUES = ["#F97316", "#3B82F6", "#E11D48", "#22C55E", "#A855F7", "#06B6D4", "#EAB308", "#EC4899", "#14B8A6", "#6366F1", "#F59E0B", "#84CC16", "#0EA5E9"];
 
-export default function SilcheonContent({ data, file }) {
+export default function SilcheonContent({ data, file, setFile }) {
   const cards = data.cards.filter((c) => c.f === file);
+  const scrollTo = (id) => document.getElementById(`ct-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // 말풍선의 「모델 카드 자세히」 — 다른 파일의 카드면 파일을 바꾼 뒤 그 카드로
+  const ctx = {
+    cards: data.cards, gloss: data.gloss,
+    go: (m) => { if (m.f !== file && setFile) { setFile(m.f); setTimeout(() => scrollTo(m.id), 150); } else scrollTo(m.id); },
+    openFile: (f) => { if (f !== file && setFile) setFile(f); window.scrollTo({ top: 0, behavior: "smooth" }); },
+  };
   const fi = Math.max(0, data.files.indexOf(file));
   const label = labelOf(file);
   const m = /^([\d·]+주)\s*(.*)$/u.exec(label);
@@ -314,8 +427,8 @@ export default function SilcheonContent({ data, file }) {
         </div>
         <img src={animalImg(pet, "f")} alt={pet.name} />
       </div>
-      <div className="ct-jump">{cards.map((c) => <a key={c.id} href={`#ct-${c.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(`ct-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{c.e.slice(0, 2)} {c.t.replace(/ — .*$/u, "").slice(0, 14)}</a>)}</div>
-      {cards.map((c) => <ContentCard key={c.id} c={c} />)}
+      <div className="ct-jump">{cards.map((c) => <a key={c.id} href={`#ct-${c.id}`} onClick={(e) => { e.preventDefault(); scrollTo(c.id); }}>{c.e.slice(0, 2)} {c.t.replace(/ — .*$/u, "").slice(0, 14)}</a>)}</div>
+      {cards.map((c) => <ContentCard key={c.id} c={c} ctx={ctx} />)}
     </>
   );
 }
