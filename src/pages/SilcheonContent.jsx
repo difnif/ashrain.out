@@ -145,16 +145,16 @@ ${ROW_CSS}
 .ct-hero .txt { min-width: 0; flex: 1; }
 .ct-hero { scroll-margin-top: 190px; }
 .ct-sec + .ct-sec { margin-top: 26px; }
-/* 맨 위로(반투명 떠 있는 단추) */
-.ct-top { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 40;
-  width: 54px; height: 54px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  background: color-mix(in srgb, var(--card) 62%, transparent); color: var(--ink); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  box-shadow: 0 6px 18px rgba(0,0,0,.22); display: grid; place-items: center; align-content: center; gap: 0; cursor: pointer; font: inherit;
-  opacity: 0; transform: translateY(12px) scale(.9); pointer-events: none; transition: opacity .2s, transform .2s; }
+/* 맨 위로 — 모든 화면 오른쪽 아래, 작은 반투명 화살표. 보이는 원은 27px, 누르는 자리는 둘레까지 45px */
+.ct-top { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 40;
+  width: 27px; height: 27px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  background: color-mix(in srgb, var(--card) 62%, transparent); color: var(--ink); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  box-shadow: 0 3px 9px rgba(0,0,0,.2); display: grid; place-items: center; cursor: pointer; font: inherit;
+  opacity: 0; transform: translateY(8px) scale(.9); pointer-events: none; transition: opacity .2s, transform .2s; }
+.ct-top::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 .ct-top.on { opacity: .82; transform: none; pointer-events: auto; }
 .ct-top.on:hover { opacity: 1; }
-.ct-top span { font-size: 20px; font-weight: 900; line-height: 1; }
-.ct-top small { font-size: 9.5px; font-weight: 800; margin-top: 1px; }
+.ct-top span { font-size: 14px; font-weight: 900; line-height: 1; }
 /* 한 번에 보기 목차 */
 .ct-toc { margin-top: 12px; background: var(--card); border: 1px solid var(--bd); border-radius: 18px; padding: 12px 13px 4px; }
 .ct-toc-h { font-weight: 900; font-size: 16px; } .ct-toc-h small { display: block; font-weight: 400; font-size: 12px; color: var(--mut); margin-top: 2px; }
@@ -505,8 +505,8 @@ function Toc({ data, onPick }) {
   );
 }
 
-// 한 번에 보기 — 조금 내려가면 오른쪽 아래에 반투명 「맨 위로」
-function ToTop() {
+// 맨 위로 — 모든 화면(공부하기 · 시험 보기 · 오답보기 · 콘텐츠)에서 600px 넘게 내려가면 오른쪽 아래에 작은 화살표
+export function ToTop() {
   const [show, setShow] = useState(false);
   useEffect(() => {
     const on = () => setShow(scrollY > 600);
@@ -517,7 +517,7 @@ function ToTop() {
   return (
     <button type="button" className={`ct-top${show ? " on" : ""}`} aria-label="맨 위로" tabIndex={show ? 0 : -1}
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
-      <span aria-hidden="true">↑</span><small>맨 위로</small>
+      <span aria-hidden="true">↑</span>
     </button>
   );
 }
@@ -537,7 +537,6 @@ export default function SilcheonContent({ data, file, nav, view = "all" }) {
     };
     return (
       <>
-        <ToTop />
         <Toc data={data} onPick={pick} />
         {data.files.map((f) => {
           const cards = data.cards.filter((c) => c.f === f);
