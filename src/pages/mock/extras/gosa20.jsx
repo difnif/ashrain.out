@@ -1,4 +1,4 @@
-// ashrain.out — 학교별 모의고사 「서술형 연습 — 고사성어 20」(munjeong-2026-2f-w02) 해설 영상 덧장면 (Park 2026-12-13)
+// ashrain.out — 학교별 모의고사 「서술형 연습 — 고사성어 20」(munjeong-2026-2f-w02) · 「경전 · 사기 고사 12 (심화)」(w03) 해설 영상 덧장면 (Park 2026-12-13)
 // 프린트(문제지 · 해설지)는 글로만, 해설 영상에서만 그림 · 애니메이션 · 자세한 뜻풀이를 더한다 — 문항마다 판서 장면 앞에 세 장면:
 //   ① 한자 풀이 — 네 글자가 하나씩 떠오르며 훈 · 음 → 글자 그대로의 뜻 → 뜻 → 쓰임(예문)
 //   ② 이야기 — 왼쪽에 이야기 줄이 하나씩, 오른쪽 그림 칸에 움직이는 그림 → 「수학으로 바꾸면」
@@ -12,9 +12,16 @@ import { l10Plan } from "../../../features/display/lin10.js";
 import { PANE_REGION } from "../../../features/display/board.js";
 import { FigDsl } from "../../../features/display/frames/figdsl.jsx";
 import { GOSA20 } from "./gosa20-data.js";
+import { DEEP12 } from "./deep12-data.js";
 
 export const GOSA20_EXAM = "munjeong-2026-2f-w02";
-export const GOSA_BY_NO = new Map(GOSA20.map((g) => [g.no, g]));
+export const DEEP12_EXAM = "munjeong-2026-2f-w03";        // 경전 · 사기 고사 12 (심화, 2026-12-13) — 같은 세 장면
+/** 시험 id → (문항 번호 → 덧장면 데이터) */
+export const GOSA_EXAMS = {
+  [GOSA20_EXAM]: new Map(GOSA20.map((g) => [g.no, g])),
+  [DEEP12_EXAM]: new Map(DEEP12.map((g) => [g.no, g])),
+};
+export const GOSA_BY_NO = GOSA_EXAMS[GOSA20_EXAM];
 const HANJA = "'Noto Serif KR', 'Noto Serif CJK KR', 'Nanum Myeongjo', 'Batang', 'Songti SC', 'SimSun', serif";
 const LEFT = { x: 80, w: 760 };                          // 이야기 · 풀이 줄 칸(그림 칸은 무대 x 880 ~ 1540)
 
@@ -58,28 +65,32 @@ function Chip({ x, y, s, t, a = 0, C, bg }) {
 }
 
 /* ══════════ ① 한자 풀이 ══════════ */
-const HZ_X = [260, 620, 980, 1340];
+/** 한자 칸 자리 — 네 글자면 270 칸 넷(x 260 ~ 1340), 일곱 글자(삼인행필유아사)면 좁은 칸 일곱 */
+function hzLayout(n) {
+  const slot = 1440 / n, w = Math.min(270, slot - 30), step = Math.min(850, 3400 / n);
+  return { w, fs: w * 0.65, k: w / 270, step, xs: Array.from({ length: n }, (_, i) => 800 + (i - (n - 1) / 2) * slot) };
+}
 function hanjaPlan(g) {
-  const tLit = 600 + 4 * 850 + 500, tMean = tLit + 2400, tUse = tMean + 2600 + 70 * g.mean.join("").length, dur = tUse + 2400 + 60 * g.use.length + 2200;
+  const H = hzLayout(g.hz.length), tLit = 600 + g.hz.length * H.step + 500, tMean = tLit + 2400, tUse = tMean + 2600 + 70 * g.mean.join("").length, dur = tUse + 2400 + 60 * g.use.length + 2200;
   return { tLit, tMean, tUse, dur };
 }
 function HanjaArt({ g, t, C }) {
-  const P = hanjaPlan(g);
+  const P = hanjaPlan(g), H = hzLayout(g.hz.length);
   return (
     <g>
       <Chip x={80} y={214} s={`서답형 ${g.no} · 한자 풀이`} t={t} C={C} />
       {g.hz.map(([h, hoon, eum], i) => {
-        const a = 600 + i * 850, o = fade(t, a, 700), k = E.back(Math.min(1, Math.max(0, (t - a) / 700)));
+        const a = 600 + i * H.step, o = fade(t, a, 700), k = E.back(Math.min(1, Math.max(0, (t - a) / 700)));
         if (o <= 0) return null;
-        const x = HZ_X[i], s = 0.82 + 0.18 * k;
+        const x = H.xs[i], s = 0.82 + 0.18 * k, hy = 250 + H.w * 0.70;
         return (
           <g key={i} opacity={o}>
-            <rect x={x - 135} y={250} width={270} height={250} rx={26} fill={C.card} stroke={C.cardEdge} strokeWidth={2.5} />
-            <g transform={`translate(${x} 440) scale(${s.toFixed(3)}) translate(${-x} -440)`}>
-              <text x={x} y={440} textAnchor="middle" fontFamily={HANJA} fontSize={176} fontWeight={700} fill={C.ink}>{h}</text>
+            <rect x={x - H.w / 2} y={250} width={H.w} height={H.w * 0.93} rx={26 * H.k} fill={C.card} stroke={C.cardEdge} strokeWidth={2.5} />
+            <g transform={`translate(${x} ${hy}) scale(${s.toFixed(3)}) translate(${-x} ${-hy})`}>
+              <text x={x} y={hy} textAnchor="middle" fontFamily={HANJA} fontSize={H.fs} fontWeight={700} fill={C.ink}>{h}</text>
             </g>
-            <text x={x} y={556} textAnchor="middle" fontFamily={SANS} fontSize={38} fontWeight={500} fill={C.soft}>{hoon}
-              <tspan dx={12} fontSize={52} fontWeight={800} fill={C.coral}>{eum}</tspan></text>
+            <text x={x} y={250 + H.w * 0.93 + 56 * Math.max(0.75, H.k)} textAnchor="middle" fontFamily={SANS} fontSize={38 * Math.max(0.62, H.k)} fontWeight={500} fill={C.soft}>{hoon}
+              <tspan dx={12 * H.k} fontSize={52 * Math.max(0.62, H.k)} fontWeight={800} fill={C.coral}>{eum}</tspan></text>
           </g>
         );
       })}
@@ -144,7 +155,7 @@ const markOf = (lines, sp, lab) => lines.map((L, i) => ({ t: L.t / sp, lab: `${l
  * lv 3 이면 ③ 만.
  */
 export function gosaScenes(exam, it, sp, lv, base) {
-  const g = GOSA_BY_NO.get(it.no);
+  const g = GOSA_EXAMS[exam?.id]?.get(it.no);
   if (!g) return [];
   const id = `gs${it.no}`;
   const mk = (kind, name, tag, dur, marks, Art) => {
