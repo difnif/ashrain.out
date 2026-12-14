@@ -51,7 +51,8 @@ const AD_CSS = `
 .sc-dark .ab-themes button[aria-pressed="true"], .sc-dark .ab-themes span.on { color: #86efac; }
 .ab-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .ab-mode button { border: 1px solid var(--bd); background: var(--card); color: var(--ink); font: inherit; font-weight: 800; font-size: 13.5px; padding: 7px 0; border-radius: 10px; cursor: pointer; }
-.ab-mode button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.ab-mode button[aria-pressed="true"] { background: var(--pri); color: #fff; border-color: var(--pri); }
+.ab-mode button[aria-pressed="false"] { color: var(--mut); }
 .ab-write textarea { width: 100%; box-sizing: border-box; min-height: 320px; font: inherit; font-size: 15px; line-height: 1.8; padding: 10px 12px; border-radius: 12px;
   border: 1.5px solid var(--bd); background: var(--bg); color: var(--ink); resize: vertical; }
 .ab-meter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 13px; color: var(--mut); }
@@ -81,6 +82,17 @@ const AD_CSS = `
 .ab-card .ops button.ag[aria-pressed="true"] { background: var(--warm); color: #fff; border-color: var(--warm); }
 .ab-prog { font-size: 12.5px; color: var(--mut); margin-top: 8px; }
 .ab-lh .ab-ref { white-space: normal; max-width: 100%; overflow-wrap: anywhere; line-height: 1.45; }
+.ab-mini { position: fixed; left: 0; right: 0; z-index: 4; background: var(--bg); border-bottom: 1px solid var(--bd);
+  box-shadow: 0 4px 10px -8px rgba(0,0,0,.35); animation: ab-in .16s ease-out; }
+@keyframes ab-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.ab-mini > div { max-width: 760px; margin: 0 auto; padding: 6px 16px; display: flex; align-items: center; gap: 4px; }
+.ab-mini button { flex: none; height: 30px; min-width: 30px; border: 1.5px solid var(--bd); background: var(--card); color: var(--ink);
+  border-radius: 9px; font-size: 15px; padding: 0 6px; cursor: pointer; }
+.ab-mini button[aria-pressed="true"] { background: var(--pri); border-color: var(--pri); color: #fff; }
+.ab-mini .n { font-size: 11.5px; font-weight: 800; color: var(--mut); margin-left: 4px; white-space: nowrap; }
+.ab-mini .q { font-size: 12px; font-weight: 800; color: var(--ink); margin-right: 4px; white-space: nowrap; }
+.ab-mini .sc-hide { margin-left: auto; padding-left: 4px; }
+@media (max-width: 359px) { .ab-mini > div { padding: 6px 10px; gap: 3px; } .ab-mini button { height: 28px; min-width: 28px; font-size: 14px; padding: 0 4px; } }
 .ab-toc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .ab-toc button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; word-break: keep-all; }
 .ab-toc button small { color: #7c3aed; font-weight: 800; }
@@ -193,21 +205,68 @@ function Learn({ lectures, nav, bm, onBm, qById, goQ, open, setOpen }) {
   );
 }
 
+// ── 작은 고정 줄 — 실천론 · 의사복 · 장복과 같은 방식 ──
+// 조작 카드가 위 고정 막대(.sc-bar) 밑으로 가려지면 막대 바로 아래에 아이콘만 있는 얇은 줄을 띄운다(흐름 밖 — 화면이 밀리지 않음).
+const MINI_H = 44;
+const barBottom = () => Math.max(0, document.querySelector(".sc-bar")?.getBoundingClientRect().bottom || 0);
+function useMini(ref) {
+  const [top, setTop] = useState(null);
+  useEffect(() => {
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const el = ref.current;
+      if (!el) return setTop(null);
+      const t = barBottom();
+      setTop(el.getBoundingClientRect().bottom <= t + MINI_H ? Math.round(t) : null);
+    };
+    const on = () => { if (!raf) raf = requestAnimationFrame(check); };
+    check();
+    addEventListener("scroll", on, { passive: true });
+    addEventListener("resize", on);
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(on) : null;
+    const bar = document.querySelector(".sc-bar");
+    if (ro && bar) ro.observe(bar);
+    return () => { removeEventListener("scroll", on); removeEventListener("resize", on); ro?.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, [ref]);
+  return top;
+}
+const MiniBar = ({ top, label, children }) => (top === null ? null : (
+  <div className="ab-mini" style={{ top }} role="toolbar" aria-label={label}><div>{children}</div></div>
+));
+
 // ── 🧠 주관식 ──
 function Cards({ cards, nav, go, known, setKnown, hide, setHide }) {
   const [shown, setShown] = useState({});
+  const ref = useRef(null);
+  const mini = useMini(ref);
   if (!cards.length) return <Wait what="주관식 카드" />;
   const list = cardQueue(cards, { n: nav.c, hot: !!nav.h, again: !!nav.g, known, seed: nav.sd });
   const ok = list.filter((c) => known[c.id] === 1).length;
+  const F = [
+    { e: "🔥", t: "중요만", on: !!nav.h, f: () => go({ h: nav.h ? 0 : 1 }, { push: false }) },
+    { e: "↺", t: "아직만", on: !!nav.g, f: () => go({ g: nav.g ? 0 : 1 }, { push: false }) },
+    { e: "🔀", t: "섞기", on: !!nav.sd, f: () => go({ sd: nav.sd ? 0 : (Date.now() % 9973) + 1 }, { push: false }) },
+  ];
+  const hideBox = (
+    <label className="sc-hide" title="답 가리기 — 앞면만 보고 떠올린 뒤 카드마다 눌러서 보기">
+      <input type="checkbox" checked={hide} onChange={(e) => { setHide(e.target.checked); setShown({}); }} />hide
+    </label>
+  );
   return (
     <>
-      <div className="sc-btns" style={{ marginTop: 0 }}>
-        <button className="sc-chip sm" aria-pressed={!!nav.h} onClick={() => go({ h: nav.h ? 0 : 1 }, { push: false })}>🔥 중요만</button>
-        <button className="sc-chip sm" aria-pressed={!!nav.g} onClick={() => go({ g: nav.g ? 0 : 1 }, { push: false })}>↺ 아직만</button>
-        <button className="sc-chip sm" aria-pressed={!!nav.sd} onClick={() => go({ sd: nav.sd ? 0 : (Date.now() % 9973) + 1 }, { push: false })}>🔀 섞기</button>
-        <button className="sc-chip sm" aria-pressed={hide} onClick={() => { setHide(!hide); setShown({}); }}>🙈 답 가리기</button>
+      <MiniBar top={mini} label="카드 거르기">
+        {F.map((x) => <button key={x.t} aria-pressed={x.on} title={x.t} aria-label={x.t} onClick={x.f}>{x.e}</button>)}
+        <span className="n">{ok}/{list.length}</span>
+        {hideBox}
+      </MiniBar>
+      <div className="sc-card" style={{ padding: "10px 12px" }} ref={ref}>
+        <div className="sc-chips">
+          {hideBox}
+          {F.map((x) => <button key={x.t} className="sc-chip sm" aria-pressed={x.on} onClick={x.f}>{x.e} {x.t}</button>)}
+        </div>
+        <div className="ab-prog" style={{ margin: "8px 0 0" }}>{list.length}장 · 알아요 {ok}장{list.length ? ` (${Math.round((ok / list.length) * 100)}%)` : ""}</div>
       </div>
-      <div className="ab-prog">{list.length}장 · 알아요 {ok}장{list.length ? ` (${Math.round((ok / list.length) * 100)}%)` : ""}</div>
       {list.map((c, i) => {
         const open = !hide || shown[c.id];
         return (
@@ -305,6 +364,8 @@ function Essay({ q, nav, go, lectures, bm, onBm, exps, slot, setSlot, draft, set
   const [now, setNow] = useState(Date.now());
   const [pick, setPick] = useState("");
   const taRef = useRef(null);
+  const headRef = useRef(null);
+  const mini = useMini(headRef);
   useEffect(() => { if (tick == null) return undefined; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [tick]);
   useEffect(() => { setTick(null); setPick(""); }, [q.id]);
   const ranked = rankExps(exps, q);
@@ -342,7 +403,13 @@ function Essay({ q, nav, go, lectures, bm, onBm, exps, slot, setSlot, draft, set
 
   return (
     <>
-      <div className="sc-card">
+      <MiniBar top={mini} label="보기 바꾸기">
+        <span className="q"><span className="ab-type">{QT.t}</span>{q.no}번</span>
+        <button aria-pressed={nav.m === "ans"} title="모범 답안" aria-label="모범 답안" onClick={() => go({ m: "ans" }, { push: false, top: false })}>📗</button>
+        <button aria-pressed={nav.m === "write"} title="써 보기" aria-label="써 보기" onClick={() => go({ m: "write" }, { push: false, top: false })}>✏️</button>
+        {nav.m === "write" ? <span className="n">{chars}자 · 핵심어 {hits.filter((h) => h.hit).length}/{hits.length}</span> : null}
+      </MiniBar>
+      <div className="sc-card" ref={headRef}>
         <span className="sc-num"><span className="ab-type">{QT.t}</span>{q.no}번{q.heat ? ` · ${heat(q.heat)}` : ""}</span>
         <div className="gd-jq">{q.t}</div>
         <div className="gd-q" style={{ marginTop: 6 }}><M text={q.q} /></div>
@@ -377,12 +444,12 @@ function Essay({ q, nav, go, lectures, bm, onBm, exps, slot, setSlot, draft, set
           <div className="ab-note">✓ 핵심어는 띄어쓰기와 상관없이 글에 들어 있으면 켜져요. 모범 답안은 위 「📗 모범 답안」에서 A · B · C 를 비교해 보세요.</div>
         </div>
       ) : nav.a === "D" ? (
-        <div className="sc-card" style={{ marginTop: 10 }}>
+        <div className="sc-card" id="ab-ans" style={{ marginTop: 10, scrollMarginTop: 8 }}>
           {gen || genLive != null ? <GenAnswer q={q} gen={gen} live={genLive} bm={bm} onBm={onBm} goLec={goLec} />
             : <div className="sc-note">＋ 를 누르면 고른 내 경험과 써 둔 답안을 바탕으로 D안을 만들어요.</div>}
         </div>
       ) : ans ? (
-        <div className="sc-card" style={{ marginTop: 10 }}>
+        <div className="sc-card" id="ab-ans" style={{ marginTop: 10, scrollMarginTop: 8 }}>
           <div className="gd-atitle">{ans.k}안 · {ans.t}</div>
           <div className="gd-ameta">{(() => { const t = answerText(ans.p, chosen?.text || q.example), c = count(t); return q.type === "bonus" ? `약 ${lines(t)}줄 · ${c}자` : `${c.toLocaleString()}자${q.type === "essay" ? ` · 손글씨 A4 약 ${a4(c)}쪽` : ""}`; })()} · 각주 {order.length}개</div>
           <div className="gd-leg"><span><i className="ab-cr">보라</i> 녹취(교수님 말)</span><span><i className="ab-cb">청록</i> 책 · 토론</span><span><i className="gd-cl">파랑</i> 문서 자료</span><span><i className="gd-ce">주황</i> 강의 밖</span>{ans.p.some((p) => p.includes("{{경험}}")) ? <span><i className="gd-cc">초록</i> 경험 자리</span> : null}</div>
@@ -409,7 +476,18 @@ function Essay({ q, nav, go, lectures, bm, onBm, exps, slot, setSlot, draft, set
 }
 function EssayBar({ qs, q, nav, go, hasGen, busy, onPlus }) {
   const i = qs.findIndex((x) => x.id === q.id);
-  const keys = [...q.ans.map((x) => x.k), ...(hasGen ? ["D"] : [])];
+  // ＋ D안(AI, 1,000~1,400자 약술)은 약술 문항에만 — 주관식 · 5줄은 A · B(C) 두 안으로 충분
+  const keys = [...q.ans.map((x) => x.k), ...(hasGen && q.type === "essay" ? ["D"] : [])];
+  const pickAns = (k) => {
+    go({ a: k, m: "ans" }, { push: false, top: false });
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = document.getElementById("ab-ans");
+      if (!el) return;
+      const y = el.getBoundingClientRect().top + scrollY - barBottom() - MINI_H - 6; // 작은 고정 줄 높이까지 비워 둔다
+      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+    }));
+  };
+  const lab = (k) => (q.type === "short" ? { A: "핵심 답", B: "근거 · 사례" }[k] : q.type === "bonus" ? { A: "개념", C: "내 경험" }[k] : ANS_T[k]) || ANS_T[k];
   return (
     <>
       <div className="gd-jsel">
@@ -424,8 +502,8 @@ function EssayBar({ qs, q, nav, go, hasGen, busy, onPlus }) {
       </div>
       {nav.m === "ans" ? (
         <div className="gd-ans" role="group" aria-label="답안 고르기">
-          {keys.map((k) => <button key={k} aria-pressed={nav.a === k} title={ANS_T[k]} onClick={() => go({ a: k }, { push: false })}>{k}<small style={{ fontWeight: 700, fontSize: 10.5, marginLeft: 3 }}>{ANS_T[k]}</small></button>)}
-          <button className="plus" disabled={busy} aria-label="내 경험으로 새 안 만들기" title="내 경험 · 써 둔 답안으로 D안 만들기" onClick={onPlus}>＋</button>
+          {keys.map((k) => <button key={k} aria-pressed={nav.a === k} title={lab(k)} onClick={() => pickAns(k)}>{k}<small style={{ fontWeight: 700, fontSize: 10.5, marginLeft: 3 }}>{lab(k)}</small></button>)}
+          {q.type !== "essay" ? null : <button className="plus" disabled={busy} aria-label="내 경험으로 새 안 만들기" title="내 경험 · 써 둔 답안으로 D안 만들기" onClick={onPlus}>＋</button>}
         </div>
       ) : null}
     </>
@@ -638,7 +716,7 @@ export default function Addict({ theme = "light" }) {
     if (!confirm(msg)) return;
     const qid = q.id;
     setGen({ q: qid, live: "", err: "" });
-    go({ a: "D", m: "ans" }, { push: false });
+    go({ a: "D", m: "ans" }, { push: false, top: false });
     try {
       const t = await askStream("addictbok", { mode: "draft", q: qid, exps: picks.map((e) => e.text), mine: draft[qid]?.text || "", avoid: q.ans.map((x) => x.t) }, (txt) => setGen((g) => ({ ...g, live: txt })));
       const n = { ...gens, [qid]: { text: t.trim(), at: Date.now() } };
