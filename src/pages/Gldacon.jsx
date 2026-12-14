@@ -12,6 +12,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SWITCH } from "./subjects";
 import { SC_CSS } from "./scStyle";
+import { BUILD } from "./buildTag";
 import { Jokbo, JokboBar, JokboReview, JB_CSS, useJbx, buildCorpus } from "./GldaconJokbo";
 import { parseMarks } from "../lib/silcheon";
 import { BM_KEY, HIDE_KEY, OPEN_KEY, SECTIONS, OPEN0, lecLabel, readJSON, writeJSON, toggleBm, groupBookmarks,
@@ -114,6 +115,7 @@ const GD_CSS = `
 .gd-top { position: fixed; right: 14px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 20; width: 34px; height: 34px; border-radius: 50%;
   border: 1px solid var(--bd); background: var(--card); color: var(--ink); font-size: 15px; font-weight: 800; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .2s; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
 .gd-top.on { opacity: .9; pointer-events: auto; }
+.sc-head h1, .sc-head p { word-break: keep-all; }
 .gd-main button { padding-left: 2px; padding-right: 2px; }
 .gd-main .em { margin-right: 3px; }
 @media (max-width: 520px) { .gd-main button { font-size: 12.5px; line-height: 1.2; } .gd-main .em { display: block; margin: 0 0 1px; font-size: 16px; } }
@@ -625,7 +627,7 @@ export default function Gldacon({ theme = "light" }) {
   const navRef = useRef(nav); navRef.current = nav;
 
   useEffect(() => {
-    document.title = "글다콘 토론 · 논술 대비";
+    document.title = "글로벌 시대의 다문화콘텐츠 이해 — 토론 · 논술 대비";
     const meta = document.createElement("meta");
     meta.name = "robots"; meta.content = "noindex, nofollow";
     document.head.appendChild(meta);
@@ -693,14 +695,15 @@ export default function Gldacon({ theme = "light" }) {
       <div className="sc-wrap">
         <div className="sc-head">
           <h1>
-            글다콘 토론 · 논술
+            글로벌 시대의 다문화콘텐츠 이해
             <span className="sc-subj">
               {SWITCH.filter((x) => x.slug !== "gldacon").map((x) => (
                 <a key={x.slug} href={`/seirocco/${x.slug}`} title={`${x.title} 예상문제로`} aria-label={`${x.title}로 가기`}>{x.mark}</a>
               ))}
             </span>
           </h1>
-          <p style={{ paddingRight: 0 }}>글로벌 시대의 다문화콘텐츠 이해 · 주제 {topics.length || ""} · 배경 {topics.reduce((s, t) => s + t.bg.length, 0) || ""}단락 · 상기 카드 {data?.recall.length || ""}</p>
+          <p>글다콘 토론 · 논술 대비 · 주제 {topics.length || ""} · 배경 {topics.reduce((s, t) => s + t.bg.length, 0) || ""}단락 · 상기 카드 {data?.recall.length || ""}{data?.jokbo ? ` · 족보 ${data.jokbo.length}문항` : ""}</p>
+          <span className="sc-ver" title="배포 버전 — 머지가 반영됐는지 볼 때">{BUILD}</span>
         </div>
         <div className="sc-bar">
           <div className="sc-seg gd-main" style={{ "--n": TABS.length }}>
