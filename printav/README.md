@@ -36,6 +36,9 @@ NODE_PATH=… node printav/tools/render.mjs /tmp/printav/<코드>.json out.png -
   가까운 두 수는 `zoom()` 0.1 눈금 · 점 글자 층 나누기), 말 → 범위(`phrase` — 한쪽 · 두 조건 · 「또는」 · 「…이 아니다」 · 양수/음수 · 절댓값), 견주기 줄(`cmp_line` — 소수 · 대분수 · 통분).
   자료는 프린트 생성기에서 옮긴 `p/data/<코드>.json`(문항 글 · 등록 답 · 사례/예시 그림의 수). 두 모듈은 `items(P)` 로 사례 30 · 예시 60을 단계 사이에 끼우고(`fin` — 등록 답이 없는 문항의 마무리),
   문제는 발문을 다시 읽어 셈한 답이 등록 답과 글자까지 같아야 한다. 같은 자료로 개념 카드 「수직선 세트」도 만든다: `python3 printav/tools/concept_numline.py` → `public/concept-numline/m1-1.json`.
+- `_lincoef`(2026-12-14 — 일차식 계산 WMSSH4 · HBKHXX · 4GCX7J, 중1 `mprint`): 「괄호 앞의 수를 두 번 곱해 (x의 계수)x + (상수항)」 그림 — 자료의 덩어리 `parts`([kind, k, a, b, d] · 미지수 글자 허용)를
+  글자 조각으로 늘어놓고 위 화살표(x의 계수) · 아래 화살표(상수항) · 형광펜 · 밑줄 · 아래 줄 「(…)x + (…)」 · 답을 판서 줄 차례(`show` · `up` · `dn` · `hx` · `hc` · `rx` · `rc` · `ans_at`)에 맞춰 그린다.
+  4GCX7J 는 `items(P)` 가 프린트 앞 안내 예 10개(「안내 n」, `fin`)를 문제 앞에 둔다. 판서는 x = 3 · −2 를 넣어 답과 다시 셈(`check_lines`).
 - 컨셉 문제 초등부(`FRAME "concept"`)는 `cs` 에 수준 `lv`(하 · 중 · 상) · 단원 `cat` · 유형 `ty` · `sp` · 답 꼴 `a` · 확인 `check`(· 발문 `stem`)를 더 준다.
   답 꼴: `opt`(보기 ① ~ ⑤ — `o:[{m,t}]`) · `int`(수 + 단위 `u`) · `txt`(받는 답 여럿 `v`, `x` 면 글 그대로만) · `multi`(칸마다 `parts:[{l,k,…}]`) · `open`(스스로 확인).
 
