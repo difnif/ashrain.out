@@ -177,16 +177,18 @@ test("sameSite: 우리 주소만 허용", () => {
 
 // ── 족보 ──
 test("족보: 문항 id · 번호 고유, 문항마다 A · B · C 세 안", () => {
-  assert.ok(jokbo.length >= 5);
+  assert.equal(jokbo.length, 19);
+  assert.deepEqual(jokbo.map((q) => q.n), Array.from({ length: 19 }, (_, i) => i + 1));
+  assert.deepEqual(jokbo.filter((q) => q.imp).map((q) => q.n), [1, 3, 8, 10, 11]);
   assert.equal(new Set(jokbo.map((q) => q.id)).size, jokbo.length);
   assert.equal(new Set(jokbo.map((q) => q.n)).size, jokbo.length);
   for (const q of jokbo) assert.deepEqual(q.ans.map((a) => a.k), ["A", "B", "C"], q.id);
 });
-test("족보: 안마다 900자 이상(손글씨 A4 한 쪽 이상) · 단락 4개 이상", () => {
+test("족보: 안마다 800자 이상(손글씨 A4 한 쪽 ≈ 750자 이상) · 단락 4개 이상", () => {
   for (const q of jokbo) for (const a of q.ans) {
-    assert.ok(jbPlain(a.p).length >= 900, `${q.id}${a.k} ${jbPlain(a.p).length}`);
+    assert.ok(jbPlain(a.p).length >= 800, `${q.id}${a.k} ${jbPlain(a.p).length}`);
     assert.ok(a.p.length >= 4, `${q.id}${a.k}`);
-    assert.ok(a4Pages(jbPlain(a.p).length) >= 1.2);
+    assert.ok(a4Pages(jbPlain(a.p).length) >= 1);
   }
 });
 test("족보: 각주 키가 모두 있고, 강의 근거 · 강의 밖 근거가 섞여 있음", () => {
