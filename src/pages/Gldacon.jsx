@@ -5,14 +5,17 @@
 // 🔖 돌아보기: 책갈피한 단락을 주제별로
 // 💭 생각하기: 주제별 노트 — 말하면(STT) 말하기 꾸러미 카드, summary · help · fight(Opus 5.5, api/ai.js task=gldacon)
 //    모든 정리에는 동의 절차 — 동의하지 않으면 정리를 직접 고쳐야 다음으로 간다. 노트는 이 화면 메모리에만(새로고침하면 새 노트).
-// 데이터: src/data/gldacon/topics.json · recall.json (강의 자료를 바탕으로 정리, 강의 단락이 먼저). 로직: lib/gldacon.js
+// 📜 족보: 기출 문항마다 모범 답안 A · B · C + ＋(돌아보기 · 생각하기 코퍼스로 새 안, Opus 5.5) — 색 각주(강의 파랑 · 강의 밖 주황) · 단락 책갈피(pages/GldaconJokbo.jsx)
+//    생각하기에는 붙여넣기 · .txt · .docx 올리기로 꾸러미를 한꺼번에 넣을 수 있다.
+// 데이터: src/data/gldacon/topics.json · recall.json · jokbo.json (강의 자료를 바탕으로 정리, 강의 단락이 먼저). 로직: lib/gldacon.js
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SWITCH } from "./subjects";
 import { SC_CSS } from "./scStyle";
+import { Jokbo, JokboBar, JokboReview, JB_CSS, useJbx, buildCorpus } from "./GldaconJokbo";
 import { parseMarks } from "../lib/silcheon";
 import { BM_KEY, HIDE_KEY, OPEN_KEY, SECTIONS, OPEN0, lecLabel, readJSON, writeJSON, toggleBm, groupBookmarks,
-  bundlesHash, plan, inlineParts, parseAi, topicGroups, shuffled } from "../lib/gldacon";
+  bundlesHash, plan, inlineParts, parseAi, topicGroups, shuffled, splitBundles, docxText } from "../lib/gldacon";
 
 const GD_CSS = `
 .gd-q { background: var(--stem); border-left: 3px solid var(--pri); padding: 8px 11px; margin: 8px 0 0; font-size: 14px; border-radius: 0 8px 8px 0; overflow-wrap: anywhere; white-space: pre-line; }
@@ -111,14 +114,24 @@ const GD_CSS = `
 .gd-top { position: fixed; right: 14px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 20; width: 34px; height: 34px; border-radius: 50%;
   border: 1px solid var(--bd); background: var(--card); color: var(--ink); font-size: 15px; font-weight: 800; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .2s; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
 .gd-top.on { opacity: .9; pointer-events: auto; }
+.gd-main button { padding-left: 2px; padding-right: 2px; }
+.gd-main .em { margin-right: 3px; }
+@media (max-width: 520px) { .gd-main button { font-size: 12.5px; line-height: 1.2; } .gd-main .em { display: block; margin: 0 0 1px; font-size: 16px; } }
+.gd-up { margin-top: 8px; border: 1px dashed var(--bd); border-radius: 12px; padding: 10px; }
+.gd-up textarea { width: 100%; box-sizing: border-box; min-height: 120px; border-radius: 10px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); padding: 8px 10px; font: inherit; font-size: 14px; resize: vertical; }
+.gd-up .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.gd-up label.file { font-size: 13px; font-weight: 800; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--bd); cursor: pointer; background: var(--card); color: var(--pri); }
+.gd-up label.file input { display: none; }
+.gd-up .hint { font-size: 12px; color: var(--mut); }
+.gd-upb { margin-top: 8px; font: inherit; font-size: 13px; font-weight: 800; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--bd); background: var(--card); color: var(--pri); cursor: pointer; }
 `;
 
 const TABS = [
-  { k: "learn", t: "📖 학습하기" }, { k: "recall", t: "🧠 상기하기" }, { k: "review", t: "🔖 돌아보기" }, { k: "think", t: "💭 생각하기" },
+  { k: "learn", e: "📖", t: "학습하기" }, { k: "recall", e: "🧠", t: "상기하기" }, { k: "review", e: "🔖", t: "돌아보기" }, { k: "think", e: "💭", t: "생각하기" }, { k: "jokbo", e: "📜", t: "족보" },
 ];
 const VIEWS = [{ k: "topic", t: "주제별", s: "한 주제씩" }, { k: "section", t: "섹션별", s: "모든 주제" }, { k: "glance", t: "한눈에", s: "핵심만" }];
 const KCLS = ["", "b", "c", "d"];
-const NAV0 = { t: "learn", v: "topic", p: "", s: "bg", l: 0, rs: 0 };
+const NAV0 = { t: "learn", v: "topic", p: "", s: "bg", l: 0, rs: 0, q: "", a: "A" };
 
 function readNav() {
   const q = new URLSearchParams(location.search), n = { ...NAV0 };
@@ -126,6 +139,7 @@ function readNav() {
   if (!TABS.some((x) => x.k === n.t)) n.t = "learn";
   if (!VIEWS.some((x) => x.k === n.v)) n.v = "topic";
   if (!SECTIONS.some((x) => x.k === n.s)) n.s = "bg";
+  if (!["A", "B", "C", "D"].includes(n.a)) n.a = "A";
   return n;
 }
 function navURL(n) {
@@ -338,10 +352,11 @@ function Recall({ cards, topics, hide, lec, seed }) {
 }
 
 // ── 돌아보기 ──
-function Review({ topics, bm, onBm, goTopic }) {
+function Review({ topics, bm, onBm, goTopic, extra }) {
   const groups = groupBookmarks(bm, topics);
-  if (!groups.length) return <div className="sc-card gd-empty"><big>🔖</big>학습하기 배경자료에서 🔖을 누르면 여기에 주제별로 모여요</div>;
-  return groups.map(({ topic, items }) => (
+  const hasJb = Object.keys(bm).some((id) => id.startsWith("jb-"));
+  if (!groups.length && !hasJb) return <div className="sc-card gd-empty"><big>🔖</big>학습하기 배경자료나 족보 답안에서 🔖을 누르면 여기에 주제별로 모여요</div>;
+  return <>{groups.map(({ topic, items }) => (
     <div key={topic.id}>
       <div className="gd-thd"><b>{topic.e} {lecLabel(topic.l)} · {topic.t}</b><button className="gd-open" onClick={() => goTopic(topic.id, items[0].id)}>주제로 가기 ›</button></div>
       <div className="sc-card" style={{ marginTop: 6 }}>
@@ -353,7 +368,7 @@ function Review({ topics, bm, onBm, goTopic }) {
         ))}
       </div>
     </div>
-  ));
+  ))}{extra}</>;
 }
 
 // ── 생각하기 ──
@@ -401,6 +416,7 @@ function Think({ topics, lectures, topicId, setTopic, notes, setNotes, slot }) {
   const [rec, setRec] = useState(false);
   const [live, setLive] = useState({ fin: "", int: "" });
   const [typed, setTyped] = useState("");
+  const [up, setUp] = useState(null); // 붙여넣기 · 파일 패널 { text, msg }
   const [edit, setEdit] = useState(null); // { id, text }
   const recRef = useRef(null), liveRef = useRef(live); liveRef.current = live;
   const endRef = useRef(null);
@@ -410,6 +426,22 @@ function Think({ topics, lectures, topicId, setTopic, notes, setNotes, slot }) {
   useEffect(() => { try { recRef.current?.abort(); } catch { /* 무시 */ } setRec(false); setLive({ fin: "", int: "" }); setEdit(null); }, [topic.id]);
 
   const addBundle = (text) => { const t = text.replace(/\s+/g, " ").trim(); if (t) put((n) => ({ bundles: [...n.bundles, { id: uid(), text: t }] })); };
+  const room = 30 - note.bundles.length;
+  const upList = up ? splitBundles(up.text, 600, room) : [];
+  const addMany = () => { if (!upList.length) return; put((n) => ({ bundles: [...n.bundles, ...upList.map((t) => ({ id: uid(), text: t }))] })); setUp(null); };
+  const onFile = async (file) => {
+    if (!file) return;
+    if (file.size > 3e6) { setUp((u) => ({ ...(u || { text: "" }), msg: "3MB 이하 파일만 넣을 수 있어요" })); return; }
+    try {
+      const buf = await file.arrayBuffer();
+      let text;
+      if (/\.docx$/i.test(file.name)) text = await docxText(buf);
+      else if (/\.(txt|md|text)$/i.test(file.name) || file.type.startsWith("text/")) {
+        try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { text = new TextDecoder("euc-kr").decode(buf); } // 메모장 ANSI(한국어 윈도)
+      } else throw new Error("메모장(.txt) · 워드(.docx) 파일만 넣을 수 있어요(.hwp 는 워드로 저장해서)");
+      setUp({ text: text.replace(/^\uFEFF/, ""), msg: `「${file.name}」을 읽었어요 — 단락을 꾸러미로 나눴어요` });
+    } catch (e) { setUp((u) => ({ ...(u || { text: "" }), msg: e.message })); }
+  };
 
   const startRec = () => {
     if (!SR) return;
@@ -526,6 +558,19 @@ function Think({ topics, lectures, topicId, setTopic, notes, setNotes, slot }) {
           <textarea placeholder="적어서 꾸러미 넣기" value={typed} onChange={(e) => setTyped(e.target.value)} rows={1} />
           <button disabled={!typed.trim() || busy} onClick={() => { addBundle(typed); setTyped(""); }}>꾸러미로</button>
         </div>
+        {up ? (
+          <div className="gd-up">
+            <textarea placeholder="긴 글을 붙여넣으세요 — 단락(빈 줄)마다 꾸러미 하나가 돼요" value={up.text} onChange={(e) => setUp({ ...up, text: e.target.value })} />
+            <div className="row">
+              <label className="file">📄 메모장 · 워드 파일<input type="file" accept=".txt,.md,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
+              <span className="hint">{up.msg || `꾸러미 ${upList.length}개가 돼요${room < 30 ? ` · 남은 자리 ${room}개` : ""}`}</span>
+            </div>
+            <div className="sc-btns">
+              <button className="sc-btn ghost" onClick={() => setUp(null)}>닫기</button>
+              <button className="sc-btn" disabled={!upList.length || busy} onClick={addMany}>꾸러미 {upList.length}개 넣기</button>
+            </div>
+          </div>
+        ) : <button className="gd-upb" disabled={busy || room <= 0} onClick={() => setUp({ text: "", msg: "" })}>📎 붙여넣기 · 메모장 · 워드 올리기</button>}
       </div>
 
       {note.err ? <div className="gd-err">⚠ {note.err}</div> : null}
@@ -574,6 +619,8 @@ export default function Gldacon({ theme = "light" }) {
   const [hide, setHide] = useState(() => { try { return localStorage.getItem(HIDE_KEY) !== "0"; } catch { return true; } });
   const [open, setOpenState] = useState(() => ({ ...OPEN0, ...readJSON(OPEN_KEY, {}) }));
   const [notes, setNotes] = useState({});
+  const [jbx, saveJbx] = useJbx();
+  const [gen, setGen] = useState({ q: "", live: null, err: "" }); // 족보 ＋ 새 안 쓰는 중
   const [slot, setSlot] = useState(null); // 생각하기의 주제 · summary · help · fight 줄이 들어갈 고정 막대 자리
   const navRef = useRef(nav); navRef.current = nav;
 
@@ -582,7 +629,8 @@ export default function Gldacon({ theme = "light" }) {
     const meta = document.createElement("meta");
     meta.name = "robots"; meta.content = "noindex, nofollow";
     document.head.appendChild(meta);
-    Promise.all([import("../data/gldacon/topics.json"), import("../data/gldacon/recall.json")]).then(([a, b]) => setData({ ...a.default, recall: b.default.cards }));
+    Promise.all([import("../data/gldacon/topics.json"), import("../data/gldacon/recall.json"), import("../data/gldacon/jokbo.json")])
+      .then(([a, b, c]) => setData({ ...a.default, recall: b.default.cards, jokbo: c.default.items }));
     const onPop = (e) => setNav(e.state?.nav || readNav());
     window.addEventListener("popstate", onPop);
     return () => { meta.remove(); window.removeEventListener("popstate", onPop); };
@@ -613,7 +661,26 @@ export default function Gldacon({ theme = "light" }) {
   const idx = topic ? topics.indexOf(topic) : 0;
   const lecCount = useMemo(() => topics.reduce((m, t) => ({ ...m, [t.l]: (m[t.l] || 0) + 1 }), {}), [topics]);
   const filtered = nav.l ? topics.filter((t) => t.l === nav.l) : topics;
-  const bmN = Object.keys(bm).filter((id) => topics.some((t) => t.bg.some((b) => b.id === id))).length;
+  const bmN = Object.keys(bm).filter((id) => id.startsWith("jb-") || topics.some((t) => t.bg.some((b) => b.id === id))).length;
+  const items = data?.jokbo || [];
+  const jq = items.find((x) => x.id === nav.q) || items[0];
+  const goLearn = (f) => (f.topic ? openTopic(f.topic, f.bg >= 0 ? `${f.topic}-${f.bg}` : null) : go({ t: "learn", v: "glance", l: f.n }));
+  const onPlus = async () => {
+    if (!jq || gen.live != null) return;
+    if (jbx[jq.id] && !confirm("이 문항의 D안을 새로 만들까요? 지금 D안은 바뀌어요.")) return;
+    const corpus = buildCorpus({ notes, topics, bm, items, jbx });
+    const qid = jq.id;
+    setGen({ q: qid, live: "", err: "" });
+    go({ a: "D" }, { push: false });
+    try {
+      const t = await askAI({ mode: "draft", jokbo: qid, corpus, avoid: jq.ans.map((x) => x.t) }, (txt) => setGen((g) => ({ ...g, live: txt })));
+      saveJbx(qid, { text: t.trim(), at: Date.now(), n: corpus.length });
+      setGen({ q: "", live: null, err: "" });
+    } catch (e) {
+      setGen({ q: qid, live: null, err: e.message });
+      if (!jbx[qid]) go({ a: "A" }, { push: false });
+    }
+  };
   const openTopic = (id, para) => {
     go({ t: "learn", v: "topic", p: id }, { top: !para });
     if (para) { setOpen({ ...open, bg: true }); setTimeout(() => document.getElementById(`bg-${para}`)?.scrollIntoView({ block: "center" }), 120); }
@@ -621,7 +688,7 @@ export default function Gldacon({ theme = "light" }) {
 
   return (
     <div className={`sc-root sc-${theme === "dark" ? "dark" : "light"}`}>
-      <style>{SC_CSS + GD_CSS}</style>
+      <style>{SC_CSS + GD_CSS + JB_CSS}</style>
       <ToTop />
       <div className="sc-wrap">
         <div className="sc-head">
@@ -636,8 +703,8 @@ export default function Gldacon({ theme = "light" }) {
           <p style={{ paddingRight: 0 }}>글로벌 시대의 다문화콘텐츠 이해 · 주제 {topics.length || ""} · 배경 {topics.reduce((s, t) => s + t.bg.length, 0) || ""}단락 · 상기 카드 {data?.recall.length || ""}</p>
         </div>
         <div className="sc-bar">
-          <div className="sc-seg" style={{ "--n": 4 }}>
-            {TABS.map((x) => <button key={x.k} aria-pressed={nav.t === x.k} onClick={() => go({ t: x.k })}>{x.t}{x.k === "review" && bmN ? <small>{bmN}개</small> : null}</button>)}
+          <div className="sc-seg gd-main" style={{ "--n": TABS.length }}>
+            {TABS.map((x) => <button key={x.k} aria-pressed={nav.t === x.k} onClick={() => go({ t: x.k })}><span className="em">{x.e}</span>{x.t}{x.k === "review" && bmN ? <small>{bmN}개</small> : null}</button>)}
           </div>
           {nav.t === "learn" ? (
             <>
@@ -669,6 +736,7 @@ export default function Gldacon({ theme = "light" }) {
             </div>
           ) : null}
           {nav.t === "think" ? <div ref={setSlot} /> : null}
+          {nav.t === "jokbo" && jq ? <JokboBar items={items} q={jq} a={nav.a} go={go} gen={!!jbx[jq.id] || gen.q === jq.id} busy={gen.live != null} onPlus={onPlus} /> : null}
         </div>
 
         {!data ? <div className="sc-card sc-note">불러오는 중…</div>
@@ -683,7 +751,9 @@ export default function Gldacon({ theme = "light" }) {
           )
           : nav.t === "learn" ? <Glance topics={filtered} lectures={lectures} onOpen={(id) => openTopic(id)} />
           : nav.t === "recall" ? <Recall cards={data.recall} topics={topics} hide={hide} lec={nav.l} seed={nav.rs} />
-          : nav.t === "review" ? <Review topics={topics} bm={bm} onBm={onBm} goTopic={openTopic} />
+          : nav.t === "review" ? <Review topics={topics} bm={bm} onBm={onBm} goTopic={openTopic} extra={<JokboReview items={items} jbx={jbx} bm={bm} onBm={onBm} go={go} M={M} />} />
+          : nav.t === "jokbo" ? (jq ? <Jokbo q={jq} a={nav.a} topics={topics} bm={bm} onBm={onBm} go={go} goLearn={goLearn} M={M}
+              gen={jbx[jq.id]} genLive={gen.q === jq.id ? gen.live : null} err={gen.q === jq.id ? gen.err : ""} /> : null)
           : <Think topics={topics} lectures={lectures} topicId={nav.p || topics[0].id} setTopic={(id) => go({ p: id }, { push: false, top: false })} notes={notes} setNotes={setNotes} slot={slot} />}
       </div>
     </div>
