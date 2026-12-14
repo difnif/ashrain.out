@@ -779,7 +779,7 @@ export default function Silcheon({ theme = "light", subject = "silcheonlon" }) {
               open: (f) => go({ cf: keyOfFile(f), v: "file" }),
               mark: () => go({}, { keep: true }),
             }} />
-          : isEssay ? <Essay data={data.essay} section={nav.es} onSection={(i) => go({ es: i })} hide={hide} setHide={toggleHide} />
+          : isEssay ? <Essay data={data.essay} section={nav.es} onSection={(i, keep) => go({ es: i }, { keep })} hide={hide} setHide={toggleHide} />
           : tab === "study" ? <Study list={list} set={setCfg} hide={hide} />
           : tab === "exam" ? <Quiz key={quizKey} list={list} set={setCfg} title={titleOf()} skey={`exam|${quizKey}`} {...quizProps} />
           : <Wrongs data={set} set={setCfg} wrong={wrong} setWrong={setWrong} wq={nav.wq} setWq={(n) => go({ wq: n })} quizProps={quizProps} />}
