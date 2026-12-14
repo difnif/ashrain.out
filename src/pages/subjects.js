@@ -49,3 +49,9 @@ export const SUBJECTS = {
 };
 
 export const SUBJECT_SLUGS = Object.keys(SUBJECTS);
+
+// 제목 옆 과목 단추 — 예상문제 세 과목 + 글다콘(토론 · 논술 대비, 화면은 pages/Gldacon.jsx)
+export const SWITCH = [
+  ...SUBJECT_SLUGS.map((s) => ({ slug: s, mark: SUBJECTS[s].mark, title: SUBJECTS[s].title })),
+  { slug: "gldacon", mark: "글", title: "글로벌 시대의 다문화콘텐츠 이해" },
+];
