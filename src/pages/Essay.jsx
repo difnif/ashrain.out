@@ -2,10 +2,20 @@
 // 한 줄 암기, 1~2컷 만화. 공부하기에만 있다.
 // 데이터: src/data/<과목>/essay.json — { sections:[{t,e}], items:[{n,s,f,p,q,hook,toon,a:[요약,연결,개입]}] }
 // 글 표시: **굵게** · ==형광펜== (lib/silcheon.js parseMarks), 줄머리 「• 」 = 목록, 「> 」 = 사례 상자
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { parseMarks } from "../lib/silcheon";
 
 export const ESSAY_CSS = `
+.es-mini { position: fixed; left: 0; right: 0; z-index: 4; background: var(--bg); border-bottom: 1px solid var(--bd);
+  box-shadow: 0 4px 10px -8px rgba(0,0,0,.35); animation: es-in .16s ease-out; }
+@keyframes es-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.es-mini > div { max-width: 760px; margin: 0 auto; padding: 6px 16px; display: flex; align-items: center; gap: 4px; }
+.es-mini button { flex: none; height: 30px; min-width: 30px; border: 1.5px solid var(--bd); background: var(--card); color: var(--ink);
+  border-radius: 999px; font: inherit; font-size: 15px; line-height: 1; padding: 0 6px; cursor: pointer; }
+.es-mini button.all { font-size: 12px; font-weight: 800; padding: 0 9px; }
+.es-mini button[aria-pressed="true"] { background: var(--pri); border-color: var(--pri); color: #fff; }
+.es-mini .sc-hide { margin-left: auto; padding-left: 4px; }
+@media (max-width: 359px) { .es-mini > div { padding: 6px 10px; gap: 3px; } .es-mini button { height: 28px; min-width: 28px; font-size: 14px; padding: 0 4px; } .es-mini button.all { padding: 0 7px; } }
 .es-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; background: var(--soft); border-radius: 10px; padding: 3px; }
 .es-ways button { border: 0; background: transparent; color: var(--mut); font: inherit; font-size: 13px; font-weight: 700; padding: 6px 2px; border-radius: 8px; cursor: pointer; min-width: 0; }
 .es-ways button small { display: block; font-size: 10.5px; font-weight: 600; opacity: .8; }
@@ -108,21 +118,73 @@ function EssayCard({ it, sec, hide, way }) {
 }
 
 // section: 0 = 전체, 1.. = 섹션 번호
+// 처음엔 섹션 칩을 글과 함께 크게 보여 주고, 그 카드가 위 고정 막대(.sc-bar) 밑으로 가려지면
+// 막대 바로 아래에 All · 섹션 아이콘 · hide 만 있는 얇은 줄을 고정해 띄운다(흐름 밖이라 화면이 밀리지 않는다).
+const MINI_H = 44; // 고정 줄 높이(대략) — 섹션 카드가 막대 + 이 높이 밑으로 들어가면 줄을 띄운다
 export default function Essay({ data, section, onSection, hide, setHide }) {
   const [way, setWay] = useState(0);
+  const [mini, setMini] = useState(null); // null = 숨김, 숫자 = 고정 줄의 top(px)
+  const introRef = useRef(null);
   const sec = Math.min(Math.max(0, section || 0), data.sections.length);
   const list = sec ? data.items.filter((x) => x.s === sec - 1) : data.items;
+  const count = (i) => data.items.filter((x) => x.s === i).length;
+  const barBottom = () => Math.max(0, document.querySelector(".sc-bar")?.getBoundingClientRect().bottom || 0);
+
+  useEffect(() => {
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const el = introRef.current;
+      if (!el) return;
+      const top = barBottom();
+      setMini(el.getBoundingClientRect().bottom <= top + MINI_H ? Math.round(top) : null);
+    };
+    const on = () => { if (!raf) raf = requestAnimationFrame(check); };
+    check();
+    addEventListener("scroll", on, { passive: true });
+    addEventListener("resize", on);
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(on) : null;
+    const bar = document.querySelector(".sc-bar");
+    if (ro && bar) ro.observe(bar);
+    return () => { removeEventListener("scroll", on); removeEventListener("resize", on); ro?.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+
+  // 고정 줄에서 섹션을 바꾸면 맨 위로 가지 않고 첫 문제가 고정 줄 바로 밑에 오게(줄은 그대로 남는다)
+  const pickMini = (i) => {
+    onSection(i, true);
+    requestAnimationFrame(() => {
+      const el = introRef.current;
+      if (!el) return;
+      const y = el.getBoundingClientRect().bottom + scrollY - barBottom() - MINI_H + 4;
+      window.scrollTo({ top: Math.max(0, y) });
+    });
+  };
+
+  const hideBox = (
+    <label className="sc-hide" title="답 가리기 — 질문만 보고 떠올린 뒤 카드마다 눌러서 보기">
+      <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />hide
+    </label>
+  );
   return (
     <>
-      <div className="sc-card" style={{ padding: "10px 12px" }}>
+      {mini !== null ? (
+        <div className="es-mini" style={{ top: mini }} role="toolbar" aria-label="섹션 바로 고르기">
+          <div>
+            <button className="all" aria-pressed={!sec} title={`전체 ${data.items.length}`} onClick={() => pickMini(0)}>All</button>
+            {data.sections.map((s, i) => (
+              <button key={i} aria-pressed={sec === i + 1} title={`${s.t} ${count(i)}`} aria-label={`${s.t} ${count(i)}문`} onClick={() => pickMini(i + 1)}>{s.e}</button>
+            ))}
+            {hideBox}
+          </div>
+        </div>
+      ) : null}
+      <div className="sc-card" style={{ padding: "10px 12px" }} ref={introRef}>
         <div className="sc-chips">
-          <label className="sc-hide" title="답 가리기 — 질문만 보고 떠올린 뒤 카드마다 눌러서 보기">
-            <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />hide
-          </label>
+          {hideBox}
           <button className="sc-chip sm" aria-pressed={!sec} onClick={() => onSection(0)}>전체 {data.items.length}</button>
           {data.sections.map((s, i) => (
             <button key={i} className="sc-chip sm" aria-pressed={sec === i + 1} onClick={() => onSection(i + 1)}>
-              {s.e} {s.t} {data.items.filter((x) => x.s === i).length}
+              {s.e} {s.t} {count(i)}
             </button>
           ))}
         </div>
