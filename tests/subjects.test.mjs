@@ -201,13 +201,14 @@ for (const slug of ["medicbok", "disablebok"]) {
     assert.ok(CT.gloss.length >= 20 && taps >= 25, `말풍선 ${CT.gloss.length} · 누를 곳 ${taps}`);
   });
 
-  test(`${cfg.title} 약술: 30문 · 섹션 6 · 질문마다 한 줄 암기 · 만화 1~2컷 · 세 가지 답(뼈대 • · 답안 · 사례 >) · 표시 짝 · 쪽이 대제목 범위 안`, () => {
+  test(`${cfg.title} 약술: 사례 문항 ${slug === "medicbok" ? 27 : 30}문 · 섹션 6 · 질문마다 「약술하시오」 · 한 줄 암기 · 만화 1~2컷 · 세 관점 답(요약 · 연결 · 개입) · 표시 짝 · 쪽이 대제목 범위 안`, () => {
     const ES = load(slug, "essay");
-    assert.equal(ES.items.length, 30);
-    assert.deepEqual(ES.items.map((x) => x.n), Array.from({ length: 30 }, (_, i) => i + 1));
+    const N = slug === "medicbok" ? 27 : 30;
+    assert.equal(ES.items.length, N);
+    assert.deepEqual(ES.items.map((x) => x.n), Array.from({ length: N }, (_, i) => i + 1));
     assert.equal(ES.sections.length, 6);
     ES.sections.forEach((sec, i) => { assert.ok(sec.t && sec.e); assert.ok(ES.items.filter((x) => x.s === i).length >= 2, sec.t); });
-    assert.equal(new Set(ES.items.map((x) => x.q)).size, 30, "같은 질문 없음");
+    assert.equal(new Set(ES.items.map((x) => x.q)).size, N, "같은 질문 없음");
     const left = (t) => parseMarks(t).filter((x) => !x.t).map((x) => x.x).join("");
     for (const it of ES.items) {
       const tag = `Q${it.n}`;
@@ -216,10 +217,10 @@ for (const slug of ["medicbok", "disablebok"]) {
       const [a, b = a] = CT.pages[fi].slice(2).split("~").map(Number), pg = Number(it.p.slice(2));
       assert.ok(pg >= a && pg <= b, `${tag} 쪽 ${it.p} / ${CT.pages[fi]}`);
       assert.ok(it.q.trim() && it.hook.trim(), tag);
+      assert.match(it.q, /(사례|사건|케이스|판례).*약술|약술.*(사례|사건)/u, `${tag} 사례를 약술하게 하는 질문`);
       assert.equal(it.a.length, 3, tag);
-      assert.ok(it.a[0].split("\n").every((l) => l.startsWith("• ")), `${tag} 뼈대는 • 줄`);
-      assert.ok(it.a[1].length >= 150, `${tag} 답안 길이`);
-      assert.ok(it.a[2].startsWith("> "), `${tag} 사례 상자`);
+      assert.ok(!it.a[0].startsWith("• ") && it.a[0].length >= 100, `${tag} 사례 요약은 문장`);
+      assert.ok(it.a.every((t) => t.length >= 60), `${tag} 답 길이`);
       assert.ok(it.toon.length >= 1 && it.toon.length <= 2, `${tag} 만화 칸`);
       for (const pn of it.toon) assert.ok(pn.b.length >= 1 && pn.b.length <= 2 && pn.b.every(([e, t]) => e && t), `${tag} 만화 대사`);
       for (const t of [it.hook, ...it.a, ...it.toon.flatMap((pn) => pn.b.map((x) => x[1]))]) {
