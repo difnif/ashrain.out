@@ -50,9 +50,12 @@ export const SUBJECTS = {
 
 export const SUBJECT_SLUGS = Object.keys(SUBJECTS);
 
-// 제목 옆 과목 단추 — 예상문제 세 과목 + 글다콘(토론 · 논술 대비, 화면은 pages/Gldacon.jsx)
+// 시험이 끝나 단추에서 내린 과목 — 페이지 · 링크는 그대로 살아 있고, 다른 과목 제목 옆 단추에만 안 보인다
+export const ENDED = ["silcheonlon"];
+
+// 제목 옆 과목 단추 — 예상문제 과목 + 글다콘(토론 · 논술 대비, 화면은 pages/Gldacon.jsx) + 중독복지(pages/Addict.jsx)
 export const SWITCH = [
-  ...SUBJECT_SLUGS.map((s) => ({ slug: s, mark: SUBJECTS[s].mark, title: SUBJECTS[s].title })),
+  ...SUBJECT_SLUGS.filter((s) => !ENDED.includes(s)).map((s) => ({ slug: s, mark: SUBJECTS[s].mark, title: SUBJECTS[s].title })),
   { slug: "gldacon", mark: "글", title: "글로벌 시대의 다문화콘텐츠 이해" },
   { slug: "addictbok", mark: "중", title: "중독과 사회복지" },
 ];
