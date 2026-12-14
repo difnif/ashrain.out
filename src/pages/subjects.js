@@ -24,27 +24,27 @@ export const SUBJECTS = {
   },
   medicbok: {
     slug: "medicbok", mark: "의", title: "의료사회복지론", store: "medicbok", unit: "chapter", roundN: 25, randN: 25,
-    sub: (d) => `기본 200 · 실전 200 · 세트마다 객관식 150 + 단답 50 · 카드 ${d?.content?.cards.length || ""}`,
+    sub: (d) => `기본 200 · 실전 200 · 세트마다 객관식 150 + 단답 50 · 카드 ${d?.content?.cards.length || ""} · 약술 ${d?.essay?.items.length || ""}`,
     sets: [
       { k: "basic", name: "기본", ans: "정답", x: "해설", chip: 회, roundTitle: 회 },
       { k: "real", name: "실전", ans: "정답", x: "해설", chip: 회, roundTitle: (r) => `${r.r}회 모의고사` },
     ],
     load: () => Promise.all([
       import("../data/medicbok/basic.json"), import("../data/medicbok/real.json"),
-      import("../data/medicbok/content.json"), import("./MedicArt.jsx"),
-    ]).then(([a, b, c, art]) => ({ basic: a.default, real: b.default, content: c.default, art: art.ART })),
+      import("../data/medicbok/content.json"), import("./MedicArt.jsx"), import("../data/medicbok/essay.json"),
+    ]).then(([a, b, c, art, e]) => ({ basic: a.default, real: b.default, content: c.default, art: art.ART, essay: e.default })),
   },
   disablebok: {
     slug: "disablebok", mark: "장", title: "장애인복지론", store: "disablebok", unit: "chapter", roundN: 25, randN: 25,
-    sub: (d) => `기본 200 · 실전 200 · 세트마다 객관식 150 + 단답 50 · 카드 ${d?.content?.cards.length || ""}`,
+    sub: (d) => `기본 200 · 실전 200 · 세트마다 객관식 150 + 단답 50 · 카드 ${d?.content?.cards.length || ""} · 약술 ${d?.essay?.items.length || ""}`,
     sets: [
       { k: "basic", name: "기본", ans: "정답", x: "해설", chip: 회, roundTitle: 회 },
       { k: "real", name: "실전", ans: "정답", x: "해설", chip: 회, roundTitle: (r) => `${r.r}회 모의고사` },
     ],
     load: () => Promise.all([
       import("../data/disablebok/basic.json"), import("../data/disablebok/real.json"),
-      import("../data/disablebok/content.json"), import("./DisableArt.jsx"),
-    ]).then(([a, b, c, art]) => ({ basic: a.default, real: b.default, content: c.default, art: art.ART })),
+      import("../data/disablebok/content.json"), import("./DisableArt.jsx"), import("../data/disablebok/essay.json"),
+    ]).then(([a, b, c, art, e]) => ({ basic: a.default, real: b.default, content: c.default, art: art.ART, essay: e.default })),
   },
 };
 

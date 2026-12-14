@@ -7,6 +7,7 @@
 // 묶음: 전체 · 회차(실천론 5회분 · 40 / 두 과목 8회분 · 25) · 랜덤 · 파일별(대제목별). 로직은 lib/silcheon.js
 import { useEffect, useMemo, useRef, useState } from "react";
 import SilcheonContent, { CONTENT_CSS, ToTop } from "./SilcheonContent";
+import Essay, { ESSAY_CSS } from "./Essay";
 import { SUBJECTS, SUBJECT_SLUGS } from "./subjects";
 import { modesFor, fileGroups, labelOf, pick, score, reaction, loadWrong, saveWrong, wrongKey, addResults, wrongRank, clearWrong,
   CIRCLED, isChoice, answerSet, checkChoice, answerText, chosenText } from "../lib/silcheon";
@@ -567,13 +568,14 @@ function Wrongs({ data, set, wrong, setWrong, wq, setWq, quizProps }) {
 }
 
 // 주소 ⇄ 화면 상태. 기본값은 주소에서 뺀다 — /seirocco/silcheonlon?t=study&k=content&cf=w57&c=w57-12
-const navZero = (cfg) => ({ t: "study", k: cfg.sets[0].k, m: "all", r: 1, f: "", s: 0, v: "all", cf: "", c: "", wq: 0 });
+const navZero = (cfg) => ({ t: "study", k: cfg.sets[0].k, m: "all", r: 1, f: "", s: 0, v: "all", cf: "", c: "", wq: 0, es: 0 });
+const STUDY_ONLY = ["content", "essay"]; // 공부하기에만 있는 아래 탭
 function readNav(cfg) {
   const NAV0 = navZero(cfg);
   const q = new URLSearchParams(location.search), n = { ...NAV0 };
   for (const key of Object.keys(NAV0)) if (q.has(key)) n[key] = typeof NAV0[key] === "number" ? Number(q.get(key)) || 0 : q.get(key);
   if (!["study", "exam", "wrong"].includes(n.t)) n.t = "study";
-  if (![...cfg.sets.map((x) => x.k), "content"].includes(n.k) || (n.k === "content" && n.t !== "study")) n.k = NAV0.k;
+  if (![...cfg.sets.map((x) => x.k), ...STUDY_ONLY].includes(n.k) || (STUDY_ONLY.includes(n.k) && n.t !== "study")) n.k = NAV0.k;
   if (!["all", "file"].includes(n.v)) n.v = "all";
   if (!modesFor(cfg).some((m) => m.id === n.m) || (n.t === "study" && n.m === "rand")) n.m = "all";
   if (n.m === "rand" && !n.s) n.s = (Date.now() % 100000) + 1;
@@ -615,7 +617,7 @@ export default function Silcheon({ theme = "light", subject = "silcheonlon" }) {
   // 화면 이동: 지금 자리(스크롤)를 현재 기록에 남기고 새 기록을 쌓는다
   const go = (patch, { push = true, keep = false } = {}) => {
     const next = { ...navRef.current, ...patch };
-    if (patch.t && patch.t !== "study" && next.k === "content") next.k = cfg.sets[0].k;
+    if (patch.t && patch.t !== "study" && STUDY_ONLY.includes(next.k)) next.k = cfg.sets[0].k;
     if (next.t === "study" && next.m === "rand") next.m = "all";
     if (next.m === "rand" && !next.s) next.s = (Date.now() % 100000) + 1;
     if (!("c" in patch)) next.c = "";
@@ -672,9 +674,10 @@ export default function Silcheon({ theme = "light", subject = "silcheonlon" }) {
   const keyOfFile = (f) => (data ? data.content.keys[data.content.files.indexOf(f)] : "");
   const fileOfKey = (k) => (data ? data.content.files[data.content.keys.indexOf(k)] || "" : "");
   const isContent = tab === "study" && kind === "content";
+  const isEssay = tab === "study" && kind === "essay" && !!data?.essay;
   const cfile = (data && fileOfKey(nav.cf)) || data?.content.files[0] || "";
   const setCfg = cfg.sets.find((x) => x.k === kind) || cfg.sets[0];
-  const set = data?.[isContent ? cfg.sets[0].k : setCfg.k];
+  const set = data?.[isContent || isEssay ? cfg.sets[0].k : setCfg.k];
   const groups = useMemo(() => (set ? fileGroups(set.items, chapter ? data.content.files : undefined) : []), [set]); // eslint-disable-line react-hooks/exhaustive-deps
   const file = (data && fileOfKey(nav.f) && groups.some((g) => g.f === fileOfKey(nav.f)) ? fileOfKey(nav.f) : groups[0]?.f) || "";
   const modes = modesFor({ ...cfg, total: set?.items.length || 200 }).filter((m) => tab !== "study" || m.id !== "rand");
@@ -691,11 +694,11 @@ export default function Silcheon({ theme = "light", subject = "silcheonlon" }) {
   };
   const wrongCount = (k) => Object.entries(wrong).filter(([key, v]) => key.startsWith(k + ":") && v.w > 0).length;
   const total = (k) => data?.[k]?.items.length || "";
-  const nTabs = cfg.sets.length + (tab === "study" && data?.content ? 1 : 0);
+  const nTabs = cfg.sets.length + (tab === "study" ? (data?.content ? 1 : 0) + (data?.essay ? 1 : 0) : 0);
 
   return (
     <div className={`sc-root sc-${theme === "dark" ? "dark" : "light"}`}>
-      <style>{CSS + CONTENT_CSS}</style>
+      <style>{CSS + CONTENT_CSS + ESSAY_CSS}</style>
       <ToTop />
       <div className="sc-wrap">
         <div className="sc-head">
@@ -724,6 +727,7 @@ export default function Silcheon({ theme = "light", subject = "silcheonlon" }) {
                 </button>
               ))}
               {tab === "study" && data?.content ? <button aria-pressed={kind === "content"} onClick={() => go({ k: "content" })}>🧩 콘텐츠<small>카드 {data.content.cards.length}</small></button> : null}
+              {tab === "study" && data?.essay ? <button aria-pressed={kind === "essay"} onClick={() => go({ k: "essay" })}>✍️ 약술<small>{data.essay.items.length}문</small></button> : null}
             </div>
             {isContent ? (
               <div className="sc-seg sub" style={{ "--n": 2 }}>
@@ -736,7 +740,7 @@ export default function Silcheon({ theme = "light", subject = "silcheonlon" }) {
                 {data.content.files.map((f, i) => <option key={f} value={f}>{chapter ? `${i + 1}. ${f}` : labelOf(f)} ({data.content.cards.filter((c) => c.f === f).length})</option>)}
               </select>
             ) : null}
-            {tab === "wrong" || isContent ? null : (
+            {tab === "wrong" || isContent || isEssay ? null : (
               <>
                 <div className="sc-chips">
                   {tab === "study" ? (
@@ -775,6 +779,7 @@ export default function Silcheon({ theme = "light", subject = "silcheonlon" }) {
               open: (f) => go({ cf: keyOfFile(f), v: "file" }),
               mark: () => go({}, { keep: true }),
             }} />
+          : isEssay ? <Essay data={data.essay} section={nav.es} onSection={(i) => go({ es: i })} hide={hide} setHide={toggleHide} />
           : tab === "study" ? <Study list={list} set={setCfg} hide={hide} />
           : tab === "exam" ? <Quiz key={quizKey} list={list} set={setCfg} title={titleOf()} skey={`exam|${quizKey}`} {...quizProps} />
           : <Wrongs data={set} set={setCfg} wrong={wrong} setWrong={setWrong} wq={nav.wq} setWq={(n) => go({ wq: n })} quizProps={quizProps} />}
