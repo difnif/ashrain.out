@@ -19,6 +19,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { learnGate, GATE_MSG } from "../src/lib/learnAccess.js";
 import { gldaconHandler } from "./_lib/gldacon.js"; // 글다콘 생각하기 — 로그인 없는 페이지라 로그인 확인보다 먼저(함수 수를 늘리지 않으려고 여기에 붙임)
+import { addictHandler } from "./_lib/addict.js"; // 중독복지(addictbok) 약술 ＋ D안 — 같은 이유로 여기에
 import { SOCRA_MODES, CARDS as SOCRA_CARDS, systemFor, cleanMessages, transcriptOf, userTurns, reviewPrompt, normalizeReview, parseLoose } from "./_lib/socra.js";
 
 const VISION_MODEL = process.env.CALC_GEN_MODEL || "claude-sonnet-4-6";
@@ -90,6 +91,7 @@ function parseJson(text) {
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST만 지원해요" });
   if (req.body?.task === "gldacon") return gldaconHandler(req, res);
+  if (req.body?.task === "addictbok") return addictHandler(req, res);
 
   try {
     // ── 1) 로그인 확인 ──
