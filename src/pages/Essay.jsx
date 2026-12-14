@@ -1,11 +1,12 @@
-// 약술하기 — 예상 질문마다 세 가지 답(뼈대 · 답안 · 사례), 한 줄 암기, 1~2컷 만화. 공부하기에만 있다.
-// 데이터: src/data/<과목>/essay.json — { sections:[{t,e}], items:[{n,s,f,p,q,hook,toon,a:[뼈대,답안,사례]}] }
+// 약술하기 — 요약본 속 사례를 약술하게 하는 질문마다 세 관점의 답(사례 요약 · 개념 · 법 연결 · 개입 · 의의) + 「모두」(이어 붙인 답안),
+// 한 줄 암기, 1~2컷 만화. 공부하기에만 있다.
+// 데이터: src/data/<과목>/essay.json — { sections:[{t,e}], items:[{n,s,f,p,q,hook,toon,a:[요약,연결,개입]}] }
 // 글 표시: **굵게** · ==형광펜== (lib/silcheon.js parseMarks), 줄머리 「• 」 = 목록, 「> 」 = 사례 상자
 import { useEffect, useState } from "react";
 import { parseMarks } from "../lib/silcheon";
 
 export const ESSAY_CSS = `
-.es-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; background: var(--soft); border-radius: 10px; padding: 3px; }
+.es-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; background: var(--soft); border-radius: 10px; padding: 3px; }
 .es-ways button { border: 0; background: transparent; color: var(--mut); font: inherit; font-size: 13px; font-weight: 700; padding: 6px 2px; border-radius: 8px; cursor: pointer; min-width: 0; }
 .es-ways button small { display: block; font-size: 10.5px; font-weight: 600; opacity: .8; }
 .es-ways button[aria-pressed="true"] { background: var(--card); color: var(--pri); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
@@ -25,6 +26,8 @@ export const ESSAY_CSS = `
 .es-hook { margin-top: 10px; background: var(--warm-soft); border-radius: 10px; padding: 8px 10px; font-size: 14px; font-weight: 700; line-height: 1.55; overflow-wrap: anywhere; }
 .es-body { margin-top: 10px; font-size: 14.5px; line-height: 1.75; overflow-wrap: anywhere; }
 .es-body p { margin: 6px 0 0; }
+.es-h { font-size: 12.5px; font-weight: 800; color: var(--pri); margin-top: 12px; }
+.es-h:first-child { margin-top: 0; }
 .es-body ul { margin: 4px 0 0; padding-left: 18px; }
 .es-body li { margin-top: 3px; }
 .es-body li::marker { color: var(--pri); }
@@ -34,7 +37,7 @@ export const ESSAY_CSS = `
 .sc-dark .es-body mark, .sc-dark .es-hook mark, .sc-dark .es-bub mark { background: linear-gradient(transparent 45%, color-mix(in srgb, #F59F00 48%, transparent) 45%); }
 `;
 
-const WAYS = [{ t: "뼈대", s: "개조식" }, { t: "답안", s: "서술형" }, { t: "사례", s: "사례 적용" }];
+const WAYS = [{ t: "요약", s: "사례 요약" }, { t: "연결", s: "개념 · 법" }, { t: "개입", s: "개입 · 의의" }, { t: "모두", s: "답안 전체" }];
 
 export function Marked({ text }) {
   return parseMarks(text).map((x, i) => (x.t === "b" ? <b key={i}>{x.x}</b> : x.t === "m" ? <mark key={i}>{x.x}</mark> : <span key={i}>{x.x}</span>));
@@ -93,7 +96,11 @@ function EssayCard({ it, sec, hide, way }) {
           <div className="es-ways" style={{ marginTop: 10 }}>
             {WAYS.map((x, i) => <button key={i} aria-pressed={w === i} onClick={() => setW(i)}>{x.t}<small>{x.s}</small></button>)}
           </div>
-          <Body text={it.a[w]} />
+          {w < 3 ? <Body text={it.a[w]} /> : (
+            <div className="es-body">
+              {it.a.map((t, i) => <div key={i}><div className="es-h">{"①②③"[i]} {WAYS[i].s}</div><Body text={t} /></div>)}
+            </div>
+          )}
         </>
       ) : <button className="sc-cover" onClick={() => setOpen(true)}>답 보기</button>}
     </div>
@@ -119,7 +126,7 @@ export default function Essay({ data, section, onSection, hide, setHide }) {
             </button>
           ))}
         </div>
-        <div className="sc-note" style={{ marginTop: 8 }}>질문을 보고 먼저 떠올려 본 뒤 펼치기 · 답은 세 가지 — 한꺼번에 바꾸기</div>
+        <div className="sc-note" style={{ marginTop: 8 }}>사례를 먼저 떠올려 약술해 본 뒤 펼치기 · 답은 세 관점(+ 모두) — 한꺼번에 바꾸기</div>
         <div className="es-ways" style={{ marginTop: 6 }}>
           {WAYS.map((x, i) => <button key={i} aria-pressed={way === i} onClick={() => setWay(i)}>{x.t}<small>{x.s}</small></button>)}
         </div>
