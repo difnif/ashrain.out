@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { modesFor, MODES, pick, fileGroups, keyOf, glossFor, isChoice, answerSet, checkChoice, answerText, chosenText, wrongKey, CIRCLED, parseMarks } from "../src/lib/silcheon.js";
-import { SUBJECTS, SUBJECT_SLUGS } from "../src/pages/subjects.js";
+import { SUBJECTS, SUBJECT_SLUGS, SWITCH, ENDED } from "../src/pages/subjects.js";
 
 const load = (dir, f) => JSON.parse(readFileSync(new URL(`../src/data/${dir}/${f}.json`, import.meta.url), "utf8"));
 
@@ -244,6 +244,13 @@ for (const slug of ["medicbok", "disablebok"]) {
     });
   });
 }
+
+test("과목 단추: 시험 끝난 실천론은 단추에서만 빠지고 페이지 설정은 그대로", () => {
+  assert.deepEqual(ENDED, ["silcheonlon"]);
+  assert.ok(!SWITCH.some((x) => x.slug === "silcheonlon"));
+  assert.ok(SUBJECTS.silcheonlon && SUBJECT_SLUGS.includes("silcheonlon"));
+  assert.deepEqual(SWITCH.map((x) => x.mark), ["의", "장", "글", "중"]);
+});
 
 console.log(`\n${n - failed}/${n} 통과`);
 if (failed) process.exit(1);
