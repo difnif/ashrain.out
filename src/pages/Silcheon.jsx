@@ -10,17 +10,10 @@ import SilcheonContent, { CONTENT_CSS, ToTop } from "./SilcheonContent";
 import Essay, { ESSAY_CSS } from "./Essay";
 import { SUBJECTS, SWITCH } from "./subjects";
 import { SC_CSS as CSS } from "./scStyle";
+import { BUILD } from "./buildTag";
 import { modesFor, fileGroups, labelOf, pick, score, reaction, loadWrong, saveWrong, wrongKey, addResults, wrongRank, clearWrong,
   CIRCLED, isChoice, answerSet, checkChoice, answerText, chosenText } from "../lib/silcheon";
 
-// 배포 버전 코드 — 커밋 7자리 · 빌드 시각(한국 시간). vite.config.js 의 define 이 넣어 준다
-const BUILD = (() => {
-  const sha = typeof __BUILD_SHA__ === "string" ? __BUILD_SHA__ : "dev";
-  const at = typeof __BUILD_AT__ === "string" ? new Date(__BUILD_AT__) : null;
-  const kst = at ? new Date(at.getTime() + 9 * 3600e3) : null;
-  const p = (n) => String(n).padStart(2, "0");
-  return kst ? `v${sha} · ${p(kst.getUTCMonth() + 1)}/${p(kst.getUTCDate())} ${p(kst.getUTCHours())}:${p(kst.getUTCMinutes())}` : `v${sha}`;
-})();
 
 
 function Marked({ text }) {
