@@ -186,3 +186,16 @@ export function glossFor(text, gloss) {
   const n = norm(text);
   return (gloss || []).find((g) => g.k.some((k) => norm(k) === n)) || null;
 }
+
+// 약술하기 글 표시: **굵게** · ==형광펜== → 조각 [{t:""|"b"|"m", x}]. HTML 을 해석하지 않는다(그대로 글자).
+export function parseMarks(text) {
+  const out = [], re = /\*\*(.+?)\*\*|==(.+?)==/gu;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push({ t: "", x: text.slice(last, m.index) });
+    out.push(m[1] !== undefined ? { t: "b", x: m[1] } : { t: "m", x: m[2] });
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push({ t: "", x: text.slice(last) });
+  return out;
+}

@@ -2,7 +2,7 @@
 // 세트(기본 · 실전)마다 200문항 = 객관식 150(한 개 고르기 + 모두 고르기) + 단답 50 · 8회분 × 25 · 콘텐츠(대제목별 카드 · 목차 · 말풍선)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { modesFor, MODES, pick, fileGroups, keyOf, glossFor, isChoice, answerSet, checkChoice, answerText, chosenText, wrongKey, CIRCLED } from "../src/lib/silcheon.js";
+import { modesFor, MODES, pick, fileGroups, keyOf, glossFor, isChoice, answerSet, checkChoice, answerText, chosenText, wrongKey, CIRCLED, parseMarks } from "../src/lib/silcheon.js";
 import { SUBJECTS, SUBJECT_SLUGS } from "../src/pages/subjects.js";
 
 const load = (dir, f) => JSON.parse(readFileSync(new URL(`../src/data/${dir}/${f}.json`, import.meta.url), "utf8"));
@@ -50,6 +50,12 @@ test("객관식 채점 — 한 개 고르기 · 모두 고르기(빠짐없이 ·
   assert.equal(chosenText(mc, 0), "①"); assert.equal(chosenText(mc, null), "(고르지 않음)");
   assert.equal(chosenText(ms, [3, 0]), "①, ④"); assert.equal(chosenText(ms, []), "(고르지 않음)");
   assert.equal(CIRCLED.length >= 6, true);
+});
+
+test("약술 글 표시 — **굵게** · ==형광펜== 조각, 짝 없는 표시는 글자 그대로", () => {
+  assert.deepEqual(parseMarks("가 **나** 다 ==라=="), [{ t: "", x: "가 " }, { t: "b", x: "나" }, { t: "", x: " 다 " }, { t: "m", x: "라" }]);
+  assert.deepEqual(parseMarks("그냥 글"), [{ t: "", x: "그냥 글" }]);
+  assert.deepEqual(parseMarks("<b>x</b> ** 하나"), [{ t: "", x: "<b>x</b> ** 하나" }]);
 });
 
 for (const slug of ["medicbok", "disablebok"]) {
@@ -193,6 +199,34 @@ for (const slug of ["medicbok", "disablebok"]) {
       taps += hits.length;
     }
     assert.ok(CT.gloss.length >= 20 && taps >= 25, `말풍선 ${CT.gloss.length} · 누를 곳 ${taps}`);
+  });
+
+  test(`${cfg.title} 약술: 30문 · 섹션 6 · 질문마다 한 줄 암기 · 만화 1~2컷 · 세 가지 답(뼈대 • · 답안 · 사례 >) · 표시 짝 · 쪽이 대제목 범위 안`, () => {
+    const ES = load(slug, "essay");
+    assert.equal(ES.items.length, 30);
+    assert.deepEqual(ES.items.map((x) => x.n), Array.from({ length: 30 }, (_, i) => i + 1));
+    assert.equal(ES.sections.length, 6);
+    ES.sections.forEach((sec, i) => { assert.ok(sec.t && sec.e); assert.ok(ES.items.filter((x) => x.s === i).length >= 2, sec.t); });
+    assert.equal(new Set(ES.items.map((x) => x.q)).size, 30, "같은 질문 없음");
+    const left = (t) => parseMarks(t).filter((x) => !x.t).map((x) => x.x).join("");
+    for (const it of ES.items) {
+      const tag = `Q${it.n}`;
+      const fi = CT.files.indexOf(it.f);
+      assert.ok(fi >= 0, `${tag} 대제목`);
+      const [a, b = a] = CT.pages[fi].slice(2).split("~").map(Number), pg = Number(it.p.slice(2));
+      assert.ok(pg >= a && pg <= b, `${tag} 쪽 ${it.p} / ${CT.pages[fi]}`);
+      assert.ok(it.q.trim() && it.hook.trim(), tag);
+      assert.equal(it.a.length, 3, tag);
+      assert.ok(it.a[0].split("\n").every((l) => l.startsWith("• ")), `${tag} 뼈대는 • 줄`);
+      assert.ok(it.a[1].length >= 150, `${tag} 답안 길이`);
+      assert.ok(it.a[2].startsWith("> "), `${tag} 사례 상자`);
+      assert.ok(it.toon.length >= 1 && it.toon.length <= 2, `${tag} 만화 칸`);
+      for (const pn of it.toon) assert.ok(pn.b.length >= 1 && pn.b.length <= 2 && pn.b.every(([e, t]) => e && t), `${tag} 만화 대사`);
+      for (const t of [it.hook, ...it.a, ...it.toon.flatMap((pn) => pn.b.map((x) => x[1]))]) {
+        assert.ok(!/\*\*|==/u.test(left(t)), `${tag} 짝 없는 표시: ${t.slice(0, 30)}`);
+      }
+      assert.ok(it.a.some((t) => /==.+?==/u.test(t)) && it.a.some((t) => /\*\*.+?\*\*/u.test(t)), `${tag} 굵게 · 형광펜 모두 쓰임`);
+    }
   });
 
   test(`${cfg.title} 그림: 열쇠가 실제 카드 제목 · 그림 속 글자는 그 카드에 나온 말만 · 12장 이상`, () => {
