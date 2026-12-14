@@ -66,6 +66,7 @@ const JongseongApp = lazy(() => import("./apps/jongseong/JongseongApp"));
 const AnswerKey = lazy(() => import("./pages/AnswerKey"));
 const Silcheon = lazy(() => import("./pages/Silcheon")); // 예상문제 /seirocco/silcheonlon · medicbok · disablebok — 로그인 없이 · 링크를 아는 사람만
 const Gldacon = lazy(() => import("./pages/Gldacon")); // 글다콘 토론 · 논술 대비 /seirocco/gldacon — 같은 방식(로그인 없이 · 링크를 아는 사람만)
+const Addict = lazy(() => import("./pages/Addict")); // 중독과 사회복지 주관식 · 약술 대비 /seirocco/addictbok — 같은 방식
 const SC_SLUGS = ["silcheonlon", "medicbok", "disablebok"]; // 사회복지실천론 · 의료사회복지론 · 장애인복지론 (pages/subjects.js)
 const SetsRouter = lazy(() => import("./pages/sets/SetsRouter"));   // 공부하기 › 컨셉 문제 (#/sets/*)
 const MockRouter = lazy(() => import("./pages/mock/MockRouter"));
@@ -536,6 +537,8 @@ function PathRouter() {
   // 예상문제(사회복지실천론 · 의료사회복지론 · 장애인복지론) — 시록고 주소 밑이지만 로그인 없이 여는 단독 페이지(시록고 화면 · 메뉴에는 없음, 지인에게 링크만 공유)
   if (seg === "seirocco" && location.pathname.split("/")[2] === "gldacon")
     return <Suspense fallback={<PageFall />}><Gldacon theme={theme} /></Suspense>;
+  if (seg === "seirocco" && location.pathname.split("/")[2] === "addictbok")
+    return <Suspense fallback={<PageFall />}><Addict theme={theme} /></Suspense>;
   if (seg === "seirocco" && SC_SLUGS.includes(location.pathname.split("/")[2]))
     return <Suspense fallback={<PageFall />}><Silcheon theme={theme} subject={location.pathname.split("/")[2]} /></Suspense>;
 

@@ -178,7 +178,7 @@ export function buildPrompt(inp) {
   return { system: RULES, user: parts.join("\n"), max_tokens: GLD_LIMITS.maxTokens[mode] };
 }
 
-const ipOf = (req) => String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || String(req.socket?.remoteAddress || "") || "unknown";
+export const ipOf = (req) => String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || String(req.socket?.remoteAddress || "") || "unknown";
 
 /** api/ai.js 의 task === "gldacon" — 로그인 확인보다 먼저 탄다(로그인 없는 페이지) */
 export async function gldaconHandler(req, res) {
@@ -187,15 +187,19 @@ export async function gldaconHandler(req, res) {
   if (inp.error) return res.status(400).json({ error: inp.error });
   const capMsg = rateCheck(ipOf(req));
   if (capMsg) return res.status(429).json({ error: capMsg });
+  return pipeClaude(res, buildPrompt(inp));
+}
+
+/** Anthropic 스트림을 받아 글만 text/plain 으로 흘려보낸다(중독복지 addictbok 도 같이 씀) */
+export async function pipeClaude(res, p, model = GLD_MODEL) {
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: "ANTHROPIC_API_KEY가 Vercel에 설정되지 않았어요" });
 
-  const p = buildPrompt(inp);
   let up;
   try {
     up = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: GLD_MODEL, max_tokens: p.max_tokens, system: p.system, stream: true, messages: [{ role: "user", content: p.user }] }),
+      body: JSON.stringify({ model, max_tokens: p.max_tokens, system: p.system, stream: true, messages: [{ role: "user", content: p.user }] }),
     });
   } catch {
     return res.status(502).json({ error: "AI에 연결하지 못했어요 — 잠시 뒤 다시 해 주세요" });

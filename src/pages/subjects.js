@@ -54,4 +54,5 @@ export const SUBJECT_SLUGS = Object.keys(SUBJECTS);
 export const SWITCH = [
   ...SUBJECT_SLUGS.map((s) => ({ slug: s, mark: SUBJECTS[s].mark, title: SUBJECTS[s].title })),
   { slug: "gldacon", mark: "글", title: "글로벌 시대의 다문화콘텐츠 이해" },
+  { slug: "addictbok", mark: "중", title: "중독과 사회복지" },
 ];
