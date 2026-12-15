@@ -10,7 +10,9 @@
 //                    교점 활용 · 만날 조건 쉬운 판 · 중~상 판 · 삼각형 조건, 경우의 수와 확률 100제 넷 — after 단원 바로 뒤에, key 「액자:세트」,
 //                    초등 · 중등 프린트 해설(eprint · mprint — 수업에서 나눠 준 프린트 한 장씩 · 프린트마다 after 단원 뒤에, key 「eprint:<코드>」)).
 //                  단계는 프린트 안에(액자의 단계 목록) — 단계마다 쪼갠 줄(유형)은 목록에 두지 않는다(예전 주소 #/av/e-ten.3 은 그대로 열림).
-//                  학교급(level)으로 나눠 보인다(AV_LEVELS — 학생앱 상단 버튼). 학년 꼬리표 대신 학년 범위(grade = span).
+//                  학교급(level) → 학년(gk — 주요 단원의 학년, lib/unitorder.js gkOfUnit)으로 나눠 보인다(학생앱 상단 버튼 · 학년 칩).
+//                  차례는 교과서 단원 차례(학년 → 학기 → 단원 — lib/unitorder.js unitRank, 2026-12-15). 같은 단원 안에서는 등록 차례
+//                  (기본기 단원 100제 → 그 뒤에 붙은 시그니처 프린트). 학년 꼬리표는 학년 범위(grade = span) 그대로.
 //   · unit — 콘텐츠의 주요 단원(lib/units.js). 꾹 누르면 우물이 떠서 앞 · 같은 · 다음 단원 콘텐츠를 추천한다(components/WellPick.jsx).
 // 여는 주소: #/av/<key> — key 는 액자 key(frames/index.js) · 기본기 단원 id(basics/index.js) · 시그니처 프린트 「<액자>:<세트>」(cnt100:sel)
 //   · 유형 「<단원>.<단계>」(lib/avtypes.js — 예전 주소) · 회차 「w-<학년>-<주><A|B>」(weeks/index.js) · scenes-<묶음>(pairs.js 의 GROUPS).
@@ -19,6 +21,7 @@
 import { FRAMES } from "../features/display/frames/index.js";
 import { BASICS, LEVELS } from "../features/display/basics/index.js";
 import { relatedOf } from "./units.js";
+import { unitRank, gkOfUnit } from "./unitorder.js";
 import { parseWeekId, gradeOf, frameOfGrade, weekMetaCached, KIND_ICON, WGRADES } from "../features/display/weeks/index.js";
 import { parseTypeKey, typeMeta, typesOf } from "./avtypes.js";
 import { noteOpen, noteSeen } from "./avHistory.js";
@@ -68,6 +71,10 @@ for (const f of LESSONS) {
     SOL.splice(i + 1, 0, it);
   }
 }
+// 교과서 단원 차례로(같은 단원은 등록 차례 그대로 — 안정 정렬) · 학년 key(gk)를 붙인다
+SOL.forEach((x, i) => { x.gk = gkOfUnit(x.unit); x.ord = i; });
+SOL.sort((a, b) => unitRank(a.unit) - unitRank(b.unit) || a.ord - b.ord);
+SOL.forEach((x) => { delete x.ord; });
 const FRAME_ONLY = LESSONS.map(frameItem);
 
 export const AV_ITEMS = [
@@ -86,7 +93,7 @@ export function weekItem(id) {
   return {
     key: id, frame: frameOfGrade(p.gk), set: id, grp: null, cat: "sol", icon: m ? KIND_ICON[m.kind] || "🗓" : "🗓", kind: "해설",
     title: m ? m.title : `${g.grade} ${p.week}주 ${p.slot}`, short: m ? m.title : `${p.week}주 ${p.slot}`, desc: m ? m.desc : "",
-    grade: g.grade, level: g.level, unit: m ? m.unit : null, week: p.week, slot: p.slot,
+    grade: g.grade, level: g.level, gk: p.gk, unit: m ? m.unit : null, week: p.week, slot: p.slot,
   };
 }
 /** 유형별 문제 세트의 유형 하나(#/av/e-ten.3) — 그 단원 액자를 그 단계만(20문항) */
@@ -96,7 +103,7 @@ export function typeItem(key) {
   const m = typeMeta(key);
   return {
     key, frame: LEVEL_FRAME[m.level], set: key, grp: null, cat: "sol", icon: m.icon, kind: "유형",
-    title: m.title, short: m.short, desc: `${m.short} — ${m.name} 20문항`, grade: m.span, level: m.level, unit: m.unit, base: p.id, st: p.st,
+    title: m.title, short: m.short, desc: `${m.short} — ${m.name} 20문항`, grade: m.span, level: m.level, gk: gkOfUnit(m.unit), unit: m.unit, base: p.id, st: p.st,
   };
 }
 export const avItem = (key) => weekItem(key) || typeItem(key) || AV_ITEMS.find((x) => x.key === key) || FRAME_ONLY.find((x) => x.key === key)
@@ -144,5 +151,7 @@ export const typeCard = (m) => ({
 export const typesOfLevel = (lv) => SOL.filter((x) => x.level === lv && x.frame === LEVEL_FRAME[lv]).flatMap((x) => typesOf(x.key));
 export const avOfCat = (cat) => AV_ITEMS.filter((x) => x.cat === cat);
 export const avOfLevel = (lv) => SOL.filter((x) => x.level === lv);
+/** 한 학년의 유형별 문제 세트(주요 단원이 그 학년인 것) — 단원 차례 */
+export const avOfGrade = (gk) => SOL.filter((x) => x.gk === gk);
 /** 꾹 눌렀을 때 우물에 띄울 추천 — 앞 단원 · 같은 단원 · 다음 단원 콘텐츠(학교급을 넘어서도) */
 export const avRelated = (item, max = 6) => relatedOf(item, SOL, max);

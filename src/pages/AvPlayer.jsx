@@ -15,6 +15,6 @@ export default function AvPlayer({ hash }) {
   const cat = AV_CATS.find((c) => c.id === it.cat);
   let back = "";
   try { back = safeFrom(new URLSearchParams(query).get("from") || ""); } catch { back = ""; }
-  return <Stage key={it.key} av={{ key: it.key, cat: it.cat, catTitle: cat?.title, frame: it.frame, grp: it.grp, title: it.title, set: it.set ?? null, level: it.level || null,
+  return <Stage key={it.key} av={{ key: it.key, cat: it.cat, catTitle: cat?.title, frame: it.frame, grp: it.grp, title: it.title, set: it.set ?? null, level: it.level || null, gk: it.gk || null,
     sig: !!it.sig, n: it.n || 0, back }} />;
 }

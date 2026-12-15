@@ -108,9 +108,12 @@ export const menu = (spec, cur, side = "왼쪽") => { const M = spec.Menu; retur
       assert.equal(it.title, p.title); assert.equal(it.icon, p.icon);
       assert.equal(m.printItemOf(f.key, String(p.set)), it, `${key} printItemOf`);
       assert.equal(m.hasPrint(key), false, `${key} 앱 프린트 문서 없음`);
-      // 그 단원(after) 뒤에 이어서 — 사이에 기본기 단원이 끼지 않는다
-      const af = p.after || f.after, i = keys.indexOf(af), j = keys.indexOf(key);
-      assert.ok(i >= 0 && j > i && keys.slice(i + 1, j).every((k) => sol.find((x) => x.key === k).sig), `${key} 은 ${af} 바로 뒤 묶음`);
+      // 교과서 단원 차례 — 그 단원(after)과 주요 단원이 같으면 after 뒤에 이어서(사이에 같은 단원의 다른 기본기 단원이 끼지 않는다),
+      // 다르면 제 단원 자리로(학년 묶음도 제 단원의 학년)
+      const af = p.after || f.after, i = keys.indexOf(af), j = keys.indexOf(key), A = sol[i];
+      assert.equal(it.gk, String(it.unit).slice(0, 2), `${key} 학년 묶음`);
+      if (A && A.unit === it.unit) assert.ok(j > i && keys.slice(i + 1, j).every((k) => sol.find((x) => x.key === k).sig || sol.find((x) => x.key === k).unit !== it.unit), `${key} 은 ${af} 바로 뒤 묶음`);
+      else assert.ok(j >= 0, key);
     }
     for (const b of m.BASICS) assert.equal(m.avItem(b.id).n, b.n || 100, `${b.id} 문항 수`);
     for (const f of LESSONS) {

@@ -207,9 +207,10 @@ import { DocsMenu, AV_DOCS, avDownloadName, avFileBase } from ${F("frames/docsme
 import { avDocHtml, avManifest, avCard, problemPages, mathHtml } from ${F("frames/avprint.js")};
 import { PRINT_C } from ${F("frames/avfig.jsx")};
 import { FRAMES } from ${F("frames/index.js")};
-import { AV_ITEMS, AV_LEVELS, avOfCat, avOfLevel, avRelated, avItem } from ${JSON.stringify(path.join(ROOT, "src/lib/av.js"))};
+import { AV_ITEMS, AV_LEVELS, avOfCat, avOfLevel, avOfGrade, avRelated, avItem } from ${JSON.stringify(path.join(ROOT, "src/lib/av.js"))};
+import { unitRank } from ${JSON.stringify(path.join(ROOT, "src/lib/unitorder.js"))};
 export { l10Plan, layoutOf, L10_BOX, basicScenes, BASIC_LABS, AV_DOCS, avDownloadName, avFileBase, avDocHtml, avManifest, avCard, problemPages, mathHtml,
-  FRAMES, AV_ITEMS, AV_LEVELS, avOfCat, avOfLevel, avRelated, avItem };
+  FRAMES, AV_ITEMS, AV_LEVELS, avOfCat, avOfLevel, avOfGrade, avRelated, avItem, unitRank };
 const svg = (el) => renderToStaticMarkup(<svg>{el}</svg>);
 export const art = (it, t, th) => svg(<L10Art it={it} t={t} C={PALETTE[th]} />);
 export const thumb = (k, th) => svg(<BasicsThumb fkey={k} C={PALETTE[th]} />);
@@ -228,7 +229,7 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
   const BAD = /NaN|undefined|Infinity|\[object Object\]/;
   const bad = (s) => (s.match(/.{50}(NaN|undefined|Infinity|\[object Object\]).{30}/) || [""])[0];
 
-  test("목록: 학교급 액자 셋이 해설(lesson · basics)로 · 액자 무대에 셋 · 학생앱 유형별 문제 세트 = 단원 128 + 시그니처 프린트 110(중2 액자 26(중1 정비례 3) · 초등 60 · 중등 22 — 같은 서열)", () => {
+  test("목록: 학교급 액자 셋이 해설(lesson · basics)로 · 액자 무대에 셋 · 학생앱 유형별 문제 세트 = 단원 128 + 시그니처 프린트 113(중2 액자 26(중1 정비례 3) · 초등 60 · 중등 27 — 같은 서열) · 교과서 단원 차례 · 학년 묶음", () => {
     for (const L of LEVELS) {
       const f = m.FRAMES.find((x) => x.key === L.frame);
       assert.ok(f && f.lesson && f.basics && f.level === L.level, L.frame);
@@ -237,12 +238,12 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
     assert.deepEqual(m.AV_LEVELS, ["초등", "중등", "고등"]);
     const sol = m.avOfCat("sol");
     const nSig = m.FRAMES.filter((f) => f.prints).reduce((a, f) => a + f.prints.length, 0);
-    assert.equal(nSig, 110, "시그니처 프린트 110장(중2 액자 26(중1 정비례 3) · 초등 60 · 중등 24)");
+    assert.equal(nSig, 113, "시그니처 프린트 113장(중2 액자 26(중1 정비례 3) · 초등 60 · 중등 27)");
     assert.equal(sol.length, BASICS.length + nSig);
     assert.equal(new Set(sol.map((x) => x.key)).size, BASICS.length + nSig, "항목 key 겹침");
     for (const x of sol) assert.ok(x.level && x.grade && x.unit && x.title && x.n > 0, `${x.key} 학교급 · 학년 범위 · 단원 · 문항 수`);
-    assert.deepEqual(m.AV_LEVELS.map((lv) => m.avOfLevel(lv).length), [36 + 60, 58 + 23 + 24 + 3, 34]);   // 초등 단원 36 + 초등 프린트 60 · 중등 58 + 중2 23 + 중1 24 + 중1 정비례 3 · 고등 34
-    // 학교급 안에서는 등록표 차례, 시그니처 프린트(해설 액자의 세트 하나 = 한 줄)는 after 단원 바로 뒤에 — 같은 서열
+    assert.deepEqual(m.AV_LEVELS.map((lv) => m.avOfLevel(lv).length), [36 + 60, 58 + 23 + 27 + 3, 34]);   // 초등 단원 36 + 초등 프린트 60 · 중등 58 + 중2 23 + 중1 24 + 중1 정비례 3 · 고등 34
+    // 교과서 단원 차례(학년 → 학기 → 단원 — lib/unitorder.js), 같은 단원 안에서는 등록 차례(시그니처 프린트는 after 단원 바로 뒤에 — 같은 서열)
     const keys = sol.map((x) => x.key);
     const i = keys.indexOf("m-lin");
     assert.deepEqual(keys.slice(i, i + 20), ["m-lin", "graph:basic", "graph:hard", "lin10:1", "lin10:2", "area:A", "area:B", "area:C", "area:D",
@@ -250,7 +251,18 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
     const j = keys.indexOf("m-prob");
     assert.deepEqual(keys.slice(j, j + 7), ["m-prob", "cnt100:sel", "cnt100:ball", "cnt100:lex", "cnt100:line", "drop32:main", "m-root"]);
     for (const k of ["graph", "lin10", "area", "lin2", "meet", "cnt100", "drop32"]) { assert.ok(!keys.includes(k), `${k} 액자 자체는 목록에 없음`); assert.equal(m.avItem(k).frame, k, `#/av/${k} 예전 주소`); }
-    assert.deepEqual(keys.filter((k) => BASICS.some((b) => b.id === k)), BASICS.map((b) => b.id));
+    for (let k = 1; k < sol.length; k++) assert.ok(m.unitRank(sol[k - 1].unit) <= m.unitRank(sol[k].unit), `${sol[k - 1].key} → ${sol[k].key} 단원 차례`);
+    const reg = BASICS.map((b) => b.id), bk = keys.filter((k) => reg.includes(k));
+    for (let k = 1; k < bk.length; k++) {
+      const a = m.avItem(bk[k - 1]), b = m.avItem(bk[k]);
+      if (a.unit === b.unit) assert.ok(reg.indexOf(a.key) < reg.indexOf(b.key), `${a.key} → ${b.key} 같은 단원은 등록 차례`);
+    }
+    assert.deepEqual(bk.slice(0, 4), ["e-hund", "e-ten", "e-col", "e-rel"], "초1-2 100까지의 수 → 덧셈과 뺄셈 → 초2-1 덧셈과 뺄셈");
+    // 학년 묶음(gk — 주요 단원의 학년): 모두 학년이 있고, 학년 안에서도 단원 차례 · 학년마다 묶으면 전체와 같은 차례
+    assert.ok(sol.every((x) => x.gk && x.unit.startsWith(`${x.gk}-`)), "학년 = 주요 단원의 학년");
+    const G = ["e1", "e2", "e3", "e4", "e5", "e6", "m1", "m2", "m3", "h1", "h2", "h3"];
+    assert.deepEqual(G.flatMap((g) => m.avOfGrade(g).map((x) => x.key)), keys, "학년마다 이어 붙이면 전체 차례");
+    assert.deepEqual(G.map((g) => m.avOfGrade(g).length), [2, 12, 26, 17, 28, 11, 69, 35, 7, 16, 10, 8]);
     // 단원 항목은 그 학교급 액자로 그 단원을 연다 · 예전 주소(#/av/e1 … h3)는 그 학년 첫 단원으로
     for (const b of BASICS) { const it = m.avItem(b.id); assert.equal(it.frame, `basic-${b.id[0]}`); assert.equal(it.set, b.id); }
     for (const [old, to] of [["e1", "e-ten"], ["m2", "m-exp"], ["h3", "h-count"]]) assert.equal(m.avItem(old).key, to);
