@@ -3,7 +3,7 @@
 //   시험 보기 › 학교별 모의고사 = 학교 찾기 → 판(융합 · 기본 …) → 회차 → #/mock/<id> (pages/mock/SchoolExams.jsx · lib/mockexams.js)
 //   시청각 학습 = 교실 모니터 콘텐츠(lib/av.js) — 수학 호기심 · 문제 풀이 해설 두 범주, 고르면 #/av/<key> 가로 무대로
 //                 + 「학교별 모의고사」(#/study/av/mock) — 학교 → 판 → 회차 → 해설 영상(#/mock/<id>/video?from=av)
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { CONCEPT_UNIT_NAMES, CONCEPT_UNIT_ORDER, CONCEPT_LEVELS, levelOfUnit } from "../lib/items";
 import { readLastResult } from "../lib/setplay";
 import { getRecentConcepts } from "../lib/review";
@@ -17,7 +17,7 @@ import PracticePicker from "./solve/PracticePicker";
 import MineCounter from "../components/MineCounter";
 import { CATEGORIES, loadIndex, readProgress, setProgressUser, pad2 } from "../lib/conceptsets";
 import { supabase } from "../supabaseClient";
-import { AV_CATS, AV_LEVELS, avOfCat, avOfLevel, weekCard, unitCard } from "../lib/av";
+import { AV_CATS, AV_LEVELS, avOfCat, avOfGrade, weekCard, unitCard } from "../lib/av";
 import { hasPrint } from "../lib/avsrc";
 import { sigOf } from "../lib/sigprint";
 import { WGRADES, gradesOfLevel, loadWeekIndex, weekIndexCached, PERIODS, KIND_ICON, weekOfDate, weekLabel, periodOf } from "../features/display/weeks/index.js";
@@ -134,6 +134,10 @@ const CSS = `
 .st-view button { flex: 1; border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 12px; padding: 8px 6px;
   font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .st-view button small { font-weight: 700; opacity: .7; margin-left: 3px; }
+.st-unit-h { display: flex; align-items: baseline; gap: 6px; margin: 10px 2px -2px; font-size: 13px; font-weight: 800; color: var(--muted); }
+.st-unit-h:first-of-type { margin-top: 2px; }
+.st-unit-h small { font-size: 11px; font-weight: 700; opacity: .7; }
+.st-empty { margin: 14px 2px; font-size: 13px; color: var(--muted); }
 .st-view button.on { color: var(--text); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .st-cont { display: flex; gap: 8px; margin: 2px 0 8px; }
 .st-cont-b { flex: 1; min-width: 0; text-align: left; border: 1px solid var(--border); background: var(--surface); color: inherit; border-radius: 14px;
@@ -552,8 +556,9 @@ function usePool(gk) {
 /**
  * 문제 풀이 해설 — 위 「초등 | 중등 | 고등」 → 학년 → 「주차별 기초 다지기(104회차) | 유형별 문제 세트」.
  * 주차별: 1학기 · 여름방학 · 2학기 · 겨울방학으로 접고 펴며, 지금 주를 펼쳐 그 자리로. 이어 보기 · 찾기 · 단원 칩.
- * 유형별 문제 세트: 프린트마다 한 줄 — 기본기 단원과 시그니처 프린트(그래프 그리기 · 10단계 계산 · 그래프와 넓이 · 경우의 수와 확률 100제 넷)가
- *   같은 서열로, 교과서 단원 차례(시그니처 프린트는 그 단원 바로 뒤). 단계는 프린트 안에(재생 화면의 단계 목록) — 줄을 단계로 쪼개지 않는다.
+ * 유형별 문제 세트: 고른 학년 것만(주요 단원의 학년 — 주차별과 같은 학년 칩) · 프린트마다 한 줄 — 기본기 단원(100제)과 시그니처 프린트가
+ *   같은 서열로, 교과서 단원 차례(학기 → 단원, lib/unitorder.js — 2026-12-15) · 단원마다 머리(「초3-1 · 덧셈과 뺄셈」).
+ *   단계는 프린트 안에(재생 화면의 단계 목록) — 줄을 단계로 쪼개지 않는다.
  *   줄마다 교과서 단원 · 학년 · 문항 수 · 다 봤음 ✓ · 본 만큼 진행 막대.
  * 꾹 누르면 우물이 떠서 6가지를 추천한다 — 기록이 넉넉하면 수준 맞춤(lib/recommend.js), 아니면 단원 지도 기본.
  *   프린트 문서가 있으면(기본기 단원 · 회차) 위에 「📄 프린트」도 — 그 위에서 떼면 문제지 · 해설지 · 빠른 정답 · OMR 받기 판(AvPrintSheet).
@@ -592,15 +597,19 @@ function SolList() {
       </div>
       <div className="st-view">
         <button type="button" className={view === "week" ? "on" : ""} onClick={() => pickView("week")}>🗓 주차별 기초 다지기 <small>104회차</small></button>
-        <button type="button" className={view === "unit" ? "on" : ""} onClick={() => pickView("unit")}>📚 유형별 문제 세트 <small>{avOfLevel(lv).length}</small></button>
+        <button type="button" className={view === "unit" ? "on" : ""} onClick={() => pickView("unit")}>📚 유형별 문제 세트 <small>{avOfGrade(gk).length}</small></button>
       </div>
       <p className="st-hold">꾹 누르면 우물이 떠서 6가지를 골라 줘요 — 본 기록 · 푼 기록이 쌓이면 내 수준에 맞춰서. 누른 채 손가락을 옮겨 놓으면 바로 열리고,
         위 「📄 프린트」에서 놓으면 그 문제의 프린트(문제지 · 해설지 · 빠른 정답 · OMR — 시그니처 프린트는 원본 문제지 · 정답)를 받아요.</p>
       {view === "week" ? <WeekList key={gk} gk={gk} wp={wp} profile={profile} /> : (
         <div className="st-list" role="tabpanel">
-          {avOfLevel(lv).map((it) => {
+          {!avOfGrade(gk).length && <p className="st-empty">{grades.find((g) => g.gk === gk)?.grade} 유형별 문제 세트는 아직 없어요 — 🗓 주차별 기초 다지기를 봐 주세요.</p>}
+          {avOfGrade(gk).map((it, i, L) => {
             const r = W[it.key], done = histDone(r), part = r && !done && r.max > 0 && r.n > 0;
+            const head = it.unit !== L[i - 1]?.unit;
             return (
+              <Fragment key={it.key}>
+              {head && <div className="st-unit-h">{unitLabel(it.unit)}<small>{L.filter((x) => x.unit === it.unit).length}</small></div>}
               <button key={it.key} type="button" className={"st-item st-print wpk-able" + (wp.pressing === it.key ? " wpk-press" : "") + (done ? " done" : "")}
                 {...wp.bind(unitCard(it), () => go(it))}>
                 <span className="st-avic" aria-hidden="true">{it.icon}</span>
@@ -608,6 +617,7 @@ function SolList() {
                 <span className="tag">{it.grade || it.kind}<em>{done ? "✓ " : ""}{it.n ? `${it.n}제` : ""}</em></span>
                 {part && <span className="pg" aria-label={`${r.max}/${r.n}`}><i style={{ width: `${Math.round((r.max / r.n) * 100)}%` }} /></span>}
               </button>
+              </Fragment>
             );
           })}
         </div>

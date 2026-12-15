@@ -179,7 +179,7 @@ export function Stage({ av = null }) {
   /** 학생앱: 지금 보는 항목을 it 으로 — 주소는 hashchange 없이 바꾼다(무대가 다시 서지 않게 — 새로고침하면 그 항목으로) */
   const noteCur = useCallback((it) => {
     if (!av) return;
-    setCur({ ...av, key: it.key, frame: it.frame, grp: it.grp, title: it.title, set: it.set ?? null, level: it.level || null, sig: !!it.sig, n: it.n || 0 });
+    setCur({ ...av, key: it.key, frame: it.frame, grp: it.grp, title: it.title, set: it.set ?? null, level: it.level || null, gk: it.gk || null, sig: !!it.sig, n: it.n || 0 });
     try {
       const q = location.hash.split("?")[1];
       history.replaceState(history.state, "", `${location.pathname}${location.search}#/av/${it.key}${q ? `?${q}` : ""}`);
@@ -566,7 +566,9 @@ const AV_ROT_CSS = `.av-rot { position: absolute; left: 50%; bottom: max(18px, e
 @media (orientation: portrait) and (max-width: 900px) { .av-rot { display: block; } }`;
 function AvGallery({ C, mode, av, onClose, onExit, onPick }) {
   if (!THUMB_TL.hanoi) THUMB_TL.hanoi = hanoiTimeline(5, "fast");
-  const items = av.level && av.cat === "sol" ? avOfCat(av.cat).filter((x) => x.level === av.level) : avOfCat(av.cat);
+  // 문제 풀이 해설은 같은 학년(주요 단원의 학년 — 학생앱 학년 칩과 같은 묶음) · 학년을 모르면 같은 학교급
+  const items = av.cat !== "sol" ? avOfCat(av.cat) : av.gk ? avOfCat("sol").filter((x) => x.gk === av.gk)
+    : av.level ? avOfCat("sol").filter((x) => x.level === av.level) : avOfCat("sol");
   return (
     <div className="dsp-list" onPointerDown={(e) => e.stopPropagation()}>
       <div className="dsp-list-in dsp-gal-in">

@@ -28,7 +28,7 @@ import { WGRADES, gradeOf, loadWeekIndex, weekIndexCached, weekMetaCached, parse
 import { avSource } from "../../../lib/avsrc.js";
 import { typeMeta } from "../../../lib/avtypes.js";
 import { unitLabel } from "../../../lib/units.js";
-import { AV_LEVELS, avOfCat, printItemOf, avNext, typesOfLevel } from "../../../lib/av.js";
+import { avOfCat, printItemOf, avNext, typesOfLevel } from "../../../lib/av.js";
 
 /** 해설 액자 아홉(초등 · 중등 프린트 해설 — 세트 = 프린트 코드) — 세트 key 앞에 액자 key 를 붙인다(「graph:basic」) · 차례는 frames/index.js 와 같게 */
 export const LESSON_FRAMES = [
@@ -156,20 +156,23 @@ setDualAll(allSpecFor);
 
 /* ══════════ 목록 — 유형별 문제 세트(프린트 전부) · 주차별 ══════════ */
 const TABS = [
-  { k: "unit", lab: "📚 유형별 문제 세트", hint: "프린트 목록 전부 — 기본기 단원과 시그니처 프린트가 같은 차례로 · 단원 · 학교급이 달라도 골라요 · 단계는 프린트 안에서(단계 목록)" },
+  { k: "unit", lab: "📚 유형별 문제 세트", hint: "프린트 목록 전부 — 학년마다 교과서 단원 차례로(기본기 단원 100제 · 시그니처 프린트) · 학년이 달라도 골라요 · 단계는 프린트 안에서(단계 목록)" },
   { k: "week", lab: "🗓 주차별", hint: "학년마다 주 2회(A · B) × 52주 = 104회차 · 회차마다 20문항" },
 ];
 const ALL_LV = "전체";
-const LVS = [ALL_LV, ...AV_LEVELS];
 let PRINTS = null;
-/** 유형별 문제 세트 목록 줄 — 학생앱과 같은 차례(기본기 단원 · 그 단원 뒤에 시그니처 프린트) · 「전체」면 학교급마다 묶음 */
+/** 유형별 문제 세트 목록 줄 — 학생앱과 같은 차례(교과서 단원 차례 — 학년 → 학기 → 단원) · lv: 「전체」 또는 학년 key(e1 … h3).
+ *  「전체」면 학년마다 묶음, 학년 하나면 단원마다 묶음 */
 const printRows = (lv) => {
   PRINTS ||= avOfCat("sol").map((it) => ({ key: it.sig ? it.key : it.set, icon: it.icon, short: it.short, note: it.grade, sub: unitLabel(it.unit), level: it.level,
-    sig: !!it.sig }));
-  if (lv !== ALL_LV) return PRINTS.filter((x) => x.level === lv);
-  const n = Object.fromEntries(AV_LEVELS.map((l) => [l, PRINTS.filter((x) => x.level === l).length]));
-  return PRINTS.map((x) => ({ ...x, grp: `${x.level} · 유형별 문제 세트 ${n[x.level]}` }));
+    gk: it.gk, sig: !!it.sig }));
+  if (lv !== ALL_LV) return PRINTS.filter((x) => x.gk === lv).map((x) => ({ ...x, grp: x.sub }));
+  const n = {};
+  for (const x of PRINTS) n[x.gk] = (n[x.gk] || 0) + 1;
+  return PRINTS.map((x) => ({ ...x, grp: `${gradeOf(x.gk)?.grade || x.level} · 유형별 문제 세트 ${n[x.gk]}` }));
 };
+/** 학년 칩 — 유형별 문제 세트가 있는 학년만 */
+const unitGrades = () => { printRows(ALL_LV); return WGRADES.filter((g) => PRINTS.some((x) => x.gk === g.gk)); };
 
 /** 지금 판이 보는 것으로 처음 탭 · 학교급 · 학년 — 유형별 문제 세트는 늘 「전체」부터(지금 것은 목록 가운데로) */
 function startOf(cur) {
@@ -256,8 +259,9 @@ function AllMenu({ cur, side = "", onPick, onClose }) {
             ))}
           </div>
           {tab === "unit" && (
-            <div className="dsp-chips all-sub" role="group" aria-label="학교급">
-              {LVS.map((l) => <button key={l} type="button" className={"dsp-chip" + (lv === l ? " on" : "")} aria-pressed={lv === l} onClick={() => setLv(l)}>{l}</button>)}
+            <div className="dsp-chips all-sub" role="group" aria-label="학년">
+              {[{ gk: ALL_LV, grade: ALL_LV }, ...unitGrades()].map((g) => (
+                <button key={g.gk} type="button" className={"dsp-chip" + (lv === g.gk ? " on" : "")} aria-pressed={lv === g.gk} onClick={() => setLv(g.gk)}>{g.grade}</button>))}
             </div>
           )}
           {tab === "week" && (
