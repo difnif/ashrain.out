@@ -24,7 +24,7 @@ test("결과 코드 — 별표 = 틀림 + starred, 풀어 줌 = 맞음 + taught"
 test("요약 — 별표는 X 안에 들고 S로 따로도 셈, 안 풂과는 따로", () => {
   const s = summarize([{ mark: { result: "O" } }, { mark: { result: "X", starred: true } }, { mark: { result: "X" } }, { mark: { result: "U" } },
     { mark: { result: "O", taught: true } }, { mark: null }]);
-  assert.deepEqual(s, { O: 2, X: 2, U: 1, P: 0, T: 1, S: 1, none: 1, total: 6 });
+  assert.deepEqual(s, { O: 2, X: 2, U: 1, P: 0, T: 1, S: 1, TX: 0, none: 1, total: 6 });
 });
 
 test("다시 풀기 · 오답 · 점수 — 별표는 틀림과 똑같음", () => {
