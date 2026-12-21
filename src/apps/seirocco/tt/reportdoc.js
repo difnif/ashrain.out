@@ -53,6 +53,9 @@ export const SECTIONS = [
   { id: "kpi", label: "한눈에 숫자", on: true },
   { id: "gyeokeon", label: "이번 기간의 격언 그림", on: true },
   { id: "comment", label: "선생님 코멘트", on: true },
+  { id: "change", label: "두 달 사이의 변화", on: true },
+  { id: "units", label: "단원별 분석", on: true },
+  { id: "errors", label: "틀린 문제의 모양", on: true },
   { id: "excerpts", label: "풀이 발췌", on: true },
   { id: "teacher", label: "선생님의 고민 · 프린트를 내는 방식", on: true },
   { id: "printlog", label: "프린트별 기록과 선생님 분석", on: true },
@@ -238,9 +241,9 @@ function flowBox(s) {
   const step = (n, big, lab) => `<div class="st"><span class="sn">${n}</span><b>${big}</b><span>${lab}</span></div>`;
   return `<div class="box"><h3>이번 기간 수업 흐름</h3><div class="flow">
     ${step(1, `${sh.n}장`, "프린트를 풀었어요")}<i>→</i>
-    ${step(2, `${r.wrong1}문항`, "처음에 틀려 다시 풀었어요")}<i>→</i>
-    ${step(3, `${r.fixedN}문항`, "다시 풀어 스스로 고쳤어요")}<i>→</i>
-    ${step(4, `${sh.wrong}장`, "남은 문제는 오답 프린트로")}</div>
+    ${r.resolved == null ? `${step(2, `${r.wrong1}문항`, "처음에 틀려 다시 풀었어요")}<i>→</i>
+    ${step(3, `${r.fixedN}문항`, "다시 풀어 스스로 고쳤어요")}<i>→</i>` : r.resolved >= 5 ? `${step(2, pct(Math.round((100 * r.fixedN) / r.resolved)), "2차 채점 정답률 — 틀린 문제를 다시 풀어 맞힌 비율")}<i>→</i>` : ""}
+    ${step(r.resolved >= 5 ? 3 : 2, `${sh.wrong}장`, "남은 문제는 오답 프린트로")}</div>
     <p class="note">틀린 문제는 바로 답을 알려 주지 않고 다음 시간에 다시 풀게 해요. 선생님과 함께 푼 ${r.taught || 0}문항은 방법을 익힌 뒤 다음 프린트에 다시 섞어 냅니다.</p></div>`;
 }
 // 자가진단 용지 — 앞뒤 1장. 앞: 학생 간단 설문(극히 일부만 점검) · 뒤: 학부모 교육관 설문 + 상담 가능 시간. 학원에 다시 낸다.
@@ -302,7 +305,9 @@ const SEC = {
     // 다시 풀기 · 함께 푼 기록이 없으면(외부 보고서만 넣은 달) 그 칸은 뺀다
     const tiles = [kpi(v.total.toLocaleString("ko-KR"), "이번 기간 푼 문항", s.sheets?.n ? `프린트 · 테스트 ${s.sheets.n}장 포함` : ""),
       kpi(pct(r.all ?? r.first), "처음 풀 때 맞힌 비율", "채점한 문항 전체")];
-    if (r.wrong1) tiles.push(kpi(pct(r.fixed), "틀린 뒤 다시 풀어 고친 비율", `틀린 ${r.wrong1}문항 중 ${r.fixedN}문항`));
+    // r.resolved = 다시 풀기(2차 · 3차) 기록이 있는 틀린 문항 수 — 있으면 그 안에서 고친 비율을 보인다
+    if (r.resolved != null) { if (r.resolved >= 5) tiles.push(kpi(pct(Math.round((100 * r.fixedN) / r.resolved)), "2차 채점 정답률", "틀린 문제를 다시 풀었을 때 맞힌 비율")); }
+    else if (r.wrong1) tiles.push(kpi(pct(r.fixed), "틀린 뒤 다시 풀어 고친 비율", `틀린 ${r.wrong1}문항 중 ${r.fixedN}문항`));
     if (r.taught) tiles.push(kpi(r.taught, "선생님과 함께 푼 문항", "방법을 함께 익힌 문제"));
     return [B("kpi", `<div class="kpis" style="grid-template-columns:repeat(${tiles.length},1fr)">${tiles.join("")}</div>`)];
   },
@@ -380,6 +385,30 @@ const SEC = {
       <div class="im"><img src="${e.img}" alt=""></div><p>${esc(e.cap)}</p>${noteOf(e)}</figure>`).join("")}</div>`));
     return out;
   },
+  // 두 달 사이의 변화 — d.analysis.change = {rows:[[달, 문항, 처음 맞힌 비율, 공부한 것]], text}
+  change(d) {
+    const c = d.analysis?.change;
+    if (!c) return [];
+    return [B("change", `<div class="box"><h3>두 달 사이의 변화</h3><table class="pl"><tr><th>달</th><th>푼 문항</th><th>처음 맞힌 비율</th><th>주로 공부한 것</th></tr>
+      ${c.rows.map((r) => `<tr><td class="pl-n" style="text-align:left"><b>${esc(r[0])}</b></td><td class="pl-n">${esc(r[1])}</td><td class="pl-r">${esc(r[2])}</td><td class="pl-m">${esc(r[3])}</td></tr>`).join("")}</table>
+      <p class="cp" style="margin-top:8px">${esc(c.text)}</p></div>`)];
+  },
+  // 단원별 분석 — d.analysis.units = [{title, meta, good, fix, next}] · 카드 하나가 한 덩어리
+  units(d) {
+    const U = d.analysis?.units || [];
+    if (!U.length) return [];
+    return [B("units", `<h3 class="sh">단원별 분석</h3><p class="lead">이번 기간에 공부한 단원을 하나씩 살펴봤어요. 비율은 처음 풀 때 맞힌 비율이에요.</p>`, { keep: true }),
+      ...U.map((u) => B("units", `<div class="box ucard"><div class="uh"><b>${esc(u.title)}</b><span>${esc(u.meta)}</span></div>
+        <dl><dt>잘한 점</dt><dd>${esc(u.good)}</dd><dt>짚을 점</dt><dd>${esc(u.fix)}</dd><dt>다음 수업</dt><dd>${esc(u.next)}</dd></dl></div>`))];
+  },
+  // 틀린 문제의 모양 — d.analysis.errors = [{title, where, how}]
+  errors(d) {
+    const E = d.analysis?.errors || [];
+    if (!E.length) return [];
+    return [B("errors", `<h3 class="sh">틀린 문제의 모양</h3><p class="lead">틀린 문항을 모아 보면 몇 가지 모양으로 묶여요. 어디서 보였는지와 수업에서 어떻게 잡아 가는지 적었어요.</p>`, { keep: true }),
+      ...E.map((e, i) => B("errors", `<div class="box ucard"><div class="uh"><b><span class="en">${i + 1}</span>${esc(e.title)}</b></div>
+        <dl><dt>어디서</dt><dd>${esc(e.where)}</dd><dt>이렇게 잡아요</dt><dd>${esc(e.how)}</dd></dl></div>`))];
+  },
   // 선생님의 고민 · 프린트를 내는 방식 — 강사가 쓰는 글(d.teacherNote). 「## 제목」 줄로 소제목, 빈 줄로 문단
   teacher(d) {
     const raw = String(d.teacherNote || "").trim();
@@ -422,7 +451,7 @@ const SEC = {
       ["이 보고서는 성적표가 아니에요", "수업과 숙제에서 실제로 푼 문항의 기록으로 만든 과정 보고서예요. 등급 · 전국 평균 · 석차는 싣지 않아요. 아이마다 푼 문제와 조건이 달라서, 그런 숫자로 견주면 오히려 잘못 읽히기 때문이에요. 성적은 따로 치르는 시험으로 알려 드릴게요."],
       ["두 곳의 기록을 하나로 합쳤어요", "매쓰플랫(교재 · 학습지) 기록과 학원의 강사도구(학원 프린트 채점) 기록을 함께 셌어요. 같은 프린트를 두 곳에서 모두 채점한 것은 한 번만 셌어요. 달은 프린트를 낸 날을 기준으로 나눴어요 — 채점이 늦어져도 원래 공부한 달에 들어가고, 27일 이후에 낸 프린트는 다음 달 몫으로 봤어요."],
       ["새로 들어간 것 ① 풀이 발췌", "아이가 직접 쓴 풀이를 스캔본에서 잘라 실었어요. 정답 여부보다 어떻게 생각했는지를 보시라는 뜻이에요. 「고친 풀이」는 처음에 틀렸다가 다시 풀어 스스로 고친 풀이, 「다지는 중」은 아직 연습하고 있는 풀이예요."],
-      ["새로 들어간 것 ② 2차 · 3차 채점", "틀린 문제를 다시 풀린 기록(2차 · 3차 채점)까지 반영했어요. 「처음 풀 때 맞힌 비율」은 처음 한 번의 결과만으로, 「틀린 뒤 다시 풀어 고친 비율」은 다시 풀기를 마친 프린트의 기록으로 셌어요. 다시 풀기를 아직 하지 않은 프린트가 있으면 이 비율은 실제보다 낮게 보일 수 있어요."],
+      ["새로 들어간 것 ② 2차 · 3차 채점", "틀린 문제를 다시 풀린 기록(2차 · 3차 채점)까지 반영했어요. 「처음 풀 때 맞힌 비율」은 처음 한 번의 결과로, 「2차 채점 정답률」은 틀린 문제를 다시 풀었을 때 맞힌 비율로 셌어요. 한 번에 맞히는 것만큼, 틀린 문제를 스스로 고쳐 내는 과정을 중요하게 봐요."],
       ["아직 다듬는 중인 것", "교재 채점(매쓰플랫)은 아직 2차 · 3차 채점이 구분되지 않아, 처음 푼 기록과 다시 푼 기록이 한 숫자에 섞여 있어요. 그래서 교재 정답률은 참고로만 봐 주세요. 스캔본이 없는 프린트는 풀이 발췌에서 빠졌어요. 기록 방식을 고쳐 가며 다음 보고서부터 정확도를 높여 갈 예정이에요."],
       ["그래프 읽는 법", `학년 · 학기 띠: 푼 문항이 몇 학년 몇 학기 내용인지(선행 · 복습의 비중). 달마다 푼 문항: 지난 몇 달과 견준 학습량의 흐름. 점그래프: 점 하나가 단원 하나 — 오른쪽 위로 갈수록 많이 틀린 단원을 더 많이 냈다는 뜻이에요(틀린 곳을 다시 내는 수업). 띠 두 줄: ${P.words.same}이 같은 단원, 아래 띠가 더 넓으면 낸 것에 비해 많이 틀린 단원이에요.`],
       ["격언 그림 읽는 법", `매쓰플랫 보고서의 등급 자리에 넣었어요. 가운데 원은 ${nm}의 기록이 달마다 한 겹씩 쌓인 것이라 줄어들지 않고, 격언은 이번 기간의 학습 모습에 맞춰 골랐어요. 정답률은 그림에도 문장에도 넣지 않았어요.`],
@@ -488,7 +517,8 @@ function page(first){var p=document.createElement('section');p.className='page';
 function over(pc){return pc.scrollHeight>pc.clientHeight+1;}
 var all=[].slice.call(flow.children),MAX=+(flow.dataset.max||0),fxn=document.getElementById('fixed').children.length;
 var DROP=['research','prints','flow','table','wrongs','focus','tests','corr','bands','grade','months','excerpts'];
-function lay(bs){out.innerHTML='';var pc=page(true),i=0;
+var cv=document.getElementById('cover');
+function lay(bs){out.innerHTML=cv?cv.innerHTML:'';var pc=page(true),i=0;
 while(i<bs.length){var grp=[bs[i]];while(grp[grp.length-1].dataset.keep==='1'&&i+grp.length<bs.length)grp.push(bs[i+grp.length]);
  grp.forEach(function(b){pc.appendChild(b);});
  if(over(pc)&&pc.children.length>grp.length){grp.forEach(function(b){pc.removeChild(b);});pc=page(false);grp.forEach(function(b){pc.appendChild(b);});}
@@ -519,6 +549,18 @@ export function reportHtml(d) {
   usePalette(!!d.mono);
   try { return reportHtmlIn(d); } finally { usePalette(false); }
 }
+function coverPage(d) {
+  const toc = sectionOrder(d.sections).filter((s) => s.on && !["kpi"].includes(s.id) && (s.id === "selfcheck" || (SEC[s.id] && SEC[s.id](d).length))).map((s) => s.label.replace(/\(.*\)$/, "").trim());
+  const g = d.gyeokeon;
+  return `<section class="page cover"><div class="cv">
+    <div class="cv-top"><span>${esc(d.academy || "")}</span><span class="code">${esc(fmtCode(d.code))}</span></div>
+    <div class="cv-mid"><p class="cv-k">학습 보고서</p><h1>${esc(d.title)}</h1>
+      <p class="cv-n">${esc(d.student.name)}${d.student.grade ? ` <small>${esc(d.student.grade)}</small>` : ""}</p>
+      <p class="cv-p">${md(d.period.start)} ~ ${md(d.period.end)} · ${d.summary.vol.total.toLocaleString("ko-KR")}문항의 기록</p>
+      ${g ? `<div class="cv-g">${g.svg}<div><b>${esc(g.label)}</b><span>${esc(g.eum)} · ${esc(g.src)}</span></div></div>` : ""}</div>
+    <div class="cv-toc"><b>차례</b><ol>${toc.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>
+    <div class="cv-foot">수업 중 연습 기록으로 만든 보고서예요 · 성적표가 아닙니다${d.teacher ? ` · 담당 ${esc(d.teacher)}` : ""}</div></div></section>`;
+}
 function reportHtmlIn(d) {
   const { flow, fixed } = reportBlocks(d);
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(d.student.name)} ${esc(d.title)}</title>
@@ -528,6 +570,7 @@ function reportHtmlIn(d) {
 <div id="pages"></div>
 <div id="flow" data-max="${d.maxPages ?? 20}">${flow.map((b) => `<div class="blk" data-sec="${b.sec}"${b.keep ? ' data-keep="1"' : ""}>${b.html}</div>`).join("\n")}</div>
 <div id="fixed" hidden>${fixed.join("\n")}</div>
+<template id="cover">${d.cover ? coverPage(d) : ""}</template>
 <script>${PAGINATE}</script></body></html>`;
 }
 
@@ -543,13 +586,24 @@ body{margin:0;background:#e5e7eb;font-family:"Pretendard","Noto Sans KR","Apple 
 .mono .ulg b.up{color:#111827;text-decoration:underline;text-decoration-thickness:1.6px;text-underline-offset:2px}
 .mono .gyp svg,.mono .ex img,.mono .mp img{filter:grayscale(1)}
 .mono .rs{color:#fff}
+.ucard dl{display:grid;grid-template-columns:22mm 1fr;gap:4px 8px;margin:6px 0 0}.ucard dt{font-weight:700;font-size:.9em;color:${C.mute}}.ucard dd{margin:0;line-height:1.6}
+.uh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid ${C.line};padding-bottom:4px}.uh b{font-size:1.12em}.uh span{color:${C.mute};font-size:.86em}
+.en{display:inline-flex;width:1.4em;height:1.4em;border-radius:50%;background:${C.ink};color:#fff;font-size:.8em;align-items:center;justify-content:center;margin-right:6px}
+.cover .cv{height:100%;display:flex;flex-direction:column;justify-content:space-between}.cv-top{display:flex;justify-content:space-between;font-size:11pt;color:${C.mute}}
+.cv-top .code{border:1.5px solid ${C.ink};border-radius:6px;padding:1px 8px;color:${C.ink};font-weight:700}
+.cv-mid{border-top:3px solid ${C.ink};padding-top:10mm}.cv-k{margin:0;font-size:12pt;letter-spacing:.3em;color:${C.mute}}.cv-mid h1{margin:3mm 0 6mm;font-size:30pt;line-height:1.2}
+.cv-n{margin:0;font-size:20pt;font-weight:700}.cv-n small{font-size:12pt;color:${C.mute};font-weight:400}.cv-p{margin:2mm 0 0;font-size:12pt;color:${C.mute}}
+.cv-g{display:flex;gap:6mm;align-items:center;margin-top:10mm}.cv-g svg{width:62mm;height:auto;border-radius:6px}.cv-g b{display:block;font-size:22pt;font-family:"Noto Serif KR","Noto Serif CJK KR",serif;letter-spacing:.06em}.cv-g span{font-size:10pt;color:${C.mute}}
+.mono .cv-g svg{filter:grayscale(1)}
+.cv-toc{border-top:1px solid ${C.line};padding-top:5mm}.cv-toc b{font-size:11pt}.cv-toc ol{columns:2;margin:3mm 0 0;padding-left:6mm;font-size:10.5pt;line-height:1.9}
+.cv-foot{font-size:9pt;color:${C.mute}}
 .pl{width:100%;border-collapse:collapse;font-size:9pt}.pl th{text-align:left;font-size:8pt;color:${C.mute};border-bottom:1.5px solid ${C.ink};padding:3px 5px}
 .pl td{border-bottom:1px solid ${C.line};padding:6px 5px;vertical-align:top}.pl-t{width:30%}.pl-t small{display:block;color:${C.mute};font-size:7.8pt}.pl-n,.pl-r{width:9%;white-space:nowrap;text-align:right}.pl-r small{display:block;color:${C.mute}}.pl-m{line-height:1.5}
 .mpn{margin:3px 0 0;font-size:9pt;line-height:1.5;color:${C.ink}}
 .roomy .page{font-size:10.6pt;line-height:1.6}
 .roomy .sh{font-size:13pt;margin:4px 0 8px}.roomy .cp{font-size:11pt;line-height:1.9}.roomy .lead{font-size:10.8pt;line-height:1.65}.roomy .note{font-size:8.8pt;line-height:1.55}
 .roomy .box{padding:12px 14px}.roomy .box h3{font-size:12pt}.roomy .blk{margin-bottom:13px}
-.roomy .exs{grid-template-columns:1fr;grid-auto-rows:auto}.roomy .ex{padding:9px 12px}.roomy .ex .im{height:auto;max-height:92mm;padding:4px}.roomy .ex img{max-height:90mm}
+.roomy .exs{grid-template-columns:1fr;grid-auto-rows:84mm}.roomy .ex{padding:9px 12px;height:84mm}.roomy .ex .im{flex:1;min-height:0;padding:4px}.roomy .ex img{max-height:100%}
 .roomy .ex figcaption{font-size:9.6pt}.roomy .ex .rs{font-size:8.6pt}.roomy .ex p{font-size:10pt;line-height:1.6;margin-top:3px}.roomy .exn{font-size:9.8pt}
 .roomy .mps{grid-template-columns:1fr 1fr;gap:12px}.roomy .mp{font-size:9.4pt}.roomy .mp img,.roomy .mp .noth{height:118mm}.roomy .mp b{font-size:10.4pt}
 .roomy .pl{font-size:10pt}.roomy .pl td{padding:8px 6px}.roomy .gd p{font-size:10pt}.roomy .gd b{font-size:11pt}
