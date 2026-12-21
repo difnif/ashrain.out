@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nameFromFile, parsePeriod, parseTypeLine, parseExtText, parseTypeTable, summarize, itemStates, keepRounds, monthSeries, monthPlan, monthLine,
-  pickCandidates, normBox, matchResearch, RATE_BAND, DIFF_BAND } from "../src/apps/seirocco/tt/reportcore.js";
+  pickCandidates, normBox, matchResearch, RATE_BAND, DIFF_BAND, itemBand, PRINT_DIFFS } from "../src/apps/seirocco/tt/reportcore.js";
 import { RESEARCH } from "../src/apps/seirocco/tt/research.js";
 import { parseMathflat, ownMonth } from "../src/apps/seirocco/tt/mfparse.js";
 import { draftComment, findAvoid, callName, DEFAULT_RULES, scopeSentence, putScope } from "../src/apps/seirocco/tt/commentgen.js";
@@ -46,6 +46,13 @@ test("난이도 띠", () => {
   assert.equal(DIFF_BAND(2.2), "하"); assert.equal(DIFF_BAND(2.6), "중"); assert.equal(DIFF_BAND(3.1), "상");
 });
 
+test("프린트 난이도 — 정답률이 없는 문항만 프린트에 정한 하 · 중 · 상으로", () => {
+  assert.deepEqual(PRINT_DIFFS, ["하", "중", "상"]);
+  assert.equal(itemBand("40%", "하"), "상");            // 매쓰플랫 정답률이 있으면 그것이 먼저
+  assert.equal(itemBand("", "하"), "하"); assert.equal(itemBand(null, "중"), "중");
+  assert.equal(itemBand("", ""), "모름"); assert.equal(itemBand("", "쉬움"), "모름"); assert.equal(itemBand(""), "모름");
+});
+
 // 프린트 채점 한 건: 5문항, 1차 · 2차
 const m = (r, t = false, day = "2026-11-03") => ({ result: r, taught: t, day });
 const G = (gid = 1) => ({
@@ -86,6 +93,15 @@ test("합산 — 학습량 · 첫 풀이 · 고친 비율 · 유형 · 집중 ·
   assert.equal(s.focus.length, 2);
   assert.equal(s.mainPrints[0].code, "ABCDEF");
   assert.equal(s.mainPrints[0].thumb, "ABCDEF/items/001.png");
+});
+
+test("합산 — 프린트 난이도는 정답률 없는 문항(4번)에만 들어감", () => {
+  const before = summarize([], [G()], []).types.find((t) => t.name === "절편");
+  assert.deepEqual(before.diff, { 하: 1, 중: 0, 상: 1, 모름: 1 });         // 3번 40% · 4번 없음 · 5번 90%
+  const g = G(); g.print = { ...g.print, diff: "하" };
+  const s = summarize([], [g], []);
+  assert.deepEqual(s.types.find((t) => t.name === "절편").diff, { 하: 2, 중: 0, 상: 1, 모름: 0 });
+  assert.deepEqual(s.types.find((t) => t.name === "기울기").diff, { 하: 1, 중: 1, 상: 0, 모름: 0 });   // 정답률 있는 문항은 그대로
 });
 
 test("달마다 학습량", () => {
