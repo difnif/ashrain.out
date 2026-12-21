@@ -231,7 +231,7 @@ export async function scansOf(gids) {
 
 // ───────────────────────────── 짜기: 합산 · 달마다 · 발췌 후보 15
 // picks = {ext:[id], rounds:["gid:r"], books:["pid:day:r"]}, off = 뺀 스캔 id
-// opts = {anchor, gradeMap} — 학년 · 학기 비중용(curriculum.js) · reportId — 지난달 숫자에서 이 보고서 자신은 빼려고
+// opts = {anchor, gradeMap} — 학년 · 학기 비중용(curriculum.js) · reportId — 지난달 숫자에서 이 보고서 자신은 빼려고 · dupIds · history
 export async function build(sid, period, picks, off = [], pool = 24, opts = {}) {
   const extAll = (await extList(sid)) || [];
   const ext = extAll.filter((e) => (picks.ext || []).includes(e.id));
@@ -254,7 +254,8 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
       byRound.set(r, mm);
     }
     // 매쓰플랫에서도 채점해 외부 보고서에 이미 들어간 프린트 — 학습량에서는 뺀다
-    const dup = ext.some((e) => (e.sheets || []).some((x) => sameSheet(x.name, p.title)));
+    // opts.dupIds = 강사가 「매쓰플랫과 겹침」으로 정한 채점(제목이 달라 자동으로 못 찾은 것)
+    const dup = (opts.dupIds || []).includes(g.id) || ext.some((e) => (e.sheets || []).some((x) => sameSheet(x.name, p.title)));
     const mo = new Map([...byRound.keys()].map((r) => [r, rmonths.get(`${g.id}:${r}`)?.month || null]));     // 차마다 넣은 달
     // 프린트 표시 — 학년 · 학기 찾기에 씀(부제 「4-1 큰 수」 · 초등/중등 · 보관함 학년)
     const lv = p.level === "중등" ? "중" : p.level === "초등" ? "초" : "", gr = /^(초|중)[1-6]$/.test(p.options?.library?.grade || "") ? p.options.library.grade : "";
@@ -313,6 +314,8 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
   // 여섯 달(꺾은선) — 이 보고서의 달은 고른 것으로, 그 앞의 달은 등록한 보고서(없으면 기록)로 (reportcore.monthPlan · monthLine)
   let hist = new Map();
   try { hist = await monthHistory(sid, monthPlan(period).past, opts.reportId || null); } catch { hist = new Map(); }
+  // opts.history = {「2026-09」: 문항 수} — 앱 밖(예전 매쓰플랫 보고서)에서 옮겨 둔 지난달 숫자. 등록한 보고서가 있는 달은 그쪽이 먼저
+  for (const [m, n] of Object.entries(opts.history || {})) if (Number.isFinite(n) && (!hist.has(m) || hist.get(m).from === "data")) hist.set(m, { n, from: "report" });
   const months = monthLine(rows, period, summary.vol, hist);
   // 발췌 후보 — 고른 채점의 스캔본(뺀 것 말고)
   const scans = (await scansOf(gids)).filter((s) => !off.includes(s.id));

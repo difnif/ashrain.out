@@ -260,7 +260,9 @@ export const DIFF_BAND = (d) => { const v = Number(d); return !isFinite(v) ? nul
 export function monthPlan(period) {
   const ymA = period.start.slice(0, 7), ymZ = period.end.slice(0, 7);
   const nextYm = (m) => { const [y, k] = m.split("-").map(Number); return k === 12 ? `${y + 1}-01` : `${y}-${String(k + 1).padStart(2, "0")}`; };
-  const oneMonth = ymA === ymZ || nextYm(ymA) === ymZ;
+  // 앞뒤 달에 며칠 걸친 한 달짜리(40일 이하)만 한 달로 본다 — 「11월 1일 ~ 12월 21일」 같은 두 달짜리는 달마다 나눔
+  const span = (Date.parse(period.end + "T00:00:00Z") - Date.parse(period.start + "T00:00:00Z")) / 86400000;
+  const oneMonth = ymA === ymZ || (nextYm(ymA) === ymZ && span <= 40);
   const own = oneMonth ? ownMonth(period.start, period.end, "") || ymZ : ymZ;
   const first = oneMonth ? own : ymA;
   const months = monthSeries([], own + "-15", 6).map((m) => m.month);

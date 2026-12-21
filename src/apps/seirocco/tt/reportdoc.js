@@ -21,6 +21,10 @@ const GRADE_C = ["#ccfbf1", "#99f6e4", "#5eead4", "#2dd4bf", "#14b8a6", "#0d9488
 // ───────────────────────────── 섹션 — 차례 · 기본으로 넣을지. 보고서마다 options.sections 로 빼고 더하고 차례를 바꾼다.
 export const SECTIONS = [
   { id: "kpi", label: "한눈에 숫자", on: true },
+  { id: "gyeokeon", label: "이번 기간의 격언 그림", on: true },
+  { id: "comment", label: "선생님 코멘트", on: true },
+  { id: "excerpts", label: "풀이 발췌", on: true },
+  { id: "teacher", label: "선생님의 고민 · 프린트를 내는 방식", on: true },
   { id: "grade", label: "학년 · 학기 비중(띠)", on: true },
   { id: "months", label: "달마다 푼 문항(꺾은선)", on: true },
   { id: "corr", label: "출제 비중과 오답률의 관계(점그래프)", on: true },
@@ -29,9 +33,8 @@ export const SECTIONS = [
   { id: "focus", label: "집중 학습", on: true },
   { id: "flow", label: "수업 흐름", on: true },
   { id: "prints", label: "주요 출제 프린트", on: true },
-  { id: "excerpts", label: "풀이 발췌", on: true },
-  { id: "comment", label: "선생님 코멘트", on: true },
-  { id: "research", label: "함께 읽어 볼 연구", on: true },
+  { id: "research", label: "함께 읽어 볼 연구", on: false },
+  { id: "guide", label: "새 보고서 읽는 법", on: true },
   { id: "selfcheck", label: "자가진단 용지(앞뒤 1장)", on: true },
   { id: "wrongs", label: "오답이 모인 단원(막대)", on: false },
   { id: "table", label: "단원 표(비중 · 오답률 · 난이도)", on: false },
@@ -40,7 +43,14 @@ export const SECTIONS = [
 export function sectionOrder(saved) {
   const out = [], seen = new Set();
   for (const x of saved || []) { const s = SECTIONS.find((y) => y.id === x.id); if (s && !seen.has(s.id)) { out.push({ id: s.id, label: s.label, on: !!x.on }); seen.add(s.id); } }
-  for (const s of SECTIONS) if (!seen.has(s.id)) out.push({ id: s.id, label: s.label, on: s.on });
+  // 저장한 차례에 없는(새로 생긴) 섹션은 기본 차례에서 바로 앞 섹션 뒤에 끼운다(맨 뒤로 몰리지 않게)
+  SECTIONS.forEach((s, i) => {
+    if (seen.has(s.id)) return;
+    const prev = SECTIONS.slice(0, i).reverse().find((y) => seen.has(y.id));
+    const at = prev ? out.findIndex((y) => y.id === prev.id) + 1 : 0;
+    out.splice(at, 0, { id: s.id, label: s.label, on: s.on });
+    seen.add(s.id);
+  });
   return out;
 }
 
@@ -317,11 +327,55 @@ const SEC = {
     const ex = d.excerpts || [];
     if (!ex.length) return [];
     const out = [B("excerpts", `<h3 class="sh">아이의 풀이에서</h3><p class="lead">아이가 직접 쓴 풀이에서 골라 왔어요. 맞힌 답보다 <b>어떻게 생각했는지</b>를 봐 주세요.</p>`, { keep: true })];
+    // 같은 프린트의 발췌가 처음 나올 때 그 프린트에 대한 선생님 분석(e.note)을 한 번 붙인다
+    const seenNote = new Set();
+    const noteOf = (e) => { if (!e.note || seenNote.has(e.title)) return ""; seenNote.add(e.title); return `<p class="exn"><i>선생님 분석</i>${esc(e.note)}</p>`; };
     for (let i = 0; i < ex.length; i += 2) out.push(B("excerpts", `<div class="exs">${ex.slice(i, i + 2).map((e, k) => `<figure class="ex">
       <figcaption><span class="no">${i + k + 1}</span><span class="rs" style="background:${REASON_C[e.reason] || C.mute}">${esc(e.reason_ko || "")}</span>
         <span class="src">${esc(e.title)} ${esc(e.label)}번</span></figcaption>
-      <div class="im"><img src="${e.img}" alt=""></div><p>${esc(e.cap)}</p></figure>`).join("")}</div>`));
+      <div class="im"><img src="${e.img}" alt=""></div><p>${esc(e.cap)}</p>${noteOf(e)}</figure>`).join("")}</div>`));
     return out;
+  },
+  // 선생님의 고민 · 프린트를 내는 방식 — 강사가 쓰는 글(d.teacherNote). 「## 제목」 줄로 소제목, 빈 줄로 문단
+  teacher(d) {
+    const raw = String(d.teacherNote || "").trim();
+    if (!raw) return [];
+    const parts = raw.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+    return parts.map((p, i) => {
+      const h = p.match(/^##\s*(.+?)(?:\n|$)([\s\S]*)$/);
+      const body = h ? h[2].trim() : p;
+      const html = `${i === 0 ? `<h3 class="sh">선생님의 고민 · 프린트를 내는 방식</h3>` : ""}${h ? `<h4 class="th">${esc(h[1])}</h4>` : ""}${body ? `<p class="cp">${esc(body).replace(/\n/g, "<br>")}</p>` : ""}`;
+      return B("teacher", html, { keep: !!h && !body });
+    });
+  },
+  // 이번 기간의 격언 그림 — 매쓰플랫 보고서의 등급 자리. d.gyeokeon = reportgy.gyeokeonOf 의 결과
+  gyeokeon(d) {
+    const g = d.gyeokeon;
+    if (!g) return [];
+    const obs = g.who === "P" ? "선생님이 코멘트를 쓴 달은 실선" : "코멘트를 쓴 달은 실선";
+    return [B("gyeokeon", `<div class="box gy"><h3>이번 기간의 격언 그림</h3><div class="gyw"><div class="gyp">${g.svg}</div>
+      <div class="gyt"><div class="gyl"><b>${esc(g.label)}</b><span>${esc(g.eum)}</span></div><p class="gys">${esc(g.src)}</p>
+        <p class="gyq">${esc(g.story)}</p>
+        <p class="gyk"><i>${esc(g.short)}에게</i>${esc(g.kid)}</p>
+        <p class="gyr"><i>선생님의 한 줄</i>${esc(g.report)}</p></div></div>
+      <p class="note">등급이나 점수가 아니에요. 가운데 원은 ${esc(g.short)}의 학습 기록이 달마다 한 겹씩 쌓인 것이고(${g.nMonths}겹 · ${obs}, 코멘트가 없는 달은 점선), 원의 크기는 지금까지 푼 문항 수, 둘레의 표시는 이번 기간 학습량을 따라 달라져요. 격언은 이번 기간의 학습 모습에 맞춰 옛 책에서 골랐어요.</p></div>`)];
+  },
+  // 새 보고서 읽는 법(1~2쪽) — 항목마다 덩어리(쪽을 넘겨도 항목이 반으로 갈리지 않게)
+  guide(d) {
+    const nm = esc(d.student?.name ? d.student.name.slice(1) || d.student.name : "아이");
+    const items = [
+      ["이 보고서는 성적표가 아니에요", "수업과 숙제에서 실제로 푼 문항의 기록으로 만든 과정 보고서예요. 등급 · 전국 평균 · 석차는 싣지 않아요. 아이마다 푼 문제와 조건이 달라서, 그런 숫자로 견주면 오히려 잘못 읽히기 때문이에요. 성적은 따로 치르는 시험으로 알려 드릴게요."],
+      ["두 곳의 기록을 하나로 합쳤어요", "매쓰플랫(교재 · 학습지) 기록과 학원의 강사도구(학원 프린트 채점) 기록을 함께 셌어요. 같은 프린트를 두 곳에서 모두 채점한 것은 한 번만 셌어요. 달은 프린트를 낸 날을 기준으로 나눴어요 — 채점이 늦어져도 원래 공부한 달에 들어가고, 27일 이후에 낸 프린트는 다음 달 몫으로 봤어요."],
+      ["새로 들어간 것 ① 풀이 발췌", "아이가 직접 쓴 풀이를 스캔본에서 잘라 실었어요. 정답 여부보다 어떻게 생각했는지를 보시라는 뜻이에요. 「고친 풀이」는 처음에 틀렸다가 다시 풀어 스스로 고친 풀이, 「다지는 중」은 아직 연습하고 있는 풀이예요."],
+      ["새로 들어간 것 ② 2차 · 3차 채점", "틀린 문제를 다시 풀린 기록(2차 · 3차 채점)까지 반영했어요. 「처음 풀 때 맞힌 비율」은 처음 한 번의 결과만으로, 「틀린 뒤 다시 풀어 고친 비율」은 다시 풀기를 마친 프린트의 기록으로 셌어요. 다시 풀기를 아직 하지 않은 프린트가 있으면 이 비율은 실제보다 낮게 보일 수 있어요."],
+      ["아직 다듬는 중인 것", "교재 채점(매쓰플랫)은 아직 2차 · 3차 채점이 구분되지 않아, 처음 푼 기록과 다시 푼 기록이 한 숫자에 섞여 있어요. 그래서 교재 정답률은 참고로만 봐 주세요. 스캔본이 없는 프린트는 풀이 발췌에서 빠졌어요. 기록 방식을 고쳐 가며 다음 보고서부터 정확도를 높여 갈 예정이에요."],
+      ["그래프 읽는 법", "학년 · 학기 띠: 푼 문항이 몇 학년 몇 학기 내용인지(선행 · 복습의 비중). 달마다 푼 문항: 지난 몇 달과 견준 학습량의 흐름. 점그래프: 점 하나가 단원 하나 — 오른쪽 위로 갈수록 많이 틀린 단원을 더 많이 냈다는 뜻이에요(틀린 곳을 다시 내는 수업). 띠 두 줄: 같은 색이 같은 단원, 아래 띠가 더 넓으면 낸 것에 비해 많이 틀린 단원이에요."],
+      ["격언 그림 읽는 법", `매쓰플랫 보고서의 등급 자리에 넣었어요. 가운데 원은 ${nm}의 기록이 달마다 한 겹씩 쌓인 것이라 줄어들지 않고, 격언은 이번 기간의 학습 모습에 맞춰 골랐어요. 정답률은 그림에도 문장에도 넣지 않았어요.`],
+      ["앞으로 바뀔 것", `종이 보고서는 한눈에 보실 수 있게 20쪽 안으로 줄였어요. 앞으로는 단원별 기록을 더 자세히, 풀이 발췌도 더 풍부하게 담아 웹페이지에서 바로 읽어 보실 수 있게 할 예정이에요.`],
+      ["맨 뒤 자가진단 용지", "앞면은 아이가, 뒷면은 부모님이 적어 학원으로 보내 주시는 한 장이에요. 상담을 원하시면 편하신 시간을 함께 적어 주세요."],
+    ];
+    return [B("guide", `<h3 class="sh">새 보고서 읽는 법</h3><p class="note" style="margin:0 0 6px">이번 보고서부터 모양이 바뀌었어요. 처음 한 번만 읽어 보시면 다음부터는 바로 보실 수 있어요.</p>`, { keep: true }),
+      ...items.map(([t, b], i) => B("guide", `<div class="gd"><b><span>${i + 1}</span>${esc(t)}</b><p>${esc(b)}</p></div>`))];
   },
   comment(d) {
     const paras = String(d.comment || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
@@ -377,11 +431,19 @@ var flow=document.getElementById('flow'),out=document.getElementById('pages'),tp
 var heads=[tpl.content.querySelector('.h1').innerHTML,tpl.content.querySelector('.h2').innerHTML],foot=tpl.content.querySelector('.f').innerHTML;
 function page(first){var p=document.createElement('section');p.className='page';p.innerHTML=heads[first?0:1]+'<div class="pc"></div>'+foot;out.appendChild(p);return p.querySelector('.pc');}
 function over(pc){return pc.scrollHeight>pc.clientHeight+1;}
-var pc=page(true),bs=[].slice.call(flow.children),i=0;
+var all=[].slice.call(flow.children),MAX=+(flow.dataset.max||0),fxn=document.getElementById('fixed').children.length;
+var DROP=['research','prints','flow','table','wrongs','focus','tests','corr','bands','grade','months','excerpts'];
+function lay(bs){out.innerHTML='';var pc=page(true),i=0;
 while(i<bs.length){var grp=[bs[i]];while(grp[grp.length-1].dataset.keep==='1'&&i+grp.length<bs.length)grp.push(bs[i+grp.length]);
  grp.forEach(function(b){pc.appendChild(b);});
  if(over(pc)&&pc.children.length>grp.length){grp.forEach(function(b){pc.removeChild(b);});pc=page(false);grp.forEach(function(b){pc.appendChild(b);});}
  i+=grp.length;}
+if(!pc.children.length&&out.children.length>1)out.removeChild(out.lastChild);
+return out.children.length;}
+var bs=all.slice(),need=function(n){return n+(fxn?(n%2)+fxn:0);};
+while(MAX&&need(lay(bs))>MAX){var cut=-1;for(var k=0;k<DROP.length&&cut<0;k++){for(var j=bs.length-1;j>=0;j--){if(bs[j].dataset.sec===DROP[k]&&!(bs[j].dataset.keep==='1')){cut=j;break;}}}
+ if(cut<0)break;bs.splice(cut,1);
+ for(var q=bs.length-1;q>=0;q--){var sc=bs[q].dataset.sec,left=bs.filter(function(b){return b.dataset.sec===sc&&b.dataset.keep!=='1';}).length;if(!left&&bs[q].dataset.keep==='1')bs.splice(q,1);}}
 var fx=[].slice.call(document.getElementById('fixed').children);
 if(fx.length){if(out.children.length%2===1){var bl=document.createElement('section');bl.className='page';bl.innerHTML=heads[1]+'<div class="blank">메모 — 다음 장(자가진단 용지)이 앞뒤 한 장이 되도록 비워 둔 쪽이에요.</div>'+foot;out.appendChild(bl);}
  fx.forEach(function(p){out.appendChild(p);});}
@@ -405,7 +467,7 @@ export function reportHtml(d) {
 <div class="bar noprint"><b>${esc(d.student.name)} · ${esc(d.title)}</b> <span id="np"></span><span>${fixed.length ? "양면으로 찍으면 자가진단 용지가 한 장(앞 학생용 · 뒤 학부모용)" : ""}</span><button onclick="print()">인쇄 · PDF로 저장</button></div>
 <template id="tpl"><div class="h1">${head(d)}</div><div class="h2">${head(d, true)}</div><div class="f">${foot()}</div></template>
 <div id="pages"></div>
-<div id="flow">${flow.map((b) => `<div class="blk" data-sec="${b.sec}"${b.keep ? ' data-keep="1"' : ""}>${b.html}</div>`).join("\n")}</div>
+<div id="flow" data-max="${d.maxPages ?? 20}">${flow.map((b) => `<div class="blk" data-sec="${b.sec}"${b.keep ? ' data-keep="1"' : ""}>${b.html}</div>`).join("\n")}</div>
 <div id="fixed" hidden>${fixed.join("\n")}</div>
 <script>${PAGINATE}</script></body></html>`;
 }
@@ -418,6 +480,14 @@ body{margin:0;background:#e5e7eb;font-family:"Pretendard","Noto Sans KR","Apple 
 .bar span{opacity:.75}.bar button{margin-left:auto;padding:7px 14px;border:0;border-radius:8px;background:#14b8a6;color:#fff;font-weight:700;cursor:pointer}
 .page{position:relative;width:210mm;height:297mm;margin:10mm auto;padding:13mm 13mm 16mm;background:#fff;overflow:hidden;page-break-after:always;break-after:page;font-size:9.6pt;line-height:1.45;display:flex;flex-direction:column}
 .pc{flex:1;min-height:0;overflow:hidden}
+.exn{margin:3px 0 0;padding:4px 7px;border-left:3px solid ${C.ink};background:#f8fafc;font-size:8.8pt;line-height:1.5}.exn i{display:block;font-style:normal;font-weight:700;font-size:7.6pt;color:${C.mute}}
+.th{margin:8px 0 2px;font-size:10.2pt}
+.gyw{display:flex;gap:5mm;align-items:center}.gyp{flex:none;width:66mm}.gyp svg{display:block;width:100%;height:auto;border-radius:6px}
+.gyt{flex:1;min-width:0}.gyl{display:flex;align-items:baseline;gap:8px}.gyl b{font-size:20pt;letter-spacing:.06em;font-family:"Noto Serif KR","Noto Serif CJK KR",serif}.gyl span{color:${C.mute};font-size:10.5pt}
+.gys{margin:1px 0 6px;color:${C.mute};font-size:8.4pt}.gyq{margin:0 0 6px;font-size:9pt}
+.gyk,.gyr{margin:0 0 5px;padding:5px 8px;border-radius:6px;background:#f8fafc;font-size:9.2pt}.gyk i,.gyr i{display:block;font-style:normal;font-weight:700;font-size:7.8pt;color:${C.mute};margin-bottom:1px}
+.gd{margin:0 0 6px;padding:6px 9px;border:1px solid ${C.line};border-radius:7px}.gd b{display:flex;gap:7px;align-items:center;font-size:10pt}
+.gd b span{display:inline-flex;width:17px;height:17px;border-radius:50%;background:${C.ink};color:#fff;font-size:8pt;align-items:center;justify-content:center}.gd p{margin:3px 0 0;font-size:9pt;line-height:1.55}
 #flow{position:absolute;left:-9999px;top:0;visibility:hidden}
 .blk{margin-bottom:9px}.blk .box{margin-bottom:0}
 .sh{font-size:11pt;margin:2px 0 6px}.cp{font-size:10pt;line-height:1.75;margin:0}
