@@ -20,6 +20,22 @@ const BUCKET = "teacher-tool";
 //   Park 12-09: 손님 것은 로그인 학생 데이터와 따로 — 이름으로 학생을 찾지 않고(남의 이름을 대도 그 학생 기록에 안 들어감), API(AI)도 안 쓴다.
 //     사진만 받아 「채점 요청함」(강사도구 채점 요청 탭)에 쌓고, 선생님이 압축 파일로 받아 Claude 에게 맡긴 뒤 결과를 붙여 넣으면 손님 화면 「최근에 보낸 것」에 뜬다.
 export const GUEST_DAILY = 400;
+// 방학 숙제 검사(로그인 없이 — #/hw, Park 2026-12-21): 등록 정보에 hw 가 붙은 프린트(options.library.manifest.hw · options.hw)만.
+//   이름은 강사도구 학생 이름과 같아야 시작(이상한 별명 막기) → 사진은 로그인 학생처럼 AI 가 읽어 채점 → 종이 이름까지 맞으면(2중 대조) 강사도구 기록에 바로.
+//   손님 표(plan.guest)로 「내 요청」을 가린다. 하루 상한은 손님 전체(초안, ai_calls task photo_gradereq_hw).
+export const HW_DAILY = 600;
+export function hwOf(p) {
+  const o = (p && p.options) || {};
+  return o.hw || (((o.library || {}).manifest || {}).hw) || null;
+}
+export function hwOpen(p, now = Date.now()) {
+  const h = hwOf(p);
+  if (!h) return false;
+  if (!h.until) return true;
+  const t = Date.parse(`${h.until}T23:59:59+09:00`);
+  return Number.isFinite(t) ? now <= t : true;
+}
+const HW_NAME = "선생님 명단(강사도구)에 있는 이름이 아니에요 — 선생님이 부르는 이름 그대로(성까지) 넣어 주세요";
 const guestHash = (t) => createHash("sha256").update(`ashrain-guest:${t}`).digest("hex").slice(0, 32);
 const MAX_IMAGE_B64 = 4_000_000;
 const DEFAULT_MODEL = "claude-sonnet-4-6";
@@ -96,19 +112,21 @@ async function reqOf(svc, uid, id, gh = null) {
   if (!mine) throw new ReqError("그런 채점 요청이 없어요", 404);
   return r;
 }
-const brief = (r, title = "") => ({ id: r.id, code: r.code, title, status: r.status === "hold" && (r.plan || {}).guest ? "queued" : r.status, round: r.round || r.plan?.round || 1, created_at: r.created_at, done_at: r.done_at,
+const essayGuest = (r) => !!(r.plan || {}).guest && !(r.plan || {}).hw;
+const brief = (r, title = "") => ({ id: r.id, code: r.code, title, status: r.status === "hold" && essayGuest(r) ? "queued" : r.status, round: r.round || r.plan?.round || 1, created_at: r.created_at, done_at: r.done_at,
   summary: ["done", "hold"].includes(r.status) && (r.results || []).length ? summaryOf(r.results) : null,
-  results: ["done", "hold"].includes(r.status) ? forStudent(r.results) : undefined, hold_why: r.status === "hold" && !(r.plan || {}).name_ok && !(r.plan || {}).guest ? r.name_why : "", error: r.error || "" });
+  results: ["done", "hold"].includes(r.status) ? forStudent(r.results) : undefined, hold_why: r.status === "hold" && !(r.plan || {}).name_ok && !essayGuest(r) ? r.name_why : "", error: r.error || "" });
 
 export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async () => new Set(), body = {}, ai, model = DEFAULT_MODEL, now = Date.now() }) {
   const op = String(body.op || "");
   let gh = null;
+  const CLOSED = () => new ReqError(`로그인 없이 보내기는 ${GUEST_UNTIL_KO}까지였어요 — 로그인해서 보내 주세요`, 403, { guest_closed: true });
   if (!uid) {
     if (!guest) throw new ReqError("로그인이 필요해요", 401);
-    if (!guestEssayOpen(now)) throw new ReqError(`로그인 없이 보내기는 ${GUEST_UNTIL_KO}까지였어요 — 로그인해서 보내 주세요`, 403, { guest_closed: true });
     if (!/^[a-f0-9]{32}$/.test(String(guest))) throw new ReqError("다시 열어 주세요(손님 표가 이상해요)", 400);
     gh = guestHash(guest);
   }
+  const essayOpen = guestEssayOpen(now);
   const mineQ = (q) => (gh ? q.eq("plan->>guest", gh) : q.eq("app_user", uid).is("plan->>guest", null));
   const guestOk = async (code) => { if (!gh) return true; return (await guestCodes()).has(normCode(code)); };
   const GUEST_ONLY = "로그인 없이는 「서술형 대비」 시험만 보낼 수 있어요 — 다른 프린트는 로그인해서 보내 주세요";
@@ -131,10 +149,10 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     if (body.print_id) {                                   // 프린트 이름으로 찾은 것 가운데 고름
       pr = must(await svc.from("tt_prints").select(COLS).eq("id", Number(body.print_id)).maybeSingle());
       if (!pr || !usable(pr)) throw new ReqError("그 프린트는 채점 요청을 받지 않아요 — 다시 골라 주세요", 404);
-      if (!(await guestOk(pr.code))) throw new ReqError(GUEST_ONLY, 403);
+      if (gh && !hwOpen(pr, now)) { if (!essayOpen) throw CLOSED(); if (!(await guestOk(pr.code))) throw new ReqError(GUEST_ONLY, 403); }
     } else if (code.length === 6) {
-      if (!(await guestOk(code))) throw new ReqError(GUEST_ONLY, 403);
       const prints = must(await svc.from("tt_prints").select(COLS).eq("code", code));
+      if (gh && !prints.some((p) => usable(p) && hwOpen(p, now))) { if (!essayOpen) throw CLOSED(); if (!(await guestOk(code))) throw new ReqError(GUEST_ONLY, 403); }
       const ok = prints.filter(usable);
       if (!ok.length) {
         const p0 = prints[0];
@@ -147,6 +165,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       pr = ok[0];          // 선생님이 여럿이면 그 이름의 학생이 있는 선생님 것
       if (ok.length > 1) for (const p of ok) if (await studentByName(svc, p.owner, name)) { pr = p; break; }
     } else if (title.length >= 2) {                        // 코드가 없는 프린트(모의고사 · 매쓰플랫 변환 프린트) — 비슷한 이름을 골라 보게
+      if (gh && !essayOpen) throw new ReqError("프린트 코드 6글자를 넣어 주세요 — 종이 오른쪽 위에 있어요");
       const rows = must(await svc.from("tt_prints").select("id,owner,code,title,sub,shelf,options,created_at").in("shelf", ["active", "library"]).order("created_at", { ascending: false }).limit(3000));
       const gc = gh ? await guestCodes() : null;
       const cand = titleMatches(title, rows.filter((p) => usable(p) && (!gc || gc.has(p.code))), { max: 6, boost: (p) => (p.shelf === "active" ? 0.02 : 0) });
@@ -156,9 +175,11 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       throw new ReqError("프린트 코드 6글자나 프린트 이름을 넣어 주세요");
     }
     const lib = pr.shelf !== "active";
+    const hw = !!gh && hwOpen(pr, now);                    // 방학 숙제 검사 — 손님이지만 강사도구 학생 이름과 맞대어 채점
     const items = await itemsFor(svc, pr);
     if (!items.length) throw new ReqError("문항이 등록되지 않은 프린트예요 — 선생님께 알려 주세요");
-    const st = gh ? null : await studentByName(svc, pr.owner, name);       // 손님은 학생과 잇지 않는다
+    const st = gh && !hw ? null : await studentByName(svc, pr.owner, name);       // 서술형 대비 손님은 학생과 잇지 않는다
+    if (hw && !st) throw new ReqError(HW_NAME, 404, { no_name: true });
     // 같은 프린트로 보내다 만 요청은 닫고 새로
     await mineQ(svc.from("tt_grade_requests").update({ status: "canceled", updated_at: iso(now) })).eq("print_id", pr.id).eq("status", "open");
     const row = must(await svc.from("tt_grade_requests").insert({ owner: pr.owner, student_id: st ? st.id : null, print_id: pr.id, app_user: uid || pr.owner, code: pr.code,
@@ -176,10 +197,10 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       const pl = planOf(items, { pages: pr.pages });
       plan = { kind: "solve", round: 1, items: pl.items, pages: pl.pages, known: pl.known };
     }
-    const P = { kind: plan.kind, round: plan.round, seqs: plan.items.map((it) => it.seq), pages: plan.pages, known: plan.known, ...(lib ? { src: "manifest" } : {}), ...(gh ? { guest: gh } : {}) };
+    const P = { kind: plan.kind, round: plan.round, seqs: plan.items.map((it) => it.seq), pages: plan.pages, known: plan.known, ...(lib ? { src: "manifest" } : {}), ...(gh ? { guest: gh } : {}), ...(hw ? { hw: true } : {}) };
     must(await svc.from("tt_grade_requests").update({ plan: P, n_items: P.seqs.length, updated_at: iso(now) }).eq("id", row.id));
     const names = await teacherNames(svc, [pr.owner]);
-    return { id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib,
+    return { id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib, hw,
       plan: { kind: P.kind, round: P.round, pages: P.pages, n: P.seqs.length, labels: plan.items.map((it) => it.label || String(it.seq)), known: P.known, max: REQ_MAX_SHOTS } };
   }
 
@@ -192,11 +213,16 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     if (!image) throw new ReqError("사진이 없어요");
     if (image.length > MAX_IMAGE_B64) throw new ReqError("사진이 너무 커요 — 다시 찍어 주세요", 413);
     // 하루에 읽는 사진 수(REQ_DAILY_PAGES 0 이면 한도 없음 — 쓴 양은 ai_calls 에 늘 남김)
-    if (REQ_DAILY_PAGES > 0) {
+    if (REQ_DAILY_PAGES > 0 && uid) {
       const { count } = await svc.from("ai_calls").select("*", { count: "exact", head: true }).eq("user_id", uid).eq("task", "photo_gradereq").gte("created_at", kstDayStartISO(now));
       if ((count ?? 0) >= REQ_DAILY_PAGES) throw new ReqError(`오늘 보낼 수 있는 사진(${REQ_DAILY_PAGES}장)을 다 썼어요 — 내일 다시 보내 주세요`, 429);
     }
-    if (gh) {     // 손님 전체 하루 상한(남용 막이) — 사진만 받고 AI 는 안 부름
+    if (gh && !r.plan.hw && !essayOpen) throw CLOSED();
+    if (gh && r.plan.hw) {     // 방학 숙제 검사 — 손님 전체 하루 상한(남용 막이) 뒤 로그인 학생처럼 읽음
+      const { count } = await svc.from("ai_calls").select("*", { count: "exact", head: true }).eq("task", "photo_gradereq_hw").gte("created_at", kstDayStartISO(now));
+      if ((count ?? 0) >= HW_DAILY) throw new ReqError("오늘 숙제 검사 사진이 다 찼어요 — 내일 다시 보내 주세요", 429);
+    }
+    if (gh && !r.plan.hw) {     // 손님 전체 하루 상한(남용 막이) — 사진만 받고 AI 는 안 부름
       const { count } = await svc.from("ai_calls").select("*", { count: "exact", head: true }).eq("task", "photo_gradereq_guest").gte("created_at", kstDayStartISO(now));
       if ((count ?? 0) >= GUEST_DAILY) throw new ReqError("오늘 로그인 없이 보낼 수 있는 양이 다 찼어요 — 로그인해서 보내거나 내일 보내 주세요", 429);
       await svc.from("ai_calls").insert({ user_id: r.owner, task: "photo_gradereq_guest" });
@@ -207,7 +233,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       const pages = await editShots(svc, r.id, (old) => old.filter((x) => x.page !== shot).concat({ page: shot, path: rel, size: buf.length, at: iso(now), reads: [] }), now);
       return { shot, page: shot, queued: true, shots: pages.length };
     }
-    await svc.from("ai_calls").insert({ user_id: uid, task: "photo_gradereq" });
+    await svc.from("ai_calls").insert({ user_id: uid || r.owner, task: gh ? "photo_gradereq_hw" : "photo_gradereq" });
     const rel = `${r.code}/req/${r.id}/p${pad2(shot)}.jpg`;
     const buf = Buffer.from(image, "base64");
     const up = await svc.storage.from(BUCKET).upload(`${r.owner}/tt/${rel}`, buf, { contentType: "image/jpeg", upsert: true });
@@ -239,6 +265,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
 
   if (op === "drop") {
     const r = await reqOf(svc, uid, body.id, gh);
+    if (gh && !r.plan.hw && !essayOpen) throw CLOSED();
     if (r.status !== "open") throw new ReqError("이미 보낸 요청이에요", 409);
     const shot = Number(body.shot);
     const gone = (r.pages || []).find((x) => x.page === shot);
@@ -258,7 +285,8 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     if (r.status === "done" || r.status === "hold") return { ...brief(r), registered: r.status === "done" };
     if (r.status !== "open") throw new ReqError("이미 끝난 요청이에요", 409);
     if (!(r.pages || []).length) throw new ReqError("사진을 한 장 이상 올려 주세요", 400, { left: r.plan?.pages || [] });
-    if (gh) {      // 손님 — 채점 요청함에 쌓아 둔다(선생님이 직접 채점 · 강사도구 학생 기록과는 따로)
+    if (gh && !r.plan.hw && !essayOpen) throw CLOSED();
+    if (gh && !r.plan.hw) {      // 손님 — 채점 요청함에 쌓아 둔다(선생님이 직접 채점 · 강사도구 학생 기록과는 따로)
       must(await svc.from("tt_grade_requests").update({ status: "hold", name_why: GUEST_WHY, done_at: iso(now), updated_at: iso(now) }).eq("id", r.id));
       return { id: r.id, code: r.code, status: "queued", registered: false, hold_why: "", round: 1, results: [], summary: null, queued: true };
     }
@@ -299,6 +327,31 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     return { ok: true };
   }
   throw new ReqError("알 수 없는 요청이에요");
+}
+
+/** 방학 숙제 질문하기(로그인 없이 — #/hw/ask): 프린트 코드 + 문제 번호 → 푸는 방법(등록 정보의 hint — 답이 나오기 직전까지). 정답은 보내지 않는다. */
+export async function hwHintCore({ svc, body = {}, now = Date.now() }) {
+  const code = normCode(body.code);
+  if (code.length !== 6) throw new ReqError("프린트 코드 6글자를 넣어 주세요 — 종이 오른쪽 위에 있어요");
+  const no = String(body.no ?? "").trim().replace(/번$/, "");
+  if (!/^\d{1,3}$/.test(no)) throw new ReqError("문제 번호를 숫자로 넣어 주세요");
+  const prints = must(await svc.from("tt_prints").select("id,code,title,shelf,options").eq("code", code));
+  const pr = prints.find((p) => p.shelf !== "deleted" && hwOpen(p, now));
+  if (!pr) throw new ReqError(prints.some((p) => hwOf(p)) ? "질문하기 기간이 끝난 프린트예요 — 선생님께 직접 물어보세요" : "질문하기를 쓸 수 없는 프린트예요 — 코드를 다시 봐 주세요", 404);
+  const its = ((((pr.options || {}).library || {}).manifest || {}).items) || [];
+  const it = its.find((x) => String(x.no) === no);
+  if (!it) throw new ReqError(`이 프린트에는 ${no}번이 없어요 (1 ~ ${its.length}번)`, 404);
+  const hint = (Array.isArray(it.hint) ? it.hint : []).map((h) => String(h).slice(0, 300)).slice(0, 12);
+  if (!hint.length) throw new ReqError("이 문제는 아직 푸는 방법이 없어요 — 선생님께 물어보세요", 404);
+  return { code: pr.code, title: pr.title, no, n: its.length, topic: String(it.topic || ""), q: String(it.q || "").slice(0, 600), hint };
+}
+export async function hwHintHandler(req, res, { svc }) {
+  if (!svc) return res.status(500).json({ error: "서버 설정(서비스 키)이 없어요" });
+  try { return res.status(200).json(await hwHintCore({ svc, body: req.body || {} })); }
+  catch (e) {
+    if (e instanceof ReqError) return res.status(e.status).json({ error: e.message, ...e.extra });
+    return res.status(500).json({ error: "서버 오류가 났어요 — 잠시 뒤 다시 시도해 주세요" });
+  }
 }
 
 /** api/photo.js 가 로그인 · 학습 자격을 확인한 뒤 넘긴다 */

@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { autoable, decide, planOf, itemsOnPage, regionText, readPrompt, shotPrompt, nameFrom, foundOf, cleanReads, resultsOf, marksOf, summaryOf, studentWhy, nameCheck, sameName, titleScore, titleMatches, REQ_DAILY_PAGES } from "../src/lib/gradereq.js";
-import { gradeReqCore } from "../api/_lib/gradereq.js";
+import { gradeReqCore, hwHintCore, hwOpen } from "../api/_lib/gradereq.js";
 
 let n = 0, failed = 0;
 async function test(name, fn) {
@@ -413,12 +413,75 @@ await test("로그인 없이(서술형 대비, 12월 16일까지) — 서술형 
   // 선생님이 결과를 넣으면(채점 요청함) 손님 화면에 뜬다
   Object.assign(row(), { status: "done", results: [{ seq: 1, label: "1", read: "③", result: "O", why: "" }] });
   assert.equal((await gcall(db, G1, { op: "mine" })).j.requests[0].summary.O, 1);
-  const late = await gcall(db, G1, { op: "mine" }, Date.parse("2026-12-16T15:00:01Z"));
+  const late = await gcall(db, G1, { op: "start", code: "X3K56Q", name: "김지민" }, Date.parse("2026-12-16T15:00:01Z"));
   assert.equal(late.status, 403); assert.equal(late.extra.guest_closed, true, "12월 17일 0시(한국)부터 닫힘");
-  assert.ok((await gcall(db, G1, { op: "mine" }, Date.parse("2026-12-16T14:59:00Z"))).ok, "16일 밤까지 열림");
+  assert.ok((await gcall(db, G1, { op: "start", code: "X3K56Q", name: "김지민" }, Date.parse("2026-12-16T14:59:00Z"))).ok, "16일 밤까지 열림");
+  assert.ok((await gcall(db, G1, { op: "mine" }, Date.parse("2026-12-20T00:00:00Z"))).ok, "「최근에 보낸 것」은 기간 뒤에도 볼 수 있음");
   const db2 = fakeDb({ ...SEED, ai_calls: Array.from({ length: 400 }, () => ({ user_id: TEACH, task: "photo_gradereq_guest", created_at: "2026-12-10T05:00:00Z" })) });
   const s2 = await gcall(db2, G1, { op: "start", code: "X3K56Q", name: "김지민" });
   assert.equal((await gcall(db2, G1, { ...shot(1), id: s2.j.id })).status, 429, "손님 전체 하루 상한");
+});
+
+await test("방학 숙제 검사(로그인 없이 · hw 프린트) — 강사도구 이름만 · AI 로 채점 · 2중 대조면 바로 넣음 · 다른 프린트는 막힘 · 기간", async () => {
+  const G1 = "c".repeat(32);
+  const HWP = { id: 20, owner: TEACH, code: "HW2345", title: "방학 숙제 ①", pages: 2, n_items: 5, shelf: "active",
+    options: { library: { manifest: { hw: { until: "2027-02-28" }, items: [{ no: "1", answer: "3/4", hint: ["분모를 같게", "→ 이제 마지막 계산만"], q: "문제 1" }] } } } };
+  const SEED2 = { ...SEED, tt_prints: [...SEED.tt_prints, HWP], tt_print_items: [...SEED.tt_print_items, ...ITEMS.map((x) => ({ ...x, print_id: 20 }))] };
+  const now = Date.parse("2026-12-28T10:00:00Z");
+  const g = (db, body, ai = async () => ({ items: [] }), t = now) =>
+    gradeReqCore({ svc: db.svc, uid: null, guest: G1, guestCodes: async () => new Set(), body, ai, now: t }).then((j) => ({ ok: true, j }), (e) => ({ ok: false, status: e.status, msg: e.message, extra: e.extra || {} }));
+  const db = fakeDb(SEED2);
+  const nick = await g(db, { op: "start", code: "HW2345", name: "지민짱" });
+  assert.equal(nick.status, 404); assert.equal(nick.extra.no_name, true, "명단에 없는 별명은 시작 안 됨");
+  assert.equal(db.T.tt_grade_requests.length, 0);
+  const other = await g(db, { op: "start", code: "X3K56Q", name: "김지민" });
+  assert.equal(other.status, 403, "hw 가 아닌 프린트는 (서술형 기간도 끝나) 막힘");
+  const s = await g(db, { op: "start", code: "HW2345", name: "김지민" });
+  assert.ok(s.ok, s.msg); assert.equal(s.j.hw, true); assert.equal(s.j.name_found, true);
+  const row = () => db.T.tt_grade_requests.find((x) => x.id === s.j.id);
+  assert.equal(row().student_id, 5, "강사도구 학생과 이음"); assert.equal(row().plan.hw, true); assert.match(row().plan.guest, /^[a-f0-9]{32}$/);
+  const ai = fakeAI({
+    1: P1([{ seq: 1, answer: "③", sure: true }, { seq: 2, answer: "21", sure: true }], "김지민", { code: "HW2345" }),
+    2: { code: "HW2345", items: [{ seq: 3, answer: "", blank: true }, { seq: 4, answer: "12", sure: true }, { seq: 5, answer: "합동이다", sure: true }] },
+  });
+  const p1 = await g(db, { ...shot(1), id: s.j.id }, ai);
+  assert.ok(p1.ok, p1.msg); assert.ok(!p1.j.queued, "AI 로 읽음"); assert.equal(p1.j.name.ok, true);
+  await g(db, { ...shot(2), id: s.j.id }, ai);
+  assert.equal(db.T.ai_calls.filter((x) => x.task === "photo_gradereq_hw").length, 2);
+  const f = await g(db, { op: "finish", id: s.j.id });
+  assert.ok(f.ok, f.msg); assert.equal(f.j.status, "done"); assert.equal(f.j.registered, true);
+  assert.equal(db.calls.applied.length, 1); assert.equal(db.calls.applied[0].student, 5, "도예 기록에 바로");
+  assert.ok(f.j.results.every((r) => !("answer" in r)), "정답은 안 보냄");
+  const m = await g(db, { op: "mine" });
+  assert.equal(m.j.requests[0].status, "done");
+  // 종이 이름이 다르면 보류(선생님 확인)
+  const db2 = fakeDb(SEED2);
+  const s2 = await g(db2, { op: "start", code: "HW2345", name: "김지민" });
+  await g(db2, { ...shot(1), id: s2.j.id }, fakeAI({ 1: P1([{ seq: 1, answer: "③", sure: true }], "이가원", { code: "HW2345" }) }));
+  const f2 = await g(db2, { op: "finish", id: s2.j.id });
+  assert.equal(f2.j.status, "hold"); assert.ok(f2.j.hold_why, "까닭을 보여 줌"); assert.equal(db2.calls.applied.length, 0);
+  // 기간이 지나면
+  assert.equal((await g(fakeDb(SEED2), { op: "start", code: "HW2345", name: "김지민" }, async () => ({}), Date.parse("2027-02-28T15:00:01Z"))).status, 403);
+  assert.equal(hwOpen(HWP, Date.parse("2027-02-28T14:59:00Z")), true);
+  // 하루 상한
+  const db3 = fakeDb({ ...SEED2, ai_calls: Array.from({ length: 600 }, () => ({ user_id: TEACH, task: "photo_gradereq_hw", created_at: "2026-12-28T05:00:00Z" })) });
+  const s3 = await g(db3, { op: "start", code: "HW2345", name: "김지민" });
+  assert.equal((await g(db3, { ...shot(1), id: s3.j.id }, ai)).status, 429);
+});
+
+await test("방학 숙제 질문하기 — 코드 + 번호 → 푸는 방법만(정답 없음) · hw 아닌 프린트 · 없는 번호", async () => {
+  const HWP = { id: 20, owner: TEACH, code: "HW2345", title: "방학 숙제 ①", shelf: "library",
+    options: { library: { manifest: { hw: { until: "2027-02-28" }, items: [{ no: "1", answer: "7", hint: ["어떤 수를 x로", "식: 2x + 3 = 17", "→ 이제 마지막 계산만"], q: "어떤 수의 2배에 3을 더하면 17", topic: "수" }, { no: "2", answer: "1" }] } } } };
+  const db = fakeDb({ ...SEED, tt_prints: [...SEED.tt_prints, HWP] });
+  const now = Date.parse("2026-12-28T10:00:00Z");
+  const h = (body, t = now) => hwHintCore({ svc: db.svc, body, now: t }).then((j) => ({ ok: true, j }), (e) => ({ ok: false, status: e.status, msg: e.message }));
+  const a = await h({ code: "hw2-345", no: "1번" });
+  assert.ok(a.ok, a.msg); assert.equal(a.j.hint.length, 3); assert.equal(a.j.n, 2); assert.ok(!JSON.stringify(a.j).includes('"answer"'), "정답 칸 없음");
+  assert.equal((await h({ code: "HW2345", no: "9" })).status, 404);
+  assert.match((await h({ code: "HW2345", no: "2" })).msg, /아직 푸는 방법이 없어요/);
+  assert.equal((await h({ code: "X3K56Q", no: "1" })).status, 404, "hw 아닌 프린트");
+  assert.match((await h({ code: "HW2345", no: "1" }, Date.parse("2027-03-01T00:00:00Z"))).msg, /기간이 끝난/);
+  assert.match((await h({ code: "HW23", no: "1" })).msg, /6글자/);
 });
 
 // ── ③ SQL ────────────────────────────────────────────────────────────────────

@@ -18,7 +18,7 @@ import { createClient } from "@supabase/supabase-js";
 import { parseText } from "../src/lib/mathir.js";
 import { overlapScore, decideRetention, buildLabels, normalizePolicy, GRADES } from "../src/lib/retention.js";
 import { assessHandler } from "./_lib/assess.js";
-import { gradeReqHandler } from "./_lib/gradereq.js";
+import { gradeReqHandler, hwHintHandler } from "./_lib/gradereq.js";
 import { learnGate, GATE_MSG } from "../src/lib/learnAccess.js";
 
 export const config = { maxDuration: 60 };
@@ -338,9 +338,11 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST만 지원해요" });
   // 서술형 평가(api/_lib/assess.js) — 로그인 없이도 쓰는 흐름이 있어 인증 전에 넘긴다 (Vercel 함수 개수를 늘리지 않으려고 이 함수에 얹음)
   if (String(req.body?.task || "") === "assess") return assessHandler(req, res);
-  // 로그인 없이 「서술형 대비」 채점 요청(Park 12-09, 12월 16일까지 — src/lib/guest.js) — 로그인 표가 없고 손님 표가 있을 때만
+  // 방학 숙제 질문하기(로그인 없이, #/hw/ask) — 푸는 방법만(AI 안 부름)
+  if (String(req.body?.task || "") === "hwhint") return hwHintHandler(req, res, { svc: svcClient() });
+  // 로그인 없이 채점 요청 — 「서술형 대비」(12월 16일까지, 사진만 받음) · 「방학 숙제 검사」(#/hw, hw 프린트만 — 강사도구 학생 이름과 맞대어 AI 채점)
   if (String(req.body?.task || "") === "gradereq" && !String(req.headers.authorization || "").startsWith("Bearer ") && req.body?.guest) {
-    const svc = svcClient();      // 손님은 AI 를 안 부른다(사진만 받아 채점 요청함에 — 선생님이 직접 채점)
+    const svc = svcClient();
     const st0 = svc ? await settings(svc, ["photo_model"]) : {};
     return gradeReqHandler(req, res, { svc, uid: null, guest: String(req.body.guest), guestCodes: essayCodes, callClaude, parseObj, model: st0.photo_model || DEFAULT_MODEL });
   }
