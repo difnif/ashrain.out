@@ -41,6 +41,9 @@ NODE_PATH=… node printav/tools/render.mjs /tmp/printav/<코드>.json out.png -
 - `_lincoef`(2026-12-14 — 일차식 계산 WMSSH4 · HBKHXX · 4GCX7J, 중1 `mprint`): 「괄호 앞의 수를 두 번 곱해 (x의 계수)x + (상수항)」 그림 — 자료의 덩어리 `parts`([kind, k, a, b, d] · 미지수 글자 허용)를
   글자 조각으로 늘어놓고 위 화살표(x의 계수) · 아래 화살표(상수항) · 형광펜 · 밑줄 · 아래 줄 「(…)x + (…)」 · 답을 판서 줄 차례(`show` · `up` · `dn` · `hx` · `hc` · `rx` · `rc` · `ans_at`)에 맞춰 그린다.
   4GCX7J 는 `items(P)` 가 프린트 앞 안내 예 10개(「안내 n」, `fin`)를 문제 앞에 둔다. 판서는 x = 3 · −2 를 넣어 답과 다시 셈(`check_lines`).
+- `_eqbal`(2026-12-21 — 겨울방학 숙제 7종 4YAWNC · MRW44A · R6AEYB · 9YF6A4 · HYTSYB · ZEANMX · J2URUJ, 중1 `mprint`): 일차방정식은 **저울** — 판서 줄마다 양쪽 접시의 식이 바뀌고(`balance` · 앞 식은 `un` 으로 사라짐),
+  식의 값은 문자 자리에 수가 내려앉고(`subst`), 일차식은 `_lincoef.fig`(글자 → 덩어리 `parts_of`), 프린트에 그림이 있는 문항(크리스마스 24 · 도형 4)은 생성기 SVG 를 DSL 로 옮긴 `fig` 아래에 식이 차례로(`with_rows`).
+  방정식은 줄마다 해를 넣어 양변을 다시 셈한다. 테스트 `tests/eqbal-prints.test.mjs`.
 - 컨셉 문제 초등부(`FRAME "concept"`)는 `cs` 에 수준 `lv`(하 · 중 · 상) · 단원 `cat` · 유형 `ty` · `sp` · 답 꼴 `a` · 확인 `check`(· 발문 `stem`)를 더 준다.
   답 꼴: `opt`(보기 ① ~ ⑤ — `o:[{m,t}]`) · `int`(수 + 단위 `u`) · `txt`(받는 답 여럿 `v`, `x` 면 글 그대로만) · `multi`(칸마다 `parts:[{l,k,…}]`) · `open`(스스로 확인).
 
