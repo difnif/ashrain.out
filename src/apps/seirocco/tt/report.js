@@ -11,6 +11,8 @@ import { REASONS, matchResearch, parseTypeTable, EXCERPT_PLANS, planOf, autoChoo
 import { draftComment, findAvoid, mergeRules, PART_LABELS, scopeSentence, putScope } from "./commentgen";
 import { RESEARCH, researchById } from "./research";
 import { reportHtml, REASON_C, sectionOrder, emptySections } from "./reportdoc";
+import { gyeokeonOf } from "./reportgy";
+import { loadGyeokeon } from "../gyeokeon/data";
 import { GRADES, gradeWords, studentAnchor } from "./curriculum";
 import { todayStr, ymLabel, localDay } from "./logic";
 import { trendFor, TEST_SQL } from "./tests";
@@ -119,7 +121,8 @@ async function editor(ctx, { sid, id }) {
     if (st.status === "done" && !st.options.changed) { st.options.changed = true; drawState(); }     // 등록한 뒤 고친 것이 있음
     if (!st.id) lsSet(lsKey(st.student_id), { ...st, fresh: false });
   };
-  const sumOpts = () => ({ anchor: studentAnchor(stu.grade), gradeMap: rules.gradeMap || null, reportId: st.id || null });
+  const sumOpts = () => ({ anchor: studentAnchor(stu.grade), gradeMap: rules.gradeMap || null, reportId: st.id || null,
+    dupIds: st.options.dupIds || [], history: st.options.history || null });
   const buildNow = () => D.build(st.student_id, P(), st.picks, st.scans.off, planOf(st.options.plan).pool, sumOpts());
   const monthOfTitle = () => { const mm = /(\d{1,2})\s*월/.exec(st.title || ""); return mm ? `${+mm[1]}월` : monthKo(reportMonth(P())); };
   const secOn = (id) => !!sectionOrder(st.options.sections).find((x) => x.id === id)?.on;
@@ -539,7 +542,14 @@ async function editor(ctx, { sid, id }) {
   function docData(p, preview = false) {
     return { title: st.title, code: st.code || "", student: { name: stu.name, grade: stu.grade || "" }, period: P(), summary: p.built.summary, months: p.built.months,
       mainPrints: p.mainPrints, excerpts: p.excerpts, comment: st.comment, research: st.research.map(researchById).filter(Boolean),
-      survey: { counsel: rules.survey?.counsel !== false }, tests: p.built.tests, hideRank: !!st.options.hideRank, sections: st.options.sections, preview };
+      survey: { counsel: rules.survey?.counsel !== false }, tests: p.built.tests, hideRank: !!st.options.hideRank, sections: st.options.sections, preview, teacherNote: st.options.teacherNote || "", mono: !!st.options.mono,
+      gyeokeon: p.gy || null, maxPages: st.options.maxPages ?? 20 };
+  }
+  // 격언 그림 — ⑦의 PRZ-1 코드 줄(첫 달부터 한 줄에 한 달)로 격언 도우미와 같은 격언 · 그림을 고른다. 못 읽으면 알리고 섹션만 빠짐
+  async function gyNow() {
+    const codes = String(st.options.gyCodes || "").trim();
+    if (!codes) return null;
+    try { return gyeokeonOf(codes, (await loadGyeokeon()).entries); } catch (e) { toast(e.message, 5000); return null; }
   }
   async function prepare(autoComment = true) {
     if (!st.picks.ext.length && !st.picks.rounds.length && !st.picks.books.length) throw new Error("원천을 하나 이상 골라 주세요(① 외부 보고서 · ② 채점 기록)");
@@ -551,7 +561,9 @@ async function editor(ctx, { sid, id }) {
     const excerpts = [];
     for (const c of chosen) {
       const ed = st.scans.edits[c.key] || {};
-      try { excerpts.push({ img: await cropData(c.scan_id, c.page, ed.box || c.box), title: c.title, label: c.label, reason: c.reason, reason_ko: REASONS[c.reason][0], cap: ed.cap ?? REASONS[c.reason][1] }); }
+      const gid = Number(String(c.key).split(":")[1]) || null;          // 프린트(채점)마다 적어 둔 분석 — options.exNotes[채점 id]
+      try { excerpts.push({ img: await cropData(c.scan_id, c.page, ed.box || c.box), title: c.title, label: c.label, reason: c.reason, reason_ko: REASONS[c.reason][0], cap: ed.cap ?? REASONS[c.reason][1],
+        note: (c.key.startsWith("s") && st.options.exNotes?.[gid]) || "" }); }
       catch { /* 그림을 못 읽은 발췌는 뺌 */ }
     }
     const mainPrints = [];
@@ -560,7 +572,7 @@ async function editor(ctx, { sid, id }) {
       if (m.sheet) { try { const k = `@page:${m.sheet}:1`; const u = (await B.resolve([k]))[k]; if (u) thumb = await urlToData(u); } catch { thumb = null; } }
       mainPrints.push({ ...m, thumb });
     }
-    prep = { built: b, excerpts, mainPrints }; stale = false;
+    prep = { built: b, excerpts, mainPrints, gy: await gyNow() }; stale = false;
     if (autoComment && !st.comment.trim()) {                             // 코멘트가 비었으면 초안(공부한 범위 포함)을 넣어 둠
       st.comment = draftNow(); st.options.cmAuto = true; mark(false); drawComment();
       toast("코멘트 초안을 넣어 뒀어요 — 미리 보기를 본 뒤 ⑧에서 고쳐 주세요", 5000);
@@ -593,7 +605,18 @@ async function editor(ctx, { sid, id }) {
       <div class="row" style="margin-top:8px;gap:10px"><button class="btn ghost small" id="rpSecReset">처음대로</button>
         <label class="small"><input type="checkbox" id="rpTsHide2" ${st.options.hideRank ? "checked" : ""}> 석차 숨기기</label></div>
       ${ms.length ? `<p class="small sub" style="margin:8px 0 0">달마다 푼 문항 — ${ms.map((m) => `${monthKo(m.month)} ${m.n}(${FROM[m.from] || ""})`).join(" · ")}. 지난달 숫자는 그달에 등록한 보고서에서, 없으면 그달 몫 외부 보고서와 채점 기록에서 가져와요.</p>` : ""}
-      <p class="small sub" style="margin:6px 0 0">미리 보기 안의 「빼기 ✕」로도 뺄 수 있어요. 자가진단 용지의 상담 칸은 「코멘트 규칙」에서 끄고 켜요.</p>`;
+      <p class="small sub" style="margin:6px 0 0">미리 보기 안의 「빼기 ✕」로도 뺄 수 있어요. 자가진단 용지의 상담 칸은 「코멘트 규칙」에서 끄고 켜요.</p>
+      <div style="margin-top:10px"><b class="small">격언 그림 — PRZ-1 코드 줄</b> <span class="small sub">첫 달부터 한 줄에 한 달 · 프리즘 코드 계산에서 붙여 넣기 · 마지막 줄이 이번 기간</span>
+        <textarea id="rpGy" rows="4" style="width:100%;font:11px/1.4 ui-monospace,monospace" placeholder="PRZ1 도예·초6 2609#05 │ …">${esc(st.options.gyCodes || "")}</textarea>
+        ${prep?.gy ? `<p class="small sub" style="margin:2px 0 0">이번 격언 — ${esc(prep.gy.label)}(${esc(prep.gy.eum)}) · ${prep.gy.nMonths}겹</p>` : ""}</div>
+      <div style="margin-top:10px"><b class="small">선생님의 고민 · 프린트를 내는 방식</b> <span class="small sub">빈 줄로 문단 · 「## 소제목」 줄로 소제목</span>
+        <textarea id="rpTn" rows="5" style="width:100%">${esc(st.options.teacherNote || "")}</textarea></div>
+      <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="rpMono" ${st.options.mono ? "checked" : ""}> 흑백 인쇄용 — 그래프를 회색 단계 · 무늬로 그리고, 읽는 법에 「다음 보고서부터는 컬러」 안내를 넣어요</label>
+      <label class="small" style="display:block;margin-top:6px">최대 <input type="number" id="rpMax" min="6" max="40" value="${st.options.maxPages ?? 20}" style="width:52px">쪽 — 넘치면 연구 → 프린트 목록 → 그래프 순으로 덜어내고, 발췌는 맨 나중에 덜어내요</label>`;
+    $("#rpGy", el).onchange = async (e) => { st.options.gyCodes = e.target.value; mark(false); if (prep) { prep.gy = await gyNow(); drawSecs(); setFrame(); } };
+    $("#rpTn", el).onchange = (e) => { st.options.teacherNote = e.target.value; again(); };
+    $("#rpMono", el).onchange = (e) => { st.options.mono = e.target.checked; again(); };
+    $("#rpMax", el).onchange = (e) => { const v = Number(e.target.value); st.options.maxPages = v >= 6 ? v : 20; again(); };
     const again = () => { mark(false); drawSecs(); setFrame(); };
     const setOn = (id, on) => { st.options.sections = sectionOrder(st.options.sections).map((y) => ({ id: y.id, on: y.id === id ? on : y.on })); again(); };
     $$("[data-sec]", el).forEach((c) => (c.onchange = () => setOn(c.dataset.sec, c.checked)));

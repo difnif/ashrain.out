@@ -10,17 +10,51 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const fmtCode = (c) => (c && c.length === 6 ? c.slice(0, 3) + "-" + c.slice(3) : c || "");
 const md = (d) => (d ? `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일` : "");
 const pct = (v) => (v == null ? "–" : `${v}%`);
-const C = { ext: "#94a3b8", prints: "#0f766e", books: "#d97706", wrong: "#e76f51", soft: "#f1f5f9", ink: "#1f2937", mute: "#64748b", line: "#e2e8f0" };
-const DIFF_C = { 하: "#99f6e4", 중: "#2dd4bf", 상: "#0f766e", 모름: "#e2e8f0" };
 export const REASON_C = { fixed: "#16a34a", still: "#d97706", repeat: "#dc2626", taught: "#2563eb", praise: "#0f766e" };
-// 단원 색 — 띠그래프 두 개가 같은 단원을 같은 색으로
-const UNIT_C = ["#0f766e", "#2563eb", "#d97706", "#9333ea", "#dc2626", "#0891b2", "#65a30d", "#db2777", "#475569", "#ca8a04", "#4f46e5", "#16a34a"];
-// 학년 · 학기 색 — 낮은 학기는 옅게, 높은 학기는 짙게
-const GRADE_C = ["#ccfbf1", "#99f6e4", "#5eead4", "#2dd4bf", "#14b8a6", "#0d9488", "#0f766e", "#115e59", "#134e4a"];
+// 팔레트 — 컬러와 흑백(d.mono). 흑백은 회색 단계 + 무늬(「pat:이름」 → 문서 안 SVG 무늬)로 색 없이도 가려지게
+const PAL = {
+  color: {
+    C: { ext: "#94a3b8", prints: "#0f766e", books: "#d97706", wrong: "#e76f51", soft: "#f1f5f9", ink: "#1f2937", mute: "#64748b", line: "#e2e8f0" },
+    DIFF: { 하: "#99f6e4", 중: "#2dd4bf", 상: "#0f766e", 모름: "#e2e8f0" },
+    // 단원 색 — 띠그래프 두 개가 같은 단원을 같은 색으로
+    UNIT: ["#0f766e", "#2563eb", "#d97706", "#9333ea", "#dc2626", "#0891b2", "#65a30d", "#db2777", "#475569", "#ca8a04", "#4f46e5", "#16a34a"],
+    // 학년 · 학기 색 — 낮은 학기는 옅게, 높은 학기는 짙게
+    GRADE: ["#ccfbf1", "#99f6e4", "#5eead4", "#2dd4bf", "#14b8a6", "#0d9488", "#0f766e", "#115e59", "#134e4a"],
+    REST: "#cbd5e1", REASON: REASON_C,
+    words: { same: "같은 색", trend: "초록 선", up: "빨간 숫자" },
+  },
+  mono: {
+    C: { ext: "#9ca3af", prints: "#111827", books: "#6b7280", wrong: "#374151", soft: "#f3f4f6", ink: "#111827", mute: "#4b5563", line: "#d1d5db" },
+    DIFF: { 하: "#e5e7eb", 중: "#9ca3af", 상: "#374151", 모름: "pat:dot" },
+    UNIT: ["#1f2937", "#9ca3af", "pat:diag", "#d1d5db", "pat:cross", "#4b5563", "pat:horz", "#f3f4f6", "pat:vert", "#6b7280", "pat:dot", "pat:rdiag"],
+    GRADE: ["#f3f4f6", "#e5e7eb", "#d1d5db", "#9ca3af", "#6b7280", "#4b5563", "#374151", "#1f2937", "#111827"],
+    REST: "pat:dot", REASON: { fixed: "#111827", still: "#4b5563", repeat: "#4b5563", taught: "#6b7280", praise: "#374151" },
+    words: { same: "같은 무늬", trend: "실선", up: "밑줄 친 숫자" },
+  },
+};
+let P = PAL.color, C = P.C, DIFF_C = P.DIFF, UNIT_C = P.UNIT, GRADE_C = P.GRADE;
+const usePalette = (mono) => { P = mono ? PAL.mono : PAL.color; ({ C, DIFF: DIFF_C, UNIT: UNIT_C, GRADE: GRADE_C } = P); };
+// 무늬 — SVG 채우기와 CSS 배경(범례 네모)
+const PAT = {
+  diag: ["<path d='M-1 1l2-2M0 6l6-6M5 7l2-2' stroke='#111' stroke-width='1.2'/>", "repeating-linear-gradient(45deg,#111 0 1.2px,#fff 1.2px 4px)"],
+  rdiag: ["<path d='M-1 5l2 2M0 0l6 6M5 -1l2 2' stroke='#111' stroke-width='1.2'/>", "repeating-linear-gradient(-45deg,#111 0 1.2px,#fff 1.2px 4px)"],
+  cross: ["<path d='M-1 1l2-2M0 6l6-6M5 7l2-2M-1 5l2 2M0 0l6 6M5 -1l2 2' stroke='#111' stroke-width='.9'/>", "repeating-linear-gradient(45deg,#111 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,#111 0 1px,#fff 1px 4px)"],
+  horz: ["<path d='M0 3h6' stroke='#111' stroke-width='1.3'/>", "repeating-linear-gradient(0deg,#111 0 1.3px,#fff 1.3px 4px)"],
+  vert: ["<path d='M3 0v6' stroke='#111' stroke-width='1.3'/>", "repeating-linear-gradient(90deg,#111 0 1.3px,#fff 1.3px 4px)"],
+  dot: ["<circle cx='3' cy='3' r='1.1' fill='#111'/>", "radial-gradient(#111 1px,#fff 1.2px) 0 0/4px 4px"],
+};
+const fillOf = (c) => (String(c).startsWith("pat:") ? `url(#pt-${c.slice(4)})` : c);
+const cssOf = (c) => (String(c).startsWith("pat:") ? PAT[c.slice(4)][1] : c);
+const isDark = (c) => !String(c).startsWith("pat:") && /^#(0|1|2|3|4)/i.test(c) && !/^#(9|a|b|c|d|e|f)/i.test(c);
+const patDefs = () => `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${Object.entries(PAT).map(([k, [g]]) => `<pattern id="pt-${k}" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#fff"/>${g}</pattern>`).join("")}</defs></svg>`;
 
 // ───────────────────────────── 섹션 — 차례 · 기본으로 넣을지. 보고서마다 options.sections 로 빼고 더하고 차례를 바꾼다.
 export const SECTIONS = [
   { id: "kpi", label: "한눈에 숫자", on: true },
+  { id: "gyeokeon", label: "이번 기간의 격언 그림", on: true },
+  { id: "comment", label: "선생님 코멘트", on: true },
+  { id: "excerpts", label: "풀이 발췌", on: true },
+  { id: "teacher", label: "선생님의 고민 · 프린트를 내는 방식", on: true },
   { id: "grade", label: "학년 · 학기 비중(띠)", on: true },
   { id: "months", label: "달마다 푼 문항(꺾은선)", on: true },
   { id: "corr", label: "출제 비중과 오답률의 관계(점그래프)", on: true },
@@ -29,9 +63,8 @@ export const SECTIONS = [
   { id: "focus", label: "집중 학습", on: true },
   { id: "flow", label: "수업 흐름", on: true },
   { id: "prints", label: "주요 출제 프린트", on: true },
-  { id: "excerpts", label: "풀이 발췌", on: true },
-  { id: "comment", label: "선생님 코멘트", on: true },
-  { id: "research", label: "함께 읽어 볼 연구", on: true },
+  { id: "research", label: "함께 읽어 볼 연구", on: false },
+  { id: "guide", label: "새 보고서 읽는 법", on: true },
   { id: "selfcheck", label: "자가진단 용지(앞뒤 1장)", on: true },
   { id: "wrongs", label: "오답이 모인 단원(막대)", on: false },
   { id: "table", label: "단원 표(비중 · 오답률 · 난이도)", on: false },
@@ -40,7 +73,14 @@ export const SECTIONS = [
 export function sectionOrder(saved) {
   const out = [], seen = new Set();
   for (const x of saved || []) { const s = SECTIONS.find((y) => y.id === x.id); if (s && !seen.has(s.id)) { out.push({ id: s.id, label: s.label, on: !!x.on }); seen.add(s.id); } }
-  for (const s of SECTIONS) if (!seen.has(s.id)) out.push({ id: s.id, label: s.label, on: s.on });
+  // 저장한 차례에 없는(새로 생긴) 섹션은 기본 차례에서 바로 앞 섹션 뒤에 끼운다(맨 뒤로 몰리지 않게)
+  SECTIONS.forEach((s, i) => {
+    if (seen.has(s.id)) return;
+    const prev = SECTIONS.slice(0, i).reverse().find((y) => seen.has(y.id));
+    const at = prev ? out.findIndex((y) => y.id === prev.id) + 1 : 0;
+    out.splice(at, 0, { id: s.id, label: s.label, on: s.on });
+    seen.add(s.id);
+  });
   return out;
 }
 
@@ -100,8 +140,12 @@ function strip(segs, w = 640, h = 26, inside = 9) {
   let x = 0, g = "";
   for (const s of segs) {
     const ww = (s.pct / 100) * w; if (ww <= 0) continue;
-    g += `<rect x="${x.toFixed(1)}" y="0" width="${ww.toFixed(1)}" height="${h}" fill="${s.color}"/>`;
-    if (s.pct >= inside) g += `<text x="${(x + ww / 2).toFixed(1)}" y="${h / 2 + 3.5}" font-size="9.5" font-weight="700" text-anchor="middle" fill="${s.dark ? "#fff" : C.ink}">${esc(s.text ?? s.label)}</text>`;
+    g += `<rect x="${x.toFixed(1)}" y="0" width="${ww.toFixed(1)}" height="${h}" fill="${fillOf(s.color)}" stroke="#fff" stroke-width="${P === PAL.mono ? 1 : 0}"/>`;
+    if (s.pct >= inside) {
+      const pat = String(s.color).startsWith("pat:"), tx = (x + ww / 2).toFixed(1);
+      if (pat) g += `<rect x="${(x + ww / 2 - 17).toFixed(1)}" y="${h / 2 - 7}" width="34" height="13" rx="3" fill="#fff"/>`;     // 무늬 위 글자가 읽히게
+      g += `<text x="${tx}" y="${h / 2 + 3.5}" font-size="9.5" font-weight="700" text-anchor="middle" fill="${s.dark && !pat ? "#fff" : C.ink}">${esc(s.text ?? s.label)}</text>`;
+    }
     x += ww;
   }
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" preserveAspectRatio="none" style="border-radius:6px;overflow:hidden;display:block">${g}</svg>`;
@@ -111,12 +155,12 @@ export function gradeStrip(band) {
   const known = band.filter((b) => b.g);
   const segs = band.map((b) => {
     const i = known.indexOf(b), col = b.g ? GRADE_C[Math.min(GRADE_C.length - 1, Math.round((i + 1) * (GRADE_C.length - 1) / Math.max(1, known.length)))] : C.line;
-    const dark = !!b.g && GRADE_C.indexOf(col) >= 4;
+    const dark = !!b.g && GRADE_C.indexOf(col) >= (P === PAL.mono ? 5 : 4);
     return { label: b.g ? gradeWords(b.g) || b.g : "그 밖", pct: b.pct, color: col, dark, text: `${b.g || "그 밖"} ${Math.round(b.pct)}%` };
   });
   return { svg: strip(segs, 640, 30, 11), segs };
 }
-const lg = (segs) => `<div class="lg wrap">${segs.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.label)} <b>${Math.round(s.pct)}%</b></span>`).join("")}</div>`;
+const lg = (segs) => `<div class="lg wrap">${segs.map((s) => `<span><i style="background:${cssOf(s.color)}"></i>${esc(s.label)} <b>${Math.round(s.pct)}%</b></span>`).join("")}</div>`;
 // 점그래프 — 가로: 처음 풀 때 오답률, 세로: 출제 비중. 점 하나 = 단원 하나(이름은 적지 않는다). 점선 = 평균, 초록 선 = 전체 흐름
 export function corrChart(c, w = 640, h = 230) {
   const nice = (v) => { for (const st of [5, 10, 15, 20, 25]) if (v <= st * 4) return st * 4; return 100; };     // 눈금 네 칸이 5 · 10 · 15 … 로 떨어지게
@@ -154,7 +198,7 @@ const hbar = (v, max, color, w = 110) => {
 const diffBar = (d, w = 150) => {
   const tot = Object.values(d).reduce((a, b) => a + b, 0) || 1;
   let x = 0, out = "";
-  for (const k of ["하", "중", "상", "모름"]) { const ww = (d[k] / tot) * w; if (!ww) continue; out += `<rect x="${x.toFixed(1)}" y="0" width="${ww.toFixed(1)}" height="10" fill="${DIFF_C[k]}"/>`; x += ww; }
+  for (const k of ["하", "중", "상", "모름"]) { const ww = (d[k] / tot) * w; if (!ww) continue; out += `<rect x="${x.toFixed(1)}" y="0" width="${ww.toFixed(1)}" height="10" fill="${fillOf(DIFF_C[k])}"/>`; x += ww; }
   return `<svg viewBox="0 0 ${w} 10" width="${w}" height="10">${out}</svg>`;
 };
 
@@ -222,23 +266,23 @@ function pageSelfStudent(d, n) {
 function pageSelfParent(d, n) {
   const sv = d.survey || {};
   return `<section class="page sc">${head(d, true)}
-  <h2>학부모님께 여쭙니다 <small>뒷면</small></h2>
-  <p class="lead">수업 방향을 맞추는 데 씁니다. 가까운 것에 ✓ 해 주시고, 이 장을 다음 수업 때 학원에 보내 주세요.</p>
+  <h2>학부모님께 드리는 짧은 질문 <small>뒷면</small></h2>
+  <p class="lead">바쁘신 중에 시간 내어 주셔서 감사합니다. 아이에게 더 잘 맞는 수업을 준비하는 데 소중히 참고하겠습니다. 편하신 만큼만 가까운 것에 ✓ 표시해 주시고, 다음 수업 때 아이 편에 보내 주시면 감사하겠습니다.</p>
   <div class="box">
-    ${q(1, "수학 공부에서 더 중요하게 보시는 것은?", ["빠른 진도", "깊은 이해", "둘 다 비슷하게"])}
-    ${q(2, "아이가 문제를 틀렸을 때 바라시는 방식은?", ["바로 풀이를 알려 주기", "스스로 다시 생각해 보게 하기"])}
-    ${q(3, "선행과 현행 심화 중에서는?", ["선행 위주", "현행 심화 위주", "아이에게 맞게"])}
-    ${q(4, "숙제 양은?", ["지금보다 많이", "지금 정도", "지금보다 적게"])}
-    ${q(5, "보고서에서 더 보고 싶은 것은?", ["점수 · 결과", "풀이 과정 · 공부 태도", "둘 다"])}
+    ${q(1, "수학 공부에서 조금 더 중요하게 생각하시는 것이 있으신가요?", ["진도를 빠르게 나가는 것", "깊이 이해하는 것", "두 가지 모두 비슷하게"])}
+    ${q(2, "아이가 문제를 틀렸을 때 어떤 방식을 더 바라시나요?", ["풀이를 바로 알려 주는 방식", "스스로 다시 생각해 보게 하는 방식"])}
+    ${q(3, "선행 학습과 현재 학년 심화 가운데 어느 쪽을 더 원하시나요?", ["선행 위주로", "현재 학년 심화 위주로", "아이에게 맞춰서"])}
+    ${q(4, "지금 숙제 양은 어떻게 느끼시나요?", ["조금 더 많았으면 합니다", "지금 정도가 좋습니다", "조금 줄었으면 합니다"])}
+    ${q(5, "보고서에서 더 자세히 보고 싶으신 내용이 있으신가요?", ["점수와 결과", "풀이 과정과 공부 태도", "두 가지 모두"])}
   </div>
   ${sv.counsel === false ? "" : `<div class="box"><h3>상담</h3>
-    ${q("", "상담을 원하시나요?", ["원해요", "지금은 괜찮아요"])}
-    ${q("", "가능한 요일", ["월~금", "토요일", "일요일"])}
-    ${q("", "가능한 시간대", ["오전", "오후(12~18시)", "저녁(18시 이후)"])}
-    ${q("", "편한 방법", ["전화", "학원 방문", "문자"])}
-    <p class="mini">따로 편한 날짜 · 시간이 있으면 적어 주세요.</p><div class="line"></div></div>`}
-  <div class="box"><h3>선생님께 하고 싶은 말</h3><div class="line"></div><div class="line"></div><div class="line"></div></div>
-  <p class="ret">오른쪽 위 코드 <b>${esc(fmtCode(d.code))}</b>로 이번 보고서와 묶어 둡니다.</p>
+    ${q("", "상담을 원하시면 편하게 알려 주세요.", ["상담을 원합니다", "지금은 괜찮습니다"])}
+    ${q("", "편하신 요일", ["평일(월~금)", "토요일", "일요일"])}
+    ${q("", "편하신 시간대", ["오전", "오후(12~18시)", "저녁(18시 이후)"])}
+    ${q("", "편하신 방법", ["전화", "학원 방문", "문자"])}
+    <p class="mini">따로 편하신 날짜나 시간이 있으시면 적어 주세요. 맞춰서 연락드리겠습니다.</p><div class="line"></div></div>`}
+  <div class="box"><h3>선생님께 전하고 싶으신 말씀</h3><p class="mini">궁금하신 점이나 바라시는 점, 아이에 대해 알려 주실 것이 있으시면 무엇이든 편하게 적어 주세요.</p><div class="line"></div><div class="line"></div><div class="line"></div></div>
+  <p class="ret">보내 주신 내용은 오른쪽 위 코드 <b>${esc(fmtCode(d.code))}</b>로 이번 보고서와 함께 잘 보관하겠습니다. 감사합니다.</p>
   ${foot()}</section>`;
 }
 
@@ -279,20 +323,20 @@ const SEC = {
     if (c.r == null) return [];
     return [B("corr", `<div class="box"><h3>오답률이 높은 단원을 더 많이 냈을까?</h3>${corrChart(c)}
       <p class="vd">${esc(c.verdict)} <span class="note">(상관 ${c.r > 0 ? "+" : ""}${c.r}${c.few ? " · 단원이 적어 참고만 해 주세요" : ""})</span></p>
-      <p class="note">점 하나가 단원 하나예요. 오른쪽일수록 처음 풀 때 많이 틀린 단원, 위쪽일수록 많이 낸 단원이에요. 초록 선이 오른쪽 위로 올라가면 많이 틀린 단원을 더 많이 낸 것이에요. 점선은 평균이에요.</p></div>`)];
+      <p class="note">점 하나가 단원 하나예요. 오른쪽일수록 처음 풀 때 많이 틀린 단원, 위쪽일수록 많이 낸 단원이에요. ${P.words.trend}이 오른쪽 위로 올라가면 많이 틀린 단원을 더 많이 낸 것이에요. 점선은 평균이에요.</p></div>`)];
   },
   bands(d) {
     const us = bandUnits(unitRows(d.summary));
     const n = us.reduce((a, u) => a + u.n, 0), w = us.reduce((a, u) => a + u.wrong, 0);
     if (!n || us.length < 2) return [];
-    const col = (u, i) => (u.rest ? "#cbd5e1" : UNIT_C[i % UNIT_C.length]);
+    const col = (u, i) => (u.rest ? P.REST : UNIT_C[i % UNIT_C.length]);
     const pn = (u) => Math.round((100 * u.n) / n), pw = (u) => (w ? Math.round((100 * u.wrong) / w) : 0);
-    const seg = (v, tot) => us.map((u, i) => ({ label: u.label, pct: tot ? (100 * v(u)) / tot : 0, color: col(u, i), dark: !u.rest, text: `${Math.round(tot ? (100 * v(u)) / tot : 0)}%` }));
+    const seg = (v, tot) => us.map((u, i) => ({ label: u.label, pct: tot ? (100 * v(u)) / tot : 0, color: col(u, i), dark: !u.rest && (P === PAL.color || isDark(col(u, i))), text: `${Math.round(tot ? (100 * v(u)) / tot : 0)}%` }));
     return [B("bands", `<div class="box"><h3>단원별 출제 비중과 오답 비중</h3>
       <div class="bandrow"><span>출제 비중</span>${strip(seg((u) => u.n, n), 640, 24, 6)}</div>
       <div class="bandrow"><span>오답 비중</span>${w ? strip(seg((u) => u.wrong, w), 640, 24, 6) : `<i class="note">처음 풀 때 틀린 문항이 없어요</i>`}</div>
-      <div class="ulg">${w ? `<span class="h"><em></em><b>출제</b><b>오답</b></span>${us.length > 1 ? `<span class="h"><em></em><b>출제</b><b>오답</b></span>` : ""}` : ""}${us.map((u, i) => `<span><i style="background:${col(u, i)}"></i><em>${esc(u.label)}</em><b>${pn(u)}%</b>${w ? `<b class="${pw(u) > pn(u) + 4 ? "up" : ""}">${pw(u)}%</b>` : ""}</span>`).join("")}</div>
-      <p class="note">같은 색이 같은 단원이에요. 이름 옆 숫자는 출제 비중 · 오답 비중 차례예요. 출제 비중은 전체 문항 가운데 그 단원의 몫, 오답 비중은 처음 풀 때 틀린 문항 가운데 그 단원의 몫이에요. 아래 띠가 위 띠보다 넓은 단원(빨간 숫자)은 낸 것에 비해 많이 틀린 단원이에요.</p></div>`)];
+      <div class="ulg">${w ? `<span class="h"><em></em><b>출제</b><b>오답</b></span>${us.length > 1 ? `<span class="h"><em></em><b>출제</b><b>오답</b></span>` : ""}` : ""}${us.map((u, i) => `<span><i style="background:${cssOf(col(u, i))}"></i><em>${esc(u.label)}</em><b>${pn(u)}%</b>${w ? `<b class="${pw(u) > pn(u) + 4 ? "up" : ""}">${pw(u)}%</b>` : ""}</span>`).join("")}</div>
+      <p class="note">${P.words.same}이 같은 단원이에요. 이름 옆 숫자는 출제 비중 · 오답 비중 차례예요. 출제 비중은 전체 문항 가운데 그 단원의 몫, 오답 비중은 처음 풀 때 틀린 문항 가운데 그 단원의 몫이에요. 아래 띠가 위 띠보다 넓은 단원(${P.words.up})은 낸 것에 비해 많이 틀린 단원이에요.</p></div>`)];
   },
   tests(d) { const h = testBox(d); return h ? [B("tests", h)] : []; },
   focus(d) {
@@ -317,11 +361,55 @@ const SEC = {
     const ex = d.excerpts || [];
     if (!ex.length) return [];
     const out = [B("excerpts", `<h3 class="sh">아이의 풀이에서</h3><p class="lead">아이가 직접 쓴 풀이에서 골라 왔어요. 맞힌 답보다 <b>어떻게 생각했는지</b>를 봐 주세요.</p>`, { keep: true })];
+    // 같은 프린트의 발췌가 처음 나올 때 그 프린트에 대한 선생님 분석(e.note)을 한 번 붙인다
+    const seenNote = new Set();
+    const noteOf = (e) => { if (!e.note || seenNote.has(e.title)) return ""; seenNote.add(e.title); return `<p class="exn"><i>선생님 분석</i>${esc(e.note)}</p>`; };
     for (let i = 0; i < ex.length; i += 2) out.push(B("excerpts", `<div class="exs">${ex.slice(i, i + 2).map((e, k) => `<figure class="ex">
-      <figcaption><span class="no">${i + k + 1}</span><span class="rs" style="background:${REASON_C[e.reason] || C.mute}">${esc(e.reason_ko || "")}</span>
+      <figcaption><span class="no">${i + k + 1}</span><span class="rs" style="background:${P.REASON[e.reason] || C.mute}">${esc(e.reason_ko || "")}</span>
         <span class="src">${esc(e.title)} ${esc(e.label)}번</span></figcaption>
-      <div class="im"><img src="${e.img}" alt=""></div><p>${esc(e.cap)}</p></figure>`).join("")}</div>`));
+      <div class="im"><img src="${e.img}" alt=""></div><p>${esc(e.cap)}</p>${noteOf(e)}</figure>`).join("")}</div>`));
     return out;
+  },
+  // 선생님의 고민 · 프린트를 내는 방식 — 강사가 쓰는 글(d.teacherNote). 「## 제목」 줄로 소제목, 빈 줄로 문단
+  teacher(d) {
+    const raw = String(d.teacherNote || "").trim();
+    if (!raw) return [];
+    const parts = raw.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+    return parts.map((p, i) => {
+      const h = p.match(/^##\s*(.+?)(?:\n|$)([\s\S]*)$/);
+      const body = h ? h[2].trim() : p;
+      const html = `${i === 0 ? `<h3 class="sh">선생님의 고민 · 프린트를 내는 방식</h3>` : ""}${h ? `<h4 class="th">${esc(h[1])}</h4>` : ""}${body ? `<p class="cp">${esc(body).replace(/\n/g, "<br>")}</p>` : ""}`;
+      return B("teacher", html, { keep: !!h && !body });
+    });
+  },
+  // 이번 기간의 격언 그림 — 매쓰플랫 보고서의 등급 자리. d.gyeokeon = reportgy.gyeokeonOf 의 결과
+  gyeokeon(d) {
+    const g = d.gyeokeon;
+    if (!g) return [];
+    const obs = g.who === "P" ? "선생님이 코멘트를 쓴 달은 실선" : "코멘트를 쓴 달은 실선";
+    return [B("gyeokeon", `<div class="box gy"><h3>이번 기간의 격언 그림</h3><div class="gyw"><div class="gyp">${g.svg}</div>
+      <div class="gyt"><div class="gyl"><b>${esc(g.label)}</b><span>${esc(g.eum)}</span></div><p class="gys">${esc(g.src)}</p>
+        <p class="gyq">${esc(g.story)}</p>
+        <p class="gyk"><i>${esc(g.short)}에게</i>${esc(g.kid)}</p>
+        <p class="gyr"><i>선생님의 한 줄</i>${esc(g.report)}</p></div></div>
+      <p class="note">등급이나 점수가 아니에요. 가운데 원은 ${esc(g.short)}의 학습 기록이 달마다 한 겹씩 쌓인 것이고(${g.nMonths}겹 · ${obs}, 코멘트가 없는 달은 점선), 원의 크기는 지금까지 푼 문항 수, 둘레의 표시는 이번 기간 학습량을 따라 달라져요. 격언은 이번 기간의 학습 모습에 맞춰 옛 책에서 골랐어요.</p></div>`)];
+  },
+  // 새 보고서 읽는 법(1~2쪽) — 항목마다 덩어리(쪽을 넘겨도 항목이 반으로 갈리지 않게)
+  guide(d) {
+    const nm = esc(d.student?.name ? d.student.name.slice(1) || d.student.name : "아이");
+    const items = [
+      ["이 보고서는 성적표가 아니에요", "수업과 숙제에서 실제로 푼 문항의 기록으로 만든 과정 보고서예요. 등급 · 전국 평균 · 석차는 싣지 않아요. 아이마다 푼 문제와 조건이 달라서, 그런 숫자로 견주면 오히려 잘못 읽히기 때문이에요. 성적은 따로 치르는 시험으로 알려 드릴게요."],
+      ["두 곳의 기록을 하나로 합쳤어요", "매쓰플랫(교재 · 학습지) 기록과 학원의 강사도구(학원 프린트 채점) 기록을 함께 셌어요. 같은 프린트를 두 곳에서 모두 채점한 것은 한 번만 셌어요. 달은 프린트를 낸 날을 기준으로 나눴어요 — 채점이 늦어져도 원래 공부한 달에 들어가고, 27일 이후에 낸 프린트는 다음 달 몫으로 봤어요."],
+      ["새로 들어간 것 ① 풀이 발췌", "아이가 직접 쓴 풀이를 스캔본에서 잘라 실었어요. 정답 여부보다 어떻게 생각했는지를 보시라는 뜻이에요. 「고친 풀이」는 처음에 틀렸다가 다시 풀어 스스로 고친 풀이, 「다지는 중」은 아직 연습하고 있는 풀이예요."],
+      ["새로 들어간 것 ② 2차 · 3차 채점", "틀린 문제를 다시 풀린 기록(2차 · 3차 채점)까지 반영했어요. 「처음 풀 때 맞힌 비율」은 처음 한 번의 결과만으로, 「틀린 뒤 다시 풀어 고친 비율」은 다시 풀기를 마친 프린트의 기록으로 셌어요. 다시 풀기를 아직 하지 않은 프린트가 있으면 이 비율은 실제보다 낮게 보일 수 있어요."],
+      ["아직 다듬는 중인 것", "교재 채점(매쓰플랫)은 아직 2차 · 3차 채점이 구분되지 않아, 처음 푼 기록과 다시 푼 기록이 한 숫자에 섞여 있어요. 그래서 교재 정답률은 참고로만 봐 주세요. 스캔본이 없는 프린트는 풀이 발췌에서 빠졌어요. 기록 방식을 고쳐 가며 다음 보고서부터 정확도를 높여 갈 예정이에요."],
+      ["그래프 읽는 법", `학년 · 학기 띠: 푼 문항이 몇 학년 몇 학기 내용인지(선행 · 복습의 비중). 달마다 푼 문항: 지난 몇 달과 견준 학습량의 흐름. 점그래프: 점 하나가 단원 하나 — 오른쪽 위로 갈수록 많이 틀린 단원을 더 많이 냈다는 뜻이에요(틀린 곳을 다시 내는 수업). 띠 두 줄: ${P.words.same}이 같은 단원, 아래 띠가 더 넓으면 낸 것에 비해 많이 틀린 단원이에요.`],
+      ["격언 그림 읽는 법", `매쓰플랫 보고서의 등급 자리에 넣었어요. 가운데 원은 ${nm}의 기록이 달마다 한 겹씩 쌓인 것이라 줄어들지 않고, 격언은 이번 기간의 학습 모습에 맞춰 골랐어요. 정답률은 그림에도 문장에도 넣지 않았어요.`],
+      ["앞으로 바뀔 것", `종이 보고서는 한눈에 보실 수 있게 20쪽 안으로 줄였어요.${d.mono ? " 이번 보고서는 흑백으로 인쇄해 그래프를 무늬와 회색 단계로 나눠 그렸어요. 다음 보고서부터는 컬러로 보내 드릴게요." : ""} 앞으로는 단원별 기록을 더 자세히, 풀이 발췌도 더 풍부하게 담아 웹페이지에서 바로 읽어 보실 수 있게 할 예정이에요.`],
+      ["맨 뒤 자가진단 용지", "앞면은 아이가, 뒷면은 부모님이 적어 학원으로 보내 주시는 한 장이에요. 상담을 원하시면 편하신 시간을 함께 적어 주세요."],
+    ];
+    return [B("guide", `<h3 class="sh">새 보고서 읽는 법</h3><p class="note" style="margin:0 0 6px">이번 보고서부터 모양이 바뀌었어요. 처음 한 번만 읽어 보시면 다음부터는 바로 보실 수 있어요.</p>`, { keep: true }),
+      ...items.map(([t, b], i) => B("guide", `<div class="gd"><b><span>${i + 1}</span>${esc(t)}</b><p>${esc(b)}</p></div>`))];
   },
   comment(d) {
     const paras = String(d.comment || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
@@ -377,11 +465,19 @@ var flow=document.getElementById('flow'),out=document.getElementById('pages'),tp
 var heads=[tpl.content.querySelector('.h1').innerHTML,tpl.content.querySelector('.h2').innerHTML],foot=tpl.content.querySelector('.f').innerHTML;
 function page(first){var p=document.createElement('section');p.className='page';p.innerHTML=heads[first?0:1]+'<div class="pc"></div>'+foot;out.appendChild(p);return p.querySelector('.pc');}
 function over(pc){return pc.scrollHeight>pc.clientHeight+1;}
-var pc=page(true),bs=[].slice.call(flow.children),i=0;
+var all=[].slice.call(flow.children),MAX=+(flow.dataset.max||0),fxn=document.getElementById('fixed').children.length;
+var DROP=['research','prints','flow','table','wrongs','focus','tests','corr','bands','grade','months','excerpts'];
+function lay(bs){out.innerHTML='';var pc=page(true),i=0;
 while(i<bs.length){var grp=[bs[i]];while(grp[grp.length-1].dataset.keep==='1'&&i+grp.length<bs.length)grp.push(bs[i+grp.length]);
  grp.forEach(function(b){pc.appendChild(b);});
  if(over(pc)&&pc.children.length>grp.length){grp.forEach(function(b){pc.removeChild(b);});pc=page(false);grp.forEach(function(b){pc.appendChild(b);});}
  i+=grp.length;}
+if(!pc.children.length&&out.children.length>1)out.removeChild(out.lastChild);
+return out.children.length;}
+var bs=all.slice(),need=function(n){return n+(fxn?(n%2)+fxn:0);};
+while(MAX&&need(lay(bs))>MAX){var cut=-1;for(var k=0;k<DROP.length&&cut<0;k++){for(var j=bs.length-1;j>=0;j--){if(bs[j].dataset.sec===DROP[k]&&!(bs[j].dataset.keep==='1')){cut=j;break;}}}
+ if(cut<0)break;bs.splice(cut,1);
+ for(var q=bs.length-1;q>=0;q--){var sc=bs[q].dataset.sec,left=bs.filter(function(b){return b.dataset.sec===sc&&b.dataset.keep!=='1';}).length;if(!left&&bs[q].dataset.keep==='1')bs.splice(q,1);}}
 var fx=[].slice.call(document.getElementById('fixed').children);
 if(fx.length){if(out.children.length%2===1){var bl=document.createElement('section');bl.className='page';bl.innerHTML=heads[1]+'<div class="blank">메모 — 다음 장(자가진단 용지)이 앞뒤 한 장이 되도록 비워 둔 쪽이에요.</div>'+foot;out.appendChild(bl);}
  fx.forEach(function(p){out.appendChild(p);});}
@@ -399,13 +495,17 @@ document.documentElement.dataset.ready='1';}
 })();`;
 
 export function reportHtml(d) {
+  usePalette(!!d.mono);
+  try { return reportHtmlIn(d); } finally { usePalette(false); }
+}
+function reportHtmlIn(d) {
   const { flow, fixed } = reportBlocks(d);
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(d.student.name)} ${esc(d.title)}</title>
-<style>${CSS}</style></head><body${d.preview ? ' class="pv"' : ""}>
+<style>${CSS}</style></head><body class="${d.preview ? "pv" : ""}${d.mono ? " mono" : ""}">${d.mono ? patDefs() : ""}
 <div class="bar noprint"><b>${esc(d.student.name)} · ${esc(d.title)}</b> <span id="np"></span><span>${fixed.length ? "양면으로 찍으면 자가진단 용지가 한 장(앞 학생용 · 뒤 학부모용)" : ""}</span><button onclick="print()">인쇄 · PDF로 저장</button></div>
 <template id="tpl"><div class="h1">${head(d)}</div><div class="h2">${head(d, true)}</div><div class="f">${foot()}</div></template>
 <div id="pages"></div>
-<div id="flow">${flow.map((b) => `<div class="blk" data-sec="${b.sec}"${b.keep ? ' data-keep="1"' : ""}>${b.html}</div>`).join("\n")}</div>
+<div id="flow" data-max="${d.maxPages ?? 20}">${flow.map((b) => `<div class="blk" data-sec="${b.sec}"${b.keep ? ' data-keep="1"' : ""}>${b.html}</div>`).join("\n")}</div>
 <div id="fixed" hidden>${fixed.join("\n")}</div>
 <script>${PAGINATE}</script></body></html>`;
 }
@@ -418,6 +518,18 @@ body{margin:0;background:#e5e7eb;font-family:"Pretendard","Noto Sans KR","Apple 
 .bar span{opacity:.75}.bar button{margin-left:auto;padding:7px 14px;border:0;border-radius:8px;background:#14b8a6;color:#fff;font-weight:700;cursor:pointer}
 .page{position:relative;width:210mm;height:297mm;margin:10mm auto;padding:13mm 13mm 16mm;background:#fff;overflow:hidden;page-break-after:always;break-after:page;font-size:9.6pt;line-height:1.45;display:flex;flex-direction:column}
 .pc{flex:1;min-height:0;overflow:hidden}
+.mono .kpi b,.mono .st .sn,.mono .rs1 .ap,.mono .arrow em.up{color:#111827}
+.mono .ulg b.up{color:#111827;text-decoration:underline;text-decoration-thickness:1.6px;text-underline-offset:2px}
+.mono .gyp svg,.mono .ex img,.mono .mp img{filter:grayscale(1)}
+.mono .rs{color:#fff}
+.exn{margin:3px 0 0;padding:4px 7px;border-left:3px solid ${C.ink};background:#f8fafc;font-size:8.8pt;line-height:1.5}.exn i{display:block;font-style:normal;font-weight:700;font-size:7.6pt;color:${C.mute}}
+.th{margin:8px 0 2px;font-size:10.2pt}
+.gyw{display:flex;gap:5mm;align-items:center}.gyp{flex:none;width:66mm}.gyp svg{display:block;width:100%;height:auto;border-radius:6px}
+.gyt{flex:1;min-width:0}.gyl{display:flex;align-items:baseline;gap:8px}.gyl b{font-size:20pt;letter-spacing:.06em;font-family:"Noto Serif KR","Noto Serif CJK KR",serif}.gyl span{color:${C.mute};font-size:10.5pt}
+.gys{margin:1px 0 6px;color:${C.mute};font-size:8.4pt}.gyq{margin:0 0 6px;font-size:9pt}
+.gyk,.gyr{margin:0 0 5px;padding:5px 8px;border-radius:6px;background:#f8fafc;font-size:9.2pt}.gyk i,.gyr i{display:block;font-style:normal;font-weight:700;font-size:7.8pt;color:${C.mute};margin-bottom:1px}
+.gd{margin:0 0 6px;padding:6px 9px;border:1px solid ${C.line};border-radius:7px}.gd b{display:flex;gap:7px;align-items:center;font-size:10pt}
+.gd b span{display:inline-flex;width:17px;height:17px;border-radius:50%;background:${C.ink};color:#fff;font-size:8pt;align-items:center;justify-content:center}.gd p{margin:3px 0 0;font-size:9pt;line-height:1.55}
 #flow{position:absolute;left:-9999px;top:0;visibility:hidden}
 .blk{margin-bottom:9px}.blk .box{margin-bottom:0}
 .sh{font-size:11pt;margin:2px 0 6px}.cp{font-size:10pt;line-height:1.75;margin:0}
