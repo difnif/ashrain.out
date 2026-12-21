@@ -229,7 +229,7 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
   const BAD = /NaN|undefined|Infinity|\[object Object\]/;
   const bad = (s) => (s.match(/.{50}(NaN|undefined|Infinity|\[object Object\]).{30}/) || [""])[0];
 
-  test("목록: 학교급 액자 셋이 해설(lesson · basics)로 · 액자 무대에 셋 · 학생앱 유형별 문제 세트 = 단원 128 + 시그니처 프린트 113(중2 액자 26(중1 정비례 3) · 초등 60 · 중등 27 — 같은 서열) · 교과서 단원 차례 · 학년 묶음", () => {
+  test("목록: 학교급 액자 셋이 해설(lesson · basics)로 · 액자 무대에 셋 · 학생앱 유형별 문제 세트 = 단원 128 + 시그니처 프린트 120(중2 액자 26(중1 정비례 3) · 초등 60 · 중등 34 — 같은 서열) · 교과서 단원 차례 · 학년 묶음", () => {
     for (const L of LEVELS) {
       const f = m.FRAMES.find((x) => x.key === L.frame);
       assert.ok(f && f.lesson && f.basics && f.level === L.level, L.frame);
@@ -238,11 +238,11 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
     assert.deepEqual(m.AV_LEVELS, ["초등", "중등", "고등"]);
     const sol = m.avOfCat("sol");
     const nSig = m.FRAMES.filter((f) => f.prints).reduce((a, f) => a + f.prints.length, 0);
-    assert.equal(nSig, 113, "시그니처 프린트 113장(중2 액자 26(중1 정비례 3) · 초등 60 · 중등 27)");
+    assert.equal(nSig, 120, "시그니처 프린트 120장(중2 액자 26(중1 정비례 3) · 초등 60 · 중등 34)");
     assert.equal(sol.length, BASICS.length + nSig);
     assert.equal(new Set(sol.map((x) => x.key)).size, BASICS.length + nSig, "항목 key 겹침");
     for (const x of sol) assert.ok(x.level && x.grade && x.unit && x.title && x.n > 0, `${x.key} 학교급 · 학년 범위 · 단원 · 문항 수`);
-    assert.deepEqual(m.AV_LEVELS.map((lv) => m.avOfLevel(lv).length), [36 + 60, 58 + 23 + 27 + 3, 34]);   // 초등 단원 36 + 초등 프린트 60 · 중등 58 + 중2 23 + 중1 24 + 중1 정비례 3 · 고등 34
+    assert.deepEqual(m.AV_LEVELS.map((lv) => m.avOfLevel(lv).length), [36 + 60, 58 + 23 + 34 + 3, 34]);   // 초등 단원 36 + 초등 프린트 60 · 중등 58 + 중2 23 + 중1 34 + 중1 정비례 3 · 고등 34
     // 교과서 단원 차례(학년 → 학기 → 단원 — lib/unitorder.js), 같은 단원 안에서는 등록 차례(시그니처 프린트는 after 단원 바로 뒤에 — 같은 서열)
     const keys = sol.map((x) => x.key);
     const i = keys.indexOf("m-lin");
@@ -262,7 +262,7 @@ export const docsMenu = (meta, set) => renderToStaticMarkup(<DocsMenu meta={meta
     assert.ok(sol.every((x) => x.gk && x.unit.startsWith(`${x.gk}-`)), "학년 = 주요 단원의 학년");
     const G = ["e1", "e2", "e3", "e4", "e5", "e6", "m1", "m2", "m3", "h1", "h2", "h3"];
     assert.deepEqual(G.flatMap((g) => m.avOfGrade(g).map((x) => x.key)), keys, "학년마다 이어 붙이면 전체 차례");
-    assert.deepEqual(G.map((g) => m.avOfGrade(g).length), [2, 12, 26, 17, 28, 11, 69, 35, 7, 16, 10, 8]);
+    assert.deepEqual(G.map((g) => m.avOfGrade(g).length), [2, 12, 26, 17, 28, 11, 76, 35, 7, 16, 10, 8]);
     // 단원 항목은 그 학교급 액자로 그 단원을 연다 · 예전 주소(#/av/e1 … h3)는 그 학년 첫 단원으로
     for (const b of BASICS) { const it = m.avItem(b.id); assert.equal(it.frame, `basic-${b.id[0]}`); assert.equal(it.set, b.id); }
     for (const [old, to] of [["e1", "e-ten"], ["m2", "m-exp"], ["h3", "h-count"]]) assert.equal(m.avItem(old).key, to);
