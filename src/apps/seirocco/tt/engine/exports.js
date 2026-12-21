@@ -238,8 +238,8 @@ export async function exportAnalysis(b, ctx) {
   const root = `${ctx.todayStr()} 분석용 A${stampNow()}`;
   const files = [], table = [], data = [], done = new Set();
   let nScans = 0;
-  const KO = { O: "맞음", X: "틀림", U: "안 풂", P: "넘어감", T: "풀어 줌(맞음)", S: "별표(틀림)" };
-  const rcode = (x) => (x.result === "O" && x.taught ? "T" : x.result === "X" && x.starred ? "S" : x.result);      // 풀어 줌 → T, 별표 → S
+  const KO = { O: "맞음", X: "틀림", U: "안 풂", P: "넘어감", T: "풀어 줌(맞음)", TX: "풀어 줌(틀림)", S: "별표(틀림)" };
+  const rcode = (x) => (x.result === "O" && x.taught ? "T" : x.result === "X" && x.taught ? "TX" : x.result === "X" && x.starred ? "S" : x.result);      // 풀어 줌 → T, 별표 → S
   for (const g of gs) {
     const p = pm.get(g.print_id), st = sm.get(g.student_id) || { name: "?" };
     const d = await ctx.gradingDetail(g.id);
@@ -271,7 +271,7 @@ export async function exportAnalysis(b, ctx) {
       const fin = rcode(m);
       const row = { 학생: st.name, 학년: st.grade || "", 코드: fmtCode(p.code), 프린트: p.title, 학교급: p.level || "", 번호: it.label || String(it.seq), 객관식: it.choice ? "예" : "",
         정답: it.answer || (it.answer_png ? "(그림)" : ""), "학생 답": m.answer || "", 결과: KO[fin] || "안 매김", "1차": KO[by[1]] || "", "2차": KO[by[2]] || "", "3차": KO[by[3]] || "",
-        차수별: rr.map((x) => `${x.round}차 ${{ T: "풀어 줌", S: "별표" }[rcode(x)] || x.result}`).join(" → "), "최종 차": m.round || "", 회차: m.session_no || "", "매긴 때": String(m.at || "").slice(0, 16),
+        차수별: rr.map((x) => `${x.round}차 ${{ T: "풀어 줌", TX: "X(풀어 줌)", S: "별표" }[rcode(x)] || x.result}`).join(" → "), "최종 차": m.round || "", 회차: m.session_no || "", "매긴 때": String(m.at || "").slice(0, 16),
         유형: it.tag || it.topic || "", 정답률: it.rate || "", "문항 그림": it.png ? `프린트/${pdir}/문항/${pad3(it.seq)}.png` : "" };
       table.push(row);
       gItems.push({ seq: it.seq, label: row.번호, choice: !!it.choice, key: row.정답, given: m.answer || "", result: fin || "", rounds: rr, session: m.session_no || null, tag: row.유형, rate: row.정답률 });
@@ -285,7 +285,7 @@ export async function exportAnalysis(b, ctx) {
     md += `| 번호 | 정답 | 학생 답 | ${Array.from({ length: nr }, (_, k) => `${k + 1}차`).join(" | ")} | 최종 |\n|${"---|".repeat(nr + 4)}\n`;
     for (const gi of gItems) {
       const by = Object.fromEntries(gi.rounds.map((x) => [x.round, rcode(x)]));
-      const L = { O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌", S: "별표" };
+      const L = { O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌", TX: "X(풀어 줌)", S: "별표" };
       md += `| ${gi.label} | ${gi.choice ? CIRC[gi.key] || gi.key : gi.key} | ${gi.given} | ${Array.from({ length: nr }, (_, k) => L[by[k + 1]] || "").join(" | ")} | ${L[gi.result] || "-"} |\n`;
     }
     files.push({ name: `${sd}/채점.md`, data: enc(md) });

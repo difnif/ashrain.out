@@ -89,11 +89,14 @@ const TAUGHT_SQL = "「풀어 줌」은 DB에 supabase/2026-11_tt_taught.sql 을
 const STAR_SQL = "「별표」는 DB에 supabase/2026-12_tt_star.sql 을 넣어야 써요";
 const ORDER_SQL = "응시 차례 바꾸기는 DB에 supabase/2026-12_tt_attempt_order.sql 을 넣어야 써요";
 const PTS_SQL = "부분점수 · 감점은 DB에 supabase/2026-12_tt_mark_points.sql 을 넣어야 써요";
+const TX_SQL = "「풀어 줌 — 틀림」은 DB에 supabase/2026-12_tt_taught_wrong_comment.sql 을 넣어야 써요";
+const CMT_SQL = "채점 코멘트는 DB에 supabase/2026-12_tt_taught_wrong_comment.sql 을 넣어야 써요";
 // 매기는 함수가 'T' · 'S'를 아직 못 받을 때(옛 함수 · 칸 없음)의 오류 → 무엇을 넣어야 하는지
 const colSqlErr = (result, e) => {
   const msg = String((e && e.message) || e);
   if (result === "T" && /tt_marks_result_check|taught|check constraint|중 하나로 고쳐요/i.test(msg)) return new Error(TAUGHT_SQL);
   if (result === "S" && /tt_marks_result_check|starred|check constraint|중 하나로 고쳐요/i.test(msg)) return new Error(STAR_SQL);
+  if (result === "TX" && /tt_marks_result_check|taught|check constraint|중 하나로 고쳐요/i.test(msg)) return new Error(TX_SQL);
   return e;
 };
 export async function marksOf(gids) {
@@ -2108,6 +2111,17 @@ export async function api(path, body) {
   }
   if ((m = /^gradings\/(\d+)$/.exec(p))) return gradingDetail(Number(m[1]));
   if ((m = /^gradings\/(\d+)\/scans$/.exec(p))) return scanList(Number(m[1]));
+  // 채점 코멘트 — 채점(프린트 한 장 · 학생 한 명)마다 한 칸. 강사가 읽는 원본 메모 (supabase/2026-12_tt_taught_wrong_comment.sql)
+  // {comment, by: "teacher" | "claude"} — 빈 글이면 지움
+  if ((m = /^gradings\/(\d+)\/comment$/.exec(p)) && post) {
+    const gid = Number(m[1]);
+    const text = String(body.comment ?? "").replace(/\r\n/g, "\n").trim().slice(0, 2000);
+    const by = body.by === "claude" ? "claude" : "teacher";
+    const r = await T("tt_gradings").update({ comment: text || null, comment_at: text ? nowIso() : null, comment_by: text ? by : null }).eq("id", gid).select("id,comment,comment_at,comment_by");
+    if (r.error) throw /comment/.test(String(r.error.message)) ? new Error(CMT_SQL) : r.error;
+    if (!r.data || !r.data.length) throw new Error("채점 기록이 없어요");
+    return r.data[0];
+  }
   if ((m = /^gradings\/(\d+)\/delete$/.exec(p))) {
     const r = await rpc("tt_delete_grading", { p_grading: Number(m[1]), p_scope: body.scope || "all" });
     if (r.paths?.length) { try { await remove(r.paths); } catch { /* 다음에 */ } }
@@ -2123,7 +2137,7 @@ export async function api(path, body) {
       result = autoJudge(it.answer, body.answer);
       if (!result) return gradingDetail(gid);
     }
-    if (!["O", "X", "U", "T", "S", ""].includes(result)) throw new Error("result");
+    if (!["O", "X", "U", "T", "TX", "S", ""].includes(result)) throw new Error("result");
     try { await rpc("tt_mark", { p_grading: gid, p_seq: Number(body.seq), p_result: result, p_answer: body.answer || "" }); }
     catch (e) { throw colSqlErr(result, e); }
     if (body.mode) await T("tt_gradings").update({ mode: body.mode }).eq("id", gid);
@@ -2159,7 +2173,7 @@ export async function api(path, body) {
   if ((m = /^gradings\/(\d+)\/fix$/.exec(p))) {
     const gid = Number(m[1]);
     const result = String(body.result || "");
-    if (!["O", "X", "U", "T", "S"].includes(result)) throw new Error("앞 차 결과는 O · X · 안 풂 · 별표 · 풀어 줌 중에서 골라 바꿔요");
+    if (!["O", "X", "U", "T", "TX", "S"].includes(result)) throw new Error("앞 차 결과는 O · X · 안 풂 · 별표 · 풀어 줌 중에서 골라 바꿔요");
     const r = await roundFn(() => rpc("tt_mark_round", { p_grading: gid, p_round: Number(body.round), p_seq: Number(body.seq), p_result: result, p_answer: body.answer ?? null }))
       .catch((e) => { throw colSqlErr(result, e); });
     if (body.light) return r;

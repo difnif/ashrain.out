@@ -82,9 +82,9 @@ async function report(blocks, footer) {
   return doc.save();
   });
 }
-const res = (r) => ({ O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌", S: "별표" }[r || ""] || "·");
+const res = (r) => ({ O: "O", X: "X", U: "안 풂", P: "넘어감", T: "풀어 줌", TX: "X(풀어 줌)", S: "별표" }[r || ""] || "·");
 // 차 결과 코드 — 풀어 줌 = 맞음 + taught → T, 별표 = 틀림 + starred → S
-const rcode = (x) => (x.result === "O" && x.taught ? "T" : x.result === "X" && x.starred ? "S" : x.result);
+const rcode = (x) => (x.result === "O" && x.taught ? "T" : x.result === "X" && x.taught ? "TX" : x.result === "X" && x.starred ? "S" : x.result);
 
 // 배점 점수 — 「72 / 100점」 · 「72.5점」
 const pt = (x) => String(Math.round((Number(x) || 0) * 100) / 100);
