@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { guestEssayOpen, guestRoute } from "./lib/guest";
+import { guestEssayOpen, guestRoute, hwRoute } from "./lib/guest";
 import { supabase } from "./supabaseClient";
 import { useTheme } from "./lib/theme";
 import { ThemeDock } from "./components/ThemeToggle";
@@ -71,7 +71,8 @@ const SC_SLUGS = ["silcheonlon", "medicbok", "disablebok"]; // 사회복지실�
 const SetsRouter = lazy(() => import("./pages/sets/SetsRouter"));   // 공부하기 › 컨셉 문제 (#/sets/*)
 const MockRouter = lazy(() => import("./pages/mock/MockRouter"));
 const GuestEssay = lazy(() => import("./pages/mock/GuestEssay"));       // 로그인 없이 서술형 대비(#/guest, 12월 16일까지 — lib/guest.js)
-const AskGrade = lazy(() => import("./pages/photo/AskGrade"));   // 공부하기 › 시험 보기 › 학교별 모의고사 (#/mock/*)
+const AskGrade = lazy(() => import("./pages/photo/AskGrade"));
+const Homework = lazy(() => import("./pages/hw/Homework"));     // 방학 숙제 검사 · 질문하기(#/hw, 로그인 없이 — 프린트 마지막 쪽 QR)   // 공부하기 › 시험 보기 › 학교별 모의고사 (#/mock/*)
 const SpecialRouter = lazy(() => import("./pages/special/SpecialRouter"));   // 공부하기 › 시험 보기 › 스페셜(설문) (#/special/*)
 // 서술형 평가 — /e(/코드) 단독 페이지(로그인 무관) · 관리자 등록 화면
 const AssessApp = lazy(() => import("./pages/assess/AssessApp"));
@@ -270,6 +271,9 @@ function AppRoutes() {
   }, [session?.user?.id]);
 
   if (session === undefined) return null;
+
+  // ── 방학 숙제 검사 · 질문하기(Park 12-21) — 로그인 여부와 상관없이 같은 화면(어느 프린트가 열리는지는 서버가 프린트 등록 정보로 가림) ──
+  if (hwRoute(hash)) return <Rx theme={theme}><Suspense fallback={null}><Homework hash={hash} /></Suspense></Rx>;
 
   // ── 로그인 없이 서술형 대비(Park 12-09, 12월 16일까지) — 로그인 안 했거나 가입을 다 마치기 전이면 손님으로 ──
   const guestView = (verifiedNow) => {

@@ -74,6 +74,7 @@ const CSS = `
 `;
 
 let GUEST = false;
+let HW = false;      // 방학 숙제 검사(#/hw/check) — 손님 표 + hw 프린트만(서버가 프린트로 가림)
 async function call(op, body = {}) {
   let headers = { "content-type": "application/json" }, extra = {};
   if (GUEST) extra = { guest: guestToken() };
@@ -143,8 +144,9 @@ const ls = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch {
 const fmtWhen = (iso) => { try { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours() < 12 ? "오전" : "오후"} ${((d.getHours() + 11) % 12) + 1}:${String(d.getMinutes()).padStart(2, "0")}`; } catch { return ""; } };
 const noText = (l) => (/^\d+$/.test(l) ? `${l}번` : l);
 
-export default function AskGrade({ initial = "", guest = false }) {
-  GUEST = guest;
+export default function AskGrade({ initial = "", guest = false, hw = false }) {
+  GUEST = guest || hw; HW = hw;
+  const home = hw ? "#/hw" : guest ? "#/guest" : "#/";
   const [toast, setToast] = useToast();
   const [mine, setMine] = useState(null);
   const [name, setName] = useState(() => ls.get(NAME_KEY));
@@ -301,7 +303,7 @@ export default function AskGrade({ initial = "", guest = false }) {
         <p className="sv-small" style={{ marginTop: 10 }}>선생님이 채점하면 이 화면 「최근에 보낸 것」에서 결과를 볼 수 있어요.</p>
         <div className="sv-row wrap" style={{ gap: 8, marginTop: 8 }}>
           <button className="sv-btn pri" onClick={again}>다른 시험 보내기</button>
-          <button className="sv-btn ghost" onClick={() => (location.hash = guest ? "#/guest" : "#/")}>처음으로</button>
+          <button className="sv-btn ghost" onClick={() => (location.hash = home)}>처음으로</button>
         </div>
       </div>
     );
@@ -331,7 +333,8 @@ export default function AskGrade({ initial = "", guest = false }) {
         </p>
         <div className="sv-row wrap" style={{ gap: 8, marginTop: 8 }}>
           <button className="sv-btn pri" onClick={again}>다른 프린트 보내기</button>
-          <button className="sv-btn ghost" onClick={() => (location.hash = guest ? "#/guest" : "#/")}>처음으로</button>
+          {hw && (s.X + s.U) > 0 && <button className="sv-btn ghost" onClick={() => (location.hash = `#/hw/ask/${res.code}`)}>❓ 질문하기</button>}
+          <button className="sv-btn ghost" onClick={() => (location.hash = home)}>처음으로</button>
         </div>
       </div>
     );
@@ -397,9 +400,10 @@ export default function AskGrade({ initial = "", guest = false }) {
             ) : (
               <label>프린트 이름<input value={title} onChange={(e) => { setTitle(e.target.value); setErr(""); setPick(null); }} placeholder="종이 맨 위 제목 (예: 2학기 기말 대비 1회)" maxLength={80} /></label>
             )}
-            <button type="button" className="ag-sw" onClick={() => { setByTitle(!byTitle); setPick(null); setErr(""); }}>{byTitle ? "← 코드로 넣기" : "코드가 없어요 (모의고사 · 다른 프린트) →"}</button>
+            {!hw && <button type="button" className="ag-sw" onClick={() => { setByTitle(!byTitle); setPick(null); setErr(""); }}>{byTitle ? "← 코드로 넣기" : "코드가 없어요 (모의고사 · 다른 프린트) →"}</button>}
             {!byTitle && /[01OIL]/i.test(code) && <p className="sv-small" style={{ margin: 0 }}>코드에는 0 · O · 1 · I · L 이 없어요.</p>}
-            {guest && <p className="sv-small" style={{ margin: 0 }}>로그인 없이는 서술형 대비 시험만 보낼 수 있어요({GUEST_UNTIL_KO}까지).</p>}
+            {guest && !hw && <p className="sv-small" style={{ margin: 0 }}>로그인 없이는 서술형 대비 시험만 보낼 수 있어요({GUEST_UNTIL_KO}까지).</p>}
+            {hw && <p className="sv-small" style={{ margin: 0 }}>이름은 선생님이 부르는 이름 그대로(성까지) — 종이에 쓴 이름과 같아야 선생님께 바로 들어가요.</p>}
             <button className="sv-btn pri" type="submit" disabled={!canGo || busy}>{busy ? "찾는 중…" : "확인"}</button>
           </form>
           {err && <p className="sv-small" style={{ marginTop: 8, color: "var(--bad)", lineHeight: 1.6 }}>{err}</p>}
@@ -433,7 +437,7 @@ export default function AskGrade({ initial = "", guest = false }) {
     );
   }
   return (
-    <SolveShell title="선생님께 채점 요청" back={guest ? "#/guest" : "#/"} toast={toast} sub={req || res ? "" : "푼 종이를 찍어 보내면 바로 채점돼요."}>
+    <SolveShell title={hw ? "방학 숙제 검사" : "선생님께 채점 요청"} back={home} toast={toast} sub={req || res ? "" : hw ? "다 푼 숙제 쪽을 찍어 올리면 바로 채점돼요." : "푼 종이를 찍어 보내면 바로 채점돼요."}>
       <style>{CSS}</style>
       {body}
     </SolveShell>
