@@ -55,6 +55,7 @@ export const SECTIONS = [
   { id: "comment", label: "선생님 코멘트", on: true },
   { id: "excerpts", label: "풀이 발췌", on: true },
   { id: "teacher", label: "선생님의 고민 · 프린트를 내는 방식", on: true },
+  { id: "printlog", label: "프린트별 기록과 선생님 분석", on: true },
   { id: "grade", label: "학년 · 학기 비중(띠)", on: true },
   { id: "months", label: "달마다 푼 문항(꺾은선)", on: true },
   { id: "corr", label: "출제 비중과 오답률의 관계(점그래프)", on: true },
@@ -351,6 +352,14 @@ const SEC = {
   prints(d) {
     const mp = d.mainPrints || [];
     if (!mp.length) return [];
+    const card = (p) => `<div class="mp">${p.thumb ? `<img src="${p.thumb}" alt="">` : `<div class="noth">${esc(p.kind === "wrong" ? "오답 프린트" : "프린트")}</div>`}
+        <b>${esc(p.title)}</b><span>${p.n}문항${p.day ? ` · ${md(p.day)}` : ""}</span>
+        <span>처음 ${pct(p.first)}${p.final != null && p.final !== p.first ? ` → 마지막 ${pct(p.final)}` : ""}</span>${p.note ? `<p class="mpn">${esc(p.note)}</p>` : ""}</div>`;
+    if (d.roomy) {
+      const out = [B("prints", `<h3 class="sh">주요 출제 프린트 — 이렇게 수업했어요</h3><p class="lead">${esc(d.method || "새 단원 문제와 지난 오답을 섞어 내고, 틀린 문제는 다음 시간에 다시 풀게 해요. 다시 틀리면 따로 모아 오답 프린트로 냅니다.")} 프린트 첫 쪽을 그대로 실었어요.</p>`, { keep: true })];
+      for (let i = 0; i < mp.length; i += 2) out.push(B("prints", `<div class="mps">${mp.slice(i, i + 2).map(card).join("")}</div>`));
+      return out;
+    }
     return [B("prints", `<div class="box"><h3>주요 출제 프린트 — 이렇게 수업했어요</h3>
       <div class="mps">${mp.map((p) => `<div class="mp">${p.thumb ? `<img src="${p.thumb}" alt="">` : `<div class="noth">${esc(p.kind === "wrong" ? "오답 프린트" : "프린트")}</div>`}
         <b>${esc(p.title)}</b><span>${p.n}문항${p.day ? ` · ${md(p.day)}` : ""}</span>
@@ -364,7 +373,8 @@ const SEC = {
     // 같은 프린트의 발췌가 처음 나올 때 그 프린트에 대한 선생님 분석(e.note)을 한 번 붙인다
     const seenNote = new Set();
     const noteOf = (e) => { if (!e.note || seenNote.has(e.title)) return ""; seenNote.add(e.title); return `<p class="exn"><i>선생님 분석</i>${esc(e.note)}</p>`; };
-    for (let i = 0; i < ex.length; i += 2) out.push(B("excerpts", `<div class="exs">${ex.slice(i, i + 2).map((e, k) => `<figure class="ex">
+    const per = d.roomy ? 1 : 2;
+    for (let i = 0; i < ex.length; i += per) out.push(B("excerpts", `<div class="exs">${ex.slice(i, i + per).map((e, k) => `<figure class="ex">
       <figcaption><span class="no">${i + k + 1}</span><span class="rs" style="background:${P.REASON[e.reason] || C.mute}">${esc(e.reason_ko || "")}</span>
         <span class="src">${esc(e.title)} ${esc(e.label)}번</span></figcaption>
       <div class="im"><img src="${e.img}" alt=""></div><p>${esc(e.cap)}</p>${noteOf(e)}</figure>`).join("")}</div>`));
@@ -381,6 +391,17 @@ const SEC = {
       const html = `${i === 0 ? `<h3 class="sh">선생님의 고민 · 프린트를 내는 방식</h3>` : ""}${h ? `<h4 class="th">${esc(h[1])}</h4>` : ""}${body ? `<p class="cp">${esc(body).replace(/\n/g, "<br>")}</p>` : ""}`;
       return B("teacher", html, { keep: !!h && !body });
     });
+  },
+  // 프린트별 기록과 선생님 분석 — d.printLog = [{title, kind:"print"|"book"|"sheet", n, first, final, day, note}]
+  printlog(d) {
+    const L = d.printLog || [];
+    if (!L.length) return [];
+    const row = (r) => `<tr><td class="pl-t"><b>${esc(r.title)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</td><td class="pl-n">${r.n.toLocaleString("ko-KR")}</td>
+      <td class="pl-r">${pct(r.first)}${r.final != null && r.final !== r.first ? `<small>→ ${pct(r.final)}</small>` : ""}</td><td class="pl-m">${esc(r.note || "")}</td></tr>`;
+    const head = `<tr><th>프린트 · 교재</th><th>문항</th><th>처음 맞힌 비율</th><th>선생님 분석</th></tr>`;
+    const out = [B("printlog", `<h3 class="sh">프린트별 기록과 선생님 분석</h3><p class="lead">이번 기간에 푼 프린트와 교재를 하나씩 적었어요. 오른쪽 칸은 채점하면서 선생님이 본 것이에요. 「→」 뒤 숫자는 다시 풀기를 마친 뒤의 비율이에요.</p>`, { keep: true })];
+    for (let i = 0; i < L.length; i += 4) out.push(B("printlog", `<table class="pl">${i === 0 ? head : ""}${L.slice(i, i + 4).map(row).join("")}</table>`));
+    return out;
   },
   // 이번 기간의 격언 그림 — 매쓰플랫 보고서의 등급 자리. d.gyeokeon = reportgy.gyeokeonOf 의 결과
   gyeokeon(d) {
@@ -501,7 +522,7 @@ export function reportHtml(d) {
 function reportHtmlIn(d) {
   const { flow, fixed } = reportBlocks(d);
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(d.student.name)} ${esc(d.title)}</title>
-<style>${CSS}</style></head><body class="${d.preview ? "pv" : ""}${d.mono ? " mono" : ""}">${d.mono ? patDefs() : ""}
+<style>${CSS}</style></head><body class="${d.preview ? "pv" : ""}${d.mono ? " mono" : ""}${d.roomy ? " roomy" : ""}">${d.mono ? patDefs() : ""}
 <div class="bar noprint"><b>${esc(d.student.name)} · ${esc(d.title)}</b> <span id="np"></span><span>${fixed.length ? "양면으로 찍으면 자가진단 용지가 한 장(앞 학생용 · 뒤 학부모용)" : ""}</span><button onclick="print()">인쇄 · PDF로 저장</button></div>
 <template id="tpl"><div class="h1">${head(d)}</div><div class="h2">${head(d, true)}</div><div class="f">${foot()}</div></template>
 <div id="pages"></div>
@@ -522,6 +543,17 @@ body{margin:0;background:#e5e7eb;font-family:"Pretendard","Noto Sans KR","Apple 
 .mono .ulg b.up{color:#111827;text-decoration:underline;text-decoration-thickness:1.6px;text-underline-offset:2px}
 .mono .gyp svg,.mono .ex img,.mono .mp img{filter:grayscale(1)}
 .mono .rs{color:#fff}
+.pl{width:100%;border-collapse:collapse;font-size:9pt}.pl th{text-align:left;font-size:8pt;color:${C.mute};border-bottom:1.5px solid ${C.ink};padding:3px 5px}
+.pl td{border-bottom:1px solid ${C.line};padding:6px 5px;vertical-align:top}.pl-t{width:30%}.pl-t small{display:block;color:${C.mute};font-size:7.8pt}.pl-n,.pl-r{width:9%;white-space:nowrap;text-align:right}.pl-r small{display:block;color:${C.mute}}.pl-m{line-height:1.5}
+.mpn{margin:3px 0 0;font-size:9pt;line-height:1.5;color:${C.ink}}
+.roomy .page{font-size:10.6pt;line-height:1.6}
+.roomy .sh{font-size:13pt;margin:4px 0 8px}.roomy .cp{font-size:11pt;line-height:1.9}.roomy .lead{font-size:10.8pt;line-height:1.65}.roomy .note{font-size:8.8pt;line-height:1.55}
+.roomy .box{padding:12px 14px}.roomy .box h3{font-size:12pt}.roomy .blk{margin-bottom:13px}
+.roomy .exs{grid-template-columns:1fr;grid-auto-rows:auto}.roomy .ex{padding:9px 12px}.roomy .ex .im{height:auto;max-height:92mm;padding:4px}.roomy .ex img{max-height:90mm}
+.roomy .ex figcaption{font-size:9.6pt}.roomy .ex .rs{font-size:8.6pt}.roomy .ex p{font-size:10pt;line-height:1.6;margin-top:3px}.roomy .exn{font-size:9.8pt}
+.roomy .mps{grid-template-columns:1fr 1fr;gap:12px}.roomy .mp{font-size:9.4pt}.roomy .mp img,.roomy .mp .noth{height:118mm}.roomy .mp b{font-size:10.4pt}
+.roomy .pl{font-size:10pt}.roomy .pl td{padding:8px 6px}.roomy .gd p{font-size:10pt}.roomy .gd b{font-size:11pt}
+.roomy .gyq,.roomy .gyk,.roomy .gyr{font-size:10.2pt}
 .exn{margin:3px 0 0;padding:4px 7px;border-left:3px solid ${C.ink};background:#f8fafc;font-size:8.8pt;line-height:1.5}.exn i{display:block;font-style:normal;font-weight:700;font-size:7.6pt;color:${C.mute}}
 .th{margin:8px 0 2px;font-size:10.2pt}
 .gyw{display:flex;gap:5mm;align-items:center}.gyp{flex:none;width:66mm}.gyp svg{display:block;width:100%;height:auto;border-radius:6px}
