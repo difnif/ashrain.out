@@ -542,7 +542,7 @@ async function editor(ctx, { sid, id }) {
   function docData(p, preview = false) {
     return { title: st.title, code: st.code || "", student: { name: stu.name, grade: stu.grade || "" }, period: P(), summary: p.built.summary, months: p.built.months,
       mainPrints: p.mainPrints, excerpts: p.excerpts, comment: st.comment, research: st.research.map(researchById).filter(Boolean),
-      survey: { counsel: rules.survey?.counsel !== false }, tests: p.built.tests, hideRank: !!st.options.hideRank, sections: st.options.sections, preview, teacherNote: st.options.teacherNote || "",
+      survey: { counsel: rules.survey?.counsel !== false }, tests: p.built.tests, hideRank: !!st.options.hideRank, sections: st.options.sections, preview, teacherNote: st.options.teacherNote || "", mono: !!st.options.mono,
       gyeokeon: p.gy || null, maxPages: st.options.maxPages ?? 20 };
   }
   // 격언 그림 — ⑦의 PRZ-1 코드 줄(첫 달부터 한 줄에 한 달)로 격언 도우미와 같은 격언 · 그림을 고른다. 못 읽으면 알리고 섹션만 빠짐
@@ -611,9 +611,11 @@ async function editor(ctx, { sid, id }) {
         ${prep?.gy ? `<p class="small sub" style="margin:2px 0 0">이번 격언 — ${esc(prep.gy.label)}(${esc(prep.gy.eum)}) · ${prep.gy.nMonths}겹</p>` : ""}</div>
       <div style="margin-top:10px"><b class="small">선생님의 고민 · 프린트를 내는 방식</b> <span class="small sub">빈 줄로 문단 · 「## 소제목」 줄로 소제목</span>
         <textarea id="rpTn" rows="5" style="width:100%">${esc(st.options.teacherNote || "")}</textarea></div>
+      <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="rpMono" ${st.options.mono ? "checked" : ""}> 흑백 인쇄용 — 그래프를 회색 단계 · 무늬로 그리고, 읽는 법에 「다음 보고서부터는 컬러」 안내를 넣어요</label>
       <label class="small" style="display:block;margin-top:6px">최대 <input type="number" id="rpMax" min="6" max="40" value="${st.options.maxPages ?? 20}" style="width:52px">쪽 — 넘치면 연구 → 프린트 목록 → 그래프 순으로 덜어내고, 발췌는 맨 나중에 덜어내요</label>`;
     $("#rpGy", el).onchange = async (e) => { st.options.gyCodes = e.target.value; mark(false); if (prep) { prep.gy = await gyNow(); drawSecs(); setFrame(); } };
     $("#rpTn", el).onchange = (e) => { st.options.teacherNote = e.target.value; again(); };
+    $("#rpMono", el).onchange = (e) => { st.options.mono = e.target.checked; again(); };
     $("#rpMax", el).onchange = (e) => { const v = Number(e.target.value); st.options.maxPages = v >= 6 ? v : 20; again(); };
     const again = () => { mark(false); drawSecs(); setFrame(); };
     const setOn = (id, on) => { st.options.sections = sectionOrder(st.options.sections).map((y) => ({ id: y.id, on: y.id === id ? on : y.on })); again(); };
