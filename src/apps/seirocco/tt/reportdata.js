@@ -237,7 +237,7 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
   const ext = extAll.filter((e) => (picks.ext || []).includes(e.id));
   const chosen = new Set(picks.rounds || []);
   const gids = [...new Set([...chosen].map((k) => Number(k.split(":")[0])))];
-  const gs = gids.length ? must(await T("tt_gradings").select("id,print_id,student_id").in("id", gids)) : [];
+  const gs = gids.length ? must(await T("tt_gradings").select("id,print_id,student_id,comment").in("id", gids)) : [];
   const prints = gs.length ? must(await T("tt_prints").select("id,code,title,sub,level,options,kind,pages,files").in("id", [...new Set(gs.map((g) => g.print_id))])) : [];
   const pm = new Map(prints.map((p) => [p.id, p]));
   const [marks, sessions, rmonths] = await Promise.all([marksOf(gids), sessionsOf(gids), roundMonthsOf(gids)]);
@@ -260,7 +260,7 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
     // 프린트 표시 — 학년 · 학기 찾기에 씀(부제 「4-1 큰 수」 · 초등/중등 · 보관함 학년)
     const lv = p.level === "중등" ? "중" : p.level === "초등" ? "초" : "", gr = /^(초|중)[1-6]$/.test(p.options?.library?.grade || "") ? p.options.library.grade : "";
     const cu = p.options?.curriculum || {};            // 프린트 화면에서 정한 학년 · 학기(· 단원)
-    G.push({ id: g.id, dup, print: { title: p.title, sub: p.sub || "", lv, gr, set: cu.g || "", setNo: cu.g && cu.no != null ? cu.no : null, code: p.code, kind: p.kind, pages: p.pages || 1 },
+    G.push({ id: g.id, dup, comment: g.comment || "", print: { title: p.title, sub: p.sub || "", lv, gr, set: cu.g || "", setNo: cu.g && cu.no != null ? cu.no : null, code: p.code, kind: p.kind, pages: p.pages || 1 },
       items: itemCache.get(p.id), byRound, months: mo });
   }
   // 교재 채점
@@ -321,7 +321,7 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
   const scans = (await scansOf(gids)).filter((s) => !off.includes(s.id));
   const repeat = await repeatMap(sid, gids);
   const files = [];
-  for (const g of G) for (const s of scans.filter((x) => x.grading_id === g.id)) files.push({ scan: s, gid: g.id, print: g.print, states: itemStates(g), repeat });
+  for (const g of G) for (const s of scans.filter((x) => x.grading_id === g.id)) files.push({ scan: s, gid: g.id, comment: g.comment, print: g.print, states: itemStates(g), repeat });
   const cands = pickCandidates(files, bookFiles, pool);
   const detail = Object.assign({}, ...ext.map((e) => e.detail || {}));
   const tests = await trendFor(sid, ownMonth(period.start, period.end, ""), 6);     // 최근 6개월 테스트(표가 없으면 null)

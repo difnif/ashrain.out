@@ -6,7 +6,7 @@ import { nameFromFile, parsePeriod, parseTypeLine, parseExtText, parseTypeTable,
 import { RESEARCH } from "../src/apps/seirocco/tt/research.js";
 import { parseMathflat, ownMonth } from "../src/apps/seirocco/tt/mfparse.js";
 import { draftComment, findAvoid, callName, DEFAULT_RULES, scopeSentence, putScope } from "../src/apps/seirocco/tt/commentgen.js";
-import { autoChoose, EXCERPT_PLANS, planOf, sameSheet } from "../src/apps/seirocco/tt/reportcore.js";
+import { autoChoose, EXCERPT_PLANS, planOf, sameSheet, noExcerptSet } from "../src/apps/seirocco/tt/reportcore.js";
 import { reportBlocks, reportHtml, monthChart, SECTIONS, sectionOrder, emptySections, unitRows, bandUnits, corrOf } from "../src/apps/seirocco/tt/reportdoc.js";
 import { gradeToken, gradeOnly, gradeWords, unitGrade, placeRow, gradeBand, studyRange, studentAnchor, GRADES } from "../src/apps/seirocco/tt/curriculum.js";
 
@@ -415,4 +415,13 @@ test("월별 테스트 — 학생 6개월 추이 · 석차 숨김 · 보고서 �
   assert.match(reportHtml({ ...base, tests: tr }), /최근 6개월 테스트/);
   assert.ok(!/최근 6개월 테스트/.test(reportHtml({ ...base, tests: null })));
   assert.ok(!/최근 6개월 테스트/.test(reportHtml({ ...base, tests: studentTrend([], [], 7, "2026-11") })));
+});
+test("발췌 제외 — 채점 코멘트에 [발췌 제외: 26번]이라고 적은 문항은 후보에서 뺌", () => {
+  assert.deepEqual([...noExcerptSet("메모 [발췌 제외: 26번] 더 [발췌제외： 3, 11 (2)번]")], ["26", "3", "11(2)"]);
+  assert.equal(noExcerptSet(null).size, 0);
+  const states = [["25", 1], ["26", 2], ["11 (2)", 3]].map(([label, seq]) => ({ seq, label, first: "X", final: "X", page: 1, bbox: [10, 10, 200, 200] }));
+  const seqs = (comment) => pickCandidates([{ scan: { id: 1, pages: 1, round: 1 }, gid: 218, comment, print: { title: "그림그래프", code: "3T7G23", pages: 1 }, states }]).map((c) => c.seq).sort();
+  assert.deepEqual(seqs("[발췌 제외: 26번]"), [1, 3]);
+  assert.deepEqual(seqs("[발췌 제외: 11(2)]"), [1, 2]);
+  assert.deepEqual(seqs(undefined), [1, 2, 3]);
 });
