@@ -297,7 +297,7 @@ export function monthSeries(rows, endDay, n = 6) {
 }
 
 // ───────────────────────────── ③ 스캔 발췌 후보
-// files = [{scan:{id, pages, round, name}, gid, print:{title, code, pages}, states:[itemStates…], repeat: Map(hash → 다른 채점에서 틀린 횟수)}]
+// files = [{scan:{id, pages, round, name}, gid, comment, print:{title, code, pages}, states:[itemStates…], repeat: Map(hash → 다른 채점에서 틀린 횟수)}]
 // bookFiles = [{scan:{id,…}, title, items:[{id, label, page_index, box:[x,y,w,h], first, final}]}]
 // 반환: 점수 높은 차례 15개 — {key, scan_id, page, box:[x0,y0,x1,y1](0~1) | null, gid, seq, label, title, reason, score}
 export const REASONS = {
@@ -323,13 +323,23 @@ function scoreState(s, repeatN) {
   if (s.first === "O") return { reason: "praise", score: 1 };
   return null;
 }
+// 채점 코멘트의 「[발췌 제외: 26번]」 「[발췌 제외: 3, 11(2)]」 → 그 채점에서 발췌하지 않을 문항 번호(칸 없이 적은 꼴) 모음
+export function noExcerptSet(comment) {
+  const out = new Set();
+  for (const m of String(comment || "").matchAll(/\[\s*발췌\s*제외\s*[:：]\s*([^\]]+)\]/g))
+    for (const x of m[1].split(/[,，·、;]/)) { const k = labelKey(x); if (k) out.add(k); }
+  return out;
+}
+const labelKey = (x) => String(x ?? "").replace(/\s+/g, "").replace(/번$/, "");
 export function pickCandidates(files, bookFiles = [], limit = 15, perFile = null) {
   if (perFile == null) perFile = Math.max(4, Math.ceil(limit / Math.max(1, files.length + bookFiles.length)));
   const all = [];
   for (const f of files) {
     const P = Math.max(1, f.print.pages || 1);
     const scanPages = Math.max(1, f.scan.pages || 1);
+    const skip = noExcerptSet(f.comment);         // 강사가 발췌하지 말라고 적어 둔 문항
     for (const s of f.states) {
+      if (skip.size && skip.has(labelKey(s.label || s.seq))) continue;
       const sc = scoreState(s, (s.hash && f.repeat?.get(s.hash)) || 0);
       if (!sc) continue;
       const box = s.bbox ? normBox(s.bbox) : null;

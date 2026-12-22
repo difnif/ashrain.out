@@ -11,6 +11,9 @@ export const GUEST_UNTIL_KO = "12월 16일";
 /** 로그인 없이 열어 줄 주소인지(날짜는 따로) — 목록 · 모의고사 화면 · 채점 요청 */
 export const guestRoute = (hash) => /^#\/(guest(\/|$)|mock\/|solve\/photo\/ask(\/|$))/.test(String(hash || ""));
 
+// 방학 숙제 검사 · 질문하기(#/hw — 로그인 없이, Park 2026-12-21): 날짜는 프린트마다(등록 정보 hw.until) — 서버가 가린다. 화면은 늘 열림.
+export const hwRoute = (hash) => /^#\/hw(\/|$)/.test(String(hash || ""));
+
 /** 이 기기의 손님 표(채점 요청 기록을 이 기기에서 다시 보려고) — 32자 16진수, localStorage */
 const KEY = "ash.guest.token";
 export function guestToken() {
