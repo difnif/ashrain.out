@@ -53,8 +53,12 @@ export const SECTIONS = [
   { id: "kpi", label: "한눈에 숫자", on: true },
   { id: "gyeokeon", label: "이번 기간의 격언 그림", on: true },
   { id: "comment", label: "선생님 코멘트", on: true },
+  { id: "change", label: "두 달 사이의 변화", on: true },
+  { id: "units", label: "단원별 분석", on: true },
+  { id: "errors", label: "틀린 문제의 모양", on: true },
   { id: "excerpts", label: "풀이 발췌", on: true },
   { id: "teacher", label: "선생님의 고민 · 프린트를 내는 방식", on: true },
+  { id: "printlog", label: "프린트별 기록과 선생님 분석", on: true },
   { id: "grade", label: "학년 · 학기 비중(띠)", on: true },
   { id: "months", label: "달마다 푼 문항(꺾은선)", on: true },
   { id: "corr", label: "출제 비중과 오답률의 관계(점그래프)", on: true },
@@ -237,9 +241,9 @@ function flowBox(s) {
   const step = (n, big, lab) => `<div class="st"><span class="sn">${n}</span><b>${big}</b><span>${lab}</span></div>`;
   return `<div class="box"><h3>이번 기간 수업 흐름</h3><div class="flow">
     ${step(1, `${sh.n}장`, "프린트를 풀었어요")}<i>→</i>
-    ${step(2, `${r.wrong1}문항`, "처음에 틀려 다시 풀었어요")}<i>→</i>
-    ${step(3, `${r.fixedN}문항`, "다시 풀어 스스로 고쳤어요")}<i>→</i>
-    ${step(4, `${sh.wrong}장`, "남은 문제는 오답 프린트로")}</div>
+    ${r.resolved == null ? `${step(2, `${r.wrong1}문항`, "처음에 틀려 다시 풀었어요")}<i>→</i>
+    ${step(3, `${r.fixedN}문항`, "다시 풀어 스스로 고쳤어요")}<i>→</i>` : r.resolved >= 5 ? `${step(2, pct(Math.round((100 * r.fixedN) / r.resolved)), "2차 채점 정답률 — 틀린 문제를 다시 풀어 맞힌 비율")}<i>→</i>` : ""}
+    ${step(r.resolved >= 5 ? 3 : 2, `${sh.wrong}장`, "남은 문제는 오답 프린트로")}</div>
     <p class="note">틀린 문제는 바로 답을 알려 주지 않고 다음 시간에 다시 풀게 해요. 선생님과 함께 푼 ${r.taught || 0}문항은 방법을 익힌 뒤 다음 프린트에 다시 섞어 냅니다.</p></div>`;
 }
 // 자가진단 용지 — 앞뒤 1장. 앞: 학생 간단 설문(극히 일부만 점검) · 뒤: 학부모 교육관 설문 + 상담 가능 시간. 학원에 다시 낸다.
@@ -296,12 +300,15 @@ const foot = () => `<div class="ft"><span>수업 중 연습 기록으로 만든 
 const B = (sec, html, o = {}) => ({ sec, html, keep: !!o.keep });
 const SEC = {
   kpi(d) {
+    if (d.cover) return [];
     const s = d.summary, v = s.vol, r = s.rates;
     const kpi = (big, lab, sub = "") => `<div class="kpi"><b>${big}</b><span>${lab}</span>${sub ? `<i>${sub}</i>` : ""}</div>`;
     // 다시 풀기 · 함께 푼 기록이 없으면(외부 보고서만 넣은 달) 그 칸은 뺀다
     const tiles = [kpi(v.total.toLocaleString("ko-KR"), "이번 기간 푼 문항", s.sheets?.n ? `프린트 · 테스트 ${s.sheets.n}장 포함` : ""),
       kpi(pct(r.all ?? r.first), "처음 풀 때 맞힌 비율", "채점한 문항 전체")];
-    if (r.wrong1) tiles.push(kpi(pct(r.fixed), "틀린 뒤 다시 풀어 고친 비율", `틀린 ${r.wrong1}문항 중 ${r.fixedN}문항`));
+    // r.resolved = 다시 풀기(2차 · 3차) 기록이 있는 틀린 문항 수 — 있으면 그 안에서 고친 비율을 보인다
+    if (r.resolved != null) { if (r.resolved >= 5) tiles.push(kpi(pct(Math.round((100 * r.fixedN) / r.resolved)), "2차 채점 정답률", "틀린 문제를 다시 풀었을 때 맞힌 비율")); }
+    else if (r.wrong1) tiles.push(kpi(pct(r.fixed), "틀린 뒤 다시 풀어 고친 비율", `틀린 ${r.wrong1}문항 중 ${r.fixedN}문항`));
     if (r.taught) tiles.push(kpi(r.taught, "선생님과 함께 푼 문항", "방법을 함께 익힌 문제"));
     return [B("kpi", `<div class="kpis" style="grid-template-columns:repeat(${tiles.length},1fr)">${tiles.join("")}</div>`)];
   },
@@ -351,6 +358,14 @@ const SEC = {
   prints(d) {
     const mp = d.mainPrints || [];
     if (!mp.length) return [];
+    const card = (p) => `<div class="mp">${p.thumb ? `<img src="${p.thumb}" alt="">` : `<div class="noth">${esc(p.kind === "wrong" ? "오답 프린트" : "프린트")}</div>`}
+        <b>${esc(p.title)}</b><span>${p.n}문항${p.day ? ` · ${md(p.day)}` : ""}</span>
+        <span>처음 ${pct(p.first)}${p.final != null && p.final !== p.first ? ` → 마지막 ${pct(p.final)}` : ""}</span>${p.note ? `<p class="mpn">${esc(p.note)}</p>` : ""}</div>`;
+    if (d.roomy) {
+      const out = [B("prints", `<h3 class="sh">주요 출제 프린트 — 이렇게 수업했어요</h3><p class="lead">${esc(d.method || "새 단원 문제와 지난 오답을 섞어 내고, 틀린 문제는 다음 시간에 다시 풀게 해요. 다시 틀리면 따로 모아 오답 프린트로 냅니다.")} 프린트 첫 쪽을 그대로 실었어요.</p>`, { keep: true })];
+      for (let i = 0; i < mp.length; i += 2) out.push(B("prints", `<div class="mps">${mp.slice(i, i + 2).map(card).join("")}</div>`));
+      return out;
+    }
     return [B("prints", `<div class="box"><h3>주요 출제 프린트 — 이렇게 수업했어요</h3>
       <div class="mps">${mp.map((p) => `<div class="mp">${p.thumb ? `<img src="${p.thumb}" alt="">` : `<div class="noth">${esc(p.kind === "wrong" ? "오답 프린트" : "프린트")}</div>`}
         <b>${esc(p.title)}</b><span>${p.n}문항${p.day ? ` · ${md(p.day)}` : ""}</span>
@@ -364,11 +379,36 @@ const SEC = {
     // 같은 프린트의 발췌가 처음 나올 때 그 프린트에 대한 선생님 분석(e.note)을 한 번 붙인다
     const seenNote = new Set();
     const noteOf = (e) => { if (!e.note || seenNote.has(e.title)) return ""; seenNote.add(e.title); return `<p class="exn"><i>선생님 분석</i>${esc(e.note)}</p>`; };
-    for (let i = 0; i < ex.length; i += 2) out.push(B("excerpts", `<div class="exs">${ex.slice(i, i + 2).map((e, k) => `<figure class="ex">
+    const per = d.roomy ? 1 : 2;
+    for (let i = 0; i < ex.length; i += per) out.push(B("excerpts", `<div class="exs">${ex.slice(i, i + per).map((e, k) => `<figure class="ex">
       <figcaption><span class="no">${i + k + 1}</span><span class="rs" style="background:${P.REASON[e.reason] || C.mute}">${esc(e.reason_ko || "")}</span>
         <span class="src">${esc(e.title)} ${esc(e.label)}번</span></figcaption>
       <div class="im"><img src="${e.img}" alt=""></div><p>${esc(e.cap)}</p>${noteOf(e)}</figure>`).join("")}</div>`));
     return out;
+  },
+  // 두 달 사이의 변화 — d.analysis.change = {rows:[[달, 문항, 처음 맞힌 비율, 공부한 것]], text}
+  change(d) {
+    const c = d.analysis?.change;
+    if (!c) return [];
+    return [B("change", `<div class="box"><h3>두 달 사이의 변화</h3><table class="pl"><tr><th>달</th><th>푼 문항</th><th>처음 맞힌 비율</th><th>주로 공부한 것</th></tr>
+      ${c.rows.map((r) => `<tr><td class="pl-n" style="text-align:left"><b>${esc(r[0])}</b></td><td class="pl-n">${esc(r[1])}</td><td class="pl-r">${esc(r[2])}</td><td class="pl-m">${esc(r[3])}</td></tr>`).join("")}</table>
+      <p class="cp" style="margin-top:8px">${esc(c.text)}</p></div>`)];
+  },
+  // 단원별 분석 — d.analysis.units = [{title, meta, good, fix, next}] · 카드 하나가 한 덩어리
+  units(d) {
+    const U = d.analysis?.units || [];
+    if (!U.length) return [];
+    return [B("units", `<h3 class="sh">단원별 분석</h3><p class="lead">이번 기간에 공부한 단원을 하나씩 살펴봤어요. 비율은 처음 풀 때 맞힌 비율이에요.</p>`, { keep: true }),
+      ...U.map((u) => B("units", `<div class="box ucard"><div class="uh"><b>${esc(u.title)}</b><span>${esc(u.meta)}</span></div>
+        <dl><dt>잘한 점</dt><dd>${esc(u.good)}</dd><dt>짚을 점</dt><dd>${esc(u.fix)}</dd><dt>다음 수업</dt><dd>${esc(u.next)}</dd></dl></div>`))];
+  },
+  // 틀린 문제의 모양 — d.analysis.errors = [{title, where, how}]
+  errors(d) {
+    const E = d.analysis?.errors || [];
+    if (!E.length) return [];
+    return [B("errors", `<h3 class="sh">틀린 문제의 모양</h3><p class="lead">틀린 문항을 모아 보면 몇 가지 모양으로 묶여요. 어디서 보였는지와 수업에서 어떻게 잡아 가는지 적었어요.</p>`, { keep: true }),
+      ...E.map((e, i) => B("errors", `<div class="box ucard"><div class="uh"><b><span class="en">${i + 1}</span>${esc(e.title)}</b></div>
+        <dl><dt>어디서</dt><dd>${esc(e.where)}</dd><dt>이렇게 잡아요</dt><dd>${esc(e.how)}</dd></dl></div>`))];
   },
   // 선생님의 고민 · 프린트를 내는 방식 — 강사가 쓰는 글(d.teacherNote). 「## 제목」 줄로 소제목, 빈 줄로 문단
   teacher(d) {
@@ -382,10 +422,21 @@ const SEC = {
       return B("teacher", html, { keep: !!h && !body });
     });
   },
+  // 프린트별 기록과 선생님 분석 — d.printLog = [{title, kind:"print"|"book"|"sheet", n, first, final, day, note}]
+  printlog(d) {
+    const L = d.printLog || [];
+    if (!L.length) return [];
+    const row = (r) => `<tr><td class="pl-t"><b>${esc(r.title)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</td><td class="pl-n">${r.n.toLocaleString("ko-KR")}</td>
+      <td class="pl-r">${pct(r.first)}${r.final != null && r.final !== r.first ? `<small>→ ${pct(r.final)}</small>` : ""}</td><td class="pl-m">${esc(r.note || "")}</td></tr>`;
+    const head = `<tr><th>프린트 · 교재</th><th>문항</th><th>처음 맞힌 비율</th><th>선생님 분석</th></tr>`;
+    const out = [B("printlog", `<h3 class="sh">프린트별 기록과 선생님 분석</h3><p class="lead">이번 기간에 푼 프린트와 교재를 하나씩 적었어요. 오른쪽 칸은 채점하면서 선생님이 본 것이에요. 「→」 뒤 숫자는 다시 풀기를 마친 뒤의 비율이에요.</p>`, { keep: true })];
+    for (let i = 0; i < L.length; i += 4) out.push(B("printlog", `<table class="pl">${i === 0 ? head : ""}${L.slice(i, i + 4).map(row).join("")}</table>`));
+    return out;
+  },
   // 이번 기간의 격언 그림 — 매쓰플랫 보고서의 등급 자리. d.gyeokeon = reportgy.gyeokeonOf 의 결과
   gyeokeon(d) {
     const g = d.gyeokeon;
-    if (!g) return [];
+    if (!g || d.cover) return [];
     const obs = g.who === "P" ? "선생님이 코멘트를 쓴 달은 실선" : "코멘트를 쓴 달은 실선";
     return [B("gyeokeon", `<div class="box gy"><h3>이번 기간의 격언 그림</h3><div class="gyw"><div class="gyp">${g.svg}</div>
       <div class="gyt"><div class="gyl"><b>${esc(g.label)}</b><span>${esc(g.eum)}</span></div><p class="gys">${esc(g.src)}</p>
@@ -401,7 +452,7 @@ const SEC = {
       ["이 보고서는 성적표가 아니에요", "수업과 숙제에서 실제로 푼 문항의 기록으로 만든 과정 보고서예요. 등급 · 전국 평균 · 석차는 싣지 않아요. 아이마다 푼 문제와 조건이 달라서, 그런 숫자로 견주면 오히려 잘못 읽히기 때문이에요. 성적은 따로 치르는 시험으로 알려 드릴게요."],
       ["두 곳의 기록을 하나로 합쳤어요", "매쓰플랫(교재 · 학습지) 기록과 학원의 강사도구(학원 프린트 채점) 기록을 함께 셌어요. 같은 프린트를 두 곳에서 모두 채점한 것은 한 번만 셌어요. 달은 프린트를 낸 날을 기준으로 나눴어요 — 채점이 늦어져도 원래 공부한 달에 들어가고, 27일 이후에 낸 프린트는 다음 달 몫으로 봤어요."],
       ["새로 들어간 것 ① 풀이 발췌", "아이가 직접 쓴 풀이를 스캔본에서 잘라 실었어요. 정답 여부보다 어떻게 생각했는지를 보시라는 뜻이에요. 「고친 풀이」는 처음에 틀렸다가 다시 풀어 스스로 고친 풀이, 「다지는 중」은 아직 연습하고 있는 풀이예요."],
-      ["새로 들어간 것 ② 2차 · 3차 채점", "틀린 문제를 다시 풀린 기록(2차 · 3차 채점)까지 반영했어요. 「처음 풀 때 맞힌 비율」은 처음 한 번의 결과만으로, 「틀린 뒤 다시 풀어 고친 비율」은 다시 풀기를 마친 프린트의 기록으로 셌어요. 다시 풀기를 아직 하지 않은 프린트가 있으면 이 비율은 실제보다 낮게 보일 수 있어요."],
+      ["새로 들어간 것 ② 2차 · 3차 채점", "틀린 문제를 다시 풀린 기록(2차 · 3차 채점)까지 반영했어요. 「처음 풀 때 맞힌 비율」은 처음 한 번의 결과로, 「2차 채점 정답률」은 틀린 문제를 다시 풀었을 때 맞힌 비율로 셌어요. 한 번에 맞히는 것만큼, 틀린 문제를 스스로 고쳐 내는 과정을 중요하게 봐요."],
       ["아직 다듬는 중인 것", "교재 채점(매쓰플랫)은 아직 2차 · 3차 채점이 구분되지 않아, 처음 푼 기록과 다시 푼 기록이 한 숫자에 섞여 있어요. 그래서 교재 정답률은 참고로만 봐 주세요. 스캔본이 없는 프린트는 풀이 발췌에서 빠졌어요. 기록 방식을 고쳐 가며 다음 보고서부터 정확도를 높여 갈 예정이에요."],
       ["그래프 읽는 법", `학년 · 학기 띠: 푼 문항이 몇 학년 몇 학기 내용인지(선행 · 복습의 비중). 달마다 푼 문항: 지난 몇 달과 견준 학습량의 흐름. 점그래프: 점 하나가 단원 하나 — 오른쪽 위로 갈수록 많이 틀린 단원을 더 많이 냈다는 뜻이에요(틀린 곳을 다시 내는 수업). 띠 두 줄: ${P.words.same}이 같은 단원, 아래 띠가 더 넓으면 낸 것에 비해 많이 틀린 단원이에요.`],
       ["격언 그림 읽는 법", `매쓰플랫 보고서의 등급 자리에 넣었어요. 가운데 원은 ${nm}의 기록이 달마다 한 겹씩 쌓인 것이라 줄어들지 않고, 격언은 이번 기간의 학습 모습에 맞춰 골랐어요. 정답률은 그림에도 문장에도 넣지 않았어요.`],
@@ -467,7 +518,8 @@ function page(first){var p=document.createElement('section');p.className='page';
 function over(pc){return pc.scrollHeight>pc.clientHeight+1;}
 var all=[].slice.call(flow.children),MAX=+(flow.dataset.max||0),fxn=document.getElementById('fixed').children.length;
 var DROP=['research','prints','flow','table','wrongs','focus','tests','corr','bands','grade','months','excerpts'];
-function lay(bs){out.innerHTML='';var pc=page(true),i=0;
+var cv=document.getElementById('cover');
+function lay(bs){out.innerHTML=cv?cv.innerHTML:'';var pc=page(true),i=0;
 while(i<bs.length){var grp=[bs[i]];while(grp[grp.length-1].dataset.keep==='1'&&i+grp.length<bs.length)grp.push(bs[i+grp.length]);
  grp.forEach(function(b){pc.appendChild(b);});
  if(over(pc)&&pc.children.length>grp.length){grp.forEach(function(b){pc.removeChild(b);});pc=page(false);grp.forEach(function(b){pc.appendChild(b);});}
@@ -498,15 +550,45 @@ export function reportHtml(d) {
   usePalette(!!d.mono);
   try { return reportHtmlIn(d); } finally { usePalette(false); }
 }
+// 표지 3쪽(d.cover) — ① 표지: 기간 · Study Report · 이름만 ② 차례 ③ 격언 그림을 크게 + 큰 숫자 + 격언 글(작게)
+const dot = (ymd) => String(ymd || "").replace(/-/g, ".");
+function coverPage(d) {
+  const st = d.student || {}, g = d.gyeokeon, s = d.summary, r = s.rates || {};
+  const lg = String(st.grade || "").replace(/^초(\d)$/, "초등학교 $1학년").replace(/^중(\d)$/, "중학교 $1학년").replace(/^고(\d)$/, "고등학교 $1학년");
+  const who = `${lg ? `${esc(lg)} ` : ""}${esc(st.name)} 학생`;
+  const p1 = `<section class="page cover cv1"><div class="c1">
+    <p class="c1-d">${dot(d.period.start)} — ${dot(d.period.end)}</p>
+    <div class="c1-m"><p class="c1-e">Study Report</p><p class="c1-k">학습 결과 보고서</p></div>
+    <p class="c1-n">${who}</p>
+    <p class="c1-a">${esc(d.academy || "")}</p></div></section>`;
+  const toc = sectionOrder(d.sections).filter((x) => x.on && !["kpi", "gyeokeon"].includes(x.id) && (x.id === "selfcheck" || (SEC[x.id] && SEC[x.id](d).length))).map((x) => x.label.replace(/\(.*\)$/, "").trim());
+  const p2 = `<section class="page cover cv2"><div class="c2">
+    <div class="c2-h"><p class="c2-k">${esc(d.title)}</p><p class="c2-n">${esc(st.name)}<small>${st.grade ? ` ${esc(st.grade)}` : ""}</small></p>
+      <p class="c2-p">${md(d.period.start)} ~ ${md(d.period.end)}${d.teacher ? ` · 담당 ${esc(d.teacher)}` : ""}</p></div>
+    <div class="c2-t"><b>차례</b><ol><li>이번 기간의 격언 그림과 숫자</li>${toc.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>
+    <p class="c2-f">수업과 숙제에서 실제로 푼 문항의 기록으로 만든 과정 보고서예요. 등급이나 석차를 매기는 성적표가 아닙니다.</p></div></section>`;
+  const res = r.resolved != null && r.resolved >= 5 ? Math.round((100 * r.fixedN) / r.resolved) : null;
+  const big = (n, lab) => `<div class="hb"><b>${n}</b><span>${lab}</span></div>`;
+  const p3 = `<section class="page cover cv3"><div class="c3">
+    <p class="c3-k">이번 기간의 격언 그림</p>
+    ${g ? `<div class="c3-g">${g.svg}</div>` : ""}
+    <div class="c3-n">${big(s.vol.total.toLocaleString("ko-KR"), "두 달 동안 푼 문항")}${big(pct(r.all ?? r.first), "처음 풀 때 맞힌 비율")}${res != null ? big(pct(res), "2차 채점 정답률") : ""}</div>
+    ${g ? `<div class="c3-t"><div class="c3-l"><b>${esc(g.label)}</b><span>${esc(g.eum)} · ${esc(g.src)}</span></div>
+      <p><i>${esc(g.short)}에게</i>${esc(g.kid)}</p><p><i>선생님의 한 줄</i>${esc(g.report)}</p>
+      <p class="c3-x">가운데 원은 ${esc(g.short)}의 학습 기록이 달마다 한 겹씩 쌓인 것이에요(${g.nMonths}겹). 원이 클수록 지금까지 푼 문항이 많다는 뜻이고, 둘레의 표시는 이번 기간 학습량을 따라 달라져요. 정답률은 그림에 넣지 않았어요.</p></div>` : ""}
+  </div></section>`;
+  return p1 + p2 + p3;
+}
 function reportHtmlIn(d) {
   const { flow, fixed } = reportBlocks(d);
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(d.student.name)} ${esc(d.title)}</title>
-<style>${CSS}</style></head><body class="${d.preview ? "pv" : ""}${d.mono ? " mono" : ""}">${d.mono ? patDefs() : ""}
+<style>${CSS}</style></head><body class="${d.preview ? "pv" : ""}${d.mono ? " mono" : ""}${d.roomy ? " roomy" : ""}">${d.mono ? patDefs() : ""}
 <div class="bar noprint"><b>${esc(d.student.name)} · ${esc(d.title)}</b> <span id="np"></span><span>${fixed.length ? "양면으로 찍으면 자가진단 용지가 한 장(앞 학생용 · 뒤 학부모용)" : ""}</span><button onclick="print()">인쇄 · PDF로 저장</button></div>
 <template id="tpl"><div class="h1">${head(d)}</div><div class="h2">${head(d, true)}</div><div class="f">${foot()}</div></template>
 <div id="pages"></div>
 <div id="flow" data-max="${d.maxPages ?? 20}">${flow.map((b) => `<div class="blk" data-sec="${b.sec}"${b.keep ? ' data-keep="1"' : ""}>${b.html}</div>`).join("\n")}</div>
 <div id="fixed" hidden>${fixed.join("\n")}</div>
+<template id="cover">${d.cover ? coverPage(d) : ""}</template>
 <script>${PAGINATE}</script></body></html>`;
 }
 
@@ -522,6 +604,48 @@ body{margin:0;background:#e5e7eb;font-family:"Pretendard","Noto Sans KR","Apple 
 .mono .ulg b.up{color:#111827;text-decoration:underline;text-decoration-thickness:1.6px;text-underline-offset:2px}
 .mono .gyp svg,.mono .ex img,.mono .mp img{filter:grayscale(1)}
 .mono .rs{color:#fff}
+.ucard dl{display:grid;grid-template-columns:22mm 1fr;gap:4px 8px;margin:6px 0 0}.ucard dt{font-weight:700;font-size:.9em;color:${C.mute}}.ucard dd{margin:0;line-height:1.6}
+.uh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid ${C.line};padding-bottom:4px}.uh b{font-size:1.12em}.uh span{color:${C.mute};font-size:.86em}
+.en{display:inline-flex;width:1.4em;height:1.4em;border-radius:50%;background:${C.ink};color:#fff;font-size:.8em;align-items:center;justify-content:center;margin-right:6px}
+.cv1 .c1{height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:22mm 6mm 14mm}
+.c1-d{margin:0;font-size:11pt;letter-spacing:.12em;color:${C.mute}}
+.c1-m{border-top:1px solid ${C.ink};border-bottom:1px solid ${C.ink};padding:16mm 0}
+.c1-e{margin:0;font-family:"Noto Serif KR","Noto Serif CJK KR",Georgia,serif;font-size:40pt;letter-spacing:.04em;font-weight:400;line-height:1.1}
+.c1-k{margin:5mm 0 0;font-size:15pt;letter-spacing:.5em;color:${C.ink}}
+.c1-n{margin:0;font-size:16pt;letter-spacing:.08em;text-align:right}.c1-a{margin:0;font-size:9.5pt;letter-spacing:.3em;color:${C.mute};text-align:right}
+.cv2 .c2{height:100%;display:flex;flex-direction:column;gap:12mm;padding:16mm 4mm 10mm}
+.c2-k{margin:0;font-size:11pt;letter-spacing:.2em;color:${C.mute}}.c2-n{margin:3mm 0 0;font-size:26pt;font-weight:700}.c2-n small{font-size:13pt;color:${C.mute};font-weight:400}
+.c2-p{margin:2mm 0 0;font-size:11pt;color:${C.mute}}
+.c2-t{border-top:2px solid ${C.ink};padding-top:7mm;flex:1}.c2-t b{font-size:12pt;letter-spacing:.2em}
+.c2-t ol{margin:6mm 0 0;padding-left:8mm;font-size:12pt;line-height:2.2}.c2-f{margin:0;font-size:9.5pt;color:${C.mute}}
+.cv3 .c3{height:100%;display:flex;flex-direction:column;align-items:center;gap:6mm;padding:6mm 0 2mm}
+.c3-k{margin:0;font-size:11pt;letter-spacing:.3em;color:${C.mute}}
+.c3-g{width:132mm}.c3-g svg{display:block;width:100%;height:auto;border-radius:8px}
+.mono .c3-g svg{filter:grayscale(1)}
+.c3-n{display:flex;gap:5mm;width:100%}.hb{flex:1;border:1.5px solid ${C.ink};border-radius:10px;padding:5mm 3mm;text-align:center}
+.hb b{display:block;font-size:34pt;line-height:1.05;letter-spacing:-.01em}.hb span{display:block;margin-top:2mm;font-size:10.5pt;color:${C.mute}}
+.c3-t{width:100%;border-top:1px solid ${C.line};padding-top:4mm;font-size:9.6pt;line-height:1.55}
+.c3-l{display:flex;align-items:baseline;gap:8px;margin-bottom:2mm}.c3-l b{font-size:17pt;font-family:"Noto Serif KR","Noto Serif CJK KR",serif;letter-spacing:.06em}.c3-l span{color:${C.mute};font-size:9pt}
+.c3-t p{margin:0 0 2mm}.c3-t i{font-style:normal;font-weight:700;color:${C.mute};margin-right:6px;font-size:8.6pt}.c3-x{color:${C.mute};font-size:8.4pt!important}
+.cover .cv{height:100%;display:flex;flex-direction:column;justify-content:space-between}.cv-top{display:flex;justify-content:space-between;font-size:11pt;color:${C.mute}}
+.cv-top .code{border:1.5px solid ${C.ink};border-radius:6px;padding:1px 8px;color:${C.ink};font-weight:700}
+.cv-mid{border-top:3px solid ${C.ink};padding-top:10mm}.cv-k{margin:0;font-size:12pt;letter-spacing:.3em;color:${C.mute}}.cv-mid h1{margin:3mm 0 6mm;font-size:30pt;line-height:1.2}
+.cv-n{margin:0;font-size:20pt;font-weight:700}.cv-n small{font-size:12pt;color:${C.mute};font-weight:400}.cv-p{margin:2mm 0 0;font-size:12pt;color:${C.mute}}
+.cv-g{display:flex;gap:6mm;align-items:center;margin-top:10mm}.cv-g svg{width:62mm;height:auto;border-radius:6px}.cv-g b{display:block;font-size:22pt;font-family:"Noto Serif KR","Noto Serif CJK KR",serif;letter-spacing:.06em}.cv-g span{font-size:10pt;color:${C.mute}}
+.mono .cv-g svg{filter:grayscale(1)}
+.cv-toc{border-top:1px solid ${C.line};padding-top:5mm}.cv-toc b{font-size:11pt}.cv-toc ol{columns:2;margin:3mm 0 0;padding-left:6mm;font-size:10.5pt;line-height:1.9}
+.cv-foot{font-size:9pt;color:${C.mute}}
+.pl{width:100%;border-collapse:collapse;font-size:9pt}.pl th{text-align:left;font-size:8pt;color:${C.mute};border-bottom:1.5px solid ${C.ink};padding:3px 5px}
+.pl td{border-bottom:1px solid ${C.line};padding:6px 5px;vertical-align:top}.pl-t{width:30%}.pl-t small{display:block;color:${C.mute};font-size:7.8pt}.pl-n,.pl-r{width:9%;white-space:nowrap;text-align:right}.pl-r small{display:block;color:${C.mute}}.pl-m{line-height:1.5}
+.mpn{margin:3px 0 0;font-size:9pt;line-height:1.5;color:${C.ink}}
+.roomy .page{font-size:10.6pt;line-height:1.6}
+.roomy .sh{font-size:13pt;margin:4px 0 8px}.roomy .cp{font-size:11pt;line-height:1.9}.roomy .lead{font-size:10.8pt;line-height:1.65}.roomy .note{font-size:8.8pt;line-height:1.55}
+.roomy .box{padding:12px 14px}.roomy .box h3{font-size:12pt}.roomy .blk{margin-bottom:13px}
+.roomy .exs{grid-template-columns:1fr;grid-auto-rows:84mm}.roomy .ex{padding:9px 12px;height:84mm}.roomy .ex .im{flex:1;min-height:0;padding:4px}.roomy .ex img{max-height:100%}
+.roomy .ex figcaption{font-size:9.6pt}.roomy .ex .rs{font-size:8.6pt}.roomy .ex p{font-size:10pt;line-height:1.6;margin-top:3px}.roomy .exn{font-size:9.8pt}
+.roomy .mps{grid-template-columns:1fr 1fr;gap:12px}.roomy .mp{font-size:9.4pt}.roomy .mp img,.roomy .mp .noth{height:118mm}.roomy .mp b{font-size:10.4pt}
+.roomy .pl{font-size:10pt}.roomy .pl td{padding:8px 6px}.roomy .gd p{font-size:10pt}.roomy .gd b{font-size:11pt}
+.roomy .gyq,.roomy .gyk,.roomy .gyr{font-size:10.2pt}
 .exn{margin:3px 0 0;padding:4px 7px;border-left:3px solid ${C.ink};background:#f8fafc;font-size:8.8pt;line-height:1.5}.exn i{display:block;font-style:normal;font-weight:700;font-size:7.6pt;color:${C.mute}}
 .th{margin:8px 0 2px;font-size:10.2pt}
 .gyw{display:flex;gap:5mm;align-items:center}.gyp{flex:none;width:66mm}.gyp svg{display:block;width:100%;height:auto;border-radius:6px}
