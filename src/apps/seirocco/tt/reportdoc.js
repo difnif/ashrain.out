@@ -5,6 +5,7 @@
 // 원천(매쓰플랫 · 강사도구 · 교재)은 강사만 고르고 보며, 문서에는 어디서 온 숫자인지 적지 않는다.
 
 import { gradeWords } from "./curriculum.js";
+import { qrSvg } from "../../../lib/qrmatrix.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtCode = (c) => (c && c.length === 6 ? c.slice(0, 3) + "-" + c.slice(3) : c || "");
@@ -455,8 +456,10 @@ const SEC = {
       ["새로 들어간 것 ② 2차 · 3차 채점", "틀린 문제를 다시 풀린 기록(2차 · 3차 채점)까지 반영했어요. 「처음 풀 때 맞힌 비율」은 처음 한 번의 결과로, 「2차 채점 정답률」은 틀린 문제를 다시 풀었을 때 맞힌 비율로 셌어요. 한 번에 맞히는 것만큼, 틀린 문제를 스스로 고쳐 내는 과정을 중요하게 봐요."],
       ["아직 다듬는 중인 것", "교재 채점(매쓰플랫)은 아직 2차 · 3차 채점이 구분되지 않아, 처음 푼 기록과 다시 푼 기록이 한 숫자에 섞여 있어요. 그래서 교재 정답률은 참고로만 봐 주세요. 스캔본이 없는 프린트는 풀이 발췌에서 빠졌어요. 기록 방식을 고쳐 가며 다음 보고서부터 정확도를 높여 갈 예정이에요."],
       ["그래프 읽는 법", `학년 · 학기 띠: 푼 문항이 몇 학년 몇 학기 내용인지(선행 · 복습의 비중). 달마다 푼 문항: 지난 몇 달과 견준 학습량의 흐름. 점그래프: 점 하나가 단원 하나 — 오른쪽 위로 갈수록 많이 틀린 단원을 더 많이 냈다는 뜻이에요(틀린 곳을 다시 내는 수업). 띠 두 줄: ${P.words.same}이 같은 단원, 아래 띠가 더 넓으면 낸 것에 비해 많이 틀린 단원이에요.`],
-      ["격언 그림 읽는 법", `매쓰플랫 보고서의 등급 자리에 넣었어요. 가운데 원은 ${nm}의 기록이 달마다 한 겹씩 쌓인 것이라 줄어들지 않고, 격언은 이번 기간의 학습 모습에 맞춰 골랐어요. 정답률은 그림에도 문장에도 넣지 않았어요.`],
-      ["앞으로 바뀔 것", `종이 보고서는 한눈에 보실 수 있게 20쪽 안으로 줄였어요.${d.mono ? " 이번 보고서는 흑백으로 인쇄해 그래프를 무늬와 회색 단계로 나눠 그렸어요. 다음 보고서부터는 컬러로 보내 드릴게요." : ""} 앞으로는 단원별 기록을 더 자세히, 풀이 발췌도 더 풍부하게 담아 웹페이지에서 바로 읽어 보실 수 있게 할 예정이에요.`],
+      ["격언 그림 읽는 법", `매쓰플랫 보고서의 등급 자리에 넣었어요. 가운데 원은 ${nm}의 기록이 달마다 한 겹씩 쌓인 것이라 줄어들지 않고, 격언은 이번 기간의 학습 모습에 맞춰 골랐어요. 정답률은 그림에도 문장에도 넣지 않았어요.${d.cover ? " 원을 읽는 법은 3쪽에 적었어요." : ""}${d.share?.url ? " 3쪽의 QR로 들어가면 원이 달마다 자라는 모습과 그림 해설을 움직이는 그림으로 볼 수 있어요." : ""}`],
+      [d.share?.url ? "종이 보고서와 상세 보고서" : "앞으로 바뀔 것", `종이 보고서는 한눈에 보실 수 있게 20쪽 안으로 줄였어요.${d.mono ? " 이번 보고서는 흑백으로 인쇄해 그래프를 무늬와 회색 단계로 나눠 그렸어요. 다음 보고서부터는 컬러로 보내 드릴게요." : ""}${d.share?.url
+        ? " 더 자세한 기록과 더 많은 풀이 발췌는 3쪽의 QR로 들어가 휴대폰에서 바로 보실 수 있어요. 이번에는 로그인 없이 열리고, 1월 보고서부터는 로그인한 뒤에 볼 수 있게 바뀔 예정이에요."
+        : " 앞으로는 단원별 기록을 더 자세히, 풀이 발췌도 더 풍부하게 담아 웹페이지에서 바로 읽어 보실 수 있게 할 예정이에요."}`],
       ["맨 뒤 자가진단 용지", "앞면은 아이가, 뒷면은 부모님이 적어 학원으로 보내 주시는 한 장이에요. 상담을 원하시면 편하신 시간을 함께 적어 주세요."],
     ];
     return [B("guide", `<h3 class="sh">새 보고서 읽는 법</h3><p class="note" style="margin:0 0 6px">이번 보고서부터 모양이 바뀌었어요. 처음 한 번만 읽어 보시면 다음부터는 바로 보실 수 있어요.</p>`, { keep: true }),
@@ -550,6 +553,40 @@ export function reportHtml(d) {
   usePalette(!!d.mono);
   try { return reportHtmlIn(d); } finally { usePalette(false); }
 }
+// 3쪽의 QR — d.share = {url}: 상세 보고서(웹, 로그인 없이) 주소. tt/reportpub.js pubUrl
+function shareBox(d) {
+  const u = d.share?.url;
+  if (!u) return "";
+  return `<div class="c3-q"><div class="c3-qh"><div class="c3-qr">${qrSvg(u, { level: "M", margin: 2, title: "상세 보고서 QR" })}</div>
+    <b>상세 보고서<br>움직이는<br>그림 해설</b></div>
+    <p>휴대폰 카메라로 QR을 비추면 더 자세한 보고서와, 원이 달마다 자라는 모습 · 그림 해설을 아이와 함께 볼 수 있어요.</p>
+    <p class="c3-qn">1월 보고서부터는 로그인한 뒤에 볼 수 있게 바뀔 예정이에요.</p></div>`;
+}
+// 받침에 따라 조사 고르기(「…」 · 괄호는 건너뛰고 마지막 글자를 봄)
+const josa = (w, a, b) => { const t = String(w || "").replace(/[\s」』)\]"'.,!?~]+$/u, ""), c = t.charCodeAt(t.length - 1); return (c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 !== 0 : /[013678]$/.test(t)) ? a : b; };
+const ymKo = (label, year) => { const [y, m] = String(label || "").split("."); return m ? `${year ? `${y}년 ` : ""}${+m}월` : ""; };   // 「2026.5」 → 2026년 5월
+// 3쪽 「가운데 원 읽는 법」 — 원만 크게(g.ring · g.geom, reportgy.js) + 겹 · 크기 · 선 · 색 · 무늬 · 그림 속 원
+function ringGuide(d, g) {
+  if (!g?.ring || !g.geom?.rings?.length) return "";
+  const { R, rings } = g.geom, V = R + 6, a = rings[0], z = rings[rings.length - 1], k = Math.SQRT1_2, f = (x) => Math.round(x * 10) / 10;
+  const mark = (ch, bx, by, tx, ty) => `<line x1="${f(bx)}" y1="${f(by)}" x2="${f(tx)}" y2="${f(ty)}" stroke="#111827" stroke-width=".6"/><circle cx="${f(tx)}" cy="${f(ty)}" r="1.1" fill="#111827"/>
+    <circle cx="${f(bx)}" cy="${f(by)}" r="4.3" fill="#111827"/><text x="${f(bx)}" y="${f(by + 2)}" font-size="5.6" font-weight="700" text-anchor="middle" fill="#fff" font-family="sans-serif">${ch}</text>`;
+  const svg = g.ring.replace(/<\/svg>\s*$/, mark("가", -V + 5.5, -V + 5.5, a.ox - a.q * k, a.oy - a.q * k) + mark("나", V - 5.5, -V + 5.5, z.ox + z.q * k, z.oy - z.q * k) + "</svg>");
+  const ms = g.months || [], has = (w) => ms.some((m) => m.who === w);
+  const lines = [`실선은 선생님이 코멘트를 쓴 달`];
+  if (has("O")) lines.push("끊은 선은 다른 선생님이 본 달");
+  if (has("AI")) lines.push(`${has("O") ? "또는" : "끊은 선은"} 참고 기록으로 본 달`);
+  if (has("E")) lines.push("점선은 코멘트 없이 넘어간 달");
+  const li = (t, b) => `<li><b>${t}</b>${b}</li>`;
+  return `<b class="c3-h">가운데 원 읽는 법</b><div class="c3-ri">${svg}</div><ol class="c3-o">
+    ${li("한 겹이 한 달", `안쪽 <i class="mk">가</i>${g.firstLabel ? `가 첫 달(${ymKo(g.firstLabel, true)})` : "가 첫 달"}, 가장 바깥 <i class="mk">나</i>가 이번 달${g.monthLabel ? `(${ymKo(g.monthLabel)})` : ""}이에요. 지금 ${g.nMonths}겹이에요.`)}
+    ${li("원의 크기", `푼 문항이 쌓일수록 커지고, 줄어들지 않아요${g.cum ? `(첫 달부터 약 ${Math.round(g.cum).toLocaleString("ko-KR")}문항)` : ""}.`)}
+    ${li("선의 모양", `${lines.join(", ")}이에요.`)}
+    ${li("선의 색", `그달 공부의 결이에요.${d.mono ? (d.share?.url ? " 흑백 인쇄에서는 짙기로만 보여서, 색과 그 뜻은 QR 화면에서 볼 수 있어요." : " 흑백 인쇄에서는 짙기로만 보여요.") : d.share?.url ? " 색마다의 뜻은 QR 화면에 있어요." : ""}`)}
+    ${li("일렁이는 모양", "겹마다 조금씩 다르게 일렁여요. 이름과 그달의 격언으로 정해져서, 아이마다 하나뿐인 무늬가 돼요.")}
+    ${g.circle ? li("그림 속 원", `이 그림에서 원은 「${esc(g.circle)}」${josa(g.circle, "이에요", "예요")}.${g.grows ? ` 「${esc(g.grows)}」${josa(g.grows, "은", "는")} 이번 달 공부한 양이 평소보다 많을수록 늘어나요.` : ""}`) : ""}
+  </ol>`;
+}
 // 표지 3쪽(d.cover) — ① 표지: 기간 · Study Report · 이름만 ② 차례 ③ 격언 그림을 크게 + 큰 숫자 + 격언 글(작게)
 const dot = (ymd) => String(ymd || "").replace(/-/g, ".");
 function coverPage(d) {
@@ -571,11 +608,12 @@ function coverPage(d) {
   const big = (n, lab) => `<div class="hb"><b>${n}</b><span>${lab}</span></div>`;
   const p3 = `<section class="page cover cv3"><div class="c3">
     <p class="c3-k">이번 기간의 격언 그림</p>
-    ${g ? `<div class="c3-g">${g.svg}</div>` : ""}
-    <div class="c3-n">${big(s.vol.total.toLocaleString("ko-KR"), "두 달 동안 푼 문항")}${big(pct(r.all ?? r.first), "처음 풀 때 맞힌 비율")}${res != null ? big(pct(res), "2차 채점 정답률") : ""}</div>
-    ${g ? `<div class="c3-t"><div class="c3-l"><b>${esc(g.label)}</b><span>${esc(g.eum)} · ${esc(g.src)}</span></div>
-      <p><i>${esc(g.short)}에게</i>${esc(g.kid)}</p><p><i>선생님의 한 줄</i>${esc(g.report)}</p>
-      <p class="c3-x">가운데 원은 ${esc(g.short)}의 학습 기록이 달마다 한 겹씩 쌓인 것이에요(${g.nMonths}겹). 원이 클수록 지금까지 푼 문항이 많다는 뜻이고, 둘레의 표시는 이번 기간 학습량을 따라 달라져요. 정답률은 그림에 넣지 않았어요.</p></div>` : ""}
+    <div class="c3-a">${g ? `<div class="c3-g">${g.svg}</div>` : ""}
+      <div class="c3-s"><div class="c3-n">${big(s.vol.total.toLocaleString("ko-KR"), "두 달 동안 푼 문항")}${big(pct(r.all ?? r.first), "처음 풀 때 맞힌 비율")}${res != null ? big(pct(res), "2차 채점 정답률") : ""}</div>${shareBox(d)}</div></div>
+    ${g ? `<div class="c3-b"><div class="c3-t"><div class="c3-l"><b>${esc(g.label)}</b><span>${esc(g.eum)} · ${esc(g.src)}</span></div>
+      ${g.story ? `<p><i>그림 속 이야기</i>${esc(g.story)}</p>` : ""}
+      <p><i>${esc(g.short)}에게</i>${esc(g.kid)}</p><p><i>선생님의 한 줄</i>${esc(g.report)}</p></div>
+      <div class="c3-r">${ringGuide(d, g)}</div></div>` : ""}
   </div></section>`;
   return p1 + p2 + p3;
 }
@@ -618,15 +656,28 @@ body{margin:0;background:#e5e7eb;font-family:"Pretendard","Noto Sans KR","Apple 
 .c2-p{margin:2mm 0 0;font-size:11pt;color:${C.mute}}
 .c2-t{border-top:2px solid ${C.ink};padding-top:7mm;flex:1}.c2-t b{font-size:12pt;letter-spacing:.2em}
 .c2-t ol{margin:6mm 0 0;padding-left:8mm;font-size:12pt;line-height:2.2}.c2-f{margin:0;font-size:9.5pt;color:${C.mute}}
-.cv3 .c3{height:100%;display:flex;flex-direction:column;align-items:center;gap:6mm;padding:6mm 0 2mm}
-.c3-k{margin:0;font-size:11pt;letter-spacing:.3em;color:${C.mute}}
-.c3-g{width:132mm}.c3-g svg{display:block;width:100%;height:auto;border-radius:8px}
-.mono .c3-g svg{filter:grayscale(1)}
-.c3-n{display:flex;gap:5mm;width:100%}.hb{flex:1;border:1.5px solid ${C.ink};border-radius:10px;padding:5mm 3mm;text-align:center}
-.hb b{display:block;font-size:34pt;line-height:1.05;letter-spacing:-.01em}.hb span{display:block;margin-top:2mm;font-size:10.5pt;color:${C.mute}}
-.c3-t{width:100%;border-top:1px solid ${C.line};padding-top:4mm;font-size:9.6pt;line-height:1.55}
-.c3-l{display:flex;align-items:baseline;gap:8px;margin-bottom:2mm}.c3-l b{font-size:17pt;font-family:"Noto Serif KR","Noto Serif CJK KR",serif;letter-spacing:.06em}.c3-l span{color:${C.mute};font-size:9pt}
-.c3-t p{margin:0 0 2mm}.c3-t i{font-style:normal;font-weight:700;color:${C.mute};margin-right:6px;font-size:8.6pt}.c3-x{color:${C.mute};font-size:8.4pt!important}
+.cv3 .c3{height:100%;display:flex;flex-direction:column;gap:4mm;padding:1mm 0 0}
+.c3-k{margin:0;font-size:11pt;letter-spacing:.3em;color:${C.mute};text-align:center}
+.c3-a{display:flex;gap:6mm;flex:none;height:124mm}
+.c3-g{width:124mm;flex:none}.c3-g svg{display:block;width:100%;height:100%;border-radius:8px}
+.mono .c3-g svg,.mono .c3-ri svg{filter:grayscale(1)}
+.c3-s{flex:1;min-width:0;display:flex;flex-direction:column;gap:3mm}
+.c3-n{flex:1;display:flex;flex-direction:column;gap:3mm;min-height:0}
+.hb{flex:1;border:1.5px solid ${C.ink};border-radius:10px;padding:1mm 2mm;text-align:center;display:flex;flex-direction:column;justify-content:center;min-height:0}
+.hb b{display:block;font-size:31pt;line-height:1.05;letter-spacing:-.01em}.hb span{display:block;margin-top:1.2mm;font-size:10.2pt;color:${C.mute}}
+.c3-q{flex:none;border:1px solid ${C.ink};border-radius:10px;padding:2.4mm 2.6mm}
+.c3-qh{display:flex;gap:3mm;align-items:center}.c3-qr{flex:none;width:23mm;height:23mm}.c3-qr svg{display:block;width:100%;height:100%}
+.c3-q b{font-size:10.4pt;line-height:1.35}.c3-q p{margin:1.4mm 0 0;font-size:8.2pt;line-height:1.45}.c3-q .c3-qn{color:${C.mute};font-size:7.6pt}
+.c3-b{display:grid;grid-template-columns:1fr 1fr;gap:7mm;width:100%;flex:1;min-height:0;border-top:1px solid ${C.line};padding-top:4mm}
+.c3-t{font-size:10.8pt;line-height:1.65;min-height:0}
+.c3-l{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-bottom:3mm}.c3-l b{font-size:23pt;line-height:1.1;font-family:"Noto Serif KR","Noto Serif CJK KR",serif;letter-spacing:.06em}.c3-l span{color:${C.mute};font-size:9.6pt}
+.c3-t p{margin:0 0 3.2mm}.c3-t p i{display:block;font-style:normal;font-weight:700;color:${C.mute};font-size:8.8pt;letter-spacing:.04em;margin-bottom:.4mm}
+.c3-r{font-size:9.4pt;line-height:1.55;min-height:0}
+.c3-h{display:block;font-size:11pt;letter-spacing:.06em;margin-bottom:2mm}
+.c3-ri{float:right;width:40mm;margin:0 0 2mm 3mm}.c3-ri svg{display:block;width:100%;height:auto}
+.c3-o{margin:0;padding:0;list-style:none;counter-reset:c3}.c3-o li{counter-increment:c3;margin:0 0 2.2mm}
+.c3-o li b{display:block;font-size:9.8pt}.c3-o li b::before{content:counter(c3);display:inline-flex;width:1.35em;height:1.35em;border-radius:50%;border:1px solid ${C.ink};font-size:.82em;align-items:center;justify-content:center;margin-right:5px}
+.mk{display:inline-flex;width:1.45em;height:1.45em;border-radius:50%;background:${C.ink};color:#fff;font-style:normal;font-weight:700;font-size:.78em;align-items:center;justify-content:center;margin:0 1px;vertical-align:.08em}
 .cover .cv{height:100%;display:flex;flex-direction:column;justify-content:space-between}.cv-top{display:flex;justify-content:space-between;font-size:11pt;color:${C.mute}}
 .cv-top .code{border:1.5px solid ${C.ink};border-radius:6px;padding:1px 8px;color:${C.ink};font-weight:700}
 .cv-mid{border-top:3px solid ${C.ink};padding-top:10mm}.cv-k{margin:0;font-size:12pt;letter-spacing:.3em;color:${C.mute}}.cv-mid h1{margin:3mm 0 6mm;font-size:30pt;line-height:1.2}

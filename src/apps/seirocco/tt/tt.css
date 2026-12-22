@@ -407,6 +407,9 @@ html.tt-full .tt-root .top{border-radius:0;padding-top:max(10px,env(safe-area-in
 .tt-root .rp-tbl{width:100%;border-collapse:collapse}
 .tt-root .rp-tbl td{padding:6px 6px;border-top:1px solid var(--line);vertical-align:middle}
 .tt-root .rp-tbl tr.click{cursor:pointer}.tt-root .rp-tbl tr.click:hover td{background:var(--accbg)}
+.tt-root .rp-pubrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 6px;border-top:1px solid var(--line)}
+.tt-root .rp-pubrow .who{flex:1 1 220px;min-width:0}.tt-root .rp-pubrow .st{flex:0 1 auto}.tt-root .rp-pubrow .st .tag{white-space:nowrap}
+.tt-root .rp-pubrow .act{flex:0 0 auto;margin-left:auto;white-space:nowrap}
 .tt-root .rp-period label{display:inline-flex;gap:6px;align-items:center}
 .tt-root .rp-period input[type=date]{padding:5px 8px;border:1.5px solid var(--line);border-radius:8px}
 .tt-root .rp-src td:first-child{width:38%}

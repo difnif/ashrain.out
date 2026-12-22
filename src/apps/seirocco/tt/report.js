@@ -15,6 +15,8 @@ import { gyeokeonOf } from "./reportgy";
 import { loadGyeokeon } from "../gyeokeon/data";
 import { GRADES, gradeWords, studentAnchor } from "./curriculum";
 import { todayStr, ymLabel, localDay } from "./logic";
+import { bundleList, checkBundle, pubUrl, PUB_CARD_HTML, pubRowsHtml } from "./reportpub";
+import { qrSvg } from "../../../lib/qrmatrix";
 import { trendFor, TEST_SQL } from "./tests";
 
 const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "");
@@ -79,7 +81,47 @@ export async function reportView(ctx, ...parts) {
         <td>${r.status === "done" ? `<span class="tag done">등록</span>${r.options?.changed ? ` <span class="small sub">고치는 중</span>` : ""}` : `<span class="tag">임시 저장</span>`}</td>
         <td class="nowrap">${r.status === "done" && r.options?.snapshot ? `<button class="btn ghost small" data-snap="${esc(r.options.snapshot)}">등록본 열기</button>` : ""}</td></tr>`).join("")}</table>
         <p class="small sub" style="margin:8px 0 0">줄을 누르면 같은 화면에서 고칠 수 있어요. 「등록」은 최종 생성한 보고서, 「임시 저장」은 아직 만드는 중인 보고서예요.</p>`
-      : `<div class="empty">아직 없어요</div>`}</div>`;
+      : `<div class="empty">아직 없어요</div>`}</div>
+    ${PUB_CARD_HTML}`;
+  // ── 상세 보고서(웹) 게시 목록 · 묶음 올리기
+  const pubRows = () => {
+    const el = view.querySelector("#rpPubList"), rs = (reps || []).filter((r) => r.options?.share?.token);
+    if (!el) return;
+    el.innerHTML = pubRowsHtml(rs.map((r) => ({ id: r.id, name: name.get(r.student_id) || "?", title: r.title, options: r.options })), { origin: location.origin, day: (iso) => md(localDay(iso)) });
+    el.querySelectorAll("[data-pq]").forEach((b) => (b.onclick = () => { const r = rs.find((x) => x.id === Number(b.dataset.pq)), u = pubUrl(r.options.share.token);
+      ctx.modal(`<h2>${esc(name.get(r.student_id) || "")} · 상세 보고서 주소</h2><div style="width:200px;margin:0 auto">${qrSvg(u, { level: "M" })}</div>
+        <p class="small" style="word-break:break-all;text-align:center;margin:8px 0 0"><code>${esc(u)}</code></p><p class="small sub" style="text-align:center">이 주소를 아는 사람은 로그인 없이 볼 수 있어요 — 그 가정에만 전해 주세요.</p>`,
+        [{ label: "주소 복사", value: "copy" }, { label: "닫기", value: null, cls: "ghost" }]).then((v) => { if (v === "copy") navigator.clipboard?.writeText(u).then(() => ctx.toast("주소를 복사했어요"), () => ctx.toast("복사하지 못했어요 — 주소를 길게 눌러 복사해 주세요", 4000)); }); }));
+    el.querySelectorAll("[data-poff]").forEach((b) => (b.onclick = async () => { const r = rs.find((x) => x.id === Number(b.dataset.poff));
+      if (!(await ctx.modal(`<h2>주소를 닫을까요?</h2><p><b>${esc(name.get(r.student_id) || "")}</b> · ${esc(r.title)} — QR을 비춰도 상세 보고서가 열리지 않게 돼요. 같은 묶음 파일을 다시 올리면 인쇄한 QR 그대로 다시 열려요.</p>`, [{ label: "그만두기", value: false, cls: "ghost" }, { label: "닫기", value: true, cls: "warn" }]))) return;
+      try { const share = await D.pubOff(r.id); if (share) r.options = { ...r.options, share }; ctx.toast("주소를 닫았어요"); pubRows(); } catch (e) { ctx.toast(e.message, 5000); } }));
+  };
+  pubRows();
+  const pf = view.querySelector("#rpPubFile"), pm = view.querySelector("#rpPubMsg");
+  if (pf) pf.onchange = async () => {
+    const files = [...pf.files]; pf.value = "";
+    if (!files.length || reps === null) return;
+    let ok = 0; const bad = [];
+    for (const f of files) {
+      let list = [];
+      try { list = bundleList(JSON.parse(await f.text())); } catch { list = []; }
+      if (!list.length) { bad.push(`${f.name}: 상세 보고서 묶음 파일이 아니에요`); continue; }
+      for (const b of list) {
+        const who = b?.doc?.student?.name || "?", errs = checkBundle(b), rep = (reps || []).find((r) => r.id === b.reportId);
+        if (errs.length) { bad.push(`${who}: ${errs[0]}`); continue; }
+        try {
+          pm.textContent = `${who} 올리는 중…`;
+          const res = await D.pubSave(b, (sid) => name.get(sid) || null, (k, n) => { pm.textContent = `${who} 올리는 중… ${k}/${n}`; });
+          if (rep) rep.options = { ...(rep.options || {}), share: res.share };
+          ok++;
+        } catch (e) { bad.push(`${who}: ${e.message}`); }
+      }
+    }
+    pm.textContent = "";
+    pubRows();
+    if (bad.length) ctx.modal(`<h2>상세 보고서 게시</h2><p>${ok}개 게시했어요.</p><p style="color:var(--warn)">올리지 못한 것:</p><ul>${bad.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
+    else ctx.toast(`상세 보고서 ${ok}개를 게시했어요 — QR로 열려요`, 5000);
+  };
   view.querySelectorAll("tr[data-href]").forEach((tr) => (tr.onclick = () => (location.hash = tr.dataset.href)));
   view.querySelectorAll("[data-snap]").forEach((b) => (b.onclick = async (ev) => {
     ev.stopPropagation();
