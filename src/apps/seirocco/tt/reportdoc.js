@@ -300,6 +300,7 @@ const foot = () => `<div class="ft"><span>수업 중 연습 기록으로 만든 
 const B = (sec, html, o = {}) => ({ sec, html, keep: !!o.keep });
 const SEC = {
   kpi(d) {
+    if (d.cover) return [];
     const s = d.summary, v = s.vol, r = s.rates;
     const kpi = (big, lab, sub = "") => `<div class="kpi"><b>${big}</b><span>${lab}</span>${sub ? `<i>${sub}</i>` : ""}</div>`;
     // 다시 풀기 · 함께 푼 기록이 없으면(외부 보고서만 넣은 달) 그 칸은 뺀다
@@ -435,7 +436,7 @@ const SEC = {
   // 이번 기간의 격언 그림 — 매쓰플랫 보고서의 등급 자리. d.gyeokeon = reportgy.gyeokeonOf 의 결과
   gyeokeon(d) {
     const g = d.gyeokeon;
-    if (!g) return [];
+    if (!g || d.cover) return [];
     const obs = g.who === "P" ? "선생님이 코멘트를 쓴 달은 실선" : "코멘트를 쓴 달은 실선";
     return [B("gyeokeon", `<div class="box gy"><h3>이번 기간의 격언 그림</h3><div class="gyw"><div class="gyp">${g.svg}</div>
       <div class="gyt"><div class="gyl"><b>${esc(g.label)}</b><span>${esc(g.eum)}</span></div><p class="gys">${esc(g.src)}</p>
@@ -549,17 +550,34 @@ export function reportHtml(d) {
   usePalette(!!d.mono);
   try { return reportHtmlIn(d); } finally { usePalette(false); }
 }
+// 표지 3쪽(d.cover) — ① 표지: 기간 · Study Report · 이름만 ② 차례 ③ 격언 그림을 크게 + 큰 숫자 + 격언 글(작게)
+const dot = (ymd) => String(ymd || "").replace(/-/g, ".");
 function coverPage(d) {
-  const toc = sectionOrder(d.sections).filter((s) => s.on && !["kpi"].includes(s.id) && (s.id === "selfcheck" || (SEC[s.id] && SEC[s.id](d).length))).map((s) => s.label.replace(/\(.*\)$/, "").trim());
-  const g = d.gyeokeon;
-  return `<section class="page cover"><div class="cv">
-    <div class="cv-top"><span>${esc(d.academy || "")}</span><span class="code">${esc(fmtCode(d.code))}</span></div>
-    <div class="cv-mid"><p class="cv-k">학습 보고서</p><h1>${esc(d.title)}</h1>
-      <p class="cv-n">${esc(d.student.name)}${d.student.grade ? ` <small>${esc(d.student.grade)}</small>` : ""}</p>
-      <p class="cv-p">${md(d.period.start)} ~ ${md(d.period.end)} · ${d.summary.vol.total.toLocaleString("ko-KR")}문항의 기록</p>
-      ${g ? `<div class="cv-g">${g.svg}<div><b>${esc(g.label)}</b><span>${esc(g.eum)} · ${esc(g.src)}</span></div></div>` : ""}</div>
-    <div class="cv-toc"><b>차례</b><ol>${toc.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>
-    <div class="cv-foot">수업 중 연습 기록으로 만든 보고서예요 · 성적표가 아닙니다${d.teacher ? ` · 담당 ${esc(d.teacher)}` : ""}</div></div></section>`;
+  const st = d.student || {}, g = d.gyeokeon, s = d.summary, r = s.rates || {};
+  const lg = String(st.grade || "").replace(/^초(\d)$/, "초등학교 $1학년").replace(/^중(\d)$/, "중학교 $1학년").replace(/^고(\d)$/, "고등학교 $1학년");
+  const who = `${lg ? `${esc(lg)} ` : ""}${esc(st.name)} 학생`;
+  const p1 = `<section class="page cover cv1"><div class="c1">
+    <p class="c1-d">${dot(d.period.start)} — ${dot(d.period.end)}</p>
+    <div class="c1-m"><p class="c1-e">Study Report</p><p class="c1-k">학습 결과 보고서</p></div>
+    <p class="c1-n">${who}</p>
+    <p class="c1-a">${esc(d.academy || "")}</p></div></section>`;
+  const toc = sectionOrder(d.sections).filter((x) => x.on && !["kpi", "gyeokeon"].includes(x.id) && (x.id === "selfcheck" || (SEC[x.id] && SEC[x.id](d).length))).map((x) => x.label.replace(/\(.*\)$/, "").trim());
+  const p2 = `<section class="page cover cv2"><div class="c2">
+    <div class="c2-h"><p class="c2-k">${esc(d.title)}</p><p class="c2-n">${esc(st.name)}<small>${st.grade ? ` ${esc(st.grade)}` : ""}</small></p>
+      <p class="c2-p">${md(d.period.start)} ~ ${md(d.period.end)}${d.teacher ? ` · 담당 ${esc(d.teacher)}` : ""}</p></div>
+    <div class="c2-t"><b>차례</b><ol><li>이번 기간의 격언 그림과 숫자</li>${toc.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>
+    <p class="c2-f">수업과 숙제에서 실제로 푼 문항의 기록으로 만든 과정 보고서예요. 등급이나 석차를 매기는 성적표가 아닙니다.</p></div></section>`;
+  const res = r.resolved != null && r.resolved >= 5 ? Math.round((100 * r.fixedN) / r.resolved) : null;
+  const big = (n, lab) => `<div class="hb"><b>${n}</b><span>${lab}</span></div>`;
+  const p3 = `<section class="page cover cv3"><div class="c3">
+    <p class="c3-k">이번 기간의 격언 그림</p>
+    ${g ? `<div class="c3-g">${g.svg}</div>` : ""}
+    <div class="c3-n">${big(s.vol.total.toLocaleString("ko-KR"), "두 달 동안 푼 문항")}${big(pct(r.all ?? r.first), "처음 풀 때 맞힌 비율")}${res != null ? big(pct(res), "2차 채점 정답률") : ""}</div>
+    ${g ? `<div class="c3-t"><div class="c3-l"><b>${esc(g.label)}</b><span>${esc(g.eum)} · ${esc(g.src)}</span></div>
+      <p><i>${esc(g.short)}에게</i>${esc(g.kid)}</p><p><i>선생님의 한 줄</i>${esc(g.report)}</p>
+      <p class="c3-x">가운데 원은 ${esc(g.short)}의 학습 기록이 달마다 한 겹씩 쌓인 것이에요(${g.nMonths}겹). 원이 클수록 지금까지 푼 문항이 많다는 뜻이고, 둘레의 표시는 이번 기간 학습량을 따라 달라져요. 정답률은 그림에 넣지 않았어요.</p></div>` : ""}
+  </div></section>`;
+  return p1 + p2 + p3;
 }
 function reportHtmlIn(d) {
   const { flow, fixed } = reportBlocks(d);
@@ -589,6 +607,26 @@ body{margin:0;background:#e5e7eb;font-family:"Pretendard","Noto Sans KR","Apple 
 .ucard dl{display:grid;grid-template-columns:22mm 1fr;gap:4px 8px;margin:6px 0 0}.ucard dt{font-weight:700;font-size:.9em;color:${C.mute}}.ucard dd{margin:0;line-height:1.6}
 .uh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid ${C.line};padding-bottom:4px}.uh b{font-size:1.12em}.uh span{color:${C.mute};font-size:.86em}
 .en{display:inline-flex;width:1.4em;height:1.4em;border-radius:50%;background:${C.ink};color:#fff;font-size:.8em;align-items:center;justify-content:center;margin-right:6px}
+.cv1 .c1{height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:22mm 6mm 14mm}
+.c1-d{margin:0;font-size:11pt;letter-spacing:.12em;color:${C.mute}}
+.c1-m{border-top:1px solid ${C.ink};border-bottom:1px solid ${C.ink};padding:16mm 0}
+.c1-e{margin:0;font-family:"Noto Serif KR","Noto Serif CJK KR",Georgia,serif;font-size:40pt;letter-spacing:.04em;font-weight:400;line-height:1.1}
+.c1-k{margin:5mm 0 0;font-size:15pt;letter-spacing:.5em;color:${C.ink}}
+.c1-n{margin:0;font-size:16pt;letter-spacing:.08em;text-align:right}.c1-a{margin:0;font-size:9.5pt;letter-spacing:.3em;color:${C.mute};text-align:right}
+.cv2 .c2{height:100%;display:flex;flex-direction:column;gap:12mm;padding:16mm 4mm 10mm}
+.c2-k{margin:0;font-size:11pt;letter-spacing:.2em;color:${C.mute}}.c2-n{margin:3mm 0 0;font-size:26pt;font-weight:700}.c2-n small{font-size:13pt;color:${C.mute};font-weight:400}
+.c2-p{margin:2mm 0 0;font-size:11pt;color:${C.mute}}
+.c2-t{border-top:2px solid ${C.ink};padding-top:7mm;flex:1}.c2-t b{font-size:12pt;letter-spacing:.2em}
+.c2-t ol{margin:6mm 0 0;padding-left:8mm;font-size:12pt;line-height:2.2}.c2-f{margin:0;font-size:9.5pt;color:${C.mute}}
+.cv3 .c3{height:100%;display:flex;flex-direction:column;align-items:center;gap:6mm;padding:6mm 0 2mm}
+.c3-k{margin:0;font-size:11pt;letter-spacing:.3em;color:${C.mute}}
+.c3-g{width:132mm}.c3-g svg{display:block;width:100%;height:auto;border-radius:8px}
+.mono .c3-g svg{filter:grayscale(1)}
+.c3-n{display:flex;gap:5mm;width:100%}.hb{flex:1;border:1.5px solid ${C.ink};border-radius:10px;padding:5mm 3mm;text-align:center}
+.hb b{display:block;font-size:34pt;line-height:1.05;letter-spacing:-.01em}.hb span{display:block;margin-top:2mm;font-size:10.5pt;color:${C.mute}}
+.c3-t{width:100%;border-top:1px solid ${C.line};padding-top:4mm;font-size:9.6pt;line-height:1.55}
+.c3-l{display:flex;align-items:baseline;gap:8px;margin-bottom:2mm}.c3-l b{font-size:17pt;font-family:"Noto Serif KR","Noto Serif CJK KR",serif;letter-spacing:.06em}.c3-l span{color:${C.mute};font-size:9pt}
+.c3-t p{margin:0 0 2mm}.c3-t i{font-style:normal;font-weight:700;color:${C.mute};margin-right:6px;font-size:8.6pt}.c3-x{color:${C.mute};font-size:8.4pt!important}
 .cover .cv{height:100%;display:flex;flex-direction:column;justify-content:space-between}.cv-top{display:flex;justify-content:space-between;font-size:11pt;color:${C.mute}}
 .cv-top .code{border:1.5px solid ${C.ink};border-radius:6px;padding:1px 8px;color:${C.ink};font-weight:700}
 .cv-mid{border-top:3px solid ${C.ink};padding-top:10mm}.cv-k{margin:0;font-size:12pt;letter-spacing:.3em;color:${C.mute}}.cv-mid h1{margin:3mm 0 6mm;font-size:30pt;line-height:1.2}
