@@ -180,7 +180,7 @@ test("문서 — 섹션 덩어리 · 자가진단은 맨 뒤 고정 쪽 · 원�
   assert.equal(b.fixed.length, 2);                                 // 학생용 · 학부모용
   assert.ok(b.fixed[0].includes("학생용") && b.fixed[1].includes("학부모님께 드리는 짧은 질문"));
   const secs = [...new Set(b.flow.map((x) => x.sec))];
-  assert.deepEqual(secs, ["kpi", "grade", "focus", "flow", "prints", "excerpts", "comment", "research"]);   // 기본 차례, 자료 없는 것(달 · 관계 · 띠 · 테스트)은 빠짐
+  assert.deepEqual(secs, ["kpi", "comment", "excerpts", "grade", "focus", "flow", "prints", "guide"]);   // 기본 차례(코멘트 · 발췌가 앞, 연구 대신 읽는 법), 자료 없는 것(달 · 관계 · 띠 · 테스트)은 빠짐
   assert.equal(b.flow.filter((x) => x.sec === "excerpts").length, 1 + 3);                                     // 머리 + 두 개씩 세 줄
   assert.equal(b.flow.find((x) => x.sec === "excerpts").keep, true);                                          // 머리는 첫 줄과 같은 쪽
   assert.equal(b.flow.filter((x) => x.sec === "comment").length, 2);                                          // 문단마다
@@ -189,7 +189,8 @@ test("문서 — 섹션 덩어리 · 자가진단은 맨 뒤 고정 쪽 · 원�
   assert.match(html, /@ashrain\.out/);
   assert.match(html, /성적표가 아닙니다/);
   assert.match(html, /토요일/);                                   // 상담 가능 요일(주말 포함)
-  assert.ok(!/매쓰플랫|강사도구/.test(html), "원천 이름이 문서에 나오면 안 돼요");
+  const notGuide = b.flow.filter((x) => x.sec !== "guide").map((x) => x.html).join("");                 // 「새 보고서 읽는 법」만 두 기록을 합쳤다고 밝힘
+  assert.ok(!/매쓰플랫|강사도구/.test(notGuide), "원천 이름은 읽는 법 쪽 밖에서는 나오면 안 돼요");
   assert.equal((html.match(/<script/g) || []).length, 1);          // 쪽 나누는 스크립트 하나뿐
   assert.ok(!/<script[^>]*\bsrc=/.test(html) && !/https?:\/\/(?!doi\.org)/.test(html), "밖에서 불러오는 것이 없어야 해요");
   assert.ok(!/class="pv"/.test(html) && /class="pv"/.test(reportHtml({ ...base, excerpts: [], preview: true })));   // 미리 보기에서만 「빼기」
@@ -201,7 +202,9 @@ test("문서 — 섹션 덩어리 · 자가진단은 맨 뒤 고정 쪽 · 원�
   assert.ok(!so.includes("excerpts") && so.includes("table") && so.includes("grade"));                       // 적지 않은 섹션은 기본대로 뒤에
   assert.equal(off.fixed.length, 0);
   assert.deepEqual(sectionOrder(null).map((x) => x.id), SECTIONS.map((x) => x.id));
-  assert.deepEqual(sectionOrder([{ id: "없는것", on: true }, { id: "corr", on: false }]).slice(0, 2).map((x) => [x.id, x.on]), [["corr", false], ["kpi", true]]);
+  const so2 = sectionOrder([{ id: "없는것", on: true }, { id: "corr", on: false }]);                              // 저장에 없는 섹션은 기본 차례의 바로 앞 섹션 자리에 끼움
+  assert.deepEqual(so2.map((x) => x.id), SECTIONS.map((x) => x.id));
+  assert.equal(so2.find((x) => x.id === "corr").on, false);
   const em = emptySections({ ...base, excerpts: [] });
   assert.ok(em.includes("months") && em.includes("tests") && em.includes("excerpts") && !em.includes("kpi") && !em.includes("comment"));
 });
