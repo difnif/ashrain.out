@@ -4174,6 +4174,7 @@ async function viewPrint(code) {
     <div class="card"><div class="row"><b>학교급</b><div id="pLevel"></div><span class="sub small">전사용 내보내기에서 가이드를 고를 때 써요</span><span id="pLvHint"></span>
       ${p.n_sols ? `<span class="tag" style="margin-left:auto">해설 그림 ${p.n_sols}문항</span>` : ""}</div>
       <div class="row pcur" style="margin-top:10px" id="pCur"></div>
+      <div class="row" style="margin-top:10px"><b>난이도</b><div id="pDiff"></div><span class="sub small">보고서의 난이도(하 · 중 · 상) — 매쓰플랫 정답률이 없는 문항을 이 값으로 세요</span></div>
       <div class="row" style="margin-top:10px"><b>받기</b><a class="btn ghost small" href="/dl/print/${p.code}.json" download title="번호·정답·유형·정답률·전사본(있으면)·학생들 결과 개수">문항 JSON</a>
         ${(p.extras || []).map((x) => `<a class="btn ghost small" href="${fileUrl(x.file)}" target="_blank" title="${esc(x.role)} · 보관함에서 같이 받은 파일">📎 ${esc(x.name)}</a>`).join("")}
         <span class="sub small">시험지·정답해설 PDF는 위 단추로 · JSON은 유사 문항을 만들 때 Claude에게 같이 주세요</span></div></div>
@@ -4225,6 +4226,17 @@ async function viewPrint(code) {
   }
   drawCur();
   drawLvHint();
+  // 난이도 — 보고서가 정답률(매쓰플랫)이 없는 문항을 이 값으로 센다. 「모름」 = 정하지 않음
+  const diffNow = () => (p.options && p.options.difficulty) || "";
+  const drawDiff = () => seg($("#pDiff"), [["", "모름"], ["하", "하"], ["중", "중"], ["상", "상"]], diffNow(), async (v) => {
+    try {
+      await api("prints/" + p.code, { difficulty: v });
+      p.options = { ...(p.options || {}) };
+      if (v) p.options.difficulty = v; else delete p.options.difficulty;
+      toast(v ? "난이도: " + v : "난이도를 지웠어요 — 보고서에서 「모름」");
+    } catch (e) { toast(e.message, 4000); drawDiff(); }
+  });
+  drawDiff();
   const drawKeys = () => {
     $("#kg").innerHTML = p.items.map((it) => `<div class="keycell ${it.choice ? "ch" : ""}"><b title="${esc(nob(it))}">${esc(nolab(it).replace(/^(서답형|서술형|주관식|단답형)\s*/, "서"))}</b><input data-seq="${it.seq}" value="${esc(ans[it.seq])}" placeholder="${it.choice ? "1~5" : "답"}">${it.answer_png ? `<img class="kimg" src="${fileUrl(p.code + "/" + it.answer_png)}" alt="" title="빠른정답 그림">` : ""}
       ${it.choice ? `<span class="cbtns">${[1, 2, 3, 4, 5].map((n) => `<button data-c="${n}" data-seq="${it.seq}" style="${ans[it.seq] === String(n) ? "background:var(--acc);color:#fff" : ""}">${n}</button>`).join("")}</span>` : ""}</div>`).join("");
@@ -4529,7 +4541,7 @@ const EV = {
   grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", reattempt_start: "재응시 시작", attempt_reorder: "응시 차례 바꿈", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
   print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
-  grading_pass: "푼 데까지만 채점 완료", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", print_variant: "동물 버전 출력", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기",
+  grading_pass: "푼 데까지만 채점 완료", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", print_variant: "동물 버전 출력", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기", print_difficulty: "프린트 난이도",
   book_add: "교재 등록", book_edit: "교재 고침", book_assign: "교재 붙임", book_unassign: "교재 뺌", book_delete: "교재 지움", book_log: "교재 기록", student_month: "재원 · 원비", fee_plan: "원비표", attendance: "결석부", book_import: "교재 분석 넣음", book_mark: "교재 채점", question: "물어볼 것", export_book: "교재 분석 맡기기",
 };
 function evDetail(e) {
@@ -4550,6 +4562,7 @@ function evDetail(e) {
     case "answers_edit": return `${d.n}칸`;
     case "print_rename": { const one = (x) => esc((x && x.title) || "") + (x && x.sub ? ` <span class="sub">${esc(x.sub)}</span>` : ""); return `${esc(fmtCode(d.code || ""))} · ${one(d.before)} → ${one(d.after)}`; }
     case "print_curriculum": { const one = (x) => (!x || !x.g ? "정하지 않음" : `${x.g}${x.unit ? ` ${x.no}. ${x.unit}` : ""}`); return `${esc(fmtCode(d.code || ""))} · ${esc(one(d.before))} → ${esc(one(d))}`; }
+    case "print_difficulty": return `${esc(fmtCode(d.code || ""))} · ${esc(d.before || "모름")} → ${esc(d.difficulty || "모름")}`;
     case "scan_upload": case "scan_round": case "scan_delete":
       return [esc(d.name || ""), "round" in d ? esc(whenText(d.round)) : "", d.pages ? `${d.pages}쪽` : ""].filter(Boolean).join(" · ");
     case "grading_start": case "student_add": return "";

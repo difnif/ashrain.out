@@ -3,7 +3,7 @@
 import { T, all, must, put, get, uid, remove } from "./sb";
 import { itemsOf, marksOf, sessionsOf, scanList, bookOf, roundMonthsOf } from "./backend";
 import { roundMarks, gradedDays, localDay, nowIso, newCode } from "./logic";
-import { parseExtText, summarize, keepRounds, itemStates, monthPlan, monthLine, pickCandidates, sameSheet } from "./reportcore";
+import { parseExtText, summarize, keepRounds, itemStates, monthPlan, monthLine, pickCandidates, sameSheet, PRINT_DIFFS } from "./reportcore";
 import { mergeRules } from "./commentgen";
 import { trendFor } from "./tests";
 import { ownMonth } from "./reportcore";
@@ -260,7 +260,8 @@ export async function build(sid, period, picks, off = [], pool = 24, opts = {}) 
     // 프린트 표시 — 학년 · 학기 찾기에 씀(부제 「4-1 큰 수」 · 초등/중등 · 보관함 학년)
     const lv = p.level === "중등" ? "중" : p.level === "초등" ? "초" : "", gr = /^(초|중)[1-6]$/.test(p.options?.library?.grade || "") ? p.options.library.grade : "";
     const cu = p.options?.curriculum || {};            // 프린트 화면에서 정한 학년 · 학기(· 단원)
-    G.push({ id: g.id, dup, comment: g.comment || "", print: { title: p.title, sub: p.sub || "", lv, gr, set: cu.g || "", setNo: cu.g && cu.no != null ? cu.no : null, code: p.code, kind: p.kind, pages: p.pages || 1 },
+    const diff = PRINT_DIFFS.includes(p.options?.difficulty) ? p.options.difficulty : "";     // 프린트 화면에서 정한 난이도(정답률이 없는 문항에 씀)
+    G.push({ id: g.id, dup, comment: g.comment || "", print: { title: p.title, sub: p.sub || "", lv, gr, set: cu.g || "", setNo: cu.g && cu.no != null ? cu.no : null, diff, code: p.code, kind: p.kind, pages: p.pages || 1 },
       items: itemCache.get(p.id), byRound, months: mo });
   }
   // 교재 채점
