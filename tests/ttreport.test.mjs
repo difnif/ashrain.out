@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nameFromFile, parsePeriod, parseTypeLine, parseExtText, parseTypeTable, summarize, itemStates, keepRounds, monthSeries, monthPlan, monthLine,
-  pickCandidates, normBox, matchResearch, RATE_BAND, DIFF_BAND } from "../src/apps/seirocco/tt/reportcore.js";
+  pickCandidates, normBox, matchResearch, RATE_BAND, DIFF_BAND, itemBand, PRINT_DIFFS } from "../src/apps/seirocco/tt/reportcore.js";
 import { RESEARCH } from "../src/apps/seirocco/tt/research.js";
 import { parseMathflat, ownMonth } from "../src/apps/seirocco/tt/mfparse.js";
 import { draftComment, findAvoid, callName, DEFAULT_RULES, scopeSentence, putScope } from "../src/apps/seirocco/tt/commentgen.js";
@@ -46,6 +46,13 @@ test("난이도 띠", () => {
   assert.equal(DIFF_BAND(2.2), "하"); assert.equal(DIFF_BAND(2.6), "중"); assert.equal(DIFF_BAND(3.1), "상");
 });
 
+test("프린트 난이도 — 정답률이 없는 문항만 프린트에 정한 하 · 중 · 상으로", () => {
+  assert.deepEqual(PRINT_DIFFS, ["하", "중", "상"]);
+  assert.equal(itemBand("40%", "하"), "상");            // 매쓰플랫 정답률이 있으면 그것이 먼저
+  assert.equal(itemBand("", "하"), "하"); assert.equal(itemBand(null, "중"), "중");
+  assert.equal(itemBand("", ""), "모름"); assert.equal(itemBand("", "쉬움"), "모름"); assert.equal(itemBand(""), "모름");
+});
+
 // 프린트 채점 한 건: 5문항, 1차 · 2차
 const m = (r, t = false, day = "2026-11-03") => ({ result: r, taught: t, day });
 const G = (gid = 1) => ({
@@ -86,6 +93,15 @@ test("합산 — 학습량 · 첫 풀이 · 고친 비율 · 유형 · 집중 ·
   assert.equal(s.focus.length, 2);
   assert.equal(s.mainPrints[0].code, "ABCDEF");
   assert.equal(s.mainPrints[0].thumb, "ABCDEF/items/001.png");
+});
+
+test("합산 — 프린트 난이도는 정답률 없는 문항(4번)에만 들어감", () => {
+  const before = summarize([], [G()], []).types.find((t) => t.name === "절편");
+  assert.deepEqual(before.diff, { 하: 1, 중: 0, 상: 1, 모름: 1 });         // 3번 40% · 4번 없음 · 5번 90%
+  const g = G(); g.print = { ...g.print, diff: "하" };
+  const s = summarize([], [g], []);
+  assert.deepEqual(s.types.find((t) => t.name === "절편").diff, { 하: 2, 중: 0, 상: 1, 모름: 0 });
+  assert.deepEqual(s.types.find((t) => t.name === "기울기").diff, { 하: 1, 중: 1, 상: 0, 모름: 0 });   // 정답률 있는 문항은 그대로
 });
 
 test("달마다 학습량", () => {
@@ -162,9 +178,9 @@ test("문서 — 섹션 덩어리 · 자가진단은 맨 뒤 고정 쪽 · 원�
   const ex = (n) => Array.from({ length: n }, (_, i) => ({ img: "data:image/jpeg;base64,", title: "프린트", label: String(i + 1), reason: "fixed", reason_ko: "고친 풀이", cap: "설명" }));
   const b = reportBlocks({ ...base, excerpts: ex(5) });
   assert.equal(b.fixed.length, 2);                                 // 학생용 · 학부모용
-  assert.ok(b.fixed[0].includes("학생용") && b.fixed[1].includes("학부모님께 여쭙니다"));
+  assert.ok(b.fixed[0].includes("학생용") && b.fixed[1].includes("학부모님께 드리는 짧은 질문"));
   const secs = [...new Set(b.flow.map((x) => x.sec))];
-  assert.deepEqual(secs, ["kpi", "grade", "focus", "flow", "prints", "excerpts", "comment", "research"]);   // 기본 차례, 자료 없는 것(달 · 관계 · 띠 · 테스트)은 빠짐
+  assert.deepEqual(secs, ["kpi", "comment", "excerpts", "grade", "focus", "flow", "prints", "guide"]);   // 기본 차례(코멘트 · 발췌가 앞, 연구 대신 읽는 법), 자료 없는 것(달 · 관계 · 띠 · 테스트)은 빠짐
   assert.equal(b.flow.filter((x) => x.sec === "excerpts").length, 1 + 3);                                     // 머리 + 두 개씩 세 줄
   assert.equal(b.flow.find((x) => x.sec === "excerpts").keep, true);                                          // 머리는 첫 줄과 같은 쪽
   assert.equal(b.flow.filter((x) => x.sec === "comment").length, 2);                                          // 문단마다
@@ -173,7 +189,8 @@ test("문서 — 섹션 덩어리 · 자가진단은 맨 뒤 고정 쪽 · 원�
   assert.match(html, /@ashrain\.out/);
   assert.match(html, /성적표가 아닙니다/);
   assert.match(html, /토요일/);                                   // 상담 가능 요일(주말 포함)
-  assert.ok(!/매쓰플랫|강사도구/.test(html), "원천 이름이 문서에 나오면 안 돼요");
+  const notGuide = b.flow.filter((x) => x.sec !== "guide").map((x) => x.html).join("");                 // 「새 보고서 읽는 법」만 두 기록을 합쳤다고 밝힘
+  assert.ok(!/매쓰플랫|강사도구/.test(notGuide), "원천 이름은 읽는 법 쪽 밖에서는 나오면 안 돼요");
   assert.equal((html.match(/<script/g) || []).length, 1);          // 쪽 나누는 스크립트 하나뿐
   assert.ok(!/<script[^>]*\bsrc=/.test(html) && !/https?:\/\/(?!doi\.org)/.test(html), "밖에서 불러오는 것이 없어야 해요");
   assert.ok(!/class="pv"/.test(html) && /class="pv"/.test(reportHtml({ ...base, excerpts: [], preview: true })));   // 미리 보기에서만 「빼기」
@@ -185,7 +202,9 @@ test("문서 — 섹션 덩어리 · 자가진단은 맨 뒤 고정 쪽 · 원�
   assert.ok(!so.includes("excerpts") && so.includes("table") && so.includes("grade"));                       // 적지 않은 섹션은 기본대로 뒤에
   assert.equal(off.fixed.length, 0);
   assert.deepEqual(sectionOrder(null).map((x) => x.id), SECTIONS.map((x) => x.id));
-  assert.deepEqual(sectionOrder([{ id: "없는것", on: true }, { id: "corr", on: false }]).slice(0, 2).map((x) => [x.id, x.on]), [["corr", false], ["kpi", true]]);
+  const so2 = sectionOrder([{ id: "없는것", on: true }, { id: "corr", on: false }]);                              // 저장에 없는 섹션은 기본 차례의 바로 앞 섹션 자리에 끼움
+  assert.deepEqual(so2.map((x) => x.id), SECTIONS.map((x) => x.id));
+  assert.equal(so2.find((x) => x.id === "corr").on, false);
   const em = emptySections({ ...base, excerpts: [] });
   assert.ok(em.includes("months") && em.includes("tests") && em.includes("excerpts") && !em.includes("kpi") && !em.includes("comment"));
 });

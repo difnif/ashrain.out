@@ -2035,6 +2035,16 @@ export async function api(path, body) {
       if (g && !up.level) up.level = g[0] === "초" ? "초등" : g[0] === "중" ? "중등" : "고등";
       log("print_curriculum", null, pr.id, { code: pr.code, g, no, unit, before: (pr.options || {}).curriculum || null });
     }
+    // 난이도(하 · 중 · 상) — 보고서가 매쓰플랫 정답률이 없는 문항을 이 난이도로 센다. "" = 지우기(난이도 모름)
+    if ("difficulty" in body) {
+      const dv = String(body.difficulty || "").trim();
+      if (dv && !["하", "중", "상"].includes(dv)) throw new Error("난이도는 하 · 중 · 상 가운데 골라요");
+      const opt = { ...(up.options || pr.options || {}) };
+      const before = (pr.options || {}).difficulty || "";
+      if (dv) opt.difficulty = dv; else delete opt.difficulty;
+      up.options = opt;
+      if (dv !== before) log("print_difficulty", null, pr.id, { code: pr.code, difficulty: dv, before });
+    }
     if (Object.keys(up).length > 1) must(await T("tt_prints").update(up).eq("id", pr.id));
     if (body.answers) {
       for (const [seq, a] of Object.entries(body.answers)) must(await T("tt_print_items").update({ answer: String(a || "").trim() }).eq("print_id", pr.id).eq("seq", Number(seq)));

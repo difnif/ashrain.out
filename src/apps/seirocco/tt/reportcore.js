@@ -121,10 +121,17 @@ export const RATE_BAND = (rate) => {            // 매쓰플랫 문항 정답률
   if (!isFinite(v)) return "모름";
   return v >= 80 ? "하" : v >= 60 ? "중" : "상";
 };
+// 프린트 문항 난이도 — 매쓰플랫 정답률(rate)이 있으면 그것으로, 없으면 프린트에 정해 둔 난이도(tt_prints.options.difficulty)
+export const PRINT_DIFFS = ["하", "중", "상"];
+export const itemBand = (rate, printDiff = "") => {
+  const b = RATE_BAND(rate);
+  return b === "모름" && PRINT_DIFFS.includes(printDiff) ? printDiff : b;
+};
 const typeKey = (s) => String(s || "").replace(/\s+/g, " ").replace(/^[\d.\s·\-]+/, "").trim();
 
 // 프린트 채점 한 건 → 문항마다 차별 결과
-// g = {id, print:{title, code, kind}, items:[{seq,label,tag,topic,rate,hash,png,page,bbox}], byRound: Map(round → Map(seq → {result, taught, starred, at}))}
+// g = {id, print:{title, code, kind, diff}, items:[{seq,label,tag,topic,rate,hash,png,page,bbox}], byRound: Map(round → Map(seq → {result, taught, starred, at}))}
+// diff = 프린트에 정해 둔 난이도(하 · 중 · 상 · "") — 정답률이 없는 문항의 난이도
 // taught = 풀어 줌(맞음으로 셈), starred = 별표(몰라서 스스로 별표 친 문제 — 틀림으로 셈). firstStarred = 처음 풀 때 별표
 // 넘어감(푼 데까지만 채점하고 다음 번에 풀 문제로 넘김)은 결과가 아니라 빼고 본다 — 넘어갔다가 2차에 처음 풀어 맞히면 「처음에 맞힘」.
 // 안 풂(실수로 안 풀고 넘어감)은 틀림으로 센다(first · final 을 "X"로, firstU · finalU 로 따로 앎). n_graded = 넘어감을 빼고 매긴 횟수
@@ -198,7 +205,7 @@ export function summarize(ext, prints, books, opts = {}) {
     t.diff[band || "모름"] += n;
   };
   for (const e of ext) for (const r of e.types || []) add(r.name, "ext", r.n || 0, r.wrong || 0, r.difficulty ? DIFF_BAND(r.difficulty) : null);
-  for (const { g, st } of PV) for (const s of st) add(s.tag || s.topic || g.print.title, "print", 1, s.first === "X" ? 1 : 0, RATE_BAND(s.rate));
+  for (const { g, st } of PV) for (const s of st) add(s.tag || s.topic || g.print.title, "print", 1, s.first === "X" ? 1 : 0, itemBand(s.rate, g.print.diff));
   for (const b of books) for (const s of b.items) if (s.first) add(s.topic || b.title, "book", 1, s.first === "X" ? 1 : 0, null);
   const types = [...T.values()].map((t) => ({ ...t, src: [...t.src], rate: t.n ? Math.round((100 * t.wrong) / t.n) : 0 }))
     .sort((a, b) => b.n - a.n || b.wrong - a.wrong);
