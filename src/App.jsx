@@ -76,6 +76,7 @@ const Homework = lazy(() => import("./pages/hw/Homework"));     // 방학 숙제
 const SpecialRouter = lazy(() => import("./pages/special/SpecialRouter"));   // 공부하기 › 시험 보기 › 스페셜(설문) (#/special/*)
 // 서술형 평가 — /e(/코드) 단독 페이지(로그인 무관) · 관리자 등록 화면
 const AssessApp = lazy(() => import("./pages/assess/AssessApp"));
+const ReportView = lazy(() => import("./pages/report/ReportView"));   // 학부모 상세 보고서(/r#<표>, 로그인 없이 — 종이 보고서 3쪽의 QR · 강사도구가 게시한 것만)
 const AdminAssess = lazy(() => import("./pages/assess/AdminAssess"));
 
 /** 지연 청크가 오는 동안의 얇은 자리 표시 */
@@ -455,7 +456,7 @@ function StudentApp() {
   );
 }
 
-const KNOWN_SEGS = ["", "walking", "running", "seirocco", "jongseong", "answers", "answerswebview", "e"];
+const KNOWN_SEGS = ["", "walking", "running", "seirocco", "jongseong", "answers", "answerswebview", "e", "r"];
 
 function usePathSeg() {
   const read = () => location.pathname.split("/")[1] || "";
@@ -535,6 +536,9 @@ function PathRouter() {
 
   // 서술형 평가 — QR(/e/<코드>)·앱 알림이 여는 단독 페이지. 로그인돼 있으면 계정에, 아니면 기기·2쪽 이름으로 남는다
   if (seg === "e") return <Suspense fallback={<PageFall />}><AssessApp theme={theme} /></Suspense>;
+
+  // 학부모 상세 보고서 — 종이 보고서 3쪽의 QR(/r#<표>)이 여는 단독 페이지. 로그인 여부와 상관없이 같은 화면(강사가 게시한 것만 서버가 읽어 준다)
+  if (seg === "r") return <Suspense fallback={<PageFall />}><ReportView /></Suspense>;
 
   if (seg === "walking" || seg === "running") return <StudentApp />;
 

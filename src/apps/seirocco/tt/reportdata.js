@@ -1,6 +1,7 @@
 // 강사도구 학부모 보고서 — 자료 읽기 · 쓰기 (Supabase). 계산은 reportcore.js, 화면은 report.js, 문서는 reportdoc.js
 // 표: tt_ext_reports(외부 보고서) · tt_reports(보고서) — supabase/2026-12_tt_reports.sql. 없으면 알려 주고 할 수 있는 것만 한다.
-import { T, all, must, put, get, uid, remove } from "./sb";
+import { T, all, must, put, get, uid, remove, removePrefix } from "./sb";
+import { publishBundle, closePub } from "./reportpub";
 import { itemsOf, marksOf, sessionsOf, scanList, bookOf, roundMonthsOf } from "./backend";
 import { roundMarks, gradedDays, localDay, nowIso, newCode } from "./logic";
 import { parseExtText, summarize, keepRounds, itemStates, monthPlan, monthLine, pickCandidates, sameSheet, PRINT_DIFFS } from "./reportcore";
@@ -67,6 +68,17 @@ export async function snapshotOpen(path) {
   const b = await get(path);
   return URL.createObjectURL(new Blob([await b.arrayBuffer()], { type: "text/html" }));
 }
+
+// ───────────────────────────── 상세 보고서(웹) 게시 — 종이 보고서 3쪽의 QR(/r#<표>)이 여는 화면의 자료. 차례 · 약속: reportpub.js · 읽는 쪽: api/_lib/reportpub.js
+// 묶음(bundle)의 그림 · 내용을 저장 공간 reportpub/<보고서 id>/ 에 올리고, 보고서의 options.share 에 표를 적는다.
+const pubIo = {
+  get: (id) => reportGet(id),
+  put: (rel, body, type) => put(rel, new Blob([body], { type }), type),
+  setOptions: (id, options) => rq("tt_reports", () => T("tt_reports").update({ options, updated_at: nowIso() }).eq("id", id).select("id").single()),
+  removeDir: (rel) => removePrefix(rel),
+};
+export const pubSave = (bundle, nameOf = null, onStep = null) => publishBundle(bundle, pubIo, { nameOf, onStep, now: nowIso });
+export const pubOff = (id) => closePub(id, pubIo);
 
 // ───────────────────────────── 코멘트 규칙 (강사마다 하나) — 표가 없으면 이 브라우저에
 const RULES_LS = "tt:report:rules";

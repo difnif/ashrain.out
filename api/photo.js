@@ -10,6 +10,7 @@
 //               · photo_model_fallback(전사 실패 시 강한 모델 — 없으면 grade 모델) · photo_retention(labels|gated|all)
 // task: scan(problem|answer|page) · approach · essay · process   — 전부 로그인 필수, 학생 자격 게이트, 일일 한도(ai_calls)
 // task: assess — 서술형 평가(api/_lib/assess.js). 로그인 없이도 된다(기기 토큰·응시 비밀값·호출 한도)
+// task: report — 학부모 상세 보고서 읽기(api/_lib/reportpub.js). 로그인 없이, 주소의 표(token)로만.
 // task: gradereq — 선생님께 채점 요청(api/_lib/gradereq.js): 강사도구 프린트를 쪽마다 찍어 보내면 강사도구 채점 기록에 매겨 돌려준다.
 //       이 기능만 예외로 사진을 선생님의 비공개 저장 공간(teacher-tool)에 스캔본으로 남긴다(선생님이 보는 학생 풀이 기록).
 // scan 은 retry_strong:true 를 받으면 폴백(강한) 모델로 읽는다 — 클라이언트가 1차 실패 때만 보낸다(한도 1회 추가 차감).
@@ -19,6 +20,7 @@ import { parseText } from "../src/lib/mathir.js";
 import { overlapScore, decideRetention, buildLabels, normalizePolicy, GRADES } from "../src/lib/retention.js";
 import { assessHandler } from "./_lib/assess.js";
 import { gradeReqHandler, hwHintHandler } from "./_lib/gradereq.js";
+import { reportPubHandler } from "./_lib/reportpub.js";
 import { learnGate, GATE_MSG } from "../src/lib/learnAccess.js";
 
 export const config = { maxDuration: 60 };
@@ -338,6 +340,8 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST만 지원해요" });
   // 서술형 평가(api/_lib/assess.js) — 로그인 없이도 쓰는 흐름이 있어 인증 전에 넘긴다 (Vercel 함수 개수를 늘리지 않으려고 이 함수에 얹음)
   if (String(req.body?.task || "") === "assess") return assessHandler(req, res);
+  // 학부모 상세 보고서(로그인 없이, /r#<표>) — 강사가 게시한 것만 읽어 준다(AI 안 부름, api/_lib/reportpub.js)
+  if (String(req.body?.task || "") === "report") return reportPubHandler(req, res, { svc: svcClient() });
   // 방학 숙제 질문하기(로그인 없이, #/hw/ask) — 푸는 방법만(AI 안 부름)
   if (String(req.body?.task || "") === "hwhint") return hwHintHandler(req, res, { svc: svcClient() });
   // 로그인 없이 채점 요청 — 「서술형 대비」(12월 16일까지, 사진만 받음) · 「방학 숙제 검사」(#/hw, hw 프린트만 — 강사도구 학생 이름과 맞대어 AI 채점)

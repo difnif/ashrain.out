@@ -1415,6 +1415,21 @@ export function drawRing(o = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-view} ${-view} ${view * 2} ${view * 2}" role="img" aria-label="${esc(o.name || "")} 원">` + ringPart(pal, seed, R, months, o.wash || null) + `</svg>`;
 }
 
+/**
+ * 원의 뼈대 — 그림 위에 겹을 짚어 보일 때 쓴다(학부모 상세 보고서의 「원 읽는 법」 · 종이 보고서 3쪽). 그리지는 않는다.
+ * o: drawRing 과 같다(months · cum · name · label · entryId · upto). entryId 를 주면 그 격언 그림(sceneLayers)의 원과 같은 자리.
+ * → { R(바깥 반지름), rings: [{ q(반지름), ox, oy(중심) }] } — 안쪽(첫 달)부터. 겹의 일렁임(±h/4)은 뺀 값이다.
+ */
+export function ringGeom(o = {}) {
+  const all = Array.isArray(o.months) && o.months.length ? o.months : null;
+  if (!all) return { R: ringRadius(0, false), rings: [] };
+  const k = clamp(o.upto ?? all.length, 1, all.length), cur = all[k - 1];
+  const R = o.ringR != null ? o.ringR : ringRadius(o.cum ?? cur?.cum ?? 0, true);
+  const ro = rng(seedOf((o.name || "") + "|" + (o.entryId || "RING") + "|" + (o.label || "") + "원"));
+  const pa = ro() * 2 * PI, pox = Math.cos(pa) * R * .2, poy = Math.sin(pa) * R * .2;
+  return { R, rings: all.slice(0, k).map((_, j) => { const fq = (j + 1) / k; return { q: R * (.1 + .8 * fq), ox: pox * (1 - fq), oy: poy * (1 - fq) }; }) };
+}
+
 /** 시험용: 장면을 어떻게 읽었는지 */
 export function sceneInfo(e) {
   const sc = e.scene || {};
