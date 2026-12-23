@@ -2,6 +2,7 @@
 // grading_stats · wrong_history · auto_judge 를 그대로 옮김.
 
 import { unitCandidates } from "./curriculum.js";
+import { radSame } from "../../../lib/radical.js";
 
 export const CODE_ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 export const normCode = (s) => String(s || "").toUpperCase().split("").filter((c) => CODE_ALPHA.includes(c)).join("");
@@ -214,15 +215,29 @@ function judgeOne(k, g) {
   const fa = U_FAMILY[a.u], fb = U_FAMILY[b.u];
   if (fa && fb && fa[0] === fb[0] && a.u !== b.u && numOf(a.v) !== null && numOf(b.v) !== null && Math.abs(numOf(a.v) * fa[1] - numOf(b.v) * fb[1]) < 1e-6 * Math.max(1, Math.abs(numOf(a.v) * fa[1])))
     return { result: "?", why: `단위를 바꿔 적었어요 — 값은 같아요 (정답 ${a.u} · 적은 답 ${b.u})` };
+  if (samePow(k, g)) return { result: "O" };
+  const r = radSame(k, g);                                  // 근호가 있는 수(√) — 값이 같으면 맞음, 덜 간단히 한 답은 선생님께 묻는다
+  if (r === "same") return { result: "O" };
+  if (r === "form") return { result: "?", why: RAD_FORM, form: true };
   return { result: "X" };
+}
+export const RAD_FORM = "더 간단히 나타낼 수 있어요 — 값은 같아요";
+/** 거듭제곱 — 「2³ × 3²」 = 「2^3×3^2」 = 「3^2 × 2^3」(소인수분해는 곱하는 차례 상관없이) */
+function samePow(k, g) {
+  if (!/[\^⁰¹²³⁴-⁹]/.test(k + g)) return false;
+  const n = (s) => s.toLowerCase().replace(/[⁰¹²³⁴-⁹]+/g, (m) => "^" + [...m].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(c)).join("")).replace(/[·∙*]/g, "×");
+  const a = n(k), b = n(g), pure = /^\d+(\^\d+)?(×\d+(\^\d+)?)+$/;
+  if (a === b) return true;
+  return pure.test(a) && pure.test(b) && a.split("×").sort().join("×") === b.split("×").sort().join("×");
 }
 export function judge(key, given) {
   if (!String(key || "").trim() || !String(given || "").trim()) return { result: "" };
   const k = normJ(key), g = normJ(given);
   const one = judgeOne(k, g);
-  if (one.result !== "X" || !/[,/]|또는/.test(k)) return one;
-  // 여러 개 답(「3, 5」): 차례 상관없이 하나하나 맞대기
-  const ka = k.split(/,|또는/).filter(Boolean), ga = g.split(",").filter(Boolean);
+  if (one.result !== "X" || !/[,/±]|또는/.test(k + (g.includes("±") ? "±" : ""))) return one;
+  // 여러 개 답(「3, 5」 · 「±√7」 = 「√7, -√7」): 차례 상관없이 하나하나 맞대기
+  const cut = (s, sep) => s.split(sep).filter(Boolean).flatMap((x) => (x[0] === "±" && x.length > 1 ? [x.slice(1), "-" + x.slice(1)] : /^[^±]+±[^±]+$/.test(x) ? [x.replace("±", "+"), x.replace("±", "-")] : [x]));
+  const ka = cut(k, /,|또는/), ga = cut(g, /,|또는/);
   if (ka.length < 2 || ka.length !== ga.length) return one;
   const left = [...ga];
   let unit = null;

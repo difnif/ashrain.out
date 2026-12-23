@@ -409,7 +409,7 @@ function route() {
   routeSeq++;
   curHash = location.hash;
   const parts = (location.hash.replace(/^#\/?(tt\/?)?/, "") || "today").split("/").map(decodeURIComponent);      // 처음 열면 「오늘」
-  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade", animal: "prints", paper: "maker", survey: "grade", requests: "requests" }[parts[0]] || parts[0];
+  const tab = { print: "prints", wrong: "students", parts: "prints", bookcopy: "books", ask: "today", gradedata: "grade", animal: "prints", paper: "maker", survey: "grade", requests: "requests", alerts: "alerts" }[parts[0]] || parts[0];
   unmountReact();
   $$("#tt-tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
   window.scrollTo(0, 0);
@@ -418,7 +418,7 @@ function route() {
   const R = { convert: viewConvert, register: viewRegister, class: viewClass, students: viewStudents, prints: viewPrints, print: viewPrint, log: viewLog,
     grade: gradeRoute,
     export: viewExport, account: viewAccount, wrong: viewWrong, inbox: viewInbox, parts: viewParts, books: viewBooks, today: viewToday,
-    bookcopy: viewBookCopy, ask: viewAsk, gradedata: viewGradeData, requests: viewRequests,
+    bookcopy: viewBookCopy, ask: viewAsk, gradedata: viewGradeData, requests: viewRequests, alerts: viewAlerts,
     report: (...a) => reportView({ view, $, $$, esc, toast, modal }, ...a),
     tests: (...a) => testsView({ view, $, $$, esc, toast, modal }, ...a),
     import: (...a) => importView({ view, $, $$, esc, toast, modal, api, fmtCode }, ...a),
@@ -430,6 +430,7 @@ function route() {
   view.innerHTML = `<div class="card"><span class="busy"></span>불러오는 중…</div>`;
   refreshInboxTab();
   refreshReqTab();
+  refreshAlertTab();
   (R || viewConvert)(...parts.slice(1)).catch((e) => { view.innerHTML = `<div class="card"><h2>문제가 생겼어요</h2><p class="sub">${esc(e.message)}</p></div>`; });
 }
 
@@ -2895,7 +2896,7 @@ async function viewRequests() {
     return `<div class="card${(x.status === "done" || x.status === "hold") && !x.seen ? " req-new" : ""}" data-req="${x.id}">
       <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
         <div><b>${x.sid ? `<a href="#/tt/students/${x.sid}">${esc(x.name)}</a>` : `<span class="warn-t">${esc(x.typed || "이름 없음")}</span>`}</b> · ${prtLink(x.code, x.title || x.code_fmt)} <span class="code small">${esc(x.code_fmt)}</span>
-          <div class="sub small">${shortWhen(x.at)} · ${x.round}차${x.kind === "retry" ? " (다시 풀기)" : ""} · ${x.n}문항${x.pages.length ? ` · 사진 ${x.pages.length}장` : ""}${x.guest ? " · 로그인 없이(서술형 대비)" : ""}${x.title_typed ? ` · 프린트 이름으로 찾음 「${esc(x.title_typed)}」` : ""}</div>
+          <div class="sub small">${shortWhen(x.at)} · ${x.round}차${x.kind === "retry" ? " (다시 풀기)" : ""} · ${x.n}문항${x.pages.length ? ` · ${x.screen ? "화면으로 풀었음" : `사진 ${x.pages.length}장`}` : ""}${x.hw ? " · 방학 숙제" : ""}${x.guest ? " · 로그인 없이(서술형 대비)" : ""}${x.title_typed ? ` · 프린트 이름으로 찾음 「${esc(x.title_typed)}」` : ""}</div>
           <div>${names}</div></div>
         <div class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
           ${x.status === "done" ? `${x.grading_id ? `<button class="btn small ghost" data-scan="${x.grading_id}" data-r="${x.round}" data-t="${esc(x.title)}" data-n="${esc(x.name)}">사진</button>` : ""}
@@ -2964,6 +2965,74 @@ async function viewRequests() {
     try { await api(`requests/${b.dataset.drop}/drop`, {}); toast("버렸어요"); route(); } catch (e) { toast(e.message); }
   }));
   if ($("#reqAllSeen")) $("#reqAllSeen").onclick = async () => { try { await api("requests/seen", {}); route(); } catch (e) { toast(e.message); } };
+}
+
+/* ── 알림 (#/tt/alerts) — 방학 숙제 채점이 들어올 때마다 서버가 쌓는다: 1차 · 2차 · 3차 결과 · 이름 확인 · 오답 풀이 끝 (Park 12-23 「전부 다 알림」)
+   강사도구를 열어 두면 1분마다 새 알림을 보고 화면 아래에 띄운다. 「이 기기에서 알림 받기」를 켜면 다른 창을 보고 있어도 배너로(강사도구가 열려 있는 동안 — 닫아 두면 쌓이기만) ── */
+const hwWhat = (x) => (x.done ? "🎉 오답 풀이 끝" : x.hold ? "✋ 이름 확인 필요" : `📝 ${x.round || 1}차 채점`);
+const hwDetail = (x) => (x.done ? `${x.round || 1}차까지 해서 모두 맞음`
+  : x.hold ? esc(x.hold) : `맞음 ${x.O || 0} · 틀림 ${x.X || 0}${x.U ? ` · 안 풂 ${x.U}` : ""}${x.left ? ` · 남은 문항 ${x.left}` : ""}${x.unreg ? " · 등록 전 프린트" : ""}`);
+let alertMax = null;                         // 이 화면에서 본 마지막 알림 번호 — 그 뒤 것만 새 알림
+const bellOn = () => { try { return store.get("alertBell", false) && "Notification" in window && Notification.permission === "granted"; } catch { return false; } };
+async function ringBell(title, body) {
+  if (!bellOn()) return;
+  const opt = { body, icon: "/tt-icons/tt-192.png", tag: "tt-hw", renotify: true, data: { url: "/seirocco#/tt/alerts" } };
+  try {
+    const reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration("/seirocco") : null;
+    if (reg) await reg.showNotification(title, opt); else new Notification(title, opt);
+  } catch { /* 배너를 못 띄우는 기기 — 화면 안내로만 */ }
+}
+async function refreshAlertTab() {
+  const a = $("#tt-alertTab");
+  if (!a) return;
+  let d;
+  try { d = await api(`alerts?limit=20${alertMax != null ? `&after=${alertMax}` : ""}`); } catch { return; }
+  a.textContent = d.unseen ? `알림 ${d.unseen}` : "알림";
+  a.classList.toggle("tt-inbox", !!d.unseen);
+  const fresh = alertMax == null ? [] : d.rows.filter((x) => !x.seen && x.by !== "teacher");
+  alertMax = Math.max(alertMax || 0, ...d.rows.map((x) => x.id));
+  if (!fresh.length) return;
+  const x = fresh[0], line = `${x.name} · ${x.title}`, more = fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : "";
+  toast(`${hwWhat(x)} — ${line}${more}`, 6000);
+  ringBell(`${hwWhat(x)} ${x.name}${more}`, `${x.title}\n${hwDetail(x).replace(/&[a-z]+;/g, " ")}`);
+  if (location.hash.startsWith("#/tt/alerts")) viewAlerts().catch(() => {});
+}
+setInterval(() => { if (!document.hidden || bellOn()) refreshAlertTab(); }, 60000);       // 배너를 켠 기기는 다른 창을 보고 있어도
+const alertRow = (x) => `<div class="card${x.seen ? "" : " req-new"}" data-alert="${x.id}"${x.seen ? ` style="opacity:.72"` : ""}>
+    <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
+      <div><b>${hwWhat(x)}</b> · ${x.sid ? `<a href="#/tt/students/${x.sid}">${esc(x.name)}</a>` : esc(x.name)} · ${prtLink(x.code, x.title || x.code_fmt)} <span class="code small" style="white-space:nowrap">${esc(x.code_fmt)}</span>
+        <div class="sub small">${shortWhen(x.at)} · ${hwDetail(x)}${x.screen ? " · 화면으로 풀었음" : ""}</div></div>
+      <div class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
+        ${x.hold || x.unreg ? `<a class="btn small" href="#/tt/requests">채점 요청에서 확인하기</a>` : x.sid ? `<a class="btn small ghost" href="#/tt/grade/${x.code}/${x.sid}">채점 기록</a>` : ""}
+        <button class="btn small ghost" data-aseen="${x.id}" data-v="${x.seen ? 1 : 0}">${x.seen ? "확인함 ✓" : "확인"}</button></div></div></div>`;
+function bindAlertRows(root, after) {
+  $$("[data-aseen]", root).forEach((b) => (b.onclick = async () => { try { await api(`alerts/${b.dataset.aseen}/seen`, { unseen: b.dataset.v === "1" }); after(); } catch (e) { toast(e.message); } }));
+}
+async function viewAlerts() {
+  const d = await api("alerts");
+  let f = store.get("alertFilter", "all");
+  const can = "Notification" in window;
+  view.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><h1 style="margin:0">알림</h1>
+      ${d.unseen ? `<button class="btn ghost small" id="alAll">모두 확인함 (${d.unseen})</button>` : ""}</div>
+    <div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div id="alF"></div>
+      ${can ? `<button class="btn small ${bellOn() ? "" : "ghost"}" id="alBell" aria-pressed="${bellOn()}">${bellOn() ? "🔔 이 기기에서 알림 받는 중" : "🔕 이 기기에서 알림 받기"}</button>` : ""}</div>
+      <p class="sub small" style="margin:8px 0 0">학생이 1차 · 2차 · 3차 채점을 받을 때, 이름 확인이 필요할 때, 오답 풀이를 모두 끝냈을 때 와요. 강사도구를 열어 두면 1분 안에 떠요${can ? " — 「이 기기에서 알림 받기」를 켜면 다른 창을 보고 있어도 배너로 떠요" : ""}. 강사도구를 닫아 둔 동안 온 것은 여기에 쌓여 있어요.</p></div>
+    <div id="alL"></div>`;
+  const draw = () => {
+    const rows = d.rows.filter((x) => f === "all" || (f === "done" ? x.done : f === "hold" ? x.hold || x.unreg : !x.seen));
+    $("#alL").innerHTML = rows.length ? rows.map(alertRow).join("") : `<div class="card"><div class="empty">${f === "all" ? "아직 온 알림이 없어요" : "없어요"}</div></div>`;
+    bindAlertRows($("#alL"), () => route());
+  };
+  seg($("#alF"), [["all", "전체"], ["new", `안 본 것${d.unseen ? ` ${d.unseen}` : ""}`], ["done", "오답 풀이 끝"], ["hold", "이름 확인"]], f, (v) => { f = v; store.set("alertFilter", v); draw(); });
+  draw();
+  if ($("#alAll")) $("#alAll").onclick = async () => { try { await api("alerts/seen", {}); route(); } catch (e) { toast(e.message); } };
+  if ($("#alBell")) $("#alBell").onclick = async () => {
+    if (bellOn()) { store.set("alertBell", false); toast("이 기기에서는 배너를 끄고 여기에만 쌓을게요"); return route(); }
+    let p = Notification.permission;
+    if (p === "default") { try { p = await Notification.requestPermission(); } catch { p = "denied"; } }
+    if (p !== "granted") return toast("브라우저가 알림을 막아 두었어요 — 주소창 왼쪽 자물쇠 › 권한 › 알림을 「허용」으로 바꿔 주세요", 7000);
+    store.set("alertBell", true); ringBell("알림을 켰어요", "숙제 채점이 들어오면 이렇게 떠요"); route();
+  };
 }
 
 async function studentDetail(id) {
@@ -3291,12 +3360,13 @@ function bindAttForm(el, fixedSid = null) {
   };
 }
 async function viewToday(date) {
-  const d = await api("today" + (date ? "?date=" + encodeURIComponent(date) : ""));
+  const [d, al] = await Promise.all([api("today" + (date ? "?date=" + encodeURIComponent(date) : "")), date ? null : api("alerts?unseen=1&limit=6").catch(() => null)]);
   const isToday = d.date === d.today;
   const flagged = (d.need_month || []);
   const ask = d.ask || { open: 0, later: 0 };
   view.innerHTML = `<h1>${isToday ? "오늘" : "그날"} <span class="sub">${dayLabel(d.date)}</span></h1>
     ${d.ok ? "" : attWarn}
+    ${al && al.unseen ? `<div id="tAlerts"><div class="row" style="justify-content:space-between;margin:0 2px 8px"><h2 style="margin:0">안 본 알림 ${al.unseen} <span class="sub small">방학 숙제</span></h2><a class="btn ghost small" href="#/tt/alerts">모두 보기</a></div>${al.rows.map(alertRow).join("")}</div>` : ""}
     ${ask.open || ask.later ? `<div class="card" style="border-color:#fca5a5"><div class="row" style="justify-content:space-between"><h2 style="margin:0">물어볼 것 <span class="sub small">스캔본 분석에서 Claude가 여쭙는 것</span></h2>
       <div class="row">${ask.open ? `<a class="btn" href="#/tt/ask/open">확인할 것 ${ask.open}</a>` : ""}${ask.later ? `<a class="btn ghost" href="#/tt/ask/later">이유 몰아 적기 ${ask.later}</a>` : ""}</div></div></div>` : ""}
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">결석부 <span class="sub small">${isToday ? "오늘" : md(d.date)} 결석 · 지각 · 조퇴 — 그날 「왔음 · 안 옴 · 늦음」으로 확인해요</span></h2>
@@ -3312,6 +3382,7 @@ async function viewToday(date) {
     <div class="card"><details${store.get("todayRecent", false) ? " open" : ""} id="tRecentD"><summary><b>지난 30일 결석부</b> <span class="sub small">${d.recent.length}건</span></summary>
       ${d.recent.length ? `<div id="tRecent" style="margin-top:8px">${attTable(d.recent, { withDay: true })}</div>` : `<div class="empty">없어요</div>`}</details></div>`;
   bindRows(view);
+  if ($("#tAlerts")) bindAlertRows($("#tAlerts"), () => route());
   for (const [id, rows] of [["#tDay", d.day_rows], ["#tUn", d.unchecked], ["#tUp", d.upcoming], ["#tRecent", d.recent]]) if ($(id)) bindAttRows($(id), rows);
   bindAttForm($("#tForm"));
   $("#tRecentD").addEventListener("toggle", (e) => store.set("todayRecent", e.target.open));
@@ -4539,7 +4610,7 @@ const EV = {
   print_out: "출력", scan_add: "스캔본 올림", scan_upload: "스캔본 올림", scan_round: "스캔본 차수 바꿈", scan_delete: "스캔본 지움", export_transcribe: "전사용 내보내기", export_analysis: "분석용 내보내기",
   import_transcripts: "전사 결과 가져옴", anon_backfill: "예전 프린트 이름 지움", cloud_conflict: "기록 충돌 보관",
   grading_reopen: "채점 다시 엶", retry_start: "다음 차 채점 시작", reattempt_start: "재응시 시작", attempt_reorder: "응시 차례 바꿈", round_delete: "마지막 차 지움", grading_delete: "채점 기록 지움",
-  print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
+  print_purge: "프린트 완전히 지움", print_restore: "프린트 되살림", hw_notice: "숙제 알림", wrongset_make: "오답 프린트 만듦", library_register: "보관함에서 등록",
   library_import: "보관함에 옮겨 옴", pc_import: "PC 자료 옮겨 옴",
   grading_pass: "푼 데까지만 채점 완료", grading_unpass: "넘어가기 되돌림", item_unpass: "넘어감 풀기", print_variant: "동물 버전 출력", round_month: "채점 데이터 달", print_curriculum: "프린트 학년 · 학기", print_difficulty: "프린트 난이도",
   book_add: "교재 등록", book_edit: "교재 고침", book_assign: "교재 붙임", book_unassign: "교재 뺌", book_delete: "교재 지움", book_log: "교재 기록", student_month: "재원 · 원비", fee_plan: "원비표", attendance: "결석부", book_import: "교재 분석 넣음", book_mark: "교재 채점", question: "물어볼 것", export_book: "교재 분석 맡기기",
@@ -4548,6 +4619,7 @@ function evDetail(e) {
   const d = e.detail || {};
   switch (e.kind) {
     case "register": return `${d.items}문항 · ${{ manifest: "등록 정보", auto: "자동 분할", pages: "쪽 단위" }[d.mode === "pages" ? "pages" : d.method] || ""} · 정답 ${d.answers}${d.targets && d.targets.length ? " · 대상 " + d.targets.map(esc).join(", ") : ""}`;
+    case "hw_notice": return `${hwWhat(d)} · ${hwDetail(d)}`;
     case "convert": return `${d.items}문항 · ${d.pages}쪽 · ${esc(d.template)}${d.targets && d.targets.length ? " · 대상 " + d.targets.map(esc).join(", ") : ""}`;
     case "grading_close": return `${{ done: "다 채점", unsolved: "아이가 덜 풂", ungraded: "채점 덜 함" }[d.reason] || ""} · ${d.session}회차 · O ${d.O} / X ${d.X} / 안 풂 ${d.U}${d.none ? " / 남음 " + d.none : ""}`;
     case "grading_resume": return `이전 상태: ${(STATUS[d.was] || [d.was])[0]}`;

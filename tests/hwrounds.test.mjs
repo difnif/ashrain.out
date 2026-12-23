@@ -1,0 +1,124 @@
+// 여러 차 채점 숙제 시험(#/hw, Park 2026-12-23).  node tests/hwrounds.test.mjs
+// ① 근호 답 맞대기(lib/radical.js · 강사도구 judge) ② 지금 몇 차인가(lib/hwdesk.js) ③ 서버(api/_lib/gradereq.js op desk · start · page · finish) —
+//    이름 확인 · 1차 → 2차(빈 종이) → 3차 → 끝 · 선생님 알림(tt_events hw_notice) · 먼저 끝낼 프린트 잠금 · 화면으로 풀기 · 정답은 어디에도 안 보냄 · 기간
+import assert from "node:assert/strict";
+import { radSame, radValue, parseRad, isSimplest, radHtml } from "../src/lib/radical.js";
+import { judge } from "../src/apps/seirocco/tt/logic.js";
+import { deskState, groupLabels, untilKo, daysLeft, cleanHelp } from "../src/lib/hwdesk.js";
+import { gradeReqCore, hwHintCore } from "../api/_lib/gradereq.js";
+import { roundsDb, seedOf, FIRST, NEXT } from "./fixtures/roundsDb.mjs";
+
+let n = 0, bad = 0;
+async function test(name, fn) { n++; try { await fn(); console.log(`✓ ${name}`); } catch (e) { bad++; console.log(`✗ ${name}\n   ${e.stack?.split("\n").slice(0, 4).join("\n   ")}`); } }
+
+// ── ① 근호 ──
+await test("근호 — 값이 같고 간단한 꼴 · 덜 간단히 한 꼴 · 다른 값", () => {
+  const T = [["2√3", "2√3", "same"], ["2√3", "√12", "form"], ["2√3", "√3×2", "form"], ["√6/3", "2√6/6", "form"], ["√6/3", "√2/√3", "form"], ["√6/3", "√6/2", "diff"], ["√6/3", "1/3√6", "same"],
+    ["(√6+4√3)/2", "√6/2 + 2√3", "same"], ["3√2-3", "-3+3√2", "same"], ["3√2-3", "3-3√2", "diff"], ["6", "√36", "form"], ["√10", "루트10", "same"], ["-√5", "−√5", "same"], ["√2/2", "0.7", "diff"]];
+  for (const [key, given, want] of T) assert.equal(radSame(key, given), want, `${key} ← ${given}`);
+  assert.equal(radSame("12", "11"), null, "근호가 없으면 여기서 안 봄");
+  assert.equal(radSame("√3", "루트삼"), null, "못 읽는 글");
+});
+await test("근호 — 값 셈(켤레 · 겹친 분수) · 끝까지 간단히 한 꼴인지 · 그리기(글은 막음)", () => {
+  assert.deepEqual([...radValue(parseRad("2/(√5-√3)"))].map(([k, v]) => [k, String(v[0]), String(v[1])]).sort(), [["3", "1", "1"], ["5", "1", "1"]], "켤레를 곱함");
+  assert.equal(radValue(parseRad("√(-3)")), null); assert.equal(parseRad("x√3"), null);
+  for (const s of ["√6/3", "5√2", "-√7", "(√6+4√3)/2", "1-√2", "26"]) assert.equal(isSimplest(parseRad(s)), true, s);
+  for (const s of ["√8", "1/√2", "2√3/6", "√(2/3)", "√2+3√2", "√0.5", "4/6"]) assert.equal(isSimplest(parseRad(s)), false, s);
+  assert.ok(/rx-f/.test(radHtml("√6/3")) && /rx-r/.test(radHtml("√6/3")) && !/<img/.test(radHtml("<img src=x>")));
+});
+await test("강사도구 judge — 근호 답도 기계가: 같음 O · 덜 간단히 ? · 다름 X", () => {
+  assert.equal(judge("2√3", "2√3").result, "O"); assert.equal(judge("2√3", "3√2").result, "X");
+  const f = judge("2√3", "√12"); assert.equal(f.result, "?"); assert.equal(f.form, true);
+  assert.equal(judge("√5, -√5", "-√5, √5").result, "O", "차례만 다름"); assert.equal(judge("±√7", "±√7").result, "O");
+});
+
+// ── ② 지금 몇 차인가 ──
+await test("deskState — 처음 · 1차 하는 중 · 다시 풀 차례 · 끝", () => {
+  const items = [1, 2, 3].map((seq) => ({ seq, label: String(seq) })), S = (no, round, targets, end) => ({ no, round, kind: round > 1 ? "retry" : "solve", targets, ended_at: end ? "t" : null });
+  const M = (id, seq, result, session_no) => ({ id, seq, result, session_no });
+  assert.deepEqual(deskState({ items }), { stage: "new", round: 1, seqs: [1, 2, 3], n: 3, ok: 0, last: 0 });
+  let s = deskState({ items, grading: { status: "open" }, sessions: [S(1, 1, null, false)], marks: [M(1, 1, "O", 1)] });
+  assert.equal(s.stage, "open"); assert.deepEqual(s.seqs, [2, 3]); assert.equal(s.round, 1);
+  const m1 = [M(1, 1, "O", 1), M(2, 2, "X", 1), M(3, 3, "U", 1)];
+  s = deskState({ items, grading: { status: "done" }, sessions: [S(1, 1, null, true)], marks: m1 }); assert.equal(s.stage, "retry"); assert.equal(s.round, 2); assert.deepEqual(s.seqs, [2, 3]); assert.equal(s.ok, 1);
+  s = deskState({ items, grading: { status: "done" }, sessions: [S(1, 1, null, true), S(2, 2, [2, 3], true)], marks: [...m1, M(4, 2, "O", 2), M(5, 3, "O", 2)] }); assert.equal(s.stage, "done"); assert.equal(s.last, 2);
+});
+await test("번호 묶기 · 마감 · 개념 정리", () => {
+  assert.equal(groupLabels(["1", "2", "3", "7", "9", "10"]), "1~3, 7, 9, 10"); assert.equal(untilKo("2027-01-04"), "1월 4일(월)");
+  assert.equal(daysLeft("2027-01-04", Date.parse("2026-12-23T23:59:00+09:00")), 12); assert.equal(daysLeft("2027-01-04", Date.parse("2027-01-04T10:00:00+09:00")), 0);
+  assert.equal(cleanHelp({}), null); assert.equal(cleanHelp(FIRST.hw.help).steps.length, 2);
+});
+
+// ── ③ 서버 ──
+const U = "00000000-0000-4000-8000-0000000000c1", G = "a".repeat(32), G2 = "b".repeat(32), NOW = Date.parse("2026-12-28T10:00:00Z");
+function world() {
+  const db = roundsDb(seedOf(U)), prompts = [];
+  let queue = [];
+  const ai = async ({ text }) => { prompts.push(text); return queue.shift() || { items: [] }; };
+  const call = (body, { uid = null, guest = G, now = NOW } = {}) => gradeReqCore({ svc: db.svc, uid, guest: uid ? null : guest, guestCodes: async () => new Set(), body: { desk: true, ...body }, ai, now });
+  const no = async (p) => { try { await p; } catch (e) { return { status: e.status, msg: e.message, ...e.extra }; } throw new Error("막히지 않음"); };
+  const send = async (code, name, read, o) => { const s = await call({ op: "start", code, name }, o); queue = [read]; await call({ op: "page", id: s.id, shot: 1, image: "x".repeat(20) }, o); return { s, f: await call({ op: "finish", id: s.id }, o) }; };
+  return { ...db, prompts, call, no, send };
+}
+const right = (m, seqs) => seqs.map((seq) => ({ seq, answer: m.items[seq - 1].answer }));
+
+await test("이름 확인 — 없는 이름은 다시 · 로그인했으면 가입 이름과 견줌 · 다른 방학 숙제 코드 · 없는 코드", async () => {
+  const w = world();
+  assert.equal((await w.call({ op: "desk", code: "RND234" })).ask_name, true, "이름을 넣기 전엔 제목만");
+  const nx = await w.no(w.call({ op: "desk", code: "RND234", name: "홍길순" })); assert.equal(nx.status, 404); assert.equal(nx.no_name, true); assert.match(nx.msg, /이름을 다시 입력/); assert.ok(!/강사도구/.test(nx.msg));
+  const d = await w.call({ op: "desk", code: "rnd-234", name: "홍 길동" });
+  assert.equal(d.state.stage, "new"); assert.equal(d.account, null); assert.equal(d.next.locked, true); assert.equal(d.help.steps.length, 2); assert.ok(!JSON.stringify(d).includes("√51"), "정답 없음");
+  assert.deepEqual((await w.call({ op: "desk", code: "RND234", name: "홍길동" }, { uid: U })).account, { name: "gildong77", same: false });
+  const o = await w.call({ op: "desk", code: "HW2345", name: "홍길동" }); assert.equal(o.flow, false); assert.equal(o.hints, true);
+  assert.equal((await w.no(w.call({ op: "desk", code: "ZZZ999", name: "홍길동" }))).no_code, true);
+});
+
+await test("1차 → 2차(빈 종이) → 3차 → 끝: 틀린 문항만 다시 · 정답은 안 보냄 · 알림이 쌓이고 다음 숙제가 열림", async () => {
+  const w = world(), code = "RND234", name = "홍길동";
+  const out = await w.no(w.call({ op: "start", code, name, desk: false })); assert.equal(out.desk, true, "여느 채점 화면으로 오면 숙제 화면으로 보냄");
+  // 1차 — 4문항만: 하나는 덜 간단히(4/√26 = 4√26/26), 하나 틀림
+  let { f } = await w.send(code, name, { name, code, items: [...right(FIRST, [1, 2]), { seq: 3, answer: "19" }, { seq: 4, answer: "4√26/26" }] });
+  assert.equal(f.status, "done"); assert.equal(f.round, 1); assert.equal(f.state.stage, "open"); assert.deepEqual(f.state.left, ["5", "6"]);
+  assert.equal(f.results.find((r) => r.seq === 4).result, "X", "덜 간단히 한 답은 다시"); assert.match(f.results.find((r) => r.seq === 4).note, /간단히/);
+  assert.ok(f.results.every((r) => !("answer" in r)) && !JSON.stringify(f).includes("2√26/13") && !JSON.stringify(f).includes("√19/19"), "정답은 안 보냄");
+  assert.ok(!w.prompts.some((t) => FIRST.items.some((it) => /√/.test(it.answer) && t.includes(it.answer))), "AI 에게도 정답은 안 줌");
+  ({ f } = await w.send(code, name, { name: "", items: right(FIRST, [5, 6]) }));                       // 이름 칸이 없는 쪽 — 같은 기기라 통과
+  assert.equal(f.state.stage, "retry"); assert.equal(f.state.round, 2); assert.deepEqual(f.state.left, ["3", "4"]);
+  let x = await w.send(code, name, { items: [{ seq: 3, answer: "√19/19" }, { seq: 4, answer: "2√13" }] });   // 2차 — 번호와 답만 적은 빈 종이
+  assert.deepEqual(x.s.plan.labels, ["3", "4"]); assert.equal(x.f.round, 2); assert.deepEqual(x.f.state.left, ["4"]); assert.equal(x.f.state.round, 3);
+  assert.equal((await w.call({ op: "desk", code: "MXD234", name })).lock.left, 1, "아직 잠김");
+  x = await w.send(code, name, { items: right(FIRST, [4]) }); assert.equal(x.f.round, 3); assert.equal(x.f.state.stage, "done");
+  const ev = w.T.tt_events.filter((e) => e.kind === "hw_notice").map((e) => e.detail);
+  assert.deepEqual(ev.map((d) => [d.round, d.O, d.X, d.left, d.done]), [[1, 2, 2, 4, false], [1, 2, 0, 2, false], [2, 1, 1, 1, false], [3, 1, 0, 0, true]], "채점할 때마다 · 끝났을 때 알림");
+  assert.ok(w.T.tt_events.every((e) => e.student_id === 5 && e.owner));
+  const d = await w.call({ op: "desk", code, name }); assert.equal(d.state.stage, "done"); assert.equal(d.next.locked, false);
+  const b = await w.call({ op: "desk", code: "MXD234", name }); assert.equal(b.lock, null); assert.equal(b.screen, true); assert.ok(b.sheet.open && b.sheet.save);
+  assert.ok((await w.call({ op: "desk", code: "MXD234", name: "이몽룡" })).lock, "다른 학생은 그대로 잠김");
+});
+
+await test("이름 2중 대조 — 처음 보는 기기에서 이름 없는 종이 · 다른 이름이 적힌 종이는 보류하고 알림", async () => {
+  const w = world();
+  let { f } = await w.send("RND234", "홍길동", { name: "", items: right(FIRST, [1]) }, { guest: G2 }); assert.equal(f.status, "hold"); assert.ok(f.hold_why);
+  await w.send("RND234", "홍길동", { name: "홍길동", items: right(FIRST, [1, 2]) });
+  ({ f } = await w.send("RND234", "홍길동", { name: "이몽룡", items: right(FIRST, [3]) })); assert.equal(f.status, "hold");
+  assert.equal(w.T.tt_events.filter((e) => e.detail.hold).length, 2); assert.ok((await w.call({ op: "desk", code: "RND234", name: "홍길동" })).hold.why);
+});
+
+await test("잠금 · 화면으로 풀기 · 기간", async () => {
+  const w = world(), code = "MXD234", name = "이몽룡", o = { guest: G2 };
+  const k = await w.no(w.call({ op: "start", code, name }, o)); assert.equal(k.status, 403); assert.equal(k.locked, true); assert.match(k.msg, /근호 연습 6제/);
+  assert.deepEqual(await hwHintCore({ svc: w.svc, body: { code }, now: NOW }), { code, title: NEXT.title, desk: true }, "잠긴 숙제의 개념은 숙제 화면에서만");
+  assert.equal((await hwHintCore({ svc: w.svc, body: { code: "RND234" }, now: NOW })).help.steps.length, 2);
+  await w.send("RND234", name, { name, items: right(FIRST, [1, 2, 3, 4, 5, 6]) }, o);
+  let s = await w.call({ op: "start", code, name, screen: true }, o); assert.deepEqual(s.items.map((i) => i.q), NEXT.items.map((i) => i.q)); assert.ok(!JSON.stringify(s).includes("3√13"), "식만 — 정답 없음");
+  assert.equal((await w.no(w.call({ op: "finish", id: s.id, answers: [{ seq: 9, text: "1" }, { seq: 1, text: "  " }] }, o))).status, 400);
+  let f = await w.call({ op: "finish", id: s.id, answers: [{ seq: 1, text: "3√19" }, { seq: 2, text: "26/√13+√13" }] }, o); assert.equal(f.status, "done"); assert.deepEqual(f.state.left, ["3"], "안 쓴 문항은 이번 차에 남음");
+  s = await w.call({ op: "start", code, name, screen: true }, o); f = await w.call({ op: "finish", id: s.id, answers: [{ seq: 3, text: "√34/2" }] }, o); assert.deepEqual(f.state.left, ["2"]);
+  s = await w.call({ op: "start", code, name, screen: true }, o); f = await w.call({ op: "finish", id: s.id, answers: [{ seq: 2, text: "3√13" }] }, o); assert.equal(f.state.stage, "done");
+  assert.ok(w.T.tt_events.some((e) => e.detail.screen && e.detail.done)); assert.equal(w.prompts.length, 1, "화면으로 푼 답은 AI 를 안 씀");
+  assert.equal((await w.no(w.call({ op: "desk", code: "RND234", name }, { now: Date.parse("2027-01-04T15:00:01Z") }))).over, true);
+  assert.ok(await w.call({ op: "desk", code: "RND234", name }, { now: Date.parse("2027-01-04T14:59:00Z") }));
+});
+
+console.log(`\n${n - bad}/${n} 통과`);
+process.exit(bad ? 1 : 0);

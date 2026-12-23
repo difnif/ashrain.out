@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { guestEssayOpen, guestRoute, hwRoute } from "./lib/guest";
+import { backHash } from "./lib/hwdesk";      // 숙제 화면에서 로그인하러 갔으면 끝난 뒤 그 화면으로
 import { supabase } from "./supabaseClient";
 import { useTheme } from "./lib/theme";
 import { ThemeDock } from "./components/ThemeToggle";
@@ -271,6 +272,9 @@ function AppRoutes() {
     return () => { alive = false; };
   }, [session?.user?.id]);
 
+  // 숙제 화면에서 「로그인하기」로 나왔던 것이면 로그인이 끝나자마자 그 숙제로(소셜 로그인은 첫 화면으로 돌아오므로 여기서)
+  useEffect(() => { if (session) { const b = backHash(); if (b) location.hash = b; } }, [session?.user?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   if (session === undefined) return null;
 
   // ── 방학 숙제 검사 · 질문하기(Park 12-21) — 로그인 여부와 상관없이 같은 화면(어느 프린트가 열리는지는 서버가 프린트 등록 정보로 가림) ──
@@ -295,7 +299,7 @@ function AppRoutes() {
     if (hash.startsWith("#/staff-join")) return <Rx theme={theme}><StaffJoin /></Rx>;
     if (hash.startsWith("#/qr-approve")) return <Rx theme={theme}><QrApprove /></Rx>;
     if (hash.startsWith("#/qr")) return <Rx theme={theme}><QrLogin /></Rx>;
-    return <SplashAuth theme={theme} onToggleTheme={toggle} onSuccess={() => (location.hash = "")} />;
+    return <SplashAuth theme={theme} onToggleTheme={toggle} onSuccess={() => (location.hash = backHash())} />;
   }
 
   // ── 로그인 공통 게이트 ──

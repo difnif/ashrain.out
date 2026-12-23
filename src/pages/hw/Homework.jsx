@@ -1,26 +1,21 @@
 // ashrain.out — 방학 숙제 검사 · 질문하기 (#/hw, 로그인 없이 — Park 2026-12-21)
 // 프린트 마지막 쪽 QR 이 이 화면으로 온다(학생 · 프린트마다 따로 만들지 않음).
-//   #/hw          — 고르기: 📷 숙제 검사 · ❓ 질문하기
+//   #/hw          — 첫 화면(HwDesk): 이름 + 프린트 코드 → 그 숙제의 채점 · 개념 설명으로(어느 QR 로 들어와도 같음, Park 12-23) · 📷 숙제 검사 · ❓ 질문하기 바로 가기
 //   #/hw/check    — 숙제 검사: 「선생님께 채점 요청」과 같은 흐름(AskGrade hw) — 이름은 강사도구 학생 이름 그대로, 쪽 사진 → AI 채점 → 2중 대조면 강사도구에 바로
+//   #/hw/check/<코드>[/grade | /help] — 코드가 든 QR: 여러 차 채점 숙제(HwDesk — 이름 확인 · 1차 · 2차 · 3차 채점 · 개념 예제 · 이어진 프린트, Park 2026-12-23). 그 밖의 프린트면 예전 숙제 검사
 //   #/hw/ask[/코드] — 질문하기: 프린트 코드 + 문제 번호 → 푸는 방법(답이 나오기 직전까지, 등록 정보의 hint). 정답은 보여 주지 않는다.
+//                     개념 · 단계별 예제를 둔 프린트(등록 정보 hw.help)면 번호 없이 그 내용을 바로 보여 준다.
 // 어느 프린트가 열리는지 · 기간은 서버가 프린트 등록 정보(hw)로 가린다(api/_lib/gradereq.js hwOpen · hwHintCore).
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import SolveShell from "../solve/SolveShell";
 import { shownInput } from "../../components/PrintFind";
 import { normCode, fmtCode } from "../../lib/testmaker";
 
 const AskGrade = lazy(() => import("../photo/AskGrade"));
+const HwDesk = lazy(() => import("./HwDesk"));
+const HwHelp = lazy(() => import("./HwHelp"));
 
 const CSS = `
-.hw-hero { border:1px solid var(--border); background:var(--surface2); border-radius:16px; padding:16px; margin-bottom:12px; }
-.hw-hero h2 { margin:0 0 6px; font-size:19px; }
-.hw-hero p { margin:0; font-size:13px; line-height:1.7; color:var(--muted); }
-.hw-go { display:flex; flex-direction:column; gap:10px; }
-.hw-go button { display:flex; align-items:center; gap:14px; text-align:left; width:100%; padding:16px; border-radius:16px; border:1.5px solid var(--border); background:var(--surface); color:var(--text); font-family:inherit; cursor:pointer; }
-.hw-go button.main { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
-.hw-go .ic { font-size:30px; }
-.hw-go b { display:block; font-size:16px; }
-.hw-go small { display:block; font-size:12.5px; color:var(--muted); line-height:1.55; margin-top:3px; }
 .hw-f { display:flex; flex-direction:column; gap:10px; }
 .hw-f label { display:flex; flex-direction:column; gap:5px; font-size:12.5px; font-weight:800; color:var(--muted); }
 .hw-f input { font-size:17px; font-weight:800; padding:11px 12px; border-radius:12px; border:1.5px solid var(--border); background:var(--surface2); color:var(--text); font-family:inherit; min-width:0; }
@@ -34,25 +29,6 @@ const CSS = `
 .hw-steps li.last::before { content:"✎"; }
 .hw-more { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 `;
-
-function Hub() {
-  return (
-    <>
-      <div className="hw-hero">
-        <h2>방학 숙제, 끝까지 왔어요!</h2>
-        <p>다 푼 쪽을 찍어 올리면 바로 채점돼요. 모르는 문제는 프린트 코드와 문제 번호만 넣으면 푸는 방법을 볼 수 있어요 — 답은 직접 구해 봐요.</p>
-      </div>
-      <div className="hw-go">
-        <button className="main" onClick={() => (location.hash = "#/hw/check")}>
-          <span className="ic">📷</span><span><b>숙제 검사</b><small>이름 · 프린트 코드를 넣고 푼 쪽을 찍어 올려요. 선생님 명단의 이름 그대로 넣어야 해요.</small></span>
-        </button>
-        <button onClick={() => (location.hash = "#/hw/ask")}>
-          <span className="ic">❓</span><span><b>질문하기</b><small>프린트 코드와 문제 번호를 넣으면 푸는 방법을 차례로 보여 줘요(답이 나오기 직전까지).</small></span>
-        </button>
-      </div>
-    </>
-  );
-}
 
 async function hint(code, no) {
   let r;
@@ -70,22 +46,39 @@ function Ask({ initial }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [res, setRes] = useState(null);
-  const ok = normCode(code).length === 6 && /^\d{1,3}$/.test(no.trim());
+  const [help, setHelp] = useState(null);      // 개념 · 단계별 예제를 둔 프린트
+  const ok = normCode(code).length === 6 && /^\d{0,3}$/.test(no.trim());      // 번호가 비면 개념 설명(그 프린트에 있을 때)
+  /** 번호 없이 물어 개념 · 예제가 있으면 그것을, 잠긴 숙제면 숙제 화면으로. 없으면 false(번호로 묻는 프린트) */
+  async function openHelp(c) {
+    let r;
+    try { r = await hint(c, ""); } catch { return false; }
+    if (r.help) { setHelp(r); return true; }
+    if (r.desk) { location.replace(`#/hw/check/${r.code}`); return true; }
+    return false;
+  }
+  useEffect(() => { const c = normCode(initial); if (c.length === 6) openHelp(c); }, [initial]);
   async function go(n = no) {
     setBusy(true); setErr("");
-    try { setRes(await hint(normCode(code), String(n).trim())); }
+    try { const r = await hint(normCode(code), String(n).trim()); if (r.help || r.desk) { await openHelp(normCode(code)); return; } setRes(r); }
     catch (e) { setErr(e.message); setRes(null); }
     finally { setBusy(false); }
   }
   const step = (d) => { const n = Number(res.no) + d; if (n < 1 || n > res.n) return; setNo(String(n)); go(n); };
+  if (help) return (
+    <>
+      <p style={{ margin: "0 0 10px", fontSize: 16, fontWeight: 800, lineHeight: 1.45, wordBreak: "keep-all" }}>{help.title}</p>
+      {help.desk && <button className="sv-btn pri full" style={{ marginBottom: 12 }} onClick={() => (location.hash = `#/hw/check/${help.code}`)}>📷 채점 받으러 가기</button>}
+      <Suspense fallback={null}><HwHelp help={help.help} /></Suspense>
+    </>
+  );
   return (
     <>
       <div className="sv-card">
         <form className="hw-f" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) go(); }}>
           <label>프린트 코드<input className="code" value={code} onChange={(e) => { setCode(shownInput(e.target.value)); setErr(""); }} placeholder="종이 오른쪽 위 코드 (예: X3K-56Q)"
             autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} /></label>
-          <label>문제 번호<input value={no} onChange={(e) => { setNo(e.target.value.replace(/[^\d]/g, "").slice(0, 3)); setErr(""); }} inputMode="numeric" placeholder="예: 12" /></label>
-          <button className="sv-btn pri" type="submit" disabled={!ok || busy}>{busy ? "찾는 중…" : "푸는 방법 보기"}</button>
+          <label>문제 번호<input value={no} onChange={(e) => { setNo(e.target.value.replace(/[^\d]/g, "").slice(0, 3)); setErr(""); }} inputMode="numeric" placeholder="예: 12 (개념 설명은 비워 두어요)" /></label>
+          <button className="sv-btn pri" type="submit" disabled={!ok || busy}>{busy ? "찾는 중…" : no.trim() ? "푸는 방법 보기" : "개념 설명 보기"}</button>
         </form>
         {err && <p className="sv-small" style={{ marginTop: 8, color: "var(--bad)", lineHeight: 1.6 }}>{err}</p>}
       </div>
@@ -108,13 +101,17 @@ function Ask({ initial }) {
 }
 
 export default function Homework({ hash = "" }) {
-  const parts = String(hash).split("?")[0].split("/");       // #, hw, check|ask, 코드
+  const [path, query = ""] = String(hash).split("?");
+  const parts = path.split("/");                             // #, hw, check|ask, 코드, grade|help
   const page = parts[2] || "";
-  if (page === "check") return <Suspense fallback={null}><AskGrade hw initial={decodeURIComponent(parts[3] || "")} /></Suspense>;
+  const code = decodeURIComponent(parts[3] || "");
+  if (!page || (page === "check" && normCode(code).length === 6))      // 첫 화면(이름 · 코드) ↔ 그 숙제 화면 — 같은 자리라 넣은 것이 이어진다
+    return <Suspense fallback={null}><HwDesk code={page ? code : ""} view={page ? parts[4] || "" : ""} go={/(^|&)go=1/.test(query)} /></Suspense>;
+  if (page === "check") return <Suspense fallback={null}><AskGrade hw /></Suspense>;
   return (
-    <SolveShell title={page === "ask" ? "질문하기" : "방학 숙제"} back={page ? "#/hw" : ""} sub="">
+    <SolveShell title="질문하기" back="#/hw" sub="">
       <style>{CSS}</style>
-      {page === "ask" ? <Ask initial={decodeURIComponent(parts[3] || "")} /> : <Hub />}
+      <Ask initial={code} />
     </SolveShell>
   );
 }

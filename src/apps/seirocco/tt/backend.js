@@ -7,6 +7,7 @@ import {
   localDay, daysBetween, parsePages, fmtPages, mergeRanges, parseProgress, uncheckedPages,
   monthStart, addMonths, parseFee, monthFlag, monthTotals, gradedDays, ymOf, validYm, roundsOfSessions, resCode,
 } from "./logic";
+import { deskState } from "../../../lib/hwdesk.js";
 import { groupProblems, relayout, partsFromAnswer, splitLabel, partLabel, baseHash } from "./parts";
 import { GRADES as TERMS, unitName } from "./curriculum";        // 프린트 학년 · 학기 · 단원
 import { pointsMap, partPointsOf, gradingScores, scoreBrief, itemScore, roundPts } from "./score";
@@ -492,6 +493,8 @@ async function studentDetail(sid) {
 // ── 채점 요청 (supabase/2026-12_tt_grade_requests.sql) ─────────────────────────────
 // 학생이 학생앱 「선생님께 채점 요청」으로 푼 프린트를 찍어 보내면 서버가 답을 읽어 이 강사도구에 매긴다.
 // 이름 2중 대조(입력한 이름 = 종이 1쪽 이름 = 이 강사도구 학생)가 맞으면 바로, 아니면 보류 — 여기서 학생을 골라 넣는다.
+// 로그인 없이 온 것 가운데 「서술형 대비」(사진만 받음 — 채점 요청함) 인가. 방학 숙제(plan.hw)는 로그인 없이 와도 이름을 맞대어 채점한 것이라 여느 요청과 같다(2026-12-23)
+const essayGuest = (plan) => !!(plan && plan.guest && !plan.hw);
 export const REQ_SQL = "채점 요청은 supabase/2026-12_tt_grade_requests.sql 을 SQL Editor 에서 한 번 실행해야 써요";
 const noReqSql = (e) => /tt_grade_requests|tt_req_assign|schema cache|does not exist|42P01|42703|PGRST20[2-5]/i.test(String((e && (e.message || e.code)) || e));
 async function requestsView(q = {}) {
@@ -506,7 +509,7 @@ async function requestsView(q = {}) {
     title: pm.get(x.print_id)?.title || "", status: x.status, kind: (x.plan && x.plan.kind) || "solve", round: x.round || (x.plan && x.plan.round) || 1,
     n: x.n_items, ok: x.n_ok, check: x.n_check, results: x.results || [], pages: (x.pages || []).map((p) => ({ page: p.page, path: p.path, other: !!p.other })),
     grading_id: x.grading_id, error: x.error, seen: !!x.seen_at, at: x.done_at || x.created_at,
-    typed: x.name_typed || "", written: x.name_written || "", why: x.name_why || "", title_typed: x.title_typed || "", guest: !!(x.plan && x.plan.guest) })),
+    typed: x.name_typed || "", written: x.name_written || "", why: x.name_why || "", title_typed: x.title_typed || "", guest: essayGuest(x.plan), hw: !!(x.plan && x.plan.hw), screen: !!(x.plan && x.plan.screen) })),
     students: rows.some((x) => x.status === "hold" || x.status === "failed") ? must(await T("tt_students").select("id,name,active").order("active", { ascending: false }).order("name")) : [],
     unseen: rows.filter((x) => (x.status === "done" || x.status === "hold") && !x.seen_at).length };
 }
@@ -525,7 +528,7 @@ export function requestsAutoLibrary() {
 async function autoLibrary() {
   const out = { registered: [], assigned: 0, left: [] };
   const r = await T("tt_grade_requests").select("id,print_id,student_id,name_why,plan,status").eq("status", "hold").limit(200);
-  const holds = (r.data || []).filter((x) => !(x.plan && x.plan.guest));      // 로그인 없이 온 것은 채점 요청함에서 따로
+  const holds = (r.data || []).filter((x) => !essayGuest(x.plan));      // 로그인 없이 온 서술형 대비는 채점 요청함에서 따로
   if (r.error || !holds.length) return out;
   const prs = must(await T("tt_prints").select("id,code,title,shelf").in("id", [...new Set(holds.map((x) => x.print_id))]));
   for (const pr of prs.filter((p) => p.shelf === "library")) {
@@ -536,9 +539,9 @@ async function autoLibrary() {
   }
   const active = new Set(must(await T("tt_prints").select("id,shelf").in("id", prs.map((p) => p.id))).filter((p) => p.shelf === "active").map((p) => p.id));
   for (const h of holds) {
-    const ok = h.student_id && !(h.plan && h.plan.guest) && active.has(h.print_id) && ((h.plan && h.plan.name_ok === true) || LIB_HOLD.test(h.name_why || ""));
+    const ok = h.student_id && active.has(h.print_id) && ((h.plan && h.plan.name_ok === true) || LIB_HOLD.test(h.name_why || ""));
     if (!ok) continue;
-    try { await rpc("tt_req_assign", { p_request: h.id, p_student: h.student_id }); log("app_request_assign", h.student_id, h.print_id, { request: h.id, auto: true }); out.assigned++; }
+    try { await rpc("tt_req_assign", { p_request: h.id, p_student: h.student_id }); log("app_request_assign", h.student_id, h.print_id, { request: h.id, auto: true }); out.assigned++; await hwDoneNotice(h.id); }
     catch (e) { console.warn("채점 요청 자동 넣기 실패", h.id, e); }
   }
   return out;
@@ -551,7 +554,7 @@ export async function requestsZip(ids) {
   const want = (ids || []).map(Number).filter(Boolean);
   if (!want.length) throw new Error("받을 요청을 골라 주세요");
   const rows = must(await T("tt_grade_requests").select("id,print_id,code,status,plan,pages,name_typed,created_at,done_at").in("id", want));
-  const reqs = rows.filter((r) => r.plan && r.plan.guest);
+  const reqs = rows.filter((r) => essayGuest(r.plan));
   if (!reqs.length) throw new Error("로그인 없이 온 요청만 받을 수 있어요");
   const prs = must(await T("tt_prints").select("id,code,title,shelf,options").in("id", [...new Set(reqs.map((r) => r.print_id))]));
   const enc = new TextEncoder(), files = [], keys = {};
@@ -601,7 +604,7 @@ export async function requestsResults(text) {
     const rs = Array.isArray(x && x.results) ? x.results : null;
     if (!id || !rs || !rs.length) { bad.push(String(x && x.id)); continue; }
     const r = (await T("tt_grade_requests").select("id,plan,status").eq("id", id).maybeSingle()).data;
-    if (!r || !(r.plan && r.plan.guest)) { bad.push(String(id)); continue; }
+    if (!r || !essayGuest(r.plan)) { bad.push(String(id)); continue; }
     const results = rs.map((y, k) => ({ seq: Number(y.seq) || k + 1, label: String(y.label ?? y.seq ?? k + 1), read: String(y.read ?? "").slice(0, 200),
       result: RES_OK.includes(String(y.result || "").toUpperCase()) ? String(y.result).toUpperCase() : "?", why: String(y.why ?? "").slice(0, 200),
       ...(y.score != null && isFinite(Number(y.score)) ? { score: Number(y.score) } : {}) }));
@@ -612,6 +615,37 @@ export async function requestsResults(text) {
   }
   return { n, bad };
 }
+// ── 알림 (#/tt/alerts) — 방학 숙제 채점이 들어올 때마다 서버(api/_lib/gradereq.js notice)가 업무 기록(tt_events kind "hw_notice")에 쌓는다 ──
+//   n차 채점 결과 · 이름 확인이 필요한 것(hold) · 오답 풀이 끝(done). 본 것은 detail.seen 에 때를 적고 지우지 않는다.
+async function alertsView(q = {}) {
+  let x = T("tt_events").select("id,at,student_id,print_id,detail").eq("kind", "hw_notice").order("id", { ascending: false }).limit(Math.min(Number(q.limit) || 200, 1000));
+  if (q.unseen === "1") x = x.is("detail->>seen", null);
+  if (q.after) x = x.gt("id", Number(q.after));
+  const ev = must(await x), sm = await studentsMap([...new Set(ev.map((e) => e.student_id).filter(Boolean))]);
+  return { rows: ev.map((e) => ({ id: e.id, at: e.at, sid: e.student_id, name: sm.get(e.student_id)?.name || e.detail?.name || "", ...(e.detail || {}), code_fmt: fmtCode(e.detail?.code || "") })), unseen: await alertsUnseen() };
+}
+export async function alertsUnseen() {
+  const r = await T("tt_events").select("id", { count: "exact", head: true }).eq("kind", "hw_notice").is("detail->>seen", null);
+  return r.error ? 0 : (r.count || 0);
+}
+async function alertsSeen(id, undo = false) {
+  let x = T("tt_events").select("id,detail").eq("kind", "hw_notice");
+  x = id ? x.eq("id", id) : x.is("detail->>seen", null).limit(1000);
+  for (const e of must(await x)) { const { seen, ...d } = e.detail || {}; must(await T("tt_events").update({ detail: undo ? d : { ...d, seen: seen || nowIso() } }).eq("id", e.id)); }
+  return { ok: true, unseen: await alertsUnseen() };
+}
+/** 보류였던 숙제를 선생님이 넣어서 오답 풀이가 끝났으면 — 그것도 알림에 */
+async function hwDoneNotice(reqId) {
+  try {
+    const r = must(await T("tt_grade_requests").select("id,print_id,student_id,grading_id,code,plan").eq("id", reqId).maybeSingle());
+    if (!r || !(r.plan && r.plan.hw) || !r.grading_id) return;
+    const [items, g, sessions, marks, pr] = await Promise.all([T("tt_print_items").select("seq,label").eq("print_id", r.print_id).then(must), T("tt_gradings").select("id,status").eq("id", r.grading_id).maybeSingle().then(must),
+      T("tt_sessions").select("no,round,kind,targets,ended_at").eq("grading_id", r.grading_id).then(must), all(() => T("tt_marks").select("id,seq,result,session_no").eq("grading_id", r.grading_id).order("id")), T("tt_prints").select("title").eq("id", r.print_id).maybeSingle().then(must)]);
+    const s = deskState({ items, grading: g, sessions, marks });
+    if (s.stage === "done") await log("hw_notice", r.student_id, r.print_id, { code: r.code, title: pr?.title || "", request: r.id, round: s.last, n: s.n, left: 0, stage: "done", done: true, by: "teacher" });
+  } catch (e) { console.warn("숙제 알림 적기 실패", e); }
+}
+
 /** 탭 뱃지 — 아직 안 본 채점 요청 수(표가 없으면 0) */
 export async function requestsUnseen() {
   const r = await T("tt_grade_requests").select("id", { count: "exact", head: true }).in("status", ["done", "hold"]).is("seen_at", null);
@@ -1923,6 +1957,9 @@ export async function api(path, body) {
         month: monthTable ? mflagOut(monthFlag(s, mrows, curM)) : null };          // 이번 달 재원 (표가 없으면 null)
     });
   }
+  if (p === "alerts" && !post) return alertsView(q);                                                        // 알림(방학 숙제 채점이 들어온 것)
+  if (p === "alerts/seen" && post) return alertsSeen(null);
+  if ((m = /^alerts\/(\d+)\/seen$/.exec(p)) && post) return alertsSeen(Number(m[1]), !!body.unseen);
   if (p === "requests" && !post) return requestsView(q);                                                    // 채점 요청(학생앱에서 찍어 보낸 것)
   if ((m = /^requests\/(\d+)\/seen$/.exec(p)) && post) {
     const r = await T("tt_grade_requests").update({ seen_at: body.unseen ? null : nowIso() }).eq("id", Number(m[1]));
@@ -1930,7 +1967,7 @@ export async function api(path, body) {
     return { ok: true };
   }
   if ((m = /^requests\/(\d+)\/assign$/.exec(p)) && post) {                                             // 보류된 요청 — 학생을 골라 넣기
-    try { const r = await rpc("tt_req_assign", { p_request: Number(m[1]), p_student: Number(body.student) }); log("app_request_assign", Number(body.student), null, { request: Number(m[1]) }); return r; }
+    try { const r = await rpc("tt_req_assign", { p_request: Number(m[1]), p_student: Number(body.student) }); log("app_request_assign", Number(body.student), null, { request: Number(m[1]) }); await hwDoneNotice(Number(m[1])); return r; }
     catch (e) { throw noReqSql(e) && !/학생|요청/.test(String(e.message)) ? new Error(REQ_SQL) : e; }
   }
   if ((m = /^requests\/(\d+)\/drop$/.exec(p)) && post) {                                               // 보류된 요청 버리기(사진은 저장 공간에 남음)
