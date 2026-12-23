@@ -78,17 +78,19 @@ export const glue = (t) => String(t ?? "").replace(/%(?=[가-힣])/g, "%\u2060")
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 
 /** 선생님 종합 의견(doc.opinion) — 채점 기록으로 쓴 코멘트(doc.comment) 뒤에 더하는 글. 글이 없으면 null.
- *  doc.opinion = { date, brief, text: "문단\n\n문단", why: { lead: "문단…", items: [{ t: 제목, b: 글 }], tail } }
- *  → { date, brief, paras: [문단], why: { lead: [문단], items: [{ t, b }], tail } | null } — why = 「두 글이 다른 까닭」 */
+ *  doc.opinion = { date, brief, text: "문단\n\n문단", parts: [{ t: 이름, b: "문단…", main }], why: { lead: "문단…", items: [{ t: 제목, b: 글 }], tail } }
+ *  parts = 갈래를 나눠 쓴 종합 의견(수업에서 본 것 / 기록에서 더 보인 것 / 종합 판단 — main 은 힘주어 보일 갈래). 있으면 text 대신 이것을 보인다(text 는 갈래를 모르는 화면용).
+ *  → { date, brief, paras: [문단], parts: [{ t, paras, main }], why: { lead: [문단], items: [{ t, b }], tail } | null } — why = 「두 글이 다른 까닭」 */
 export function opinionOf(d) {
   const o = d?.opinion;
   if (!o || typeof o !== "object") return null;
   const ps = parasOf(o.text);
-  if (!ps.length) return null;
+  const parts = (Array.isArray(o.parts) ? o.parts : []).map((x) => ({ t: str(x?.t), paras: parasOf(x?.b), main: !!x?.main })).filter((x) => x.paras.length);
+  if (!ps.length && !parts.length) return null;
   const w = o.why && typeof o.why === "object" ? o.why : null;
   const items = (Array.isArray(w?.items) ? w.items : []).map((x) => ({ t: str(x?.t), b: str(x?.b) })).filter((x) => x.t || x.b);
   const lead = parasOf(w?.lead), tail = str(w?.tail);
-  return { date: str(o.date), brief: str(o.brief), paras: ps, why: lead.length || items.length || tail ? { lead, items, tail } : null };
+  return { date: str(o.date), brief: str(o.brief), paras: ps, parts, why: lead.length || items.length || tail ? { lead, items, tail } : null };
 }
 
 /** 수정 안내(doc.corrections) — 배부한 종이 보고서와 달라진 수치를 알린다. 글도 표도 없는 것은 뺀다.
