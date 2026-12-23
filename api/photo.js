@@ -369,7 +369,9 @@ export default async function handler(req, res) {
     if (!["scan", "approach", "essay", "process", "gradereq"].includes(task)) return res.status(400).json({ error: "알 수 없는 task: " + task });
 
     // 학생 자격 게이트 — 가입을 끝까지 마쳤으면 연다 (src/lib/learnAccess.js, ai.js 와 같은 규칙)
-    const gate = await learnGate(sb, userData.user);
+    // 숙제 화면(desk — #/hw/check/<코드>)은 로그인 없이도 쓰는 길이라 가입 마무리를 따지지 않는다(숙제 프린트만 받음 — _lib/gradereq.js)
+    const desk = task === "gradereq" && body.desk === true;
+    const gate = desk ? { ok: true } : await learnGate(sb, userData.user);
     if (!gate.ok) return res.status(403).json({ error: GATE_MSG[gate.why] || GATE_MSG.need_verify });
     if (task === "gradereq") {
       const st0 = await settings(sb, ["photo_model"]);

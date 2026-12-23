@@ -15,6 +15,7 @@ import { fileToCanvas } from "../../lib/camera";
 import { normCode, fmtCode } from "../../lib/testmaker";
 import { RESULT_KO, studentWhy } from "../../lib/gradereq";
 import { shownInput } from "../../components/PrintFind";
+import { deskCall } from "../../lib/hwapi";      // 여러 차 채점 숙제(#/hw/check/<코드> — pages/hw/HwDesk.jsx)에서 열었을 때
 import { guestToken, GUEST_UNTIL_KO } from "../../lib/guest";      // 로그인 없이(서술형 대비, 12월 16일까지) — 로그인 표 대신 이 기기의 손님 표
 
 const MAX_B64 = 3_800_000;
@@ -75,7 +76,9 @@ const CSS = `
 
 let GUEST = false;
 let HW = false;      // 방학 숙제 검사(#/hw/check) — 손님 표 + hw 프린트만(서버가 프린트로 가림)
+let DESK = false;    // 여러 차 채점 숙제 — 로그인했으면 계정으로, 아니면 손님 표로(lib/hwapi.js)
 async function call(op, body = {}) {
+  if (DESK) return deskCall(op, body);
   let headers = { "content-type": "application/json" }, extra = {};
   if (GUEST) extra = { guest: guestToken() };
   else {
@@ -144,13 +147,15 @@ const ls = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch {
 const fmtWhen = (iso) => { try { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours() < 12 ? "오전" : "오후"} ${((d.getHours() + 11) % 12) + 1}:${String(d.getMinutes()).padStart(2, "0")}`; } catch { return ""; } };
 const noText = (l) => (/^\d+$/.test(l) ? `${l}번` : l);
 
-export default function AskGrade({ initial = "", guest = false, hw = false }) {
-  GUEST = guest || hw; HW = hw;
-  const home = hw ? "#/hw" : guest ? "#/guest" : "#/";
+// desk: 여러 차 채점 숙제에서 열 때 { code, name, onExit(), note(요청) → 안내, result(결과) → 결과 화면 } — 이름 · 코드 칸 없이 바로 시작
+// auto: 이름 · 코드를 이미 확인하고 온 방학 숙제 검사 { code, name } — 바로 시작(막히면 이름 · 코드 칸이 보임)
+export default function AskGrade({ initial = "", guest = false, hw = false, desk = null, auto = null }) {
+  GUEST = guest || hw; HW = hw; DESK = !!desk;
+  const home = desk ? `#/hw/check/${normCode(desk.code)}` : hw ? "#/hw" : guest ? "#/guest" : "#/";
   const [toast, setToast] = useToast();
   const [mine, setMine] = useState(null);
-  const [name, setName] = useState(() => ls.get(NAME_KEY));
-  const [code, setCode] = useState(shownInput(initial));
+  const [name, setName] = useState(() => desk?.name || auto?.name || ls.get(NAME_KEY));
+  const [code, setCode] = useState(shownInput(desk?.code || auto?.code || initial));
   const [byTitle, setByTitle] = useState(false);       // 코드가 없어요 → 프린트 이름으로
   const [title, setTitle] = useState("");
   const [pick, setPick] = useState(null);               // 이름으로 찾은 후보
@@ -171,8 +176,9 @@ export default function AskGrade({ initial = "", guest = false, hw = false }) {
   const [res, setRes] = useState(null);
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
-  const loadMine = () => call("mine").then((j) => live.current && setMine(j)).catch(() => live.current && setMine({ requests: [] }));
-  useEffect(() => { loadMine(); }, []);
+  const loadMine = () => (desk ? null : call("mine").then((j) => live.current && setMine(j)).catch(() => live.current && setMine({ requests: [] })));
+  const begun = useRef(false);
+  useEffect(() => { live.current = true; if (!desk) loadMine(); if ((desk || auto) && !begun.current) { begun.current = true; start(); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const nameOk = name.trim().length >= 2;
   const canGo = nameOk && (byTitle ? title.trim().length >= 2 : normCode(code).length === 6);
@@ -185,6 +191,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false }) {
       if (j.pick) { setPick(j.pick); return; }
       setPick(null); setReq(j); setShots([]); setCover(null); setWho(null); setRes(null);
     } catch (e) {
+      if (e.extra?.desk && e.extra?.code) { location.hash = `#/hw/check/${e.extra.code}`; return; }      // 여러 차 채점 숙제 — 그 화면으로
       setErr(e.message);
       if (e.extra?.no_code) setByTitle(true);
     } finally { setBusy(false); }
@@ -287,6 +294,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false }) {
   }
   async function cancel() {
     if (req) { try { await call("cancel", { id: req.id }); } catch { /* 무시 */ } }
+    if (desk) { desk.onExit(); return; }
     setReq(null); setShots([]); setCover(null); setRes(null); setWho(null); loadMine();
   }
   const again = () => { setReq(null); setRes(null); setShots([]); setCover(null); setWho(null); setCode(""); setTitle(""); setPick(null); };
@@ -296,7 +304,15 @@ export default function AskGrade({ initial = "", guest = false, hw = false }) {
   const nErr = shots.filter((x) => x.st === "err").length;
   const full = req && shots.length >= (req.plan.max || 30);
   let body;
-  if (res && res.status === "queued") {
+  if (desk && res) body = desk.result(res);
+  else if (desk && !req) {
+    body = (
+      <div className="sv-card">
+        {err ? <p style={{ margin: "0 0 12px", fontSize: 14.5, lineHeight: 1.7 }}>{err}</p> : <p className="sv-small" style={{ margin: 0 }}>채점을 준비하는 중…</p>}
+        {err && <button className="sv-btn pri" onClick={desk.onExit}>숙제 첫 화면으로</button>}
+      </div>
+    );
+  } else if (res && res.status === "queued") {
     body = (
       <div className="sv-card">
         <div className="ag-who ok" style={{ marginTop: 0 }}>✓ 선생님께 보냈어요</div>
@@ -347,7 +363,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false }) {
         {!who && !req.name_found && (
           <div className="ag-who warn">⚠ 선생님 명단에 「{req.name}」 학생이 없어요. <button className="ag-sw" onClick={cancel}>이름 고치기</button></div>
         )}
-        <p className="sv-small" style={{ margin: "10px 0 10px" }}>푼 종이를 모두 찍어 올려요 — 순서는 상관없어요.</p>
+        {desk ? <div style={{ margin: "8px 0 12px" }}>{desk.css && <style>{desk.css}</style>}{desk.note(req)}</div> : <p className="sv-small" style={{ margin: "10px 0 10px" }}>푼 종이를 모두 찍어 올려요 — 순서는 상관없어요.</p>}
         <div className="ag-add">
           <button type="button" className="main" disabled={full || !!adding} onClick={() => setScan(true)}>📷 스캔하기</button>
           <label aria-disabled={full || !!adding}>🖼 앨범 · 파일
@@ -437,7 +453,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false }) {
     );
   }
   return (
-    <SolveShell title={hw ? "방학 숙제 검사" : "선생님께 채점 요청"} back={home} toast={toast} sub={req || res ? "" : hw ? "다 푼 숙제 쪽을 찍어 올리면 바로 채점돼요." : "푼 종이를 찍어 보내면 바로 채점돼요."}>
+    <SolveShell title={desk ? "숙제 채점" : hw ? "방학 숙제 검사" : "선생님께 채점 요청"} back={home} toast={toast} sub={req || res || desk ? "" : hw ? "다 푼 숙제 쪽을 찍어 올리면 바로 채점돼요." : "푼 종이를 찍어 보내면 바로 채점돼요."}>
       <style>{CSS}</style>
       {body}
     </SolveShell>

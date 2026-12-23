@@ -1,7 +1,7 @@
 // 시록고 「강사도구」 — PC 강사도구를 웹으로 옮긴 것 (2026-11-23)
 // 화면은 tt/ui.js(PC 화면 그대로), 자료는 Supabase(tt_* 표 · teacher-tool 저장 공간의 <uid>/tt/), PDF 일은 tt/engine (브라우저 안).
 // 해시: #/tt/today[/날짜] · #/tt/grade[/코드[/학생]] · #/tt/convert[/for/학생] · #/tt/register[/lib/코드[/학생] | /for/학생] · #/tt/class · #/tt/students[/학생] · #/tt/prints · #/tt/print/코드 · #/tt/tests[/YYYY-MM] · #/tt/maker(시험 만들기) · #/tt/paper/코드(앱 시험 인쇄) · #/tt/report[/s/학생 | /r/보고서] · #/tt/export · #/tt/log · #/tt/import
-//       #/tt/requests (채점 요청 — 학생앱에서 찍어 보낸 프린트, 서버가 매긴 결과 · 확인할 문항) · #/tt/inbox (vFlat 등에서 「공유 → 강사도구」로 받은 스캔본 — public/tt-sw.js 가 연다) · #/tt/gradedata (채점 데이터 정리 — 차마다 몇 월 데이터)
+//       #/tt/alerts (알림 — 방학 숙제 채점이 들어올 때마다 쌓임: n차 결과 · 이름 확인 · 오답 풀이 끝) · #/tt/requests (채점 요청 — 학생앱에서 찍어 보낸 프린트, 서버가 매긴 결과 · 확인할 문항) · #/tt/inbox (vFlat 등에서 「공유 → 강사도구」로 받은 스캔본 — public/tt-sw.js 가 연다) · #/tt/gradedata (채점 데이터 정리 — 차마다 몇 월 데이터)
 import { useEffect, useRef } from "react";
 import "./tt/tt.css";
 
@@ -10,6 +10,7 @@ const SKELETON = `
   <div class="brand">강사도구 <span class="brand-sub">웹</span></div>
   <nav class="tabs" id="tt-tabs">
     <a href="#/tt/today" data-tab="today">오늘</a>
+    <a href="#/tt/alerts" data-tab="alerts" id="tt-alertTab">알림</a>
     <a href="#/tt/convert" data-tab="convert">매쓰플랫 변환</a>
     <a href="#/tt/register" data-tab="register">프린트 등록</a>
     <a href="#/tt/grade" data-tab="grade">채점</a>

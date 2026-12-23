@@ -660,7 +660,8 @@ export async function libraryDraft(pr, ctx, previews = true, students = null) {
   const lib = (pr.options && pr.options.library) || {};
   const r = await makeDraft(ctx, { sheet, sheetName: f.sheet_name || pr.title + ".pdf", answer, answerName: f.answer_name || null,
     // 프린트를 만들어 준 학생 이름(for)은 지금 학생 목록에 없어도 지운다(보관 프린트는 이름 없는 판으로)
-    manifest: lib.manifest || null, known: (students ? students.map((x) => x.name) : await ctx.knownNames()).concat((lib.for || []).map(String).filter((x) => x.trim())),
+    // 문항이 없는 등록 정보(개념 설명 프린트 — hw.help 만 있음)는 없는 것으로 보고 자동으로 나눈다
+    manifest: ((lib.manifest || {}).items || []).length ? lib.manifest : null, known: (students ? students.map((x) => x.name) : await ctx.knownNames()).concat((lib.for || []).map(String).filter((x) => x.trim())),
     library: { pid: pr.id, code: pr.code, info: { files: (lib.roles || []).map((role) => ({ role })), made: lib.made || "", level: pr.level || lib.level || "", for: lib.for || [] } },
     extras: f.extras || [], previews });
   if (lib.title || pr.title) r.title = pr.title || lib.title;

@@ -50,11 +50,63 @@ export function autoable(key) {
   return !words || UNITW.test(words);
 }
 
+// ── 숙제 채점(#/hw/check/<코드> — 1·2·3차, pages/hw/HwDesk.jsx)에서만 쓰는 판정 — 학생이 끝까지 스스로 마칠 수 있게, 뻔한 꼴은 기계가 정한다 ──
+const WORDS = [["없다", "없음", "없어요", "없습니다"], ["유한소수"], ["순환소수"], ["유리수"], ["무리수"], ["모두", "전부"]];
+const wordOf = (s) => { const t = String(s || "").replace(/[\s.,()]/g, "").replace(/(이다|입니다|예요|이에요)$/, ""); return WORDS.findIndex((w) => w.includes(t)); };
+const COUNT_U = /단위(가 빠졌어요|를 붙였어요) \((정답 )?(개|명|가지|번|장|권|마리|대|회|쪽)\)/;
+const MARK_O = /^[○〇◯OoＯ0ㅇ]$/, MARK_X = /^[×✕✗Xxⅹ]$/;
+const numsOf = (s) => (String(s || "").replace(/−/g, "-").match(/-?\d+(?:\.\d+)?(?:\/\d+)?/g) || []);
+const dotted = (s) => String(s || "").normalize("NFD").replace(/\u0307/g, "'").normalize("NFC");      // 순환마디 점(0.2̇ → 0.2')
+/** 글 · 표시로 된 정답 가운데 기계가 맞댈 수 있는 것인지 — 낱말 하나(없다 · 유리수 …) · 이름표 붙은 수(「합 0, 곱 -36」 · 「A -2, B 2 / 넓이 4, 4」) */
+export function deskAutoable(key) {
+  const k = String(key || "").trim();
+  if (!k) return false;
+  return autoable(k) || wordOf(k) >= 0 || /^(모두|전부)\s*\(.+\)$/.test(k) || (/^[가-힣A-Z\s\d./,~+\-−]+$/.test(k) && numsOf(k).length >= 2 && k.length <= 60);
+}
+/** 문자 하나짜리 식(「-x+3」 = 「3-x」) → {x: 계수, 1: 상수} — 다른 꼴이면 null */
+function linOf(s) {
+  const t = String(s || "").replace(/[−–]/g, "-").replace(/\s+/g, "");
+  if (!/[a-z]/i.test(t) || !/^[+-]?(\d*[a-z]|\d+)([+-](\d*[a-z]|\d+))*$/i.test(t)) return null;
+  const m = {};
+  for (const x of t.match(/[+-]?[^+-]+/g)) { const [, sg, c, v] = /^([+-]?)(\d*)([a-z]?)$/i.exec(x); m[v || "1"] = (m[v || "1"] || 0) + (sg === "-" ? -1 : 1) * (c ? Number(c) : 1); }
+  return JSON.stringify(Object.entries(m).filter(([, c]) => c).sort());
+}
+/** 숙제 판정 — judge 에 더해: 낱말 · ○× · 이름표 붙은 수 · 순환마디 점 · 「개」 빠진 것. form "simplest" 면 덜 간단히 한 답은 틀림(까닭은 note) */
+export function deskJudge(key, given, { form = "" } = {}) {
+  const k = String(key || "").trim(), g = String(given || "").trim();
+  const all = /^(모두|전부)\s*\((.+)\)$/.exec(k);          // 「모두(-5, 0.7, 0)」 — 「모두」라고 쓰거나 다 늘어놓거나
+  if (all) return wordOf(g) === wordOf("모두") ? { result: "O" } : deskJudge(all[2], g, { form });
+  const kw = wordOf(k);
+  if (kw >= 0) { const gw = wordOf(g); return gw === kw ? { result: "O" } : gw >= 0 ? { result: "X" } : { result: "?", why: "적은 답을 선생님이 봐요" }; }
+  if (/^[○×]$/.test(k)) return MARK_O.test(g) ? { result: k === "○" ? "O" : "X" } : MARK_X.test(g) ? { result: k === "×" ? "O" : "X" } : { result: "?", why: "○ · × 를 읽지 못했어요" };
+  if (/[가-힣A-Z~]/.test(k) && (!autoable(k) || /~/.test(k))) {
+    const a = numsOf(k), b = numsOf(g);
+    if (a.length !== b.length) return { result: "?", why: "답을 다 적지 않았거나 다르게 적었어요" };
+    return { result: a.every((x, i) => judge(x, b[i]).result === "O") ? "O" : "X" };
+  }
+  const kd = dotted(k), gd = dotted(g);
+  if (kd.includes("'")) {
+    const same = judge(kd, gd).result === "O";
+    if (same) return { result: "O" };
+    return kd.replace(/['\s]/g, "") === gd.replace(/['\s]/g, "") ? { result: "?", why: "순환마디의 점을 확실히 읽지 못했어요" } : { result: "X" };
+  }
+  const bare = (s) => s.replace(/^\s*[a-z]\s*=\s*/i, "").replace(/(,|또는)\s*[a-z]\s*=\s*/gi, ",");
+  let j = judge(k, g);
+  if (j.result === "X" && /[a-z]\s*=/i.test(k + g)) j = judge(bare(k), bare(g));
+  // 정답에 글이 없는데 이름표를 붙여 적은 답(「정수 부분 3, 소수 부분 √13-3」)은 이름표를 떼고
+  if (j.result === "X" && !/[가-힣]/.test(k) && /[가-힣]/.test(g)) { const t = g.replace(/[가-힣\s:：]+/g, ""); if (t && judge(k, t).result === "O") j = { result: "O" }; }
+  if (j.result === "X" && linOf(k) && linOf(k) === linOf(g)) return { result: "O" };
+  if (j.result === "?" && COUNT_U.test(j.why || "")) return { result: "O" };
+  if (j.form) return form === "simplest" ? { result: "X", note: "더 간단히 나타낼 수 있어요(유리화 · 약분)" } : { result: "O" };
+  return j;
+}
+
 /**
  * 읽은 답 하나 → 결과. item { seq, label, answer(정답) } · read { seq, answer, blank, sure, alt[] } | undefined
- * → { result: "O" | "X" | "U" | "?", why }
+ * opts.desk = 숙제 채점(여러 차) — deskJudge 로 · opts.form = "simplest" 면 덜 간단히 한 답은 틀림
+ * → { result: "O" | "X" | "U" | "?", why, note? }  note = 틀림인데 학생에게 알려 줄 말(정답의 단서가 아닌 것만)
  */
-export function decide(item, read) {
+export function decide(item, read, opts = {}) {
   if (!read) return { result: "?", why: "사진에서 이 문항을 찾지 못했어요" };
   if (read.blank) return { result: "U", why: "답을 쓰지 않았어요" };
   const given = String(read.answer || "").trim();
@@ -62,14 +114,15 @@ export function decide(item, read) {
   if (read.sure === false) return { result: "?", why: "글씨를 확실히 읽지 못했어요" };
   const key = String(item.answer || "").trim();
   if (!key) return { result: "?", why: "정답이 등록되지 않은 문항이에요" };
-  if (!autoable(key)) return { result: "?", why: "서술형이라 선생님이 봐요" };
-  const j = judge(key, given);
+  if (!(opts.desk ? deskAutoable(key) : autoable(key))) return { result: "?", why: "서술형이라 선생님이 봐요" };
+  const jd = (k, g) => (opts.desk ? deskJudge(k, g, opts) : judge(k, g));
+  const j = jd(key, given);
   if (j.result === "?") return { result: "?", why: j.why || "선생님이 봐요" };
   if (j.result === "O") return { result: "O", why: "" };
   if (j.result === "X") {
     // 다르게 읽힐 수 있는 글씨인데 그쪽이 정답이면 틀림으로 적지 않는다
-    for (const a of read.alt || []) if (judge(key, a).result === "O") return { result: "?", why: `「${given}」인지 「${a}」인지 애매해요` };
-    return { result: "X", why: "" };
+    for (const a of read.alt || []) if (jd(key, a).result === "O") return { result: "?", why: `「${given}」인지 「${a}」인지 애매해요` };
+    return { result: "X", why: "", ...(j.note ? { note: j.note } : {}) };
   }
   return { result: "?", why: "선생님이 봐요" };
 }
@@ -97,12 +150,12 @@ export function regionText(bbox, size = A4_PT) {
 }
 
 /** AI 에게 보낼 지시(사진 한 장) — 정답은 넣지 않는다. 사진은 문제지의 어느 쪽이든 · 서답형 답안지든 되므로 이번 문항 전부를 주고 「보이는 것만」 */
-export function shotPrompt(code, list) {
+export function shotPrompt(code, list, { radical = false, repeat = false, short = false } = {}) {
   const lines = !list.length ? ["- (이번에 매길 문항이 없어요 — 이름 · 코드 · 제목만 읽어요)"]
     : list.map((it) => `- seq ${it.seq} · 문항 「${it.label || it.seq}」${it.choice ? " · 객관식" : ""}${Number.isInteger(it.page) ? ` · 문제지 ${it.page}쪽` : ""}`);
   // 예시 숫자를 넣지 않는다(읽는 쪽이 예시에 끌려가지 않게)
   return [
-    `학생이 풀어서 낸 수학 프린트(코드 ${code})를 찍은 사진 한 장이에요. 문제지의 어느 쪽일 수도, 따로 낸 답안지(서답형 답안지 · 답 칸만 있는 종이)일 수도 있어요.`,
+    `학생이 풀어서 낸 수학 프린트(코드 ${code})를 찍은 사진 한 장이에요. 문제지의 어느 쪽일 수도, 따로 낸 답안지(서답형 답안지 · 답 칸만 있는 종이)일 수도, 빈 종이에 문항 번호와 답만 적은 것일 수도 있어요.`,
     "아래 문항 가운데 「이 사진에 보이는 문항」만, 학생이 적은 「최종 답」을 그대로 옮겨 적어 주세요.",
     "",
     ...lines,
@@ -113,13 +166,18 @@ export function shotPrompt(code, list) {
     "- 서술형(풀이를 쓰는 문항)은 마지막에 낸 답(결론)을 옮겨요.",
     "- 객관식은 학생이 쓰거나 동그라미 친 번호를 ①②③④⑤ 기호로 적어요(여러 개면 쉼표로).",
     "- 분수는 「분자/분모」, 대분수는 「자연수 분자/분모」, 거듭제곱은 「밑^지수」 꼴로. 단위를 썼으면 단위도 그대로.",
+    ...(radical ? ["- 근호(루트)는 「√」 바로 뒤에 근호 안의 수를 붙여 적어요. 근호 안이 분수나 식이면 괄호로 묶어요. 근호 앞에 곱한 수는 근호에 붙여 적어요.",
+      "- 근호가 어디까지 덮는지(덮는 줄의 끝) 잘 보고 적어요. 분자나 분모에 근호가 있어도 「분자/분모」 꼴로 적고, 분모에 수와 근호가 함께 있으면 분모를 괄호로 묶어요."] : []),
+    ...(repeat ? ["- 순환소수는 점이 찍힌 숫자 바로 뒤에 ' 를 붙여요(점이 없으면 붙이지 않아요)."] : []),
+    "- 빈 종이에 번호와 답만 적은 것이면, 학생이 쓴 번호를 문항 번호와 맞춰 적어요. 빈 종이라는 까닭만으로 다른 프린트로 보지 마세요.",
+    ...(short ? ["- blank(기본 false) · sure(기본 true) · alt(기본 빈 목록)는 기본값이면 빼고 짧게 적어요."] : []),
     "- 문항은 보이는데 답을 안 썼으면 blank: true. 글씨가 애매하면 sure: false 로 두고, 다르게 읽힐 수 있는 후보를 alt 에 적어요.",
     "- 이 사진에 안 보이는 문항은 적지 마세요(다른 사진에 있어요). 목록에 없는 문항도 적지 마세요.",
     "- 사진 오른쪽 위의 「코드 XXX-XXX」를 읽을 수 있으면 code 에 6글자로(하이픈 없이). 다른 프린트로 보이면 other_print: true.",
     "- 맨 위 제목(프린트 이름)을 읽을 수 있으면 title 에 그대로. 쪽 번호가 보이면 page_no 에 숫자로.",
     "- 맨 위 이름 칸(「이름」 옆 · 밑줄 위)이 보이면 학생이 손으로 쓴 이름을 name 에 그대로 옮겨요. 인쇄된 글자가 아니라 손글씨만. 애매하면 name_sure: false, 이름 칸이 없거나 비었으면 빈 칸.",
     "",
-    'JSON 하나만: {"code":"","title":"","page_no":null,"name":"","name_sure":true,"other_print":false,"items":[{"seq":1,"answer":"","blank":false,"sure":true,"alt":[]}]}',
+    `JSON 하나만: {"code":"","title":"","page_no":null,"name":"","name_sure":true,"other_print":false,"items":[${short ? '{"seq":1,"answer":""}' : '{"seq":1,"answer":"","blank":false,"sure":true,"alt":[]}'}]}`,
   ].join("\n");
 }
 /** (이전 이름) 한 쪽 지시 — 쪽 번호는 쓰지 않는다 */
@@ -154,7 +212,7 @@ export function cleanReads(raw, list) {
 }
 
 /** 사진마다 읽은 것을 모아 문항마다 결과 — 같은 문항을 두 장에서 읽었으면 답을 쓴 쪽 · 확실한 쪽(문제지엔 빈칸, 답안지엔 답이면 답안지) */
-export function resultsOf(plan, pageReads) {
+export function resultsOf(plan, pageReads, opts = {}) {
   const best = new Map();
   for (const pr of pageReads || []) for (const r of pr.reads || []) {
     const prev = best.get(r.seq);
@@ -162,8 +220,8 @@ export function resultsOf(plan, pageReads) {
   }
   return plan.items.map((it) => {
     const r = best.get(it.seq);
-    const d = decide(it, r);
-    return { seq: it.seq, label: it.label || String(it.seq), read: r ? (r.blank ? "" : r.answer) : "", result: d.result, why: d.why };
+    const d = decide(it, r, opts);
+    return { seq: it.seq, label: it.label || String(it.seq), read: r ? (r.blank ? "" : r.answer) : "", result: d.result, why: d.why, ...(d.note ? { note: d.note } : {}) };
   });
 }
 
@@ -179,7 +237,7 @@ export function summaryOf(results) {
 /** 학생에게 보내는 결과 — 「(정답 cm · 적은 답 m)」 꼬리 · 「11인지 17인지」(한쪽이 정답)처럼 정답의 단서가 되는 까닭은 지운다. 선생님 기록에는 원문 그대로 */
 export const studentWhy = (w) => (/인지 .*인지 애매/.test(String(w || "")) ? "글씨가 애매해서 선생님이 봐요"
   : String(w || "").replace(/\s*\([^)]*정답[^)]*\)/g, "").replace(/\s*—\s*값은 같아요/, "") || (w ? "선생님이 보고 매겨요" : ""));
-export const forStudent = (results) => (results || []).map((r) => ({ seq: r.seq, label: r.label, read: r.read, result: r.result, why: r.result === "?" ? studentWhy(r.why) : "" }));
+export const forStudent = (results) => (results || []).map((r) => ({ seq: r.seq, label: r.label, read: r.read, result: r.result, why: r.result === "?" ? studentWhy(r.why) : "", ...(r.result === "X" && r.note ? { note: r.note } : {}) }));
 
 /**
  * 학생 2중 대조 — 입력한 이름(typed) · 종이 1쪽 맨 위에 적힌 이름(written, AI 가 읽음) · 강사도구 학생(found = 입력한 이름의 학생이 있는지)
