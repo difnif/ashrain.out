@@ -103,6 +103,10 @@ export const RV_CSS = `
 .rv-op .sb { color: var(--mut); font-size: .86em; line-height: 1.6; margin: 4px 0 12px !important; padding-bottom: 10px; border-bottom: 1px dashed var(--bd); }
 .rv-op .sb .dt { white-space: nowrap; }
 .rv-op.tch { border: 1.5px solid var(--ac); box-shadow: 0 6px 20px var(--shade); }
+.rv-opp + .rv-opp { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--bd); }
+.rv-opp .lb { display: inline-block; font-size: .8em; font-weight: 800; letter-spacing: .02em; color: var(--mut); border: 1px solid var(--bd); background: var(--card2); border-radius: 7px; padding: 2px 9px; margin-bottom: 7px; }
+.rv-opp.main .lb { background: var(--ac); border-color: var(--ac); color: var(--acink); }
+.rv-opp.main { border-top: 0; margin-top: 16px; padding: 12px 13px 13px; background: var(--card2); border-radius: 12px; }
 .rv-op.why { background: var(--card2); }
 .rv-op.why .hd { margin-bottom: 8px; }
 .rv-why { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }

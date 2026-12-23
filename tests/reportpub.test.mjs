@@ -238,11 +238,16 @@ test("화면 — 종이 보고서 뒤에 달라진 것: 선생님 종합 의견 
   assert.match(chaptersOf(demo).find((c) => c.id === "comment").s, /선생님 종합 의견 · 두 글이 다른 까닭/);
   // 선생님 종합 의견 — 문단으로 나누고, 빈 것은 뺀다. 글이 없으면 통째로 없는 것
   const op = opinionOf(demo);
-  assert.equal(op.date, "2026-12-23"); assert.equal(op.paras.length, 2); assert.equal(op.why.lead.length, 1); assert.equal(op.why.items.length, 2); assert.ok(op.why.tail);
+  assert.equal(op.date, "2026-12-23"); assert.equal(op.paras.length, 3); assert.equal(op.why.lead.length, 1); assert.equal(op.why.items.length, 2); assert.ok(op.why.tail);
+  // 갈래(수업에서 본 것 / 기록에서 더 보인 것 / 종합 판단) — 있으면 화면은 갈래로 보이고, text 는 갈래를 모르는 화면용으로 같은 글을 담는다
+  assert.deepEqual(op.parts.map((x) => [x.t, x.paras.length, x.main]), [["수업에서 본 것", 1, false], ["기록에서 더 보인 것", 1, false], ["종합 판단", 1, true]]);
+  assert.equal(op.paras.join("\n\n"), op.parts.map((x) => `${x.t}\n${x.paras.join("\n\n")}`).join("\n\n"));
+  assert.deepEqual(opinionOf({ opinion: { parts: [{ t: "갈래", b: "글\n\n둘째" }, { t: "빈 갈래", b: " " }, null] } }).parts, [{ t: "갈래", paras: ["글", "둘째"], main: false }]);   // 갈래만 있어도 된다
+  assert.equal(opinionOf({ opinion: { parts: [{ t: "빈 갈래" }] } }), null);
   assert.equal(opinionOf({ opinion: { text: "  ", why: { lead: "까닭" } } }), null);
   assert.equal(opinionOf({ opinion: "글" }), null); assert.equal(opinionOf(null), null);
   assert.deepEqual(opinionOf({ opinion: { text: "한 문단\n이어지는 줄\n\n\n둘째", why: { items: [{ t: " ", b: "" }, { t: "제목" }, null] } } }),
-    { date: "", brief: "", paras: ["한 문단\n이어지는 줄", "둘째"], why: { lead: [], items: [{ t: "제목", b: "" }], tail: "" } });
+    { date: "", brief: "", paras: ["한 문단\n이어지는 줄", "둘째"], parts: [], why: { lead: [], items: [{ t: "제목", b: "" }], tail: "" } });
   assert.equal(opinionOf({ opinion: { text: "글", why: { lead: " ", items: [], tail: "" } } }).why, null);
   // 수정 안내 — 글도 표도 없는 것, 이름이나 값이 빈 줄은 뺀다
   const cs = correctionsOf(demo);

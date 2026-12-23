@@ -212,7 +212,10 @@ function ChComment({ d }) {
       <div className="rv-card rv-op tch" id="rv-opinion">
         <p className="hd"><span className="rv-tag add">더한 글</span><b>선생님 종합 의견</b></p>
         <p className="sb">수업에서 직접 지켜본 모습을 더해 쓴 글이에요.{op.date && <span className="dt"> {dateKo(op.date)}에 더했어요.</span>}</p>
-        <Paras list={op.paras} />{sign}
+        {op.parts.length > 0
+          ? op.parts.map((x, i) => <div className={"rv-opp" + (x.main ? " main" : "")} key={i}>{x.t && <b className="lb">{x.t}</b>}<Paras list={x.paras} /></div>)
+          : <Paras list={op.paras} />}
+        {sign}
       </div>
       {op.why && (
         <div className="rv-card rv-op why">
