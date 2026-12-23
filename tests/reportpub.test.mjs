@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { newToken, normToken, pubUrl, pubDir, imgRefs, bundleList, checkBundle, dataUrlBytes, TOKEN_RE, BUNDLE_KIND, BUNDLES_KIND, PUB_BASE,
   publishBundle, closePub, pubState, pubRowsHtml, PUB_CARD_HTML } from "../src/apps/seirocco/tt/reportpub.js";
 import { reportPubCore, reportPubHandler, PubError, SIGN_TTL } from "../api/_lib/reportpub.js";
-import { parseHash, withImages, chaptersOf, guideItems, res2Of, ymKo, gradeKo, josa, linksStale, exShape, groupByShape, splitCols, zoomStep, zoomSize, ZOOMS } from "../src/pages/report/rvDoc.js";
+import { parseHash, withImages, chaptersOf, guideItems, res2Of, ymKo, gradeKo, josa, linksStale, exShape, groupByShape, splitCols, zoomStep, zoomSize, ZOOMS,
+  parasOf, dateKo, glue, opinionOf, correctionsOf, fixedMarks, briefingOf, briefingStamp } from "../src/pages/report/rvDoc.js";
 import { demoReport } from "../src/pages/report/demoDoc.js";
 import { gyeokeonOf, pubSceneOpts, pubMonths } from "../src/apps/seirocco/tt/reportgy.js";
 import { drawScene, ringGeom } from "../src/apps/seirocco/gyeokeon/gyScene.js";
@@ -141,6 +142,7 @@ test("서버 — 표가 맞고 게시돼 있을 때만 내용과 그림 주소�
   assert.deepEqual(Object.keys(out.img).sort(), ["ex01", "ex02", "ex03", "mp1", "mp2"]);
   assert.equal(svc.calls.signed[0][0], "uid-1/tt/reportpub/7/mp1.jpg");
   assert.ok(!JSON.stringify(out).includes("비공개"), "보고서 표의 다른 칸은 나가지 않는다");
+  assert.deepEqual(out.doc.opinion, b.doc.opinion); assert.deepEqual(out.doc.corrections, b.doc.corrections);      // 더한 글 · 수정 안내는 게시본에 실린 그대로 나간다
   const fails = async (svc2, body, status, re) => { await assert.rejects(() => reportPubCore({ svc: svc2, body }), (e) => e instanceof PubError && e.status === status && re.test(e.message)); };
   // 서명 주소가 경로와 함께, 차례가 뒤바뀌어 와도 이름에 맞게 끼운다 · 못 만든 그림과 폴더 밖 경로는 빠진다
   const svc3 = fakeSvc({ rows: [row], files: { "uid-1/tt/reportpub/7/doc.json": JSON.stringify(b.doc) } });
@@ -224,6 +226,48 @@ test("화면 — 주소 읽기 · 그림 주소 끼우기 · 장 · 읽는 법",
   assert.equal(linksStale(0, 0, 9e12), false); assert.equal(linksStale(1000, 300, 1000), true);
   assert.equal(ymKo("2026.5", true), "2026년 5월"); assert.equal(ymKo("2026.12"), "12월"); assert.equal(gradeKo("초3"), "초등학교 3학년"); assert.equal(gradeKo("중1"), "중학교 1학년");
   assert.equal(josa("반쯤 열린 둥근 문", "이에요", "예요"), "이에요"); assert.equal(josa("강과 바다", "이에요", "예요"), "예요"); assert.equal(josa("「흘러드는 물줄기 수」", "은", "는"), "는");
+});
+
+test("화면 — 종이 보고서 뒤에 달라진 것: 선생님 종합 의견 · 수정 안내 · 열 때 알림", () => {
+  const demo = demoReport();
+  // 본보기에는 둘 다 실려 있다 · 묶음 검사는 그대로 통과한다(새 칸은 있어도 없어도 된다)
+  assert.deepEqual(checkBundle(bundle()), []);
+  const bare = { ...demo }; delete bare.opinion; delete bare.corrections;
+  assert.equal(opinionOf(bare), null); assert.deepEqual(correctionsOf(bare), []); assert.deepEqual(briefingOf(bare), []); assert.equal(briefingStamp(bare), ""); assert.equal(fixedMarks(bare).size, 0);
+  assert.equal(chaptersOf(bare).find((c) => c.id === "comment").s, "선생님이 쓴 이번 기간 이야기");
+  assert.match(chaptersOf(demo).find((c) => c.id === "comment").s, /선생님 종합 의견 · 두 글이 다른 까닭/);
+  // 선생님 종합 의견 — 문단으로 나누고, 빈 것은 뺀다. 글이 없으면 통째로 없는 것
+  const op = opinionOf(demo);
+  assert.equal(op.date, "2026-12-23"); assert.equal(op.paras.length, 2); assert.equal(op.why.lead.length, 1); assert.equal(op.why.items.length, 2); assert.ok(op.why.tail);
+  assert.equal(opinionOf({ opinion: { text: "  ", why: { lead: "까닭" } } }), null);
+  assert.equal(opinionOf({ opinion: "글" }), null); assert.equal(opinionOf(null), null);
+  assert.deepEqual(opinionOf({ opinion: { text: "한 문단\n이어지는 줄\n\n\n둘째", why: { items: [{ t: " ", b: "" }, { t: "제목" }, null] } } }),
+    { date: "", brief: "", paras: ["한 문단\n이어지는 줄", "둘째"], why: { lead: [], items: [{ t: "제목", b: "" }], tail: "" } });
+  assert.equal(opinionOf({ opinion: { text: "글", why: { lead: " ", items: [], tail: "" } } }).why, null);
+  // 수정 안내 — 글도 표도 없는 것, 이름이나 값이 빈 줄은 뺀다
+  const cs = correctionsOf(demo);
+  assert.equal(cs.length, 1); assert.equal(cs[0].rows.length, 2); assert.deepEqual(cs[0].rows[0], { label: "두 달 동안 푼 문항", before: "1,290문항", after: "1,284문항" });
+  assert.deepEqual(correctionsOf({ corrections: [null, {}, { text: " " }, { rows: [{ label: "", before: "1", after: "2" }, { label: "빈 값" }] }, { rows: [{ label: "푼 문항", before: "10", after: "9" }] }] }),
+    [{ date: "", title: "", brief: "", paras: [], rows: [{ label: "푼 문항", before: "10", after: "9" }] }]);
+  assert.deepEqual(correctionsOf({ corrections: "글" }), []);
+  assert.deepEqual([...fixedMarks(demo)].sort(), ["first", "month:11월", "print:꺾은선그래프 읽기 40", "total"]);
+  assert.equal(fixedMarks({ corrections: [{ marks: [" total ", "", 3, null] }, { marks: "first" }] }).size, 1);
+  // 열 때 알림 — 더한 글이 먼저, 그다음 바로잡은 수치. 누르면 갈 장을 함께 준다
+  const br = briefingOf(demo);
+  assert.deepEqual(br.map((x) => [x.kind, x.tag, x.go]), [["add", "더한 글", "comment"], ["fix", "바로잡음", "top"]]);
+  assert.match(br[0].title, /선생님 종합 의견/); assert.match(br[1].text, /6문항/);
+  assert.match(briefingOf({ opinion: { text: "글" } })[0].text, /수업에서 직접 지켜본/);                         // 한 줄 소개가 없으면 기본 글
+  assert.equal(briefingOf({ corrections: [{ rows: [{ label: "푼 문항", before: "10", after: "9" }] }] })[0].text, "푼 문항 10 → 9");   // 글이 없으면 표를 한 줄로
+  // 이미 본 기기인지 가리는 표 — 같은 내용이면 같고, 알림의 내용이 바뀌면 달라진다(그때 한 번 더 보여 준다)
+  const s1 = briefingStamp(demo), again = briefingStamp(demoReport());
+  assert.ok(s1); assert.equal(s1, again);
+  assert.notEqual(briefingStamp({ ...demo, corrections: [{ ...demo.corrections[0], brief: "다른 글" }] }), s1);
+  assert.notEqual(briefingStamp({ ...demo, corrections: [] }), s1);
+  assert.equal(briefingStamp({ ...demo, opinion: { ...demo.opinion, text: demo.opinion.text + "\n\n덧붙인 문단" } }), s1);   // 본문만 고친 것은 다시 알리지 않는다
+  // 작은 도우미
+  assert.deepEqual(parasOf(" 가\n\n\n 나 \n다 \n\n"), ["가", "나 \n다"]); assert.deepEqual(parasOf(null), []);
+  assert.equal(dateKo("2026-12-23"), "2026년 12월 23일"); assert.equal(dateKo("2026-01-05T00:00:00Z"), "2026년 1월 5일"); assert.equal(dateKo("내일"), ""); assert.equal(dateKo(null), "");
+  assert.equal(glue("94%로 남았고 100% 맞힘, 5%p"), "94%\u2060로 남았고 100% 맞힘, 5%p"); assert.equal(glue(null), "");
 });
 
 // 합성 코드 줄(실제 학생 아님) — 격언 도우미와 같은 고르기

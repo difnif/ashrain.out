@@ -68,6 +68,67 @@ export function zoomSize(nat, box, z = 1) {
 export const linksStale = (gotAt, ttlSec, now = Date.now(), marginSec = 600) => !!ttlSec && now - gotAt >= Math.max(0, ttlSec - marginSec) * 1000;
 export const res2Of = (rates) => (rates && rates.resolved != null && rates.resolved >= 5 ? Math.round((100 * rates.fixedN) / rates.resolved) : null);
 
+// ───────────────────────────── 종이 보고서 뒤에 달라진 것 — 더한 글(선생님 종합 의견) · 바로잡은 수치(수정 안내)
+/** 글을 문단으로 — 빈 줄에서 나눈다 */
+export const parasOf = (s) => String(s || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+/** 「2026-12-23」 → 2026년 12월 23일(날짜가 아니면 빈 글) */
+export const dateKo = (d) => { const m = String(d || "").match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); return m ? `${+m[1]}년 ${+m[2]}월 ${+m[3]}일` : ""; };
+/** 「94%」와 뒤따르는 조사(로 · 가 · 였습니다 …) 사이에서 줄이 갈리지 않게 붙인다(보이지 않는 이음 글자) */
+export const glue = (t) => String(t ?? "").replace(/%(?=[가-힣])/g, "%\u2060");
+const str = (v) => (typeof v === "string" ? v.trim() : "");
+
+/** 선생님 종합 의견(doc.opinion) — 채점 기록으로 쓴 코멘트(doc.comment) 뒤에 더하는 글. 글이 없으면 null.
+ *  doc.opinion = { date, brief, text: "문단\n\n문단", why: { lead: "문단…", items: [{ t: 제목, b: 글 }], tail } }
+ *  → { date, brief, paras: [문단], why: { lead: [문단], items: [{ t, b }], tail } | null } — why = 「두 글이 다른 까닭」 */
+export function opinionOf(d) {
+  const o = d?.opinion;
+  if (!o || typeof o !== "object") return null;
+  const ps = parasOf(o.text);
+  if (!ps.length) return null;
+  const w = o.why && typeof o.why === "object" ? o.why : null;
+  const items = (Array.isArray(w?.items) ? w.items : []).map((x) => ({ t: str(x?.t), b: str(x?.b) })).filter((x) => x.t || x.b);
+  const lead = parasOf(w?.lead), tail = str(w?.tail);
+  return { date: str(o.date), brief: str(o.brief), paras: ps, why: lead.length || items.length || tail ? { lead, items, tail } : null };
+}
+
+/** 수정 안내(doc.corrections) — 배부한 종이 보고서와 달라진 수치를 알린다. 글도 표도 없는 것은 뺀다.
+ *  doc.corrections = [{ date, title, brief, text: "문단\n\n문단", rows: [{ label, before, after }], marks: ["total", "first", "month:12월", "print:제목"] }]
+ *  → [{ date, title, brief, paras, rows }] */
+export function correctionsOf(d) {
+  return (Array.isArray(d?.corrections) ? d.corrections : []).map((c) => {
+    if (!c || typeof c !== "object") return null;
+    const rows = (Array.isArray(c.rows) ? c.rows : []).map((r) => ({ label: str(r?.label), before: str(r?.before), after: str(r?.after) })).filter((r) => r.label && (r.before || r.after));
+    const ps = parasOf(c.text);
+    return ps.length || rows.length ? { date: str(c.date), title: str(c.title), brief: str(c.brief), paras: ps, rows } : null;
+  }).filter(Boolean);
+}
+/** 고친 숫자 옆에 「수정」을 붙일 자리 — 수정 안내의 marks 를 모은 것.
+ *  "total"(푼 문항) · "first"(처음 풀 때 맞힌 비율) · "month:12월"(두 달의 변화 줄) · "print:프린트 제목"(프린트 기록 줄) */
+export function fixedMarks(d) {
+  const s = new Set();
+  for (const c of Array.isArray(d?.corrections) ? d.corrections : []) for (const m of Array.isArray(c?.marks) ? c.marks : []) if (str(m)) s.add(str(m));
+  return s;
+}
+
+/** 「종이 보고서에서 달라진 점」 — 보고서를 열 때 본문보다 먼저 짧게 알린다(더한 글 · 바로잡은 수치). 달라진 것이 없으면 [].
+ *  → [{ kind: "add" | "fix", tag, title, text, date, go: 장 id }] */
+export function briefingOf(d) {
+  const out = [], op = opinionOf(d);
+  if (op) out.push({ kind: "add", tag: "더한 글", title: "선생님 종합 의견을 더했어요", date: op.date, go: "comment",
+    text: op.brief || "수업에서 직접 지켜본 모습을 더해 쓴 글이에요. 채점 기록으로 쓴 글과 다르게 읽히는 까닭도 함께 적었어요." });
+  for (const c of correctionsOf(d)) out.push({ kind: "fix", tag: "바로잡음", title: c.title || "수치를 바로잡았어요", date: c.date, go: "top",
+    text: c.brief || c.paras[0] || c.rows.map((r) => `${r.label} ${r.before} → ${r.after}`).join(" · ") });
+  return out;
+}
+/** 알림을 이미 본 기기인지 가리는 표 — 알림의 내용이 바뀌면 값도 바뀐다(그때 한 번 더 보여 준다). 알릴 것이 없으면 "" */
+export function briefingStamp(d) {
+  const items = briefingOf(d);
+  if (!items.length) return "";
+  let h = 5381;
+  for (const ch of JSON.stringify(items.map((x) => [x.kind, x.date, x.title, x.text]))) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0;
+  return `${items.length}.${h.toString(36)}`;
+}
+
 /** 이 보고서에 있는 장(章) — 자료가 없는 장은 빠진다 */
 export function chaptersOf(d) {
   const A = d.analysis || {}, units = unitRows(d.summary), nEx = (d.excerpts || []).length;
@@ -75,7 +136,7 @@ export function chaptersOf(d) {
   return [
     { id: "top", t: "한눈에", s: "숫자와 이번 기간의 격언 그림" },
     d.gy?.entry && { id: "pic", t: "그림 해설", s: "원이 자라는 모습 · 원 읽는 법 · 고사 이야기" },
-    String(d.comment || "").trim() && { id: "comment", t: "선생님 코멘트", s: "선생님이 쓴 이번 기간 이야기" },
+    String(d.comment || "").trim() && { id: "comment", t: "선생님 코멘트", s: opinionOf(d) ? "채점 기록으로 쓴 글 · 선생님 종합 의견 · 두 글이 다른 까닭" : "선생님이 쓴 이번 기간 이야기" },
     (A.change || hasMonths) && { id: "change", t: "두 달의 변화", s: "달마다 푼 문항과 공부한 것" },
     ((A.units || []).length || units.length > 1) && { id: "units", t: "단원별 분석", s: "단원마다 잘한 점 · 짚을 점 · 다음 수업" },
     (A.errors || []).length && { id: "errors", t: "틀린 문제의 모양", s: "어디서 틀리고 어떻게 잡아 가는지" },

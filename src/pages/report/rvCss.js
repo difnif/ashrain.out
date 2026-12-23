@@ -77,6 +77,57 @@ export const RV_CSS = `
 .rv-notice { margin-top: 18px; border: 1px dashed var(--bd); border-radius: 14px; padding: 12px 14px; font-size: .86em; line-height: 1.65; color: var(--mut); }
 .rv-notice b { color: var(--ink); }
 
+/* 종이 보고서 뒤에 달라진 것 — 더한 글 · 수정 안내 · 고친 숫자 표시 */
+.rv-tag { display: inline-block; flex: none; font-size: .74em; font-weight: 800; border-radius: 999px; padding: 2px 9px; white-space: nowrap; background: var(--card2); color: var(--mut); border: 1px solid var(--bd); }
+.rv-tag.add { background: var(--ac); border-color: var(--ac); color: var(--acink); }
+.rv-tag.fix { background: var(--ju); border-color: var(--ju); color: #fff; }
+.rv-fix { display: inline-block; font-style: normal; font-size: 10.5px; font-weight: 800; line-height: 1.5; color: var(--ju); border: 1px solid var(--ju); border-radius: 5px; padding: 0 4px; margin-left: 5px; vertical-align: middle; white-space: nowrap; }
+.rv-num span .rv-fix { display: table; margin: 4px auto 0; }
+.rv-chg, #rv-opinion { scroll-margin-top: 120px; }
+.rv-chg .rv-h3 { margin-top: 22px !important; }
+.rv-chgi { display: block; width: 100%; text-align: left; background: var(--card); border: 1.5px solid var(--ac); border-radius: 14px; padding: 12px 14px; }
+.rv-chgi .hd, .rv-fixbox .hd, .rv-op .hd, .rv-brief .it .hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rv-chgi .hd b { font-size: 1.02em; } .rv-chgi .hd small, .rv-fixbox .hd small { color: var(--mut); font-size: .8em; }
+.rv-chgi .tx { display: block; margin-top: 6px; font-size: .94em; line-height: 1.7; }
+.rv-chgi em { display: block; margin-top: 6px; font-style: normal; font-weight: 800; font-size: .86em; color: var(--ac); }
+.rv-chgi + .rv-fixbox, .rv-fixbox + .rv-fixbox { margin-top: 10px; }
+.rv-fixbox { background: var(--card); border: 1.5px solid var(--ju); border-radius: 14px; padding: 12px 14px; }
+.rv-fixbox .tt { margin-top: 7px !important; font-weight: 800; font-size: 1.02em; line-height: 1.5; }
+.rv-fixbox .tx { margin-top: 6px !important; font-size: .94em; line-height: 1.75; }
+.rv-fixrows { margin-top: 10px; border-top: 1px solid var(--bd); font-size: .9em; }
+.rv-fixrows > div { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--bd); }
+.rv-fixrows > div.h { color: var(--mut); font-size: .86em; font-weight: 800; padding: 5px 0; }
+.rv-fixrows .b { color: var(--mut); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--mut) 55%, transparent); }
+.rv-fixrows b { font-variant-numeric: tabular-nums; }
+.rv-op .hd b { font-size: 1.08em; font-weight: 800; }
+.rv-op .sb { color: var(--mut); font-size: .86em; line-height: 1.6; margin: 4px 0 12px !important; padding-bottom: 10px; border-bottom: 1px dashed var(--bd); }
+.rv-op .sb .dt { white-space: nowrap; }
+.rv-op.tch { border: 1.5px solid var(--ac); box-shadow: 0 6px 20px var(--shade); }
+.rv-op.why { background: var(--card2); }
+.rv-op.why .hd { margin-bottom: 8px; }
+.rv-why { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.rv-why li { display: flex; gap: 2px; align-items: flex-start; }
+.rv-why li .rv-en { margin-top: .22em; }
+.rv-why li div { flex: 1; min-width: 0; }
+.rv-why li b { display: block; line-height: 1.5; }
+.rv-why li p { margin-top: 3px !important; font-size: .96em; line-height: 1.8; }
+.rv-op .tl { margin-top: 14px !important; padding-top: 12px; border-top: 1px dashed var(--bd); font-weight: 700; }
+/* 열 때 먼저 뜨는 알림 */
+.rv-brief { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: calc(28px + env(safe-area-inset-top, 0px)) 18px calc(28px + env(safe-area-inset-bottom, 0px)); animation: rvIn .35s ease-out both; }
+.rv-brief .in { width: 100%; max-width: 460px; }
+.rv-brief .who { font-weight: 800; font-size: 1.02em; } .rv-brief .who small { font-weight: 500; color: var(--mut); font-size: .84em; margin-left: 7px; }
+.rv-brief h2 { font-size: 1.62em; font-weight: 800; letter-spacing: -.02em; line-height: 1.32; margin-top: 10px !important; }
+.rv-brief .sub { color: var(--mut); font-size: .94em; margin-top: 6px !important; }
+.rv-brief .list { display: grid; gap: 10px; margin-top: 18px; }
+.rv-brief .it { display: block; width: 100%; text-align: left; background: var(--card); border: 1.5px solid var(--bd); border-radius: 16px; padding: 14px 15px; }
+.rv-brief .it.add { border-color: var(--ac); } .rv-brief .it.fix { border-color: var(--ju); }
+.rv-brief .it .hd b { font-size: 1.04em; line-height: 1.45; }
+.rv-brief .it .tx { display: block; margin-top: 7px; font-size: .95em; line-height: 1.72; }
+.rv-brief .it em { display: block; margin-top: 7px; font-style: normal; font-weight: 800; font-size: .86em; color: var(--ac); }
+.rv-brief .it.fix em { color: var(--ju); }
+.rv-brief .go { display: block; width: 100%; margin-top: 18px; padding: 14px; font-size: 1.02em; border-radius: 14px; }
+.rv-brief .ft { text-align: center; color: var(--mut); font-size: .82em; margin-top: 10px !important; }
+
 /* 그림 해설 */
 .rv-stage { position: relative; width: 100%; max-width: 420px; margin: 0 auto; aspect-ratio: 1; border-radius: 18px; background: var(--paper); border: 1px solid var(--bd); overflow: hidden; }
 .rv-stage > div, .rv-stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; }

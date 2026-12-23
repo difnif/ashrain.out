@@ -4,12 +4,15 @@
 //   · 「그림 해설」: 시록고 강의실 모니터의 움직이는 그림(원이 달마다 자라는 모습 · 붓으로 그리는 고사)과 원 읽는 법 — RvGy.jsx
 //   · 종이(20쪽)보다 많이 싣는다: 풀이 발췌 전부 · 단원별 기록 전체 · 오답이 모인 단원 · 함께 읽어 볼 연구.
 //   · 1월 보고서부터는 로그인한 뒤에 열 예정(안내만 — 지금은 주소의 표로 연다). /r#demo = 본보기(지어낸 자료).
+//   · 종이를 나눠 준 뒤 달라진 것(Park 2026-12-23): 게시본에 opinion(선생님 종합 의견 · 두 글이 다른 까닭) · corrections(수정 안내)가 있으면
+//     열 때 본문보다 먼저 「종이 보고서에서 달라진 점」을 짧게 알리고(기기마다 한 번), 첫 화면에도 늘 남긴다(수정 안내는 닫을 수 없다). 고친 숫자 옆에는 「수정」.
 // 게시본 모양 · 표: src/apps/seirocco/tt/reportpub.js · 화면용 순수 함수: rvDoc.js · 꾸밈: rvCss.js
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTheme, useThemeHost } from "../../lib/theme";
 import { unitRows, bandUnits, corrOf } from "../../apps/seirocco/tt/reportdoc";
 import { RV_CSS } from "./rvCss";
-import { parseHash, withImages, chaptersOf, guideItems, res2Of, md, pct, gradeKo, linksStale, groupByShape, splitCols, zoomStep, zoomSize, ZOOMS } from "./rvDoc";
+import { parseHash, withImages, chaptersOf, guideItems, res2Of, md, pct, gradeKo, linksStale, groupByShape, splitCols, zoomStep, zoomSize, ZOOMS,
+  parasOf, dateKo, glue, opinionOf, correctionsOf, fixedMarks, briefingOf, briefingStamp } from "./rvDoc";
 
 const HeroPic = lazy(() => import("./RvGy").then((m) => ({ default: m.HeroPic })));
 const GyExplain = lazy(() => import("./RvGy").then((m) => ({ default: m.GyExplain })));
@@ -32,6 +35,11 @@ function useWide(q = "(min-width: 640px)") {
 const loadPrefs = () => { try { const p = JSON.parse(localStorage.getItem(PREF_KEY) || "null"); if (p && typeof p === "object") return { mode: p.mode === "all" ? "all" : "tab", off: Array.isArray(p.off) ? p.off.filter((x) => typeof x === "string") : [], fs: [1, 2, 3].includes(p.fs) ? p.fs : 1 }; } catch { /* 저장 공간을 못 쓰는 창 */ } return { mode: "tab", off: [], fs: 1 }; };
 const savePrefs = (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* 이 창에서만 */ } };
 let themeChecked = false;
+// 「달라진 점」 알림을 이 기기에서 이미 보았는지 — 주소의 표는 적지 않고 짧게 줄인 값으로 기억한다
+const BRIEF_KEY = "ash.rv.brief";
+const shortKey = (t) => { let h = 5381; for (const ch of String(t || "")) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
+const readBrief = (k) => { try { const o = JSON.parse(localStorage.getItem(BRIEF_KEY) || "null"); return o && typeof o === "object" && typeof o[k] === "string" ? o[k] : ""; } catch { return ""; } };
+const writeBrief = (k, v) => { try { const o = JSON.parse(localStorage.getItem(BRIEF_KEY) || "null"); localStorage.setItem(BRIEF_KEY, JSON.stringify({ ...(o && typeof o === "object" ? o : {}), [k]: v })); } catch { /* 이 창에서만 */ } };
 
 async function fetchReport(token) {
   let r;
@@ -76,6 +84,10 @@ function Bar({ value, bad = false }) {
   const [ref, seen] = useSeen();
   return <div ref={ref} className={"rv-bar2" + (bad ? " bad" : "")}><i style={{ width: seen ? `${Math.max(0, Math.min(100, value))}%` : 0 }} /></div>;
 }
+/** 문단들 — 줄바꿈은 그대로 */
+const Paras = ({ list, className = "rv-p" }) => list.map((p, i) => <p key={i} className={className}>{p.split("\n").map((l, k) => <span key={k}>{k > 0 && <br />}{glue(l)}</span>)}</p>);
+/** 고친 숫자 옆의 작은 표시 */
+const Fix = () => <em className="rv-fix" title="종이 보고서의 값을 바로잡았어요">수정</em>;
 const Sun = () => (<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.3" fill="currentColor" /><g stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 2.6v2.3M12 19.1v2.3M2.6 12h2.3M19.1 12h2.3M5.35 5.35l1.6 1.6M17.05 17.05l1.6 1.6M5.35 18.65l1.6-1.6M17.05 6.95l1.6-1.6" /></g></svg>);
 const Moon = () => (<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20.6 14.7A8.7 8.7 0 0 1 9.3 3.4a8.7 8.7 0 1 0 11.3 11.3z" fill="currentColor" /></svg>);
 const Menu = () => (<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" fill="none" /></svg>);
@@ -124,8 +136,36 @@ function CorrChart({ c }) {
 const Strip = ({ segs }) => <div className="rv-strip">{segs.map((s, i) => s.pct > 0 && <i key={i} style={{ width: `${s.pct}%`, background: s.color, color: s.ink || "#fff" }}>{s.pct >= 11 ? s.text : ""}</i>)}</div>;
 
 // ───────────────────────────── 장(章)
+/** 첫 화면의 「종이 보고서에서 달라진 점」 — 더한 글은 한 줄로 알리고, 수정 안내는 통째로 적는다(닫을 수 없다) */
+function Changes({ d, go }) {
+  const op = opinionOf(d), cs = correctionsOf(d);
+  if (!op && !cs.length) return null;
+  return (
+    <div className="rv-chg" id="rv-changes">
+      <h3 className="rv-h3">종이 보고서에서 달라진 점</h3>
+      {op && (
+        <button type="button" className="rv-chgi" onClick={() => go("comment")}>
+          <span className="hd"><span className="rv-tag add">더한 글</span><b>선생님 종합 의견</b>{op.date && <small>{dateKo(op.date)}</small>}</span>
+          <span className="tx">{op.brief || "수업에서 직접 지켜본 모습을 더해 쓴 글이에요. 채점 기록으로 쓴 글과 다르게 읽히는 까닭도 함께 적었어요."}</span>
+          <em>선생님 코멘트에서 보기 ›</em>
+        </button>)}
+      {cs.map((c, i) => (
+        <div className="rv-fixbox" key={i} role="note" aria-label="수정 안내">
+          <p className="hd"><span className="rv-tag fix">수정 안내</span>{c.date && <small>{dateKo(c.date)}</small>}</p>
+          {c.title && <p className="tt">{c.title}</p>}
+          <Paras list={c.paras} className="tx" />
+          {c.rows.length > 0 && (
+            <div className="rv-fixrows" role="table" aria-label="바로잡은 수치">
+              <div className="h" role="row"><span role="columnheader" /><span role="columnheader">종이 보고서</span><span role="columnheader">바로잡은 값</span></div>
+              {c.rows.map((r, k) => <div key={k} role="row"><span role="rowheader">{r.label}</span><span role="cell" className="b">{r.before}</span><b role="cell">{r.after}</b></div>)}
+            </div>)}
+        </div>))}
+    </div>
+  );
+}
+
 function ChTop({ d, theme, chs, go }) {
-  const s = d.summary, r = s.rates || {}, res = res2Of(r), g = d.gy, e = g?.entry, st = d.student;
+  const s = d.summary, r = s.rates || {}, res = res2Of(r), g = d.gy, e = g?.entry, st = d.student, fx = fixedMarks(d);
   return (
     <>
       <div className="rv-hero">
@@ -134,12 +174,13 @@ function ChTop({ d, theme, chs, go }) {
         <p className="p">{md(d.period.start)} ~ {md(d.period.end)}{d.teacher ? ` · 담당 ${d.teacher}` : ""}</p>
         {e && <Suspense fallback={<div className="rv-pic rv-skel">그림을 그리는 중…</div>}><HeroPic gy={g} theme={theme} onOpen={() => go("pic")} /></Suspense>}
         <div className={"rv-nums" + (res != null ? " n3" : "")}>
-          <div className="rv-num"><Num value={s.vol.total} /><span>두 달 동안<br />푼 문항</span></div>
-          <div className="rv-num"><Num value={r.all ?? r.first ?? 0} suffix="%" /><span>처음 풀 때<br />맞힌 비율</span></div>
+          <div className="rv-num"><Num value={s.vol.total} /><span>두 달 동안<br />푼 문항{fx.has("total") && <Fix />}</span></div>
+          <div className="rv-num"><Num value={r.all ?? r.first ?? 0} suffix="%" /><span>처음 풀 때<br />맞힌 비율{fx.has("first") && <Fix />}</span></div>
           {res != null && <div className="rv-num"><Num value={res} suffix="%" /><span>2차 채점<br />정답률</span></div>}
         </div>
         {e && <div className="rv-quote"><b className="rv-serif">{e.label}</b> <small>{e.label_eum} · {e.src}</small>{g.report && <p>{g.report}</p>}</div>}
       </div>
+      <Changes d={d} go={go} />
       <h3 className="rv-h3">차례</h3>
       <div className="rv-toc">{chs.filter((c) => c.id !== "top").map((c, i) => (
         <button type="button" key={c.id} onClick={() => go(c.id)}><i>{i + 1}</i><span><b>{c.t}</b><small>{c.s}</small></span><em>›</em></button>))}</div>
@@ -150,23 +191,47 @@ function ChTop({ d, theme, chs, go }) {
 }
 
 function ChComment({ d }) {
-  const paras = String(d.comment || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const paras = parasOf(d.comment), op = opinionOf(d);
+  const sign = (d.academy || d.teacher) && <p className="rv-sign">{[d.academy, d.teacher].filter(Boolean).join(" · ")}</p>;
+  if (!op) return (
+    <>
+      <p className="rv-kick">선생님 코멘트</p><h2 className="rv-h2">두 달을 돌아보며</h2>
+      <div className="rv-card"><Paras list={paras} />{sign}</div>
+    </>
+  );
+  // 종이를 나눠 준 뒤 더한 글이 있을 때 — 먼저 실린 글(채점 기록 분석) → 선생님 종합 의견 → 두 글이 다른 까닭
   return (
     <>
       <p className="rv-kick">선생님 코멘트</p><h2 className="rv-h2">두 달을 돌아보며</h2>
-      <div className="rv-card">{paras.map((p, i) => <p key={i} className="rv-p">{p.split("\n").map((l, k) => <span key={k}>{k > 0 && <br />}{l}</span>)}</p>)}
-        {(d.academy || d.teacher) && <p className="rv-sign">{[d.academy, d.teacher].filter(Boolean).join(" · ")}</p>}</div>
+      <p className="rv-lead">종이 보고서에 실린 글에 <b>선생님 종합 의견</b>을 더했어요. 두 글이 다르게 읽히는 곳이 있어, 그 까닭도 함께 적었어요.</p>
+      <div className="rv-card rv-op">
+        <p className="hd"><span className="rv-tag">기록 분석</span><b>채점 기록으로 본 두 달</b></p>
+        <p className="sb">종이 보고서에 실린 글이에요. 두 달 동안의 채점 기록을 분석해 썼어요.</p>
+        <Paras list={paras} />
+      </div>
+      <div className="rv-card rv-op tch" id="rv-opinion">
+        <p className="hd"><span className="rv-tag add">더한 글</span><b>선생님 종합 의견</b></p>
+        <p className="sb">수업에서 직접 지켜본 모습을 더해 쓴 글이에요.{op.date && <span className="dt"> {dateKo(op.date)}에 더했어요.</span>}</p>
+        <Paras list={op.paras} />{sign}
+      </div>
+      {op.why && (
+        <div className="rv-card rv-op why">
+          <p className="hd"><b>두 글이 다른 까닭</b></p>
+          <Paras list={op.why.lead} />
+          {op.why.items.length > 0 && <ol className="rv-why">{op.why.items.map((x, i) => <li key={i}><span className="rv-en">{i + 1}</span><div>{x.t && <b>{glue(x.t)}</b>}{x.b && <p>{glue(x.b)}</p>}</div></li>)}</ol>}
+          {op.why.tail && <p className="rv-p tl">{glue(op.why.tail)}</p>}
+        </div>)}
     </>
   );
 }
 
 function ChChange({ d }) {
-  const c = d.analysis?.change, ms = (d.months || []).filter((m) => m.month);
+  const c = d.analysis?.change, ms = (d.months || []).filter((m) => m.month), fx = fixedMarks(d);
   return (
     <>
       <p className="rv-kick">두 달의 변화</p><h2 className="rv-h2">달마다 무엇을, 얼마나</h2>
       {c && c.rows.map((r, i) => (
-        <Rise className="rv-card" key={i}><div className="rv-mcard"><span className="m">{r[0]}</span><span className="v"><b>{r[1]}</b><span>처음 맞힌 비율 {r[2]}</span></span><span className="w">{r[3]}</span></div></Rise>))}
+        <Rise className="rv-card" key={i}><div className="rv-mcard"><span className="m">{r[0]}</span><span className="v"><b>{r[1]}</b><span>처음 맞힌 비율 {r[2]}</span>{fx.has(`month:${r[0]}`) && <Fix />}</span><span className="w">{r[3]}</span></div></Rise>))}
       {c?.text && <div className="rv-card"><p className="rv-p">{c.text}</p></div>}
       {ms.filter((m) => (m.n || 0) > 0).length > 1 && (
         <>
@@ -273,7 +338,7 @@ function ChExcerpts({ d, zoom }) {
 }
 
 function ChPrints({ d, zoom }) {
-  const mp = d.mainPrints || [], L = d.printLog || [];
+  const mp = d.mainPrints || [], L = d.printLog || [], fx = fixedMarks(d);
   return (
     <>
       <p className="rv-kick">프린트 기록</p><h2 className="rv-h2">프린트 · 교재마다의 기록</h2>
@@ -293,7 +358,7 @@ function ChPrints({ d, zoom }) {
           <p className="rv-lead">이번 기간에 푼 프린트와 교재를 하나씩 적었어요. 큰 숫자는 처음 풀 때 맞힌 비율, 「→」 뒤는 다시 풀기를 마친 뒤의 비율이에요.</p>
           {L.map((r, i) => (
             <Rise className="rv-card rv-pl" key={i}>
-              <div className="top"><div><b>{r.title}</b>{r.sub && <small>{r.sub}</small>}</div>
+              <div className="top"><div><b>{r.title}{fx.has(`print:${r.title}`) && <Fix />}</b>{r.sub && <small>{r.sub}</small>}</div>
                 <div className="rt"><b>{pct(r.first)}</b>{r.final != null && r.final !== r.first && <em>→ {pct(r.final)}</em>}<small>{Number(r.n).toLocaleString("ko-KR")}문항</small></div></div>
               {r.note && <p className="nt">{r.note}</p>}
             </Rise>))}
@@ -423,6 +488,27 @@ function Lightbox({ it, close }) {
   );
 }
 
+/** 열 때 먼저 뜨는 알림 — 종이 보고서를 받은 뒤 더해진 글 · 바로잡은 수치를 짧게(Park 2026-12-23). 누르면 그 자리로, 「보고서 보기」는 처음부터 */
+function Briefing({ d, items, enter }) {
+  return (
+    <div className="rv-brief" role="dialog" aria-modal="true" aria-labelledby="rv-brief-h">
+      <div className="in">
+        <p className="who">{d.student.name}<small>{d.title}</small></p>
+        <h2 id="rv-brief-h">종이 보고서에서<br />달라진 점이 있어요</h2>
+        <p className="sub">보고서를 펼치기 전에 짧게 알려 드려요.</p>
+        <div className="list">{items.map((x, i) => (
+          <button type="button" className={"it " + x.kind} key={i} onClick={() => enter(x.go)}>
+            <span className="hd"><span className={"rv-tag " + x.kind}>{x.tag}</span><b>{x.title}</b></span>
+            <span className="tx">{x.text}</span>
+            <em>{x.kind === "fix" ? "수정 안내 보기 ›" : "바로 보기 ›"}</em>
+          </button>))}</div>
+        <button type="button" className="rv-btn main go" onClick={() => enter("")}>보고서 보기</button>
+        <p className="ft">이 내용은 보고서 첫 화면에도 적혀 있어요.</p>
+      </div>
+    </div>
+  );
+}
+
 // ───────────────────────────── 화면
 export default function ReportView() {
   const { theme, toggle } = useTheme();
@@ -465,6 +551,13 @@ export default function ReportView() {
   const chs = useMemo(() => (d ? chaptersOf(d) : []), [d]);
   const vis = useMemo(() => chs.filter((c) => c.id === "top" || !prefs.off.includes(c.id)), [chs, prefs.off]);
   const active = vis.some((c) => c.id === cur) ? cur : vis[0]?.id || "top";
+  // 「달라진 점」 알림 — 알릴 것이 있고 이 기기에서 아직 보지 않았으면 본문보다 먼저 보여 준다
+  const brief = useMemo(() => (d ? briefingOf(d) : []), [d]);
+  const stamp = useMemo(() => (d ? briefingStamp(d) : ""), [d]);
+  const bkey = h0.demo ? "demo" : shortKey(h0.token);
+  const seen = useMemo(() => (stamp ? readBrief(bkey) : ""), [stamp, bkey]);
+  const [ack, setAck] = useState("");
+  const gate = !!stamp && seen !== stamp && ack !== stamp;
 
   // 문서 머리 — 제목 · 검색 로봇 막기 · 주소창 색
   useEffect(() => {
@@ -482,6 +575,14 @@ export default function ReportView() {
     else window.scrollTo({ top: 0, behavior: "auto" });
   }, [h0, prefs.mode]);
 
+  const enter = useCallback((id) => {
+    writeBrief(bkey, stamp); setAck(stamp);
+    if (!id) { window.scrollTo({ top: 0, behavior: "auto" }); return; }
+    go(id);
+    const anchor = id === "comment" ? "rv-opinion" : id === "top" ? "rv-changes" : "";    // 더한 글 · 수정 안내가 있는 자리로
+    if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+  }, [bkey, stamp, go]);
+
   // 내린 만큼 · 맨 위로 단추
   useEffect(() => {
     const on = () => {
@@ -491,14 +592,14 @@ export default function ReportView() {
     };
     on(); window.addEventListener("scroll", on, { passive: true }); window.addEventListener("resize", on);
     return () => { window.removeEventListener("scroll", on); window.removeEventListener("resize", on); };
-  }, [active, prefs.mode, st.s]);
+  }, [active, prefs.mode, st.s, gate]);
   // 이어서 보기: 지금 보는 장을 따라 탭이 바뀐다
   useEffect(() => {
     if (prefs.mode !== "all" || !d || typeof IntersectionObserver === "undefined") return undefined;
     const ob = new IntersectionObserver((es) => { const e = es.filter((x) => x.isIntersecting).pop(); if (e) setCur(e.target.dataset.ch); }, { rootMargin: "-35% 0px -60% 0px" });
     document.querySelectorAll(".rv-ch[data-ch]").forEach((el) => ob.observe(el));
     return () => ob.disconnect();
-  }, [prefs.mode, d, vis]);
+  }, [prefs.mode, d, vis, gate]);
   useEffect(() => { chipsRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); }, [active]);
 
   const render = (id) => {
@@ -524,7 +625,8 @@ export default function ReportView() {
       <style>{RV_CSS}</style>
       {st.s === "load" && <div className="rv-state"><div className="rv-spin" /><p>보고서를 펼치는 중이에요…</p></div>}
       {st.s === "err" && <div className="rv-state"><b>{st.msg}</b><p>{st.sub}</p>{st.retry && <button type="button" className="rv-btn main" onClick={load}>다시 시도</button>}</div>}
-      {st.s === "ok" && d && (
+      {st.s === "ok" && d && gate && <Briefing d={d} items={brief} enter={enter} />}
+      {st.s === "ok" && d && !gate && (
         <>
           <header className="rv-head">
             <div className="rv-wrap">
