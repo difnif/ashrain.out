@@ -21,8 +21,10 @@ const PIC = path.join(SHOTS, "hd-paper.jpg");
 execFileSync("python3", ["-c", `from PIL import Image, ImageDraw\nim=Image.new('RGB',(1240,1754),'white'); d=ImageDraw.Draw(im)\nfor y in range(200,1700,60): d.line((100,y,1100,y),fill='black',width=2)\nim.save(${JSON.stringify(PIC)})`]);
 
 const U = "00000000-0000-4000-8000-0000000000c1", NOW = Date.parse("2026-12-28T10:00:00Z"), { T, svc } = roundsDb(seedOf(U));
-let shotNo = 0;
+let shotNo = 0, aiFail = false, pageCalls = 0;
+const CREDIT = "AI 호출 실패: Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.";
 const ai = async ({ text }) => {                            // 1차 — 3번 틀림 · 4번 덜 간단히 · 5번 안 씀, 그다음은 다 맞음
+  if (aiFail) throw Object.assign(new Error(CREDIT), { status: 400, kind: "invalid_request_error" });      // ⑦ 크레딧이 떨어졌을 때
   shotNo++;
   const seqs = [...text.matchAll(/- seq (\d+) /g)].map((m) => +m[1]), over = shotNo === 1 ? { 3: "19", 4: "4√26/26" } : {};
   return { code: "RND234", name: "홍길동", items: seqs.map((s) => (shotNo === 1 && s === 5 ? { seq: s, blank: true } : { seq: s, answer: over[s] || FIRST.items[s - 1].answer })) };
@@ -36,6 +38,7 @@ const srv = http.createServer((req, res) => {
     req.on("data", (d) => (b += d));
     req.on("end", () => { line = line.then(async () => {
       const body = JSON.parse(b), uid = /^Bearer /.test(req.headers.authorization || "") ? U : null;
+      if (body.op === "page") pageCalls++;
       let out, st = 200;
       try { out = body.task === "hwhint" ? await hwHintCore({ svc, body, now: NOW }) : await gradeReqCore({ svc, uid, guest: uid ? null : body.guest, body, ai, now: NOW }); }
       catch (e) { st = e.status || 500; out = { error: e.message, ...e.extra }; if (!e.status) console.log("서버 오류", e); }
@@ -92,15 +95,25 @@ try {
     const p = await open("light", false);
     await p.goto(HOME + "#/hw"); await p.locator(".hk-f input").first().waitFor();
     ok((await p.locator(".hk-row").count()) === 4, "공용 QR 첫 화면 — 이름 · 코드 + 숙제 검사 · 질문하기 · 진척도 · 사용 방법 바로 가기"); await pic(p, "0-home");
-    await p.locator(".hk-f input").first().fill("홍길순"); await p.locator(".hk-f input.code").fill("rnd234"); await p.locator(".hk-f button[type=submit]").click();
+    const boxes = async () => (await p.locator(".hk-f .cbx .b").allTextContents()).join("");
+    ok((await p.locator(".hk-f .cbx .b").count()) === 6 && (await p.locator(".hk-f .cbx .d").count()) === 1, "프린트 코드 칸 — 6칸(3 - 3), 강사도구 프린트 등록과 같은 꼴");
+    await p.locator(".hk-f .cbx-in").fill("ㄱㅜㅇ"); ok((await boxes()) === "RND", "한글 자판으로 쳐도 그 자리 알파벳(ㄱㅜㅇ → RND)");
+    await p.locator(".hk-f .cbx-in").fill("RND0"); ok((await boxes()) === "RND" && /0 · O · 1 · I · L/.test(await p.locator(".hk-f .cbx-h").innerText()), "코드에 없는 글자(0)는 칸에 안 나오고 안내가 뜸");
+    await p.locator(".hk-f input").first().fill("홍길순"); await p.locator(".hk-f .cbx-in").fill("rnd-234"); ok((await boxes()) === "RND234" && (await p.locator(".hk-f .cbx.full").count()) === 1 && (await p.locator(".hk-f .cbx-h").count()) === 0, "소문자 · 하이픈으로 넣어도 6칸에 대문자로");
+    await pic(p, "0b-code"); await p.locator(".hk-f button[type=submit]").click();
     await p.locator("[role=alert]").waitFor(); ok(/이름을 다시 입력/.test(await p.locator("[role=alert]").textContent()), "명단에 없는 이름 → 다시 입력");
-    await p.locator(".hk-f input").first().fill("홍길동"); await p.locator(".hk-f button[type=submit]").click();
-    await p.locator("[role=dialog]").waitFor(); ok(/로그인할까요/.test(await p.locator("[role=dialog]").innerText()), "명단에 있는 이름 → 로그인할지 물음"); await pic(p, "1-login");
-    await btn(p, "로그인 없이").click(); await p.locator(".hk-rd").waitFor(); await pic(p, "2-desk");
+    await p.locator(".hk-f input").first().fill("홍길동"); await pic(p, "0c-home-filled"); await p.locator(".hk-f button[type=submit]").click();
+    await p.locator("[role=dialog]").waitFor(); let dg = await p.locator("[role=dialog]").innerText();
+    ok(/홍길동 학생, 선생님 명단에서 확인했어요/.test(dg) && /지금은 가입하지 않아도/.test(dg) && /지금 푼 기록을 가입한 계정으로 옮길 수 있어요/.test(dg), "이름 확인 뒤 안내 — 지금은 안 해도 되고, 나중에 가입해도 기록을 옮길 수 있음");
+    ok((await p.locator("[role=dialog] button").allTextContents()).join("|") === "로그인 없이 계속하기|회원가입|이미 가입했다면 로그인", "가입 전인 이름 → 로그인 없이 계속하기 · 회원가입"); await pic(p, "1-login");
+    await btn(p, "로그인 없이 계속하기").click(); await p.locator(".hk-rd").waitFor(); await pic(p, "2-desk");
+    ok((await p.locator(".hk-rd span").allTextContents()).join("|") === "1차", "처음에는 1차만 보임(2차 · 3차는 아직 없음)");
     let t = await body(p); ok(/1월 31일\(일\)까지/.test(t) && /선생님께 바로 알림/.test(t) && !/강사도구|보관함/.test(t), "알림 · 기간 안내, 강사도구 말 없음"); ok(await p.locator(".hk-row", { hasText: NEXT.title }).isDisabled(), "이어진 숙제는 잠김");
     await btn(p, "1차 채점 받기").click(); await sendPic(p, "3a-upload"); await pic(p, "3-round1"); t = await body(p);
     ok(/틀림 2/.test(t) && /안 풂 1/.test(t) && /더 간단히/.test(t), "1차 결과 — 틀림 · 안 풂 · 덜 간단히 한 답"); ok(!(await p.content()).includes("2√26/13"), "정답은 화면 어디에도 없음");
-    await btn(p, "2차 채점 받기").click(); await p.locator(".hk-nos").waitFor(); ok(/빈 종이에 번호와 답만/.test(await body(p)), "2차 — 빈 종이에 번호와 답만"); await sendPic(p);
+    await btn(p, "숙제 첫 화면으로").click(); await p.locator(".hk-rd").waitFor(); await p.locator(".hk-rd span.ok").waitFor();
+    ok((await p.locator(".hk-rd span").allTextContents()).join("|") === "✓ 1차|2차" && /2차 채점을 받을 수 있어요/.test(await body(p)), "1차를 끝내고 틀린 문항이 남으니 2차가 열림(3차는 아직 없음)"); await pic(p, "3b-round2-open");
+    await btn(p, "2차 채점 받기").click(); await p.locator(".ag-note").waitFor(); ok(/이번에 낼 문항/.test(await body(p)) && /빈 종이에 번호와 답만/.test(await body(p)), "2차 — 틀린 문항만 · 빈 종이에 번호와 답만"); await sendPic(p);
     ok(/선생님께 알림을 보냈어요/.test(await body(p)) && T.tt_events.filter((e) => e.detail.done).length === 1, "오답 풀이 끝 → 선생님께 알림"); await btn(p, NEXT.title).click(); await p.locator(".hk-two").waitFor();
     ok((await p.locator(".hk-two a").count()) === 2 && (await p.locator(".hk-f").count()) === 0, "이어진 숙제 — 이름을 다시 안 묻고 문제지 열기 · 내려받기"); await pic(p, "4-next");
     await btn(p, "화면으로 풀기").click(); await p.locator(".hs-q").first().waitFor();
@@ -115,20 +128,27 @@ try {
     await p.goto(HOME + "#/hw/check/RND234"); await p.locator(".hk-t", { hasText: FIRST.title }).waitFor(); ok((await p.locator(".hk-f input").count()) === 1, "로그인 + 코드가 든 QR → 이름만");
     await p.locator(".hk-f input").fill("홍길동"); await p.locator(".hk-f button[type=submit]").click(); await p.locator("[role=dialog]").waitFor(); ok(/가입할 때 쓴 이름이 달라요/.test(await p.locator("[role=dialog]").innerText()), "가입 이름과 다르면 한 번 더 확인"); await pic(p, "6-name");
     await p.locator("[role=dialog] button").click(); ok((await p.locator(".hk-f").count()) === 1, "닫으면 그대로"); await p.locator(".hk-f button[type=submit]").click(); await p.locator(".hk-rd").waitFor(); ok(/모두 끝냈어요/.test(await body(p)), "다른 기기에서도 이어짐");
-    await p.goto(HOME + "#/hw"); await p.locator(".hk-f input.code").waitFor(); await p.locator(".hk-f input").first().fill("이몽룡"); await p.locator(".hk-f input.code").fill("MXD234"); await p.locator(".hk-f button[type=submit]").click(); await p.locator("[role=dialog] button").click(); await p.locator(".hk-f button[type=submit]").click();
+    ok((await p.locator(".hk-rd span").allTextContents()).join("|") === "✓ 1차|✓ 2차", "다 맞으면 끝낸 차만 — 3차는 생기지 않음");
+    await p.goto(HOME + "#/hw"); await p.locator(".hk-f .cbx-in").waitFor(); await p.locator(".hk-f input").first().fill("이몽룡"); await p.locator(".hk-f .cbx-in").fill("MXD234"); await p.locator(".hk-f button[type=submit]").click(); await p.locator("[role=dialog] button").click(); await p.locator(".hk-f button[type=submit]").click();
     await p.locator("text=오답 풀이를 모두 끝내면 열려요").waitFor(); ok(true, "다른 학생은 잠김"); await pic(p, "7-lock");
-    await p.goto(HOME + "#/hw"); await p.locator(".hk-f input.code").waitFor(); await p.locator(".hk-f input.code").fill("HW2345"); await p.locator(".hk-f button[type=submit]").click(); await p.locator(".hk-row", { hasText: "질문하기" }).waitFor(); ok((await p.locator(".hk-row").count()) === 2, "여느 방학 숙제 코드 → 숙제 검사 · 질문하기");
+    await p.goto(HOME + "#/hw"); await p.locator(".hk-f .cbx-in").waitFor(); await p.locator(".hk-f .cbx-in").fill("HW2345"); await p.locator(".hk-f button[type=submit]").click(); await p.locator(".hk-t", { hasText: "분수 숙제" }).waitFor(); await p.locator(".hk-row", { hasText: "질문하기" }).waitFor(); ok((await p.locator(".hk-row").count()) === 2, "여느 방학 숙제 코드 → 숙제 검사 · 질문하기");
     ok(p.errs.length === 0, "오류 없음 " + p.errs.join(" | "));
   }
   { // ③
     const p = await open("light", false);
-    await p.goto(HOME + "#/hw/check/RND234"); await p.locator(".hk-f input").first().fill("이몽룡"); await p.locator(".hk-f button[type=submit]").click(); await btn(p, "로그인하기").click(); await p.locator(".ar-card").waitFor();
+    T.profiles.push({ id: "p-9", name: "이몽룡", role: "student", merged_into: null });      // 이몽룡은 가입한 학생
+    await p.goto(HOME + "#/hw/check/SXR567"); await p.locator(".hk-f input").first().fill("홍길동"); await p.locator(".hk-f button[type=submit]").click(); await btn(p, "회원가입").click();
+    await p.waitForFunction(() => location.hash === "#/signup"); ok((await p.evaluate(() => JSON.parse(sessionStorage.getItem("ash.back") || "{}").h)) === "#/hw/check/SXR567?go=1", "가입 전인 이름 → 회원가입 화면으로(끝나면 이 숙제로 돌아오게 적어 둠)");
+    await p.goto(HOME + "#/hw/check/RND234"); await p.locator(".hk-f input").first().fill("이몽룡"); await p.locator(".hk-f button[type=submit]").click(); await p.locator("[role=dialog]").waitFor();
+    const dg = await p.locator("[role=dialog]").innerText();
+    ok(/이 이름으로 가입한 계정이 있어요/.test(dg) && /지금은 로그인하지 않아도/.test(dg) && /지금 푼 기록을 내 계정으로 옮길 수 있어요/.test(dg) && (await p.locator("[role=dialog] button").allTextContents()).join("|") === "로그인 없이 계속하기|로그인하기", "가입한 이름 → 로그인 없이 계속하기 · 로그인하기"); await pic(p, "1b-login-member");
+    await btn(p, "로그인하기").click(); await p.locator(".ar-card").waitFor();
     await p.evaluate((s) => localStorage.setItem("sb-placeholder-auth-token", JSON.stringify(s)), SESSION); await p.reload();
     await p.waitForFunction(() => location.hash.startsWith("#/hw/check/RND234"), null, { timeout: 8000 }); await p.locator("[role=dialog]").waitFor(); ok(/가입할 때/.test(await p.locator("[role=dialog]").innerText()), "로그인하고 그 숙제로 돌아와 넣은 이름으로 이어감");
   }
   for (const [theme, code, title] of [["light", "SXR234", "해설이 있는 숙제 ①"], ["dark", "SXR567", "해설이 있는 여러 차 숙제"]]) { // ④ 해설 확인하기(Park 2026-12-24)
     const p = await open(theme, false);
-    await p.goto(HOME + "#/hw"); await p.locator(".hk-f input").first().fill("홍길동"); await p.locator(".hk-f input.code").fill(code); await p.locator(".hk-f button[type=submit]").click();
+    await p.goto(HOME + "#/hw"); await p.locator(".hk-f input").first().fill("홍길동"); await p.locator(".hk-f .cbx-in").fill(code); await p.locator(".hk-f button[type=submit]").click();
     if (code === "SXR567") await btn(p, "로그인 없이 계속하기").click();
     await p.locator(".hk-row", { hasText: "해설 확인하기" }).waitFor(); ok(!/질문하기/.test(await body(p)) && !/정답은 알려 주지/.test(await body(p)), `${title} — 질문하기 대신 해설 확인하기`); await pic(p, `8-sol-home-${theme}`);
     await p.locator(".hk-row", { hasText: "해설 확인하기" }).click(); await p.locator(".sl-c").first().waitFor();
@@ -137,7 +157,7 @@ try {
     await btn(p, "전체 보기").click(); ok((await p.locator(".sl-c").count()) === 3, "전체 보기 — 모두"); await pic(p, `9-sol-all-${theme}`);
     await p.reload(); await p.locator(".sl-c").first().waitFor(); ok((await p.locator(".sl-c").count()) === 3, "새로 고쳐도 이름 없이 바로 · 고른 보기가 이어짐");
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "가로 넘침 없음");
-    await p.goto(HOME + "#/hw/ask"); await p.locator(".hw-f input.code").fill(code); await p.locator(".hw-f input").nth(1).fill("2"); await p.locator(".hw-f button[type=submit]").click(); await p.locator(".sl-c").waitFor(); ok(/2번/.test(await p.locator(".sl-c").innerText()), "코드 + 번호로 찾아도 그 문항의 해설");
+    await p.goto(HOME + "#/hw/ask"); await p.locator(".hw-f .cbx-in").fill(code); await p.locator(".hw-f input").nth(1).fill("2"); await p.locator(".hw-f button[type=submit]").click(); await p.locator(".sl-c").waitFor(); ok(/2번/.test(await p.locator(".sl-c").innerText()), "코드 + 번호로 찾아도 그 문항의 해설");
     ok(p.errs.length === 0, "오류 없음 " + p.errs.join(" | "));
   }
   { // ⑤ 나의 방학숙제 진척도 — 나이테 · 고사성어 · 채점 기록 점 → 말풍선 · 방학 %
@@ -164,6 +184,23 @@ try {
       ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && p.errs.length === 0, `[${theme}] 폭 390 에서 안 넘침 · 화면 오류 없음`); await pic(p, `10-guide-${theme}`);
       await p.context().close();
     }
+  }
+  { // ⑦ AI 읽기가 멈췄을 때(크레딧) — 한 장이 막히면 나머지는 보내지 않고 기다림 · 선생님 알림에 까닭 · 고쳐지면 「다시 시도」로 이어서
+    const p = await open("light", false);
+    await p.goto(HOME + "#/hw/check/RND234"); await p.locator(".hk-f input").first().fill("이몽룡"); await p.locator(".hk-f button[type=submit]").click(); await btn(p, "로그인 없이 계속하기").click();
+    await btn(p, "1차 채점 받기").click(); await p.locator(".ag-note button").click();
+    const used0 = T.ai_calls.length, calls0 = pageCalls; aiFail = true;
+    await p.locator(".ag-add .main input").setInputFiles(PIC); await p.locator(".ag-who[role=alert]").waitFor({ timeout: 30000 });
+    const t = await p.locator(".sv-card").first().innerText();
+    ok(/선생님 쪽 채점 읽기가 잠깐 멈췄어요/.test(t) && /사진은 그대로 두었어요/.test(t) && !/credit|크레딧|결제/i.test(t), "크레딧이 떨어지면 — 학생 화면에는 선생님께 알리라는 안내만(요금 이야기 없음)");
+    await p.locator(".ag-add .main input").setInputFiles(PIC); await p.waitForFunction(() => document.querySelectorAll(".ag-pg").length === 2); await p.waitForTimeout(700);
+    ok(pageCalls === calls0 + 1 && T.ai_calls.length === used0, `막힌 뒤에 넣은 사진은 보내지 않고 기다림 · 쓴 양도 안 늘어남 (호출 ${pageCalls - calls0})`); await pic(p, "11-ai-down");
+    const ev = T.tt_events.filter((e) => e.detail.ai === "credit");
+    ok(ev.length === 1 && /platform\.claude\.com/.test(ev[0].detail.why) && /credit balance/.test(ev[0].detail.msg), "선생님 강사도구 알림에 까닭(크레딧)과 받은 오류가 한 번 남음");
+    aiFail = false; await btn(p, "다시 시도").click();
+    await p.waitForFunction(() => document.querySelectorAll(".ag-pg.ok").length === 2, null, { timeout: 30000 });
+    ok((await p.locator(".ag-who[role=alert]").count()) === 0 && T.ai_calls.length === used0 + 2, "고쳐진 뒤 「다시 시도」 — 기다리던 사진까지 이어서 읽음");
+    ok(p.errs.length === 0, "오류 없음 " + p.errs.join(" | "));
   }
 } catch (e) { fail++; console.log("FAIL -", e.stack || e); } finally { await browser.close(); srv.close(); }
 console.log(`\n${pass} ok · ${fail} fail`);

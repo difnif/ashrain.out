@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { autoable, decide, manNum, sameWords, planOf, itemsOnPage, regionText, readPrompt, shotPrompt, nameFrom, foundOf, cleanReads, resultsOf, marksOf, summaryOf, studentWhy, nameCheck, sameName, titleScore, titleMatches, REQ_DAILY_PAGES } from "../src/lib/gradereq.js";
-import { gradeReqCore, hwHintCore, hwOpen } from "../api/_lib/gradereq.js";
+import { gradeReqCore, hwHintCore, hwOpen, aiDown } from "../api/_lib/gradereq.js";
 
 let n = 0, failed = 0;
 async function test(name, fn) {
@@ -471,6 +471,56 @@ await test("방학 숙제 검사(로그인 없이 · hw 프린트) — 강사도
   const db3 = fakeDb({ ...SEED2, ai_calls: Array.from({ length: 600 }, () => ({ user_id: TEACH, task: "photo_gradereq_hw", created_at: "2026-12-28T05:00:00Z" })) });
   const s3 = await g(db3, { op: "start", code: "HW2345", name: "김지민" });
   assert.equal((await g(db3, { ...shot(1), id: s3.j.id }, ai)).status, 429);
+});
+
+await test("AI 읽기가 멈추면 — 크레딧 · 키 문제는 선생님 「알림」에 까닭(30분에 한 번) · 쓴 양은 안 셈 · 올린 사진은 치움 · 바쁠 때는 다시 올리라고만", async () => {
+  const HWP = { id: 20, owner: TEACH, code: "HW2345", title: "방학 숙제 ①", pages: 2, n_items: 5, shelf: "active", options: { library: { manifest: { hw: { until: "2027-02-28" }, items: [] } } } };
+  const SEED2 = { ...SEED, tt_prints: [...SEED.tt_prints, HWP], tt_print_items: [...SEED.tt_print_items, ...ITEMS.map((x) => ({ ...x, print_id: 20 }))] };
+  const t0 = Date.parse("2026-12-24T07:00:00Z");
+  const g = (db, body, ai, t = t0) => gradeReqCore({ svc: db.svc, uid: null, guest: "d".repeat(32), guestCodes: async () => new Set(), body, ai, now: t }).then((j) => ({ ok: true, j }), (e) => ({ ok: false, status: e.status, msg: e.message, extra: e.extra || {} }));
+  const boom = (msg, status, kind) => async () => { throw Object.assign(new Error("AI 호출 실패: " + msg), { status, kind }); };
+  const CREDIT = "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.";
+  // 까닭 가르기
+  const kind = (msg, status, k) => aiDown(Object.assign(new Error(msg), { status, kind: k })).kind;
+  assert.equal(kind("AI 호출 실패: " + CREDIT, 400, "invalid_request_error"), "credit");
+  assert.equal(kind("AI 호출 실패: You have reached your specified API usage limits.", 400, "invalid_request_error"), "credit");
+  assert.equal(kind("AI 호출 실패: invalid x-api-key", 401, "authentication_error"), "key");
+  assert.equal(kind("AI 호출 실패: model: claude-nope", 404, "not_found_error"), "model");
+  assert.equal(kind("AI 호출 실패: Overloaded", 529, "overloaded_error"), "busy");
+  assert.equal(kind("AI 호출 실패: rate limit", 429, "rate_limit_error"), "busy");
+  assert.equal(kind("AI 응답을 JSON으로 해석하지 못했어요 — 다시 시도해 주세요"), "", "호출은 됐던 것");
+  assert.equal(kind("서버 오류"), "");
+  // 크레딧 — 학생에게는 선생님께 알리라고만, 선생님 알림에는 까닭과 원문
+  const db = fakeDb(SEED2);
+  const s = await g(db, { op: "start", code: "HW2345", name: "김지민" });
+  const p1 = await g(db, { ...shot(1), id: s.j.id }, boom(CREDIT, 400, "invalid_request_error"));
+  assert.equal(p1.status, 503); assert.equal(p1.extra.need_credit, true); assert.equal(p1.extra.ai_down, "credit");
+  assert.match(p1.msg, /선생님께 알려/); assert.ok(!/credit|결제|크레딧/i.test(p1.msg), "학생 화면에는 요금 이야기가 안 보임");
+  assert.equal(db.T.ai_calls.length, 0, "거절된 시도는 쓴 양으로 세지 않음(하루 상한을 안 깎음)");
+  assert.equal(db.calls.upload.length, 1); assert.deepEqual(db.calls.remove, [db.calls.upload[0].p], "못 읽은 사진은 저장 공간에서 치움");
+  assert.equal(db.T.tt_grade_requests[0].pages.length, 0);
+  const ev = () => (db.T.tt_events || []).filter((e) => e.kind === "hw_notice" && e.detail.ai);
+  assert.equal(ev().length, 1); assert.equal(ev()[0].owner, TEACH); assert.equal(ev()[0].detail.ai, "credit"); assert.equal(ev()[0].detail.code, "HW2345"); assert.equal(ev()[0].detail.name, "김지민");
+  assert.match(ev()[0].detail.why, /크레딧/); assert.match(ev()[0].detail.why, /platform\.claude\.com/); assert.match(ev()[0].detail.msg, /^Your credit balance is too low/);
+  for (const k of [2, 3, 4]) await g(db, { ...shot(k), id: s.j.id }, boom(CREDIT, 400, "invalid_request_error"), t0 + k * 60000);
+  assert.equal(ev().length, 1, "같은 까닭은 30분 안에 한 번만");
+  await g(db, { ...shot(5), id: s.j.id }, boom(CREDIT, 400, "invalid_request_error"), t0 + 31 * 60000);
+  assert.equal(ev().length, 2, "30분이 지나도 그대로면 한 번 더");
+  await g(db, { ...shot(6), id: s.j.id }, boom("invalid x-api-key", 401, "authentication_error"), t0 + 32 * 60000);
+  assert.equal(ev().length, 3); assert.equal(ev()[2].detail.ai, "key"); assert.match(ev()[2].detail.why, /ANTHROPIC_API_KEY/);
+  // 잠깐 바쁜 것 — 다시 올리라고만, 알림 없음
+  const busy = await g(db, { ...shot(7), id: s.j.id }, boom("Overloaded", 529, "overloaded_error"), t0 + 33 * 60000);
+  assert.equal(busy.status, 503); assert.equal(busy.extra.ai_busy, true); assert.match(busy.msg, /다시 올리기/); assert.equal(ev().length, 3); assert.equal(db.T.ai_calls.length, 0);
+  // 호출은 됐는데 답을 못 알아본 것 — 쓴 양으로는 센다
+  const bad = await g(db, { ...shot(8), id: s.j.id }, async () => { throw new Error("AI 응답을 JSON으로 해석하지 못했어요 — 다시 시도해 주세요"); }, t0 + 34 * 60000);
+  assert.equal(bad.ok, false); assert.equal(db.T.ai_calls.length, 1);
+  // 충전된 뒤 — 같은 요청에서 그대로 다시 올리면 읽힘(코드 수정 없이)
+  const ok = await g(db, { ...shot(1), id: s.j.id }, fakeAI({ 1: P1([{ seq: 1, answer: "③", sure: true }], "김지민", { code: "HW2345" }) }), t0 + 40 * 60000);
+  assert.ok(ok.ok, ok.msg); assert.equal(ok.j.read, 1); assert.equal(db.T.ai_calls.length, 2); assert.equal(db.T.tt_grade_requests[0].pages.length, 1);
+  // 이미 읽어 둔 번호를 다시 올리다 실패하면 앞 사진은 지우지 않음
+  const n0 = db.calls.remove.length;
+  await g(db, { ...shot(1), id: s.j.id }, boom(CREDIT, 400, "invalid_request_error"), t0 + 41 * 60000);
+  assert.equal(db.calls.remove.length, n0, "적혀 있는 사진은 그대로");
 });
 
 await test("방학 숙제 질문하기 — 코드 + 번호 → 푸는 방법만(정답 없음) · hw 아닌 프린트 · 없는 번호", async () => {

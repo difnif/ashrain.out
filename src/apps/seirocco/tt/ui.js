@@ -2969,8 +2969,11 @@ async function viewRequests() {
 
 /* ── 알림 (#/tt/alerts) — 방학 숙제 채점이 들어올 때마다 서버가 쌓는다: 1차 · 2차 · 3차 결과 · 이름 확인 · 오답 풀이 끝 (Park 12-23 「전부 다 알림」)
    강사도구를 열어 두면 1분마다 새 알림을 보고 화면 아래에 띄운다. 「이 기기에서 알림 받기」를 켜면 다른 창을 보고 있어도 배너로(강사도구가 열려 있는 동안 — 닫아 두면 쌓이기만) ── */
-const hwWhat = (x) => (x.done ? "🎉 오답 풀이 끝" : x.hold ? "✋ 이름 확인 필요" : `📝 ${x.round || 1}차 채점`);
-const hwDetail = (x) => (x.done ? `${x.round || 1}차까지 해서 모두 맞음`
+// x.ai — AI 가 사진의 답을 읽지 못한 까닭(credit 크레딧 · 결제 / key 키 / model 모델 이름). 서버(api/_lib/gradereq.js aiNotice)가 같은 까닭은 30분에 한 번만 적는다
+const AI_BILLING = "https://platform.claude.com/spending/billing";
+const hwWhat = (x) => (x.ai ? "⚠️ AI 채점 읽기 멈춤" : x.done ? "🎉 오답 풀이 끝" : x.hold ? "✋ 이름 확인 필요" : `📝 ${x.round || 1}차 채점`);
+const hwDetail = (x) => (x.ai ? `${esc(x.why || "AI 가 사진의 답을 읽지 못했어요")}${x.msg ? ` — 받은 오류: ${esc(x.msg)}` : ""}`
+  : x.done ? `${x.round || 1}차까지 해서 모두 맞음`
   : x.hold ? esc(x.hold) : `맞음 ${x.O || 0} · 틀림 ${x.X || 0}${x.U ? ` · 안 풂 ${x.U}` : ""}${x.left ? ` · 남은 문항 ${x.left}` : ""}${x.unreg ? " · 등록 전 프린트" : ""}`);
 let alertMax = null;                         // 이 화면에서 본 마지막 알림 번호 — 그 뒤 것만 새 알림
 const bellOn = () => { try { return store.get("alertBell", false) && "Notification" in window && Notification.permission === "granted"; } catch { return false; } };
@@ -3003,7 +3006,7 @@ const alertRow = (x) => `<div class="card${x.seen ? "" : " req-new"}" data-alert
       <div><b>${hwWhat(x)}</b> · ${x.sid ? `<a href="#/tt/students/${x.sid}">${esc(x.name)}</a>` : esc(x.name)} · ${prtLink(x.code, x.title || x.code_fmt)} <span class="code small" style="white-space:nowrap">${esc(x.code_fmt)}</span>
         <div class="sub small">${shortWhen(x.at)} · ${hwDetail(x)}${x.screen ? " · 화면으로 풀었음" : ""}</div></div>
       <div class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
-        ${x.hold || x.unreg ? `<a class="btn small" href="#/tt/requests">채점 요청에서 확인하기</a>` : x.sid ? `<a class="btn small ghost" href="#/tt/grade/${x.code}/${x.sid}">채점 기록</a>` : ""}
+        ${x.ai ? (x.ai === "credit" ? `<a class="btn small" href="${AI_BILLING}" target="_blank" rel="noopener">결제 화면 열기</a>` : "") : x.hold || x.unreg ? `<a class="btn small" href="#/tt/requests">채점 요청에서 확인하기</a>` : x.sid ? `<a class="btn small ghost" href="#/tt/grade/${x.code}/${x.sid}">채점 기록</a>` : ""}
         <button class="btn small ghost" data-aseen="${x.id}" data-v="${x.seen ? 1 : 0}">${x.seen ? "확인함 ✓" : "확인"}</button></div></div></div>`;
 function bindAlertRows(root, after) {
   $$("[data-aseen]", root).forEach((b) => (b.onclick = async () => { try { await api(`alerts/${b.dataset.aseen}/seen`, { unseen: b.dataset.v === "1" }); after(); } catch (e) { toast(e.message); } }));
@@ -3016,7 +3019,7 @@ async function viewAlerts() {
       ${d.unseen ? `<button class="btn ghost small" id="alAll">모두 확인함 (${d.unseen})</button>` : ""}</div>
     <div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div id="alF"></div>
       ${can ? `<button class="btn small ${bellOn() ? "" : "ghost"}" id="alBell" aria-pressed="${bellOn()}">${bellOn() ? "🔔 이 기기에서 알림 받는 중" : "🔕 이 기기에서 알림 받기"}</button>` : ""}</div>
-      <p class="sub small" style="margin:8px 0 0">학생이 1차 · 2차 · 3차 채점을 받을 때, 이름 확인이 필요할 때, 오답 풀이를 모두 끝냈을 때 와요. 강사도구를 열어 두면 1분 안에 떠요${can ? " — 「이 기기에서 알림 받기」를 켜면 다른 창을 보고 있어도 배너로 떠요" : ""}. 강사도구를 닫아 둔 동안 온 것은 여기에 쌓여 있어요.</p></div>
+      <p class="sub small" style="margin:8px 0 0">학생이 1차 · 2차 · 3차 채점을 받을 때, 이름 확인이 필요할 때, 오답 풀이를 모두 끝냈을 때 와요. AI 가 사진의 답을 읽지 못할 때(크레딧 · 키 문제)도 까닭과 함께 와요. 강사도구를 열어 두면 1분 안에 떠요${can ? " — 「이 기기에서 알림 받기」를 켜면 다른 창을 보고 있어도 배너로 떠요" : ""}. 강사도구를 닫아 둔 동안 온 것은 여기에 쌓여 있어요.</p></div>
     <div id="alL"></div>`;
   const draw = () => {
     const rows = d.rows.filter((x) => f === "all" || (f === "done" ? x.done : f === "hold" ? x.hold || x.unreg : !x.seen));

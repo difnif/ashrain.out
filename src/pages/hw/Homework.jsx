@@ -9,7 +9,7 @@
 // 어느 프린트가 열리는지 · 기간은 서버가 프린트 등록 정보(hw)로 가린다(api/_lib/gradereq.js hwOpen · hwHintCore).
 import { lazy, Suspense, useEffect, useState } from "react";
 import SolveShell from "../solve/SolveShell";
-import { shownInput } from "../../components/PrintFind";
+import CodeBoxes from "../../components/CodeBoxes";
 import { normCode, fmtCode } from "../../lib/testmaker";
 import { ASK_CSS, askHint, HintCard } from "./HwAsk";
 
@@ -62,8 +62,7 @@ function Ask({ initial }) {
     <>
       <div className="sv-card">
         <form className="hw-f" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) go(); }}>
-          <label>프린트 코드<input className="code" value={code} onChange={(e) => { setCode(shownInput(e.target.value)); setErr(""); }} placeholder="종이 오른쪽 위 코드 (예: X3K-56Q)"
-            autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} /></label>
+          <label>프린트 코드 — 종이 오른쪽 위 여섯 글자<CodeBoxes value={code} onChange={(c) => { setCode(c); setErr(""); }} /></label>
           <label>문제 번호<input value={no} onChange={(e) => { setNo(e.target.value.replace(/[^\d]/g, "").slice(0, 3)); setErr(""); }} inputMode="numeric" placeholder="예: 12 (해설 · 개념 설명은 비워 두어요)" /></label>
           <button className="sv-btn pri" type="submit" disabled={!ok || busy}>{busy ? "찾는 중…" : no.trim() ? "푸는 방법 보기" : "보기"}</button>
         </form>

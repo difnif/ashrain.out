@@ -145,6 +145,20 @@ async function studentByName(svc, owner, name) {
   const hit = rows.filter((s) => s.active !== false && sameName(s.name, name));
   return hit.length === 1 ? hit[0] : null;
 }
+/**
+ * 명단의 이 학생 이름으로 가입한 학생앱 계정이 있나 — 숙제 화면이 이름을 확인한 뒤 「로그인」을 권할지 「회원가입」을 권할지 고르는 데만 쓴다(Park 2026-12-24).
+ * 명단(tt_students)과 계정(profiles)을 잇는 표는 아직 없어서: ① 이 학생으로 로그인해 보낸 채점 요청이 있거나 ② 같은 이름의 학생 계정이 있으면 가입한 것으로 본다.
+ * 참 · 거짓만 돌려주고 계정 정보는 내보내지 않는다. 못 읽으면 거짓(회원가입을 권함 — 그 화면에서도 로그인으로 갈 수 있다).
+ */
+async function memberOf(svc, st) {
+  try {
+    // 로그인 없이 보낸 요청은 app_user 가 선생님(owner)이고 plan.guest 가 있다 — 그런 줄은 치지 않는다
+    const sent = await svc.from("tt_grade_requests").select("app_user,owner,plan").eq("student_id", st.id).order("created_at", { ascending: false }).limit(30);
+    if ((sent.data || []).some((x) => x.app_user && x.app_user !== x.owner && !(x.plan || {}).guest)) return true;
+    const ps = await svc.from("profiles").select("name,role,merged_into").eq("name", String(st.name || "").trim()).limit(20);
+    return (ps.data || []).some((p) => !p.merged_into && (!p.role || p.role === "student") && sameName(p.name, st.name));
+  } catch { return false; }
+}
 // ── 여러 차 채점 숙제(hw.flow "rounds" — src/lib/hwdesk.js) ───────────────────────────
 /** 강사도구 채점 기록으로 본 지금 상태 — 문항 번호(label)까지. 등록 전(보관함) 프린트면 기록이 없으니 처음 상태 */
 async function deskOf(svc, pr, sid, items) {
@@ -199,6 +213,34 @@ async function notice(svc, pr, r, sm, { round = 1, state = null, hold = "", unre
     must(await svc.from("tt_events").insert({ owner: r.owner, kind: "hw_notice", student_id: r.student_id, print_id: r.print_id, detail: { code: r.code, title: pr.title || "", name: r.name_typed, request: r.id, round,
       n: sm.n, O: sm.O, X: sm.X, U: sm.U, check: sm.check, ...(state ? { left: state.n - state.ok, stage: state.stage, done: state.stage === "done" } : {}), ...(hold ? { hold } : {}), ...(unreg ? { unreg: true } : {}), ...((r.plan || {}).screen ? { screen: true } : {}) } }));
   } catch (e) { console.warn("숙제 알림 적기 실패", e?.message || e); }
+}
+/**
+ * AI 호출이 왜 안 됐나 — 선생님이 손봐야 하는 것(credit 크레딧 · 결제 / key 키 · 권한 / model 모델 이름) · 잠깐 바쁜 것(busy) · 그 밖("").
+ * e: api/photo.js callClaude 가 던진 오류(message 「AI 호출 실패: …」 · status · kind)
+ */
+export function aiDown(e) {
+  const m = String(e?.message || ""), st = Number(e?.status) || 0, k = String(e?.kind || "");
+  if (!/^AI 호출 실패/.test(m)) return { kind: "", why: "" };
+  if (k === "billing_error" || st === 402 || /credit|balance|billing|quota|usage limit/i.test(m))
+    return { kind: "credit", why: "AI(Anthropic API) 크레딧 · 결제 문제로 사진의 답을 읽지 못했어요. platform.claude.com 의 결제(Billing)에서 충전하면 코드 수정 없이 바로 다시 돼요." };
+  if (st === 401 || st === 403 || /authentication_error|permission_error/.test(k) || /x-api-key|api key/i.test(m))
+    return { kind: "key", why: "AI(Anthropic API) 키가 맞지 않거나 권한이 없어서 사진의 답을 읽지 못했어요. Vercel 의 ANTHROPIC_API_KEY 를 확인해 주세요." };
+  if (st === 404 || k === "not_found_error" || /^AI 호출 실패: model\b/i.test(m))
+    return { kind: "model", why: "AI 모델 이름을 찾지 못해서 사진의 답을 읽지 못했어요. 설정(app_settings.photo_model)의 모델 이름을 확인해 주세요." };
+  if (st === 429 || st >= 500 || /overloaded|rate_limit/.test(k) || /overloaded|rate limit/i.test(m)) return { kind: "busy", why: "" };
+  return { kind: "", why: "" };
+}
+const AI_DOWN = "선생님 쪽 채점 읽기가 잠깐 멈췄어요 — 선생님께 알려 주세요";
+const AI_BUSY = "AI가 잠깐 바빠요 — 조금 뒤 「다시 올리기」를 눌러 주세요";
+const AI_NOTICE_GAP = 30 * 60 * 1000;      // 같은 까닭의 알림은 30분에 한 번만
+/** AI 읽기가 멈춘 까닭을 선생님 강사도구 「알림」에 — 학생 화면에는 「선생님께 알려 주세요」만 보이므로 선생님이 바로 알 수 있게(같은 까닭은 30분에 한 번) */
+async function aiNotice(svc, r, pr, down, e, now) {
+  try {
+    const { count } = await svc.from("tt_events").select("*", { count: "exact", head: true }).eq("owner", r.owner).eq("kind", "hw_notice").eq("detail->>ai", down.kind).gte("at", iso(now - AI_NOTICE_GAP));
+    if ((count ?? 0) > 0) return;
+    must(await svc.from("tt_events").insert({ owner: r.owner, kind: "hw_notice", at: iso(now), student_id: r.student_id, print_id: r.print_id,
+      detail: { code: r.code, title: pr.title || "", name: r.name_typed, request: r.id, ai: down.kind, why: down.why, msg: String(e?.message || "").replace(/^AI 호출 실패:\s*/, "").slice(0, 200) } }));
+  } catch (err) { console.warn("AI 멈춤 알림 적기 실패", err?.message || err); }
 }
 async function reqOf(svc, uid, id, gh = null) {
   const r = must(await svc.from("tt_grade_requests").select("*").eq("id", Number(id)).maybeSingle());
@@ -294,6 +336,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     if (!flow) return { ...old, name: st.name };
     let account = null;
     if (uid) { const p = must(await svc.from("profiles").select("name").eq("id", uid).maybeSingle()); account = { name: p?.name || "", same: sameName(p?.name, name) }; }
+    const member = uid ? true : await memberOf(svc, st);      // 로그인 안내에서 「로그인」/「회원가입」 가르기
     const lock = await lockOf(svc, pr, st.id);
     const items = await itemsFor(svc, pr);
     const state = items.length ? await deskOf(svc, pr, st.id, items) : null;
@@ -314,7 +357,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     }
     const files = !lock && h.files ? await hwFiles(svc, pr) : null;
     const names = await teacherNames(svc, [pr.owner]);
-    return { flow: true, files, code: pr.code, title: pr.title, sub: pr.sub || "", until: h.until || null, teacher: names.get(pr.owner) || "선생님", name: st.name, account, n: items.length,
+    return { flow: true, files, code: pr.code, title: pr.title, sub: pr.sub || "", until: h.until || null, teacher: names.get(pr.owner) || "선생님", name: st.name, account, member, n: items.length,
       state: state && !lock ? pubState(state) : null, hold, lock, next, sheet, screen: !lock && !!h.screen, help: lock ? null : cleanHelp(h.help), sol: !lock && !!explainOf(pr),
       hints: !lock && !explainOf(pr) && !cleanHelp(h.help) && mi.some((it) => Array.isArray(it.hint) && it.hint.length) };      // 문제마다 푸는 방법(질문하기) — 해설 · 개념 · 예제가 없는 프린트
   }
@@ -425,7 +468,8 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       const pages = await editShots(svc, r.id, (old) => old.filter((x) => x.page !== shot).concat({ page: shot, path: rel, size: buf.length, at: iso(now), reads: [] }), now);
       return { shot, page: shot, queued: true, shots: pages.length };
     }
-    await svc.from("ai_calls").insert({ user_id: uid || r.owner, task: r.plan.hw ? "photo_gradereq_hw" : "photo_gradereq" });
+    // 쓴 양(ai_calls)은 AI 가 실제로 읽은 것만 센다 — 크레딧이 없어 거절된 시도가 하루 상한을 깎지 않게(12-24)
+    const used = () => svc.from("ai_calls").insert({ user_id: uid || r.owner, task: r.plan.hw ? "photo_gradereq_hw" : "photo_gradereq" });
     const rel = `${r.code}/req/${r.id}/p${pad2(shot)}.jpg`;
     const buf = Buffer.from(image, "base64");
     const up = await svc.storage.from(BUCKET).upload(`${r.owner}/tt/${rel}`, buf, { contentType: "image/jpeg", upsert: true });
@@ -435,7 +479,18 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     const list = items.filter((it) => (r.plan.seqs || []).includes(it.seq));
     // 답에 근호 · 순환소수가 있는 프린트면 적는 꼴을 더 일러 준다(정답은 안 알려 줌). 여러 차 숙제는 빈 종이 한 장에 답이 많을 수 있어 짧게 적게 하고 길이도 넉넉히
     const opt = { radical: list.some((it) => /√/.test(it.answer || "")), repeat: list.some((it) => /\u0307/.test(String(it.answer || "").normalize("NFD"))), short: !!r.plan.desk };
-    const raw = await ai({ model, system: SYS, image, text: shotPrompt(r.code, list, opt), maxTokens: r.plan.desk ? 8000 : 4000 });
+    let raw;
+    try { raw = await ai({ model, system: SYS, image, text: shotPrompt(r.code, list, opt), maxTokens: r.plan.desk ? 8000 : 4000 }); }
+    catch (e) {
+      const down = aiDown(e), called = /^AI 응답/.test(String(e?.message || ""));      // 호출은 됐는데 답을 못 알아본 것(parseObj)이면 쓴 양으로 센다 — 거절 · 연결 실패는 안 셈
+      if (called) await used();
+      // 못 읽은 사진은 요청에 적히지 않는다 — 저장 공간에 홀로 남지 않게 치움(같은 번호의 앞 사진이 적혀 있으면 그대로 둠)
+      if (!(r.pages || []).some((x) => x.page === shot)) { try { await svc.storage.from(BUCKET).remove([`${r.owner}/tt/${rel}`]); } catch { /* 다음에 */ } }
+      if (down.kind === "busy") throw new ReqError(AI_BUSY, 503, { ai_busy: true });
+      if (down.kind) { console.error("채점 요청 — AI 읽기 멈춤", down.kind, e?.message || e); await aiNotice(svc, r, pr, down, e, now); throw new ReqError(AI_DOWN, 503, { ai_down: down.kind, need_credit: down.kind === "credit" }); }
+      throw e;
+    }
+    await used();
     const reads = cleanReads(raw, list);
     const seen = normCode(raw?.code || "");
     const tseen = String(raw?.title || "").trim().slice(0, 80);
@@ -637,8 +692,9 @@ export async function gradeReqHandler(req, res, { svc, uid, guest = null, guestC
   } catch (e) {
     if (e instanceof ReqError) return res.status(e.status).json({ error: e.message, ...e.extra });
     const m = String(e?.message || "");
-    // API 크레딧이 떨어지면 학생에게는 선생님께 알리라고만(요금 · 키 이야기는 안 보임)
-    if (/credit|balance|billing|quota/i.test(m)) return res.status(503).json({ error: "선생님 쪽 채점 읽기가 잠깐 멈췄어요 — 선생님께 알려 주세요", need_credit: true });
+    console.error("채점 요청 오류", m);
+    // API 크레딧이 떨어지면 학생에게는 선생님께 알리라고만(요금 · 키 이야기는 안 보임). 사진 읽기(op page)는 위에서 먼저 걸러 선생님 「알림」에 까닭을 남긴다
+    if (aiDown(e).kind === "credit") return res.status(503).json({ error: AI_DOWN, need_credit: true, ai_down: "credit" });
     return res.status(500).json({ error: /^AI /.test(m) ? m : "서버 오류가 났어요 — 잠시 뒤 다시 시도해 주세요" });
   }
 }
