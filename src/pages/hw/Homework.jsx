@@ -18,6 +18,7 @@ const HwDesk = lazy(() => import("./HwDesk"));
 const HwHelp = lazy(() => import("./HwHelp"));
 const HwSolution = lazy(() => import("./HwSolution"));
 const HwProgress = lazy(() => import("./HwProgress"));
+const HwGuide = lazy(() => import("./HwGuide"));
 
 const CSS = ASK_CSS;
 
@@ -80,6 +81,7 @@ export default function Homework({ hash = "" }) {
   const code = decodeURIComponent(parts[3] || "");
   if (!page || (page === "check" && normCode(code).length === 6))      // 첫 화면(이름 · 코드) ↔ 그 숙제 화면 — 같은 자리라 넣은 것이 이어진다
     return <Suspense fallback={null}><HwDesk code={page ? code : ""} view={page ? parts[4] || "" : ""} go={/(^|&)go=1/.test(query)} /></Suspense>;
+  if (page === "guide") return <Suspense fallback={null}><HwGuide to={code} /></Suspense>;      // 사용 방법 · 도우미
   if (page === "progress") return <Suspense fallback={null}><HwProgress /></Suspense>;      // 나의 방학숙제 진척도
   if (page === "check") return <Suspense fallback={null}><AskGrade hw /></Suspense>;
   return (

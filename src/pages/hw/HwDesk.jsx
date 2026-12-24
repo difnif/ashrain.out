@@ -284,6 +284,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
             <button type="button" className="hk-row" onClick={() => (location.hash = "#/hw/check")}><span className="ic" aria-hidden="true">📷</span><span className="x"><b>숙제 검사</b><small>푼 쪽을 찍어 올려서 채점받아요.</small></span><span className="ar" aria-hidden="true">›</span></button>
             <button type="button" className="hk-row" onClick={() => (location.hash = "#/hw/ask")}><span className="ic" aria-hidden="true">❓</span><span className="x"><b>해설 확인하기 · 질문하기</b><small>프린트 코드를 넣으면 해설이나 푸는 방법을 볼 수 있어요.</small></span><span className="ar" aria-hidden="true">›</span></button>
             <button type="button" className="hk-row" onClick={() => (location.hash = "#/hw/progress")}><span className="ic" aria-hidden="true">🌳</span><span className="x"><b>나의 방학숙제 진척도</b><small>얼마나 풀었는지, 어디를 틀렸는지 나이테로 봐요.</small></span><span className="ar" aria-hidden="true">›</span></button>
+            <button type="button" className="hk-row" onClick={() => (location.hash = "#/hw/guide")}><span className="ic" aria-hidden="true">📘</span><span className="x"><b>사용 방법</b><small>처음이라면 여기부터. 궁금한 것은 도우미에게 물어봐요.</small></span><span className="ar" aria-hidden="true">›</span></button>
           </>
         )}
       </>

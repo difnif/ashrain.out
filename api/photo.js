@@ -19,7 +19,7 @@ import { createClient } from "@supabase/supabase-js";
 import { parseText } from "../src/lib/mathir.js";
 import { overlapScore, decideRetention, buildLabels, normalizePolicy, GRADES } from "../src/lib/retention.js";
 import { assessHandler } from "./_lib/assess.js";
-import { gradeReqHandler, hwHintHandler } from "./_lib/gradereq.js";
+import { gradeReqHandler, hwHintHandler, hwGuideHandler } from "./_lib/gradereq.js";
 import { reportPubHandler } from "./_lib/reportpub.js";
 import { learnGate, GATE_MSG } from "../src/lib/learnAccess.js";
 
@@ -344,6 +344,8 @@ export default async function handler(req, res) {
   if (String(req.body?.task || "") === "report") return reportPubHandler(req, res, { svc: svcClient() });
   // 방학 숙제 질문하기(로그인 없이, #/hw/ask) — 푸는 방법만(AI 안 부름)
   if (String(req.body?.task || "") === "hwhint") return hwHintHandler(req, res, { svc: svcClient() });
+  // 숙제 QR 사용 방법 도우미(로그인 없이, #/hw/guide) — 안내서에서 먼저 찾고 못 찾을 때만 AI 가 짧게 답함(하루 상한)
+  if (String(req.body?.task || "") === "hwguide") { const svc = svcClient(); const st0 = svc ? await settings(svc, ["photo_model"]) : {}; return hwGuideHandler(req, res, { svc, callClaude, parseObj, model: st0.photo_model || DEFAULT_MODEL }); }
   // 로그인 없이 채점 요청 — 「서술형 대비」(12월 16일까지, 사진만 받음) · 「방학 숙제 검사」(#/hw, hw 프린트만 — 강사도구 학생 이름과 맞대어 AI 채점)
   if (String(req.body?.task || "") === "gradereq" && !String(req.headers.authorization || "").startsWith("Bearer ") && req.body?.guest) {
     const svc = svcClient();

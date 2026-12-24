@@ -81,7 +81,7 @@ try {
   { // ①
     const p = await open("light", false);
     await p.goto(HOME + "#/hw"); await p.locator(".hk-f input").first().waitFor();
-    ok((await p.locator(".hk-row").count()) === 3, "공용 QR 첫 화면 — 이름 · 코드 + 숙제 검사 · 질문하기 · 진척도 바로 가기");
+    ok((await p.locator(".hk-row").count()) === 4, "공용 QR 첫 화면 — 이름 · 코드 + 숙제 검사 · 질문하기 · 진척도 · 사용 방법 바로 가기"); await pic(p, "0-home");
     await p.locator(".hk-f input").first().fill("홍길순"); await p.locator(".hk-f input.code").fill("rnd234"); await p.locator(".hk-f button[type=submit]").click();
     await p.locator("[role=alert]").waitFor(); ok(/이름을 다시 입력/.test(await p.locator("[role=alert]").textContent()), "명단에 없는 이름 → 다시 입력");
     await p.locator(".hk-f input").first().fill("홍길동"); await p.locator(".hk-f button[type=submit]").click();
@@ -139,6 +139,19 @@ try {
       const dots = p.locator(".hp-tl button"); ok((await dots.count()) >= 1, `[${theme}] 채점 기록 점`); await dots.first().click(); ok(/차 채점/.test(await p.locator(".hp-bub").innerText()), `[${theme}] 점을 누르면 말풍선`);
       ok(!(await p.content()).includes("2√26/13") && p.errs.length === 0, `[${theme}] 정답 없음 · 화면 오류 없음`); await pic(p, `9-progress-${theme}`);
       await p.setViewportSize({ width: 390, height: 844 }); ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `[${theme}] 폭 390 에서 옆으로 안 넘침`);
+      await p.context().close();
+    }
+  }
+  { // ⑥ 사용 방법 — 목차 · 부분 · 도우미(글자로 찾아 옮김 · 서버 답 · 상관없는 질문)
+    for (const theme of ["light", "dark"]) {
+      const p = await open(theme, false);
+      await p.route("**/api/photo", async (r) => { const b = r.request().postDataJSON(); if (b.task !== "hwguide") return r.fallback(); return r.fulfill({ contentType: "application/json", body: JSON.stringify(/날씨/.test(b.q) ? { kind: "off", answer: "숙제 QR 화면을 쓰는 방법만 답할 수 있어요." } : { kind: "answer", answer: "태블릿에서도 똑같이 쓸 수 있어요.", section: "start" }) }); });
+      await p.goto(HOME + "#/hw"); await btn(p, "사용 방법").click(); await p.locator("#hg-source").waitFor();
+      ok((await p.locator(".hg-s").count()) >= 8 && (await p.locator(".hg-toc button").count()) >= 8 && /출처 코드/.test(await p.locator("#hg-source").innerText()), `[${theme}] 사용 방법 — 목차와 부분(출처 코드 활용 포함)`);
+      await p.locator(".hg-chips button", { hasText: "출처 코드" }).click(); await p.locator("#hg-source.hit").waitFor(); ok(/옮겼어요/.test(await p.locator(".hg-log").innerText()), `[${theme}] 준비된 질문 → 그 부분으로`);
+      await p.locator(".hg-f input").fill("태블릿으로도 되나요"); await btn(p, "묻기").click(); await p.locator(".hg-log .bot", { hasText: "태블릿에서도" }).waitFor(); ok(true, `[${theme}] 준비된 내용이 없으면 도우미가 답`);
+      await p.locator(".hg-f input").fill("오늘 날씨 어때"); await btn(p, "묻기").click(); await p.locator(".hg-log .bot", { hasText: "방법만 답할 수" }).waitFor(); ok(true, `[${theme}] 상관없는 질문은 거름`);
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && p.errs.length === 0, `[${theme}] 폭 390 에서 안 넘침 · 화면 오류 없음`); await pic(p, `10-guide-${theme}`);
       await p.context().close();
     }
   }
