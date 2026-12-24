@@ -363,5 +363,15 @@ export function scanCanvas(src, { long = OUT_LONG, flatten = true, enhance = tru
   return { canvas: out, found: !!quad, quad };
 }
 
+/** 어두운 사진인가 — 가장 밝은 5%(종이의 흰 바탕)마저 어두우면 true. 「밝은 곳에서 다시 찍어 보세요」 알림에만 쓴다(막지 않음). gray: 0~255 */
+export function tooDark(gray, cut = 110) {
+  if (!gray || !gray.length) return false;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < gray.length; i++) hist[gray[i] & 255]++;
+  let left = Math.max(1, Math.round(gray.length * 0.05));
+  for (let v = 255; v >= 0; v--) { left -= hist[v]; if (left <= 0) return v < cut; }
+  return false;
+}
+
 /** 캔버스 → JPEG Blob */
 export const toBlob = (cv, q = 0.86) => new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error("사진을 만들지 못했어요"))), "image/jpeg", q));

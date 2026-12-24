@@ -1,7 +1,7 @@
 // 종이 스캔(lib/docscan.js) 순수 부분 시험.  node tests/docscan.test.mjs
 // 어두운 책상 위 기울어진 흰 종이(글씨 줄 · 그림자) → 네 모서리를 찾는다 · 화면을 다 채운 스캔본 · 종이 없음은 null · 사영 변환이 네 점을 옮긴다
 import assert from "node:assert/strict";
-import { findPaper, homography, applyH, outSize, otsu, A4, dropRed, cleanMarks, fingerMask, isSkin } from "../src/lib/docscan.js";
+import { findPaper, homography, applyH, outSize, otsu, A4, dropRed, cleanMarks, fingerMask, isSkin, tooDark } from "../src/lib/docscan.js";
 
 let n = 0, failed = 0;
 function test(name, fn) { n++; try { fn(); console.log(`✓ ${name}`); } catch (e) { failed++; console.log(`✗ ${name}\n   ${e.message}`); } }
@@ -91,6 +91,15 @@ test("손가락 · 스테이플러 · 펀치 구멍 — 가장자리 것만 지�
   assert.deepEqual(at(d, w, 280, 120), [255, 255, 255], "펀치 구멍 지움");
   assert.deepEqual(at(d, w, 150, 100), [30, 30, 30], "안쪽 글씨 남음");
   assert.deepEqual(at(d, w, 35, 45), [30, 30, 30], "문항 번호 남음");
+});
+
+test("어두운 사진 알림 — 종이의 흰 바탕마저 어두울 때만(작은 종이 · 어두운 책상 · 그림자는 괜찮음)", () => {
+  const w = 240, h = 320, q = [{ x: 40, y: 50 }, { x: 200, y: 44 }, { x: 206, y: 270 }, { x: 36, y: 276 }];
+  assert.equal(tooDark(scene(w, h, q)), false, "보통 밝기(종이 225)");
+  assert.equal(tooDark(scene(w, h, q, { bg: 20, paper: 150 })), false, "조금 어두워도 종이가 보이면 알리지 않음");
+  assert.equal(tooDark(scene(w, h, q, { bg: 18, paper: 95 })), true, "불을 끈 듯 어두움(종이 95)");
+  assert.equal(tooDark(scene(w, h, [{ x: 90, y: 120 }, { x: 150, y: 120 }, { x: 150, y: 200 }, { x: 90, y: 200 }], { bg: 30 })), false, "종이가 작게 찍혀도(화면의 6%) 밝으면 괜찮음");
+  assert.equal(tooDark(new Uint8ClampedArray(100)), true, "새까만 사진"); assert.equal(tooDark(null), false); assert.equal(tooDark(new Uint8ClampedArray(0)), false);
 });
 
 console.log(`\n${n - failed}/${n} 통과`);
