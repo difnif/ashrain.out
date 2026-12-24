@@ -349,7 +349,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
         </p>
         <div className="sv-row wrap" style={{ gap: 8, marginTop: 8 }}>
           <button className="sv-btn pri" onClick={again}>다른 프린트 보내기</button>
-          {hw && (s.X + s.U) > 0 && <button className="sv-btn ghost" onClick={() => (location.hash = `#/hw/ask/${res.code}`)}>❓ 질문하기</button>}
+          {hw && (s.X + s.U) > 0 && <button className="sv-btn ghost" onClick={() => (location.hash = `#/hw/ask/${res.code}`)}>{req?.sol ? "📖 해설 확인하기" : "❓ 질문하기"}</button>}
           <button className="sv-btn ghost" onClick={() => (location.hash = home)}>처음으로</button>
         </div>
       </div>

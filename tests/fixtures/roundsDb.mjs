@@ -72,9 +72,14 @@ export const FIRST = { code: "RND234", title: "근호 연습 6제", hw: { until:
 export const NEXT = { code: "MXD234", title: "근호 혼합 3제", hw: { until: "2027-01-04", kind: "방학 숙제", flow: "rounds", form: "simplest", need: "RND234", sheet: "학생용", screen: true, help: HELP },
   items: [["√19 + 2√19", "3√19"], ["26/√13 + √13", "3√13"], ["√2 × √17 - √34/2", "√34/2"]].map(([q, answer], k) => ({ no: String(k + 1), q, answer, topic: "1단계 혼합 계산", page: 1, bbox: [40, 100 + 100 * k, 560, 190 + 100 * k] })) };
 export const OLD = { code: "HW2345", title: "분수 숙제 ①", hw: { until: "2027-01-04", kind: "방학 숙제" }, items: [{ no: "1", answer: "3/4", hint: ["분모를 같게 해요", "→ 이제 마지막 계산만 하면 답이에요!"], q: "1/2 + 1/4" }] };
+// 해설을 둔 숙제(「해설 확인하기」) — 등록 전 예전 방식 · 등록된 여러 차 채점 숙제
+const EXPLAIN = (code) => ({ v: 1, code, items: [{ no: "1", q: "1/2 + 1/4", a: "3/4", s: ["분모를 같게 해요: 1/2 = 2/4", "2/4 + 1/4 = 3/4"] }, { no: "2", q: "상자 3개에 귤이 <4개씩> 있어요. 모두 몇 개인가요?", a: "12개", s: ["4 × 3 = 12개"] }, { no: "3", q: "", a: "②", s: ["네 각이 모두 직각이에요 → ②"] }] });
+const SOL_ITEMS = [{ no: "1", answer: "3/4", hint: ["분모를 같게"], q: "1/2 + 1/4", page: 1 }, { no: "2", answer: "12", hint: ["곱해요"], q: "귤", page: 1 }, { no: "3", answer: "2", hint: ["뜻"], q: "사각형", page: 1 }];
+export const SOLD = { code: "SXR234", title: "해설이 있는 숙제 ①", hw: { until: "2027-01-04", kind: "방학 숙제" }, items: SOL_ITEMS };
+export const SOLR = { code: "SXR567", title: "해설이 있는 여러 차 숙제", hw: { until: "2027-01-04", kind: "방학 숙제", flow: "rounds", help: { concept: [{ t: "분수", lines: ["분모를 같게"] }], steps: [] } }, items: SOL_ITEMS };
 export const seedOf = (uid) => ({
   profiles: [{ id: TEACH, name: "박선생" }, { id: uid, name: "gildong77" }],
   tt_students: [{ id: 5, owner: TEACH, name: "홍길동", active: true }, { id: 6, owner: TEACH, name: "이몽룡", active: true }],
-  tt_prints: [[1, FIRST, "active", []], [2, NEXT, "active", [{ role: "학생용", name: "x.pdf", path: "MXD234/extras/x1.pdf" }]], [3, OLD, "library", []]].map(([id, m, shelf, extras]) => ({ id, owner: TEACH, code: m.code, title: m.title, sub: "", pages: 1, n_items: m.items.length, shelf, options: { library: { manifest: m } }, files: { extras } })),
-  tt_print_items: [[1, FIRST], [2, NEXT]].flatMap(([p, m]) => m.items.map((it, k) => ({ print_id: p, owner: TEACH, seq: k + 1, label: it.no, answer: it.answer, choice: false, page: it.page, bbox: it.bbox }))),
+  tt_prints: [[1, FIRST, "active", []], [2, NEXT, "active", [{ role: "학생용", name: "x.pdf", path: "MXD234/extras/x1.pdf" }]], [3, OLD, "library", []], [4, SOLD, "library", []], [5, SOLR, "active", []]].map(([id, m, shelf, extras]) => ({ id, owner: TEACH, code: m.code, title: m.title, sub: "", pages: 1, n_items: m.items.length, shelf, options: { library: { manifest: m, ...([SOLD, SOLR].includes(m) ? { explain: EXPLAIN(m.code) } : {}) } }, files: { extras } })),
+  tt_print_items: [[1, FIRST], [2, NEXT], [5, SOLR]].flatMap(([p, m]) => m.items.map((it, k) => ({ print_id: p, owner: TEACH, seq: k + 1, label: it.no, answer: it.answer, choice: false, page: it.page, bbox: it.bbox }))),
 });

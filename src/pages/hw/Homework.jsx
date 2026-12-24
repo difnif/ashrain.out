@@ -2,6 +2,7 @@
 // 프린트 마지막 쪽 QR 이 이 화면으로 온다(학생 · 프린트마다 따로 만들지 않음).
 //   #/hw          — 첫 화면(HwDesk): 이름 + 프린트 코드 → 그 숙제의 채점 · 개념 설명으로(어느 QR 로 들어와도 같음, Park 12-23) · 📷 숙제 검사 · ❓ 질문하기 바로 가기
 //   #/hw/check    — 숙제 검사: 「선생님께 채점 요청」과 같은 흐름(AskGrade hw) — 이름은 강사도구 학생 이름 그대로, 쪽 사진 → AI 채점 → 2중 대조면 강사도구에 바로
+//   #/hw/check/<코드>/sol — 해설 확인하기(해설을 둔 프린트만, Park 2026-12-24): 문항별 · 전체. #/hw/ask 에 그 코드를 넣어도 같은 화면
 //   #/hw/check/<코드>[/grade | /help] — 코드가 든 QR: 여러 차 채점 숙제(HwDesk — 이름 확인 · 1차 · 2차 · 3차 채점 · 개념 예제 · 이어진 프린트, Park 2026-12-23). 그 밖의 프린트면 예전 숙제 검사
 //   #/hw/ask[/코드] — 질문하기: 프린트 코드 + 문제 번호 → 푸는 방법(답이 나오기 직전까지, 등록 정보의 hint). 정답은 보여 주지 않는다.
 //                     개념 · 단계별 예제를 둔 프린트(등록 정보 hw.help)면 번호 없이 그 내용을 바로 보여 준다.
@@ -14,6 +15,7 @@ import { normCode, fmtCode } from "../../lib/testmaker";
 const AskGrade = lazy(() => import("../photo/AskGrade"));
 const HwDesk = lazy(() => import("./HwDesk"));
 const HwHelp = lazy(() => import("./HwHelp"));
+const HwSolution = lazy(() => import("./HwSolution"));
 
 const CSS = `
 .hw-f { display:flex; flex-direction:column; gap:10px; }
@@ -46,12 +48,14 @@ function Ask({ initial }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [res, setRes] = useState(null);
+  const [sol, setSol] = useState(null);        // 해설을 둔 프린트
   const [help, setHelp] = useState(null);      // 개념 · 단계별 예제를 둔 프린트
   const ok = normCode(code).length === 6 && /^\d{0,3}$/.test(no.trim());      // 번호가 비면 개념 설명(그 프린트에 있을 때)
   /** 번호 없이 물어 개념 · 예제가 있으면 그것을, 잠긴 숙제면 숙제 화면으로. 없으면 false(번호로 묻는 프린트) */
   async function openHelp(c) {
     let r;
     try { r = await hint(c, ""); } catch { return false; }
+    if (r.sol) { setSol(r); return true; }
     if (r.help) { setHelp(r); return true; }
     if (r.desk) { location.replace(`#/hw/check/${r.code}`); return true; }
     return false;
@@ -59,11 +63,12 @@ function Ask({ initial }) {
   useEffect(() => { const c = normCode(initial); if (c.length === 6) openHelp(c); }, [initial]);
   async function go(n = no) {
     setBusy(true); setErr("");
-    try { const r = await hint(normCode(code), String(n).trim()); if (r.help || r.desk) { await openHelp(normCode(code)); return; } setRes(r); }
+    try { const r = await hint(normCode(code), String(n).trim()); if (r.sol) { setSol({ ...r, at: String(n).trim() }); return; } if (r.help || r.desk) { await openHelp(normCode(code)); return; } setRes(r); }
     catch (e) { setErr(e.message); setRes(null); }
     finally { setBusy(false); }
   }
   const step = (d) => { const n = Number(res.no) + d; if (n < 1 || n > res.n) return; setNo(String(n)); go(n); };
+  if (sol) return <Suspense fallback={null}><HwSolution code={sol.code} data={sol} at={sol.at} /></Suspense>;
   if (help) return (
     <>
       <p style={{ margin: "0 0 10px", fontSize: 16, fontWeight: 800, lineHeight: 1.45, wordBreak: "keep-all" }}>{help.title}</p>
@@ -77,8 +82,8 @@ function Ask({ initial }) {
         <form className="hw-f" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) go(); }}>
           <label>프린트 코드<input className="code" value={code} onChange={(e) => { setCode(shownInput(e.target.value)); setErr(""); }} placeholder="종이 오른쪽 위 코드 (예: X3K-56Q)"
             autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} /></label>
-          <label>문제 번호<input value={no} onChange={(e) => { setNo(e.target.value.replace(/[^\d]/g, "").slice(0, 3)); setErr(""); }} inputMode="numeric" placeholder="예: 12 (개념 설명은 비워 두어요)" /></label>
-          <button className="sv-btn pri" type="submit" disabled={!ok || busy}>{busy ? "찾는 중…" : no.trim() ? "푸는 방법 보기" : "개념 설명 보기"}</button>
+          <label>문제 번호<input value={no} onChange={(e) => { setNo(e.target.value.replace(/[^\d]/g, "").slice(0, 3)); setErr(""); }} inputMode="numeric" placeholder="예: 12 (해설 · 개념 설명은 비워 두어요)" /></label>
+          <button className="sv-btn pri" type="submit" disabled={!ok || busy}>{busy ? "찾는 중…" : no.trim() ? "푸는 방법 보기" : "보기"}</button>
         </form>
         {err && <p className="sv-small" style={{ marginTop: 8, color: "var(--bad)", lineHeight: 1.6 }}>{err}</p>}
       </div>
@@ -109,7 +114,7 @@ export default function Homework({ hash = "" }) {
     return <Suspense fallback={null}><HwDesk code={page ? code : ""} view={page ? parts[4] || "" : ""} go={/(^|&)go=1/.test(query)} /></Suspense>;
   if (page === "check") return <Suspense fallback={null}><AskGrade hw /></Suspense>;
   return (
-    <SolveShell title="질문하기" back="#/hw" sub="">
+    <SolveShell title="해설 확인하기 · 질문하기" back="#/hw" sub="">
       <style>{CSS}</style>
       <Ask initial={code} />
     </SolveShell>

@@ -20,6 +20,7 @@ import { groupLabels, untilKo, daysLeft, setBack, clearBack } from "../../lib/hw
 import { deskCall, ls, NAME_KEY } from "../../lib/hwapi";
 
 const AskGrade = lazy(() => import("../photo/AskGrade"));
+const HwSolution = lazy(() => import("./HwSolution"));
 
 const CSS = `
 .hk-f { display:flex; flex-direction:column; gap:10px; }
@@ -81,12 +82,12 @@ function Rounds({ s }) {
   return <div className="hk-rd" aria-label="채점 차수">{Array.from({ length: last }, (_, i) => i + 1).slice(-3).map((r) => <span key={r} className={r <= s.last ? "ok" : s.stage !== "done" && r === s.round ? "on" : ""}>{r <= s.last ? "✓ " : ""}{r}차</span>)}</div>;
 }
 /** 지금 할 일 — 첫 화면과 채점 결과 뒤에 같이 쓴다 */
-function Now({ s, hold, fresh = false, screen = false }) {
+function Now({ s, hold, fresh = false, screen = false, sol = false }) {
   const nos = s.left.filter((l) => !s.ask.includes(l));
   if (hold && s.stage === "new") return <p className="hk-now">보낸 숙제를 선생님이 확인하고 있어요.{hold.why ? <small className="hk-m" style={{ display: "block", fontWeight: 600 }}>{hold.why}</small> : <small className="hk-m" style={{ display: "block", fontWeight: 600 }}>확인이 끝나면 다음 채점이 열려요.</small>}</p>;
   if (s.stage === "done") return <p className="hk-now">🎉 오답 풀이를 모두 끝냈어요!{fresh ? " 선생님께 알림을 보냈어요." : ""}</p>;
   if (s.stage === "teacher") return <p className="hk-now">선생님이 채점을 마무리하면 이어서 할 수 있어요.</p>;
-  if (s.stage === "new") return <><p className="hk-now">{screen ? "화면으로 풀거나, 종이에 푼 것을 찍어 올리면" : "푼 쪽을 찍어 올리면"} 맞음 · 틀림을 알려 줘요.</p><p className="hk-tip" style={{ marginTop: 0 }}>정답은 알려 주지 않아요. 틀린 문항은 다시 풀어서 2차 · 3차 채점을 받아요.</p></>;
+  if (s.stage === "new") return <><p className="hk-now">{screen ? "화면으로 풀거나, 종이에 푼 것을 찍어 올리면" : "푼 쪽을 찍어 올리면"} 맞음 · 틀림을 알려 줘요.</p><p className="hk-tip" style={{ marginTop: 0 }}>{sol ? "" : "정답은 알려 주지 않아요. "}틀린 문항은 다시 풀어서 2차 · 3차 채점을 받아요.</p></>;
   if (s.stage === "open") return (
     <>
       <p className="hk-now">{s.round}차 채점 중 · 아직 채점 안 된 문항 {s.left.length}개</p>
@@ -105,7 +106,7 @@ function Now({ s, hold, fresh = false, screen = false }) {
 }
 
 /** 채점 결과 — 틀린 · 안 푼 · 다시 찍을 문항만(정답은 없음) */
-function Result({ res, until, next, screen = false, onHome, onHelp, onAgain }) {
+function Result({ res, until, next, screen = false, sol = false, onHome, onHelp, onSol, onAgain }) {
   const s = res.summary || {}, st = res.state, rows = (res.results || []).filter((r) => r.result === "X" || r.result === "U");
   const miss = (res.results || []).filter((r) => r.result === "?" && !/찾지 못/.test(r.why || ""));
   const held = res.status !== "done";
@@ -127,16 +128,20 @@ function Result({ res, until, next, screen = false, onHome, onHelp, onAgain }) {
           <div className="hk-res">{miss.map((r) => <div key={r.seq}><b>{/^\d+$/.test(r.label) ? `${r.label}번` : r.label}</b><span>{studentWhy(r.why)}</span></div>)}</div>
         </>
       )}
-      {rows.length > 0 && <p className="hk-tip">정답은 알려 주지 않아요. 「개념 · 예제 보기」를 보고 다시 풀어 보세요.</p>}
+      {rows.length > 0 && <p className="hk-tip">{sol ? "「해설 확인하기」에서 풀이를 본 뒤 다시 풀어 보세요." : "정답은 알려 주지 않아요. 「개념 · 예제 보기」를 보고 다시 풀어 보세요."}</p>}
       {!(st && st.stage === "done") && <Due until={until} />}
       <div className="hk-go">
         {!held && st && ["open", "retry"].includes(st.stage) && st.left.length > st.ask.length && <button className="sv-btn pri" onClick={onAgain}>{screen ? (st.stage === "open" ? "화면으로 이어서 풀기" : `화면으로 ${st.round}차 풀기`) : st.stage === "open" ? "이어서 찍기" : `${st.round}차 채점 받기`}</button>}
         {st?.stage === "done" && next && <button className="sv-btn pri" onClick={() => (location.hash = `#/hw/check/${next.code}`)}>🔓 {next.title} 열기</button>}
-        {rows.length > 0 && <button className="sv-btn ghost" onClick={onHelp}>개념 · 예제 보기</button>}
+        {rows.length > 0 && (sol ? <button className="sv-btn ghost" onClick={onSol}>📖 해설 확인하기</button> : <button className="sv-btn ghost" onClick={onHelp}>개념 · 예제 보기</button>)}
         <button className="sv-btn ghost" onClick={onHome}>숙제 첫 화면으로</button>
       </div>
     </div>
   );
+}
+
+function SolRow({ onClick }) {
+  return <button type="button" className="hk-row" onClick={onClick}><span className="ic" aria-hidden="true">📖</span><span className="x"><b>해설 확인하기</b><small>문항별로 보거나 전체를 한꺼번에 볼 수 있어요.</small></span><span className="ar" aria-hidden="true">›</span></button>;
 }
 
 function Modal({ title, children, onClose, buttons }) {
@@ -218,6 +223,9 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
   const login = () => { setBack(`#/hw/check/${normCode(codeIn)}?go=1`); location.hash = "#/login"; };
   const next = info?.next ? { code: info.next.code, title: info.next.title } : null;
   const toHelp = () => (location.hash = `${base}/help`);
+  const toSol = () => (location.hash = `${base}/sol`);
+  // 해설은 이름을 넣지 않아도 바로(주소로 들어오거나 새로 고쳐도 열림)
+  if (view === "sol" && code.length === 6) return <SolveShell title="해설 확인하기" back={base} toast={toast}><Suspense fallback={null}><HwSolution code={code} /></Suspense></SolveShell>;
 
   if (info && !info.flow && view === "grade") return <Suspense fallback={null}><AskGrade hw auto={{ code, name: info.name }} /></Suspense>;
   if (info?.flow && view === "grade" && !info.lock) {
@@ -227,7 +235,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
           note: (rq) => (rq.plan.round > 1 || rq.plan.n < info.n
             ? <><div className="hk-nos">이번에 낼 문항: {groupLabels(rq.plan.labels)}</div><p className="hk-tip">{rq.plan.round > 1 ? <>다시 푼 답을 찍어요. <b>{BLANK}</b>{MANY(rq.plan.n)} 맨 위에 이름도 써 주세요.</> : <>남은 쪽을 찍어요. 글씨를 못 읽은 문항은 <b>{BLANK}</b></>}</p></>
             : <p className="hk-tip">푼 쪽을 <b>모두</b> 찍어 올려요. 순서는 상관없지만, 이름을 쓴 첫 쪽은 꼭 넣어요.</p>),
-          result: (r) => <><style>{CSS}</style><Result res={r} until={info.until} next={next} onHome={toHome} onHelp={toHelp} onAgain={() => setRun((x) => x + 1)} /></> }} />
+          result: (r) => <><style>{CSS}</style><Result res={r} until={info.until} next={next} sol={info.sol} onHome={toHome} onHelp={toHelp} onSol={toSol} onAgain={() => setRun((x) => x + 1)} /></> }} />
       </Suspense>
     );
   }
@@ -236,7 +244,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
       <SolveShell title="화면으로 풀기" back={base} toast={toast}>
         <style>{CSS}</style>
         <p className="sv-small" style={{ margin: "0 0 8px" }}>{info.title}</p>
-        {res ? <Result res={res} screen until={info.until} next={next} onHome={toHome} onHelp={toHelp} onAgain={() => { setRes(null); setRun((x) => x + 1); }} />
+        {res ? <Result res={res} screen until={info.until} next={next} sol={info.sol} onHome={toHome} onHelp={toHelp} onSol={toSol} onAgain={() => { setRes(null); setRun((x) => x + 1); }} />
           : <HwSolve key={run} code={code} name={info.name} onExit={toHome} onDone={(r) => { setRes(r); window.scrollTo(0, 0); }} />}
       </SolveShell>
     );
@@ -267,7 +275,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
           <>
             <p className="hk-or">바로 가기</p>
             <button type="button" className="hk-row" onClick={() => (location.hash = "#/hw/check")}><span className="ic" aria-hidden="true">📷</span><span className="x"><b>숙제 검사</b><small>푼 쪽을 찍어 올려서 채점받아요.</small></span><span className="ar" aria-hidden="true">›</span></button>
-            <button type="button" className="hk-row" onClick={() => (location.hash = "#/hw/ask")}><span className="ic" aria-hidden="true">❓</span><span className="x"><b>질문하기</b><small>프린트 코드를 넣으면 푸는 방법이나 개념 설명을 볼 수 있어요.</small></span><span className="ar" aria-hidden="true">›</span></button>
+            <button type="button" className="hk-row" onClick={() => (location.hash = "#/hw/ask")}><span className="ic" aria-hidden="true">❓</span><span className="x"><b>해설 확인하기 · 질문하기</b><small>프린트 코드를 넣으면 해설이나 푸는 방법을 볼 수 있어요.</small></span><span className="ar" aria-hidden="true">›</span></button>
           </>
         )}
       </>
@@ -277,7 +285,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
       <>
         <div className="sv-card"><h2 className="hk-t">{info.title}</h2><p className="hk-m" style={{ margin: 0 }}>{info.name} · {fmtCode(info.code)}{info.until ? ` · ${untilKo(info.until)}까지` : ""}</p></div>
         {info.grade && <button type="button" className="hk-row" onClick={() => { setRun((x) => x + 1); location.hash = `${base}/grade`; }}><span className="ic" aria-hidden="true">📷</span><span className="x"><b>숙제 검사</b><small>푼 쪽을 찍어 올리면 바로 채점돼요.</small></span><span className="ar" aria-hidden="true">›</span></button>}
-        {(info.hints || info.help) && <button type="button" className="hk-row" onClick={() => (location.hash = `#/hw/ask/${info.code}`)}><span className="ic" aria-hidden="true">{info.help ? "💡" : "❓"}</span><span className="x"><b>{info.help ? "개념 · 예제 보기" : "질문하기"}</b><small>{info.help ? "개념 설명과 단계별 예제를 봐요." : "문제 번호를 넣으면 푸는 방법을 보여 줘요. 답이 나오기 직전까지예요."}</small></span><span className="ar" aria-hidden="true">›</span></button>}
+        {info.sol ? <SolRow onClick={toSol} /> : (info.hints || info.help) && <button type="button" className="hk-row" onClick={() => (location.hash = `#/hw/ask/${info.code}`)}><span className="ic" aria-hidden="true">{info.help ? "💡" : "❓"}</span><span className="x"><b>{info.help ? "개념 · 예제 보기" : "질문하기"}</b><small>{info.help ? "개념 설명과 단계별 예제를 봐요." : "문제 번호를 넣으면 푸는 방법을 보여 줘요. 답이 나오기 직전까지예요."}</small></span><span className="ar" aria-hidden="true">›</span></button>}
       </>
     );
   } else if (info.lock) {
@@ -299,7 +307,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
           <h2 className="hk-t">{info.title}</h2>
           <p className="hk-m" style={{ margin: 0 }}>{info.name} · {fmtCode(code)} · {info.n}문항 <button type="button" style={{ background: "none", border: "none", padding: "0 0 0 4px", color: "var(--accent)", fontWeight: 800, fontSize: 12.5, fontFamily: "inherit", cursor: "pointer" }} onClick={() => { who.current = ""; setInfo(null); setErr(""); }}>이름 바꾸기</button></p>
           {s && <><Rounds s={s} /><div className="hk-bar" role="img" aria-label={`${s.n}문항 중 ${s.ok}문항 맞음`}><i style={{ width: `${s.n ? (100 * s.ok) / s.n : 0}%` }} /></div>
-            <p className="hk-m" style={{ margin: "0 0 10px" }}>{s.n}문항 중 {s.ok}문항 맞음</p><Now s={s} hold={info.hold} screen={info.screen} /></>}
+            <p className="hk-m" style={{ margin: "0 0 10px" }}>{s.n}문항 중 {s.ok}문항 맞음</p><Now s={s} hold={info.hold} screen={info.screen} sol={info.sol} /></>}
           {info.hold && s && s.stage !== "new" && s.stage !== "done" && info.hold.why && <p className="hk-tip">마지막에 보낸 것은 선생님이 확인하고 있어요. {info.hold.why}</p>}
           {s?.stage !== "done" && <Due until={info.until} />}
           {can && (
@@ -310,6 +318,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
           )}
         </div>
         {info.sheet && <div className="hk-two"><a href={info.sheet.open} target="_blank" rel="noreferrer">📄 문제지 열기</a><a href={info.sheet.save} download>⬇ 내려받기</a></div>}
+        {info.sol && <SolRow onClick={toSol} />}
         {info.help && <button type="button" className="hk-row" onClick={toHelp}><span className="ic" aria-hidden="true">💡</span><span className="x"><b>개념 · 예제 보기</b><small>막히는 단계가 있으면 개념 설명과 단계별 예제를 봐요.</small></span><span className="ar" aria-hidden="true">›</span></button>}
         {info.next && (
           <button type="button" className="hk-row" disabled={info.next.locked} onClick={() => (location.hash = `#/hw/check/${info.next.code}`)}>

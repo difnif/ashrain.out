@@ -13,7 +13,7 @@ import { normCode } from "../../src/lib/testmaker.js";
 import { guestEssayOpen, GUEST_UNTIL_KO } from "../../src/lib/guest.js";
 import { planOf, shotPrompt, cleanReads, resultsOf, summaryOf, forStudent, normName, sameName, nameCheck, nameFrom, foundOf, titleMatches, titleScore,
   deskAutoable, REQ_DAILY_PAGES, REQ_MAX_SHOTS } from "../../src/lib/gradereq.js";
-import { isDesk, deskState, cleanHelp } from "../../src/lib/hwdesk.js";
+import { isDesk, deskState, cleanHelp, cleanExplain } from "../../src/lib/hwdesk.js";
 
 const BUCKET = "teacher-tool";
 // 로그인 없이(손님 — 서술형 대비, src/lib/guest.js): 기기마다 만든 표(32자)의 해시를 plan.guest 에 두고 그것으로 「내 요청」을 가린다.
@@ -37,6 +37,8 @@ export function hwOpen(p, now = Date.now()) {
   const t = Date.parse(`${h.until}T23:59:59+09:00`);
   return Number.isFinite(t) ? now <= t : true;
 }
+/** 해설을 둔 프린트 — 「질문하기」 대신 「해설 확인하기」(문항별 · 전체). 먼저 끝낼 숙제가 있는 프린트(hw.need)는 잠긴 채 답이 새지 않게 빼 둔다 */
+const explainOf = (p) => (hwOf(p)?.need ? null : cleanExplain(((p.options || {}).library || {}).explain));
 const HW_NAME = "선생님 명단(강사도구)에 있는 이름이 아니에요 — 선생님이 부르는 이름 그대로(성까지) 넣어 주세요";
 const DESK_NAME = "선생님 명단에 없는 이름이에요 — 이름을 다시 입력해 주세요(성까지, 선생님이 부르는 이름 그대로)";
 const HW_OVER = "기간이 끝난 숙제예요 — 선생님께 직접 보여 주세요";
@@ -207,7 +209,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     if (!hwOpen(pr, now)) throw new ReqError(HW_OVER, 403, { over: true });
     // 여러 차 채점이 아닌 숙제 — 「숙제 검사」 · 「질문하기」 두 갈래로 보낸다(개념만 있는 프린트면 개념 화면)
     const mi = (((pr.options || {}).library || {}).manifest || {}).items || [];
-    const old = { flow: false, code: pr.code, title: pr.title, until: h.until || null, help: !!cleanHelp(h.help), grade: pr.shelf === "active" || mi.length > 0, hints: mi.some((it) => Array.isArray(it.hint) && it.hint.length) };
+    const old = { flow: false, code: pr.code, title: pr.title, until: h.until || null, help: !!cleanHelp(h.help), sol: !!explainOf(pr), grade: pr.shelf === "active" || mi.length > 0, hints: mi.some((it) => Array.isArray(it.hint) && it.hint.length) };
     const name = String(body.name || "").trim().slice(0, 30);
     if (!normName(name)) return flow ? { flow: true, code: pr.code, title: pr.title, until: h.until || null, ask_name: true } : old;      // 이름을 넣기 전 — 제목만
     const st = await studentByName(svc, pr.owner, name);
@@ -235,7 +237,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     }
     const names = await teacherNames(svc, [pr.owner]);
     return { flow: true, code: pr.code, title: pr.title, sub: pr.sub || "", until: h.until || null, teacher: names.get(pr.owner) || "선생님", name: st.name, account, n: items.length,
-      state: state && !lock ? pubState(state) : null, hold, lock, next, sheet, screen: !lock && !!h.screen, help: lock ? null : cleanHelp(h.help) };
+      state: state && !lock ? pubState(state) : null, hold, lock, next, sheet, screen: !lock && !!h.screen, help: lock ? null : cleanHelp(h.help), sol: !lock && !!explainOf(pr) };
   }
 
   if (op === "start") {
@@ -310,7 +312,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     const names = await teacherNames(svc, [pr.owner]);
     // 화면으로 풀기 — 이번 문항의 식(등록 정보 items[].q, 정답은 안 보냄)
     const qs = screen ? new Map(((((pr.options || {}).library || {}).manifest || {}).items || []).map((it, k) => [String(it.no ?? k + 1), { q: String(it.q || "").slice(0, 300), topic: String(it.topic || "").slice(0, 80) }])) : null;
-    return { ...(qs ? { items: plan.items.map((it) => ({ seq: it.seq, label: it.label || String(it.seq), ...(qs.get(String(it.label || it.seq)) || { q: "", topic: "" }) })) } : {}), id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib, hw,
+    return { ...(qs ? { items: plan.items.map((it) => ({ seq: it.seq, label: it.label || String(it.seq), ...(qs.get(String(it.label || it.seq)) || { q: "", topic: "" }) })) } : {}), id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib, hw, sol: hw && !!explainOf(pr),
       plan: { kind: P.kind, round: P.round, pages: P.pages, n: P.seqs.length, labels: plan.items.map((it) => it.label || String(it.seq)), known: P.known, max: REQ_MAX_SHOTS } };
   }
 
@@ -468,6 +470,9 @@ export async function hwHintCore({ svc, body = {}, now = Date.now() }) {
   const pr = prints.find((p) => p.shelf !== "deleted" && hwOpen(p, now));
   // 문제마다 푸는 방법 대신 개념 · 단계별 예제를 둔 프린트(hw.help) — 번호 없이 그대로 보여 준다. 잠긴 프린트(hw.need)는 숙제 화면에서만
   const h = pr ? hwOf(pr) : null, help = cleanHelp(h?.help);
+  // 해설을 둔 프린트(Park 2026-12-24) — 푸는 방법 대신 해설(답까지)을 문항 모두 한꺼번에. 문항별로 볼지 전체로 볼지는 화면이 정한다
+  const sol = pr ? explainOf(pr) : null;
+  if (sol) return { code: pr.code, title: pr.title, until: h.until || null, sol, desk: isDesk(h) };
   if (help) {
     if (h.need) return { code: pr.code, title: pr.title, desk: true };
     return { code: pr.code, title: pr.title, help, desk: isDesk(h) && ((((pr.options || {}).library || {}).manifest || {}).items || []).length > 0 };

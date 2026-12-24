@@ -6,7 +6,7 @@ import { radSame, radValue, parseRad, isSimplest, radHtml } from "../src/lib/rad
 import { judge } from "../src/apps/seirocco/tt/logic.js";
 import { deskState, groupLabels, untilKo, daysLeft, cleanHelp } from "../src/lib/hwdesk.js";
 import { gradeReqCore, hwHintCore } from "../api/_lib/gradereq.js";
-import { roundsDb, seedOf, FIRST, NEXT } from "./fixtures/roundsDb.mjs";
+import { roundsDb, seedOf, FIRST, NEXT, SOLR } from "./fixtures/roundsDb.mjs";
 
 let n = 0, bad = 0;
 async function test(name, fn) { n++; try { await fn(); console.log(`✓ ${name}`); } catch (e) { bad++; console.log(`✗ ${name}\n   ${e.stack?.split("\n").slice(0, 4).join("\n   ")}`); } }
@@ -118,6 +118,18 @@ await test("잠금 · 화면으로 풀기 · 기간", async () => {
   assert.ok(w.T.tt_events.some((e) => e.detail.screen && e.detail.done)); assert.equal(w.prompts.length, 1, "화면으로 푼 답은 AI 를 안 씀");
   assert.equal((await w.no(w.call({ op: "desk", code: "RND234", name }, { now: Date.parse("2027-01-04T15:00:01Z") }))).over, true);
   assert.ok(await w.call({ op: "desk", code: "RND234", name }, { now: Date.parse("2027-01-04T14:59:00Z") }));
+});
+
+await test("해설 확인하기 — 해설을 둔 프린트만 문항 모두(답까지) · 다른 숙제는 그대로 푸는 방법 · 기간 뒤에는 닫힘 · 잠긴 숙제는 안 보냄", async () => {
+  const w = world(), hint = (body, now = NOW) => hwHintCore({ svc: w.svc, body, now });
+  for (const code of ["SXR234", "SXR567"]) for (const no of ["", "2"]) { const r = await hint({ code, no }); assert.equal(r.sol.length, 3); assert.equal(r.sol[1].a, "12개"); assert.equal(r.hint, undefined); assert.equal(r.help, undefined); }
+  assert.equal((await w.call({ op: "desk", code: "SXR234", name: "홍길동" })).sol, true); assert.equal((await w.call({ op: "desk", code: "SXR567", name: "홍길동" })).sol, true);
+  assert.equal((await w.call({ op: "desk", code: "HW2345", name: "홍길동" })).sol, false); assert.equal((await w.call({ op: "desk", code: "RND234", name: "홍길동" })).sol, false);
+  const h = await hint({ code: "HW2345", no: "1" }); assert.equal(h.sol, undefined); assert.ok(h.hint.length);
+  assert.equal((await w.call({ op: "start", code: "SXR234", name: "홍길동", desk: false })).sol, true);
+  const over = await w.no(hint({ code: "SXR234", no: "1" }, Date.parse("2027-01-04T15:00:01Z"))); assert.equal(over.status, 404); assert.ok(!JSON.stringify(over).includes("12개"));
+  const p = w.T.tt_prints.find((x) => x.code === "SXR567"); p.options.library.manifest.hw.need = "RND234";
+  assert.deepEqual(await hint({ code: "SXR567" }), { code: "SXR567", title: SOLR.title, desk: true }); assert.equal((await w.call({ op: "desk", code: "SXR567", name: "홍길동" })).sol, false);
 });
 
 console.log(`\n${n - bad}/${n} 통과`);
