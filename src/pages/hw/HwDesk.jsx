@@ -13,11 +13,11 @@ import HwHelp from "./HwHelp";
 import HwAsk from "./HwAsk";
 import HwSolve from "./HwSolve";
 import { supabase } from "../../supabaseClient";
-import { shownInput } from "../../components/PrintFind";
+import CodeBoxes from "../../components/CodeBoxes";
 import { normCode, fmtCode } from "../../lib/testmaker";
 import { normName, studentWhy } from "../../lib/gradereq";
 import { radHtml, RAD_CSS } from "../../lib/radical";
-import { groupLabels, untilKo, daysLeft, setBack, clearBack } from "../../lib/hwdesk";
+import { groupLabels, untilKo, daysLeft, setBack, clearBack, roundChips } from "../../lib/hwdesk";
 import { deskCall, ls, NAME_KEY } from "../../lib/hwapi";
 
 const AskGrade = lazy(() => import("../photo/AskGrade"));
@@ -27,13 +27,12 @@ const CSS = `
 .hk-f { display:flex; flex-direction:column; gap:10px; }
 .hk-f label { display:flex; flex-direction:column; gap:5px; font-size:12.5px; font-weight:800; color:var(--muted); }
 .hk-f input { font-size:17px; font-weight:800; padding:11px 12px; border-radius:12px; border:1.5px solid var(--border); background:var(--surface2); color:var(--text); font-family:inherit; min-width:0; }
-.hk-f input.code { letter-spacing:2px; }
 .hk-f input::placeholder { letter-spacing:0; font-size:13.5px; font-weight:600; color:var(--muted); }
 .hk-t { font-size:17px; font-weight:800; line-height:1.45; margin:0 0 4px; word-break:keep-all; }
 .hk-m { font-size:12.5px; color:var(--muted); line-height:1.6; }
 .hk-due { margin-top:10px; padding:10px 12px; border-radius:12px; font-size:13.5px; line-height:1.65; background: color-mix(in srgb, #F59E0B 13%, var(--surface2)); border:1px solid color-mix(in srgb, #F59E0B 45%, var(--border)); word-break:keep-all; }
-.hk-rd { display:flex; gap:6px; margin:12px 0 10px; }
-.hk-rd span { flex:1; text-align:center; padding:8px 4px; border-radius:11px; font-size:13px; font-weight:800; border:1.5px solid var(--border); background:var(--surface2); color:var(--muted); }
+.hk-rd { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 10px; }
+.hk-rd span { flex:0 0 auto; min-width:76px; box-sizing:border-box; text-align:center; padding:8px 12px; border-radius:11px; font-size:13px; font-weight:800; border:1.5px solid var(--border); background:var(--surface2); color:var(--muted); }
 .hk-rd span.on { border-color:var(--accent); color:var(--text); background: color-mix(in srgb, var(--accent) 12%, var(--surface2)); }
 .hk-rd span.ok { border-color: color-mix(in srgb, var(--good) 55%, var(--border)); color:var(--good); background: color-mix(in srgb, var(--good) 10%, var(--surface2)); }
 .hk-bar { height:9px; border-radius:5px; background:var(--surface3); overflow:hidden; margin:4px 0 8px; }
@@ -62,6 +61,9 @@ const CSS = `
 .hk-box h2 { margin:0 0 8px; font-size:17px; line-height:1.5; word-break:keep-all; }
 .hk-box p { margin:0 0 14px; font-size:14px; line-height:1.7; word-break:keep-all; }
 .hk-box .b { display:flex; flex-direction:column; gap:8px; }
+.hk-li { margin:0 0 14px; padding:0 0 0 18px; font-size:14px; line-height:1.7; word-break:keep-all; }
+.hk-li li + li { margin-top:4px; }
+.hk-lk { align-self:center; background:none; border:none; padding:4px 6px; color:var(--muted); font-size:12.5px; font-weight:700; font-family:inherit; text-decoration:underline; cursor:pointer; }
 .hk-res { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
 .hk-res div { display:flex; align-items:baseline; gap:8px; padding:8px 11px; border-radius:11px; background:var(--surface2); border:1px solid var(--border); font-size:13.5px; line-height:1.5; }
 .hk-res b { flex:none; min-width:44px; }
@@ -83,9 +85,9 @@ function Due({ until }) {
     </div>
   );
 }
+/** 차수 — 끝낸 차와 지금 받을 차만 보인다. 다음 차는 이번 차를 끝내고 틀린 문항이 남으면 그때 생긴다(roundChips) */
 function Rounds({ s }) {
-  const last = Math.max(3, s.round);
-  return <div className="hk-rd" aria-label="채점 차수">{Array.from({ length: last }, (_, i) => i + 1).slice(-3).map((r) => <span key={r} className={r <= s.last ? "ok" : s.stage !== "done" && r === s.round ? "on" : ""}>{r <= s.last ? "✓ " : ""}{r}차</span>)}</div>;
+  return <div className="hk-rd" aria-label="채점 차수">{roundChips(s).map((c) => <span key={c.r} className={c.st}>{c.st === "ok" ? "✓ " : ""}{c.r}차</span>)}</div>;
 }
 /** 지금 할 일 — 첫 화면과 채점 결과 뒤에 같이 쓴다 */
 function Now({ s, hold, fresh = false, screen = false, sol = false }) {
@@ -93,7 +95,7 @@ function Now({ s, hold, fresh = false, screen = false, sol = false }) {
   if (hold && s.stage === "new") return <p className="hk-now">보낸 숙제를 선생님이 확인하고 있어요.{hold.why ? <small className="hk-m" style={{ display: "block", fontWeight: 600 }}>{hold.why}</small> : <small className="hk-m" style={{ display: "block", fontWeight: 600 }}>확인이 끝나면 다음 채점이 열려요.</small>}</p>;
   if (s.stage === "done") return <p className="hk-now">🎉 오답 풀이를 모두 끝냈어요!{fresh ? " 선생님께 알림을 보냈어요." : ""}</p>;
   if (s.stage === "teacher") return <p className="hk-now">선생님이 채점을 마무리하면 이어서 할 수 있어요.</p>;
-  if (s.stage === "new") return <><p className="hk-now">{screen ? "화면으로 풀거나, 종이에 푼 것을 찍어 올리면" : "푼 쪽을 찍어 올리면"} 맞음 · 틀림을 알려 줘요.</p><p className="hk-tip" style={{ marginTop: 0 }}>{sol ? "" : "정답은 알려 주지 않아요. "}틀린 문항은 다시 풀어서 2차 · 3차 채점을 받아요.</p></>;
+  if (s.stage === "new") return <><p className="hk-now">{screen ? "화면으로 풀거나, 종이에 푼 것을 찍어 올리면" : "푼 쪽을 찍어 올리면"} 맞음 · 틀림을 알려 줘요.</p><p className="hk-tip" style={{ marginTop: 0 }}>{sol ? "" : "정답은 알려 주지 않아요. "}틀린 문항이 있으면 2차 채점이 열려요. 다 맞을 때까지 다음 차가 하나씩 열려요.</p></>;
   if (s.stage === "open") return (
     <>
       <p className="hk-now">{s.round}차 채점 중 · 아직 채점 안 된 문항 {s.left.length}개</p>
@@ -226,7 +228,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
   // 채점 · 개념 화면에서 첫 화면으로 돌아오면(뒤로 단추 포함) 몇 차인지 다시 읽는다
   const from = useRef(view);
   useEffect(() => { if (info?.flow && info.code === code && from.current && !view) { setRes(null); refresh(); } from.current = view; }, [view]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const login = () => { setBack(`#/hw/check/${normCode(codeIn)}?go=1`); location.hash = "#/login"; };
+  const login = (to = "#/login") => { setBack(`#/hw/check/${normCode(codeIn)}?go=1`); location.hash = to; };      // 로그인 · 회원가입을 마치면 이 숙제로 돌아온다(App.jsx backHash)
   const next = info?.next ? { code: info.next.code, title: info.next.title } : null;
   const toHelp = () => (location.hash = `${base}/help`);
   const toSol = () => (location.hash = `${base}/sol`);
@@ -269,10 +271,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
             : <><h2 className="hk-t">숙제 열기</h2><p className="hk-m" style={{ margin: "0 0 12px" }}>이름과 프린트 코드를 넣으면 그 숙제의 채점과 개념 설명이 열려요.</p></>}
           <form className="hk-f" onSubmit={(e) => { e.preventDefault(); if (okName && okCode) check(); }}>
             <label>내 이름<input ref={box} value={name} onChange={(e) => { setName(e.target.value); setErr(""); }} placeholder="선생님이 부르는 이름 그대로, 성까지" autoComplete="name" maxLength={30} /></label>
-            {askCode && (
-              <label>프린트 코드<input className="code" value={codeIn} onChange={(e) => { setCodeIn(shownInput(e.target.value)); setErr(""); }} placeholder="종이 오른쪽 위 코드 (예: X3K-56Q)" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} /></label>
-            )}
-            {askCode && /[01OIL]/i.test(codeIn) && <p className="sv-small" style={{ margin: 0 }}>코드에는 0 · O · 1 · I · L 이 없어요.</p>}
+            {askCode && <label>프린트 코드 — 종이 오른쪽 위 여섯 글자<CodeBoxes value={codeIn} onChange={(c) => { setCodeIn(c); setErr(""); }} /></label>}
             <button className="sv-btn pri" type="submit" disabled={!okName || !okCode || busy || session === undefined}>{busy ? "찾는 중…" : "확인"}</button>
           </form>
           {err && <p className="sv-small" role="alert" style={{ marginTop: 9, color: "var(--bad)", lineHeight: 1.6 }}>{err}</p>}
@@ -344,9 +343,23 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
       <style>{CSS}</style>
       {body}
       {pop?.kind === "login" && (
-        <Modal title="선생님 명단에 있는 이름이에요. 로그인할까요?" onClose={() => setPop(null)}
-          buttons={<><button className="sv-btn pri" onClick={login}>로그인하기</button><button className="sv-btn ghost" onClick={() => { noLogin.current = true; setPop(null); open(pop.d); }}>로그인 없이 계속하기</button></>}>
-          <p>로그인하면 보낸 기록이 내 계정에 남아요. 로그인하지 않아도 숙제 채점은 똑같이 받을 수 있어요.</p>
+        <Modal title={`${pop.d.name} 학생, 선생님 명단에서 확인했어요`} onClose={() => setPop(null)}
+          buttons={<>
+            <button className="sv-btn pri" onClick={() => { noLogin.current = true; setPop(null); open(pop.d); }}>로그인 없이 계속하기</button>
+            {pop.d.member ? <button className="sv-btn ghost" onClick={() => login()}>로그인하기</button> : <button className="sv-btn ghost" onClick={() => login("#/signup")}>회원가입</button>}
+            {!pop.d.member && <button type="button" className="hk-lk" onClick={() => login()}>이미 가입했다면 로그인</button>}
+          </>}>
+          {pop.d.member ? (
+            <ul className="hk-li">
+              <li>이 이름으로 가입한 계정이 있어요. <b>지금은 로그인하지 않아도</b> 숙제 채점을 똑같이 받을 수 있어요.</li>
+              <li>로그인하면 보낸 기록이 내 계정에 바로 남아요. 로그인 없이 풀어도, 나중에 로그인해서 <b>지금 푼 기록을 내 계정으로 옮길 수 있어요.</b></li>
+            </ul>
+          ) : (
+            <ul className="hk-li">
+              <li>아직 가입하지 않은 이름이에요. <b>지금은 가입하지 않아도</b> 숙제 채점을 똑같이 받을 수 있어요.</li>
+              <li>나중에 가입해도 <b>지금 푼 기록을 가입한 계정으로 옮길 수 있어요.</b></li>
+            </ul>
+          )}
         </Modal>
       )}
       {pop?.kind === "name" && (

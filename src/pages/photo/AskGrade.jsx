@@ -14,7 +14,7 @@ import { supabase } from "../../supabaseClient";
 import { fileToCanvas } from "../../lib/camera";
 import { normCode, fmtCode } from "../../lib/testmaker";
 import { RESULT_KO, studentWhy } from "../../lib/gradereq";
-import { shownInput } from "../../components/PrintFind";
+import CodeBoxes from "../../components/CodeBoxes";
 import { deskCall } from "../../lib/hwapi";      // 여러 차 채점 숙제(#/hw/check/<코드> — pages/hw/HwDesk.jsx)에서 열었을 때
 import { guestToken, GUEST_UNTIL_KO } from "../../lib/guest";      // 로그인 없이(서술형 대비, 12월 16일까지) — 로그인 표 대신 이 기기의 손님 표
 
@@ -24,7 +24,6 @@ const CSS = `
 .ag-f { display:flex; flex-direction:column; gap:10px; }
 .ag-f label { display:flex; flex-direction:column; gap:5px; font-size:12.5px; font-weight:800; color:var(--muted); }
 .ag-f input { font-size:17px; font-weight:800; padding:11px 12px; border-radius:12px; border:1.5px solid var(--border); background:var(--surface2); color:var(--text); font-family:inherit; min-width:0; }
-.ag-f input.code { letter-spacing:2px; }
 .ag-f input::placeholder { letter-spacing:0; font-size:13.5px; font-weight:600; color:var(--muted); }
 .ag-sw { align-self:flex-start; background:none; border:none; padding:2px 0; color:var(--accent); font-weight:800; font-size:12.5px; font-family:inherit; cursor:pointer; }
 .ag-pick { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
@@ -170,7 +169,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
   const [toast, setToast] = useToast();
   const [mine, setMine] = useState(null);
   const [name, setName] = useState(() => desk?.name || auto?.name || ls.get(NAME_KEY));
-  const [code, setCode] = useState(shownInput(desk?.code || auto?.code || initial));
+  const [code, setCode] = useState(normCode(desk?.code || auto?.code || initial));
   const [byTitle, setByTitle] = useState(false);       // 코드가 없어요 → 프린트 이름으로
   const [title, setTitle] = useState("");
   const [pick, setPick] = useState(null);               // 이름으로 찾은 후보
@@ -186,6 +185,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
   const shotsRef = useRef([]);
   shotsRef.current = shots;
   const flying = useRef(new Set());                     // 올리는 중인 사진 번호
+  const [down, setDown] = useState("");                 // 선생님 쪽 AI 읽기가 멈춤(크레딧 · 키) — 남은 사진은 올리지 않고 기다린다(다시 시도를 눌러야 이어 올림)
   const reqRef = useRef(null);
   reqRef.current = req;
   const [res, setRes] = useState(null);
@@ -204,7 +204,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
     try {
       const j = await call("start", { name: name.trim(), ...(byTitle ? { title: title.trim() } : { code: normCode(code) }), ...extra });
       if (j.pick) { setPick(j.pick); return; }
-      setPick(null); setReq(j); setAgree(false); setShots([]); setCover(null); setWho(null); setRes(null);
+      setPick(null); setReq(j); setAgree(false); setShots([]); setCover(null); setWho(null); setRes(null); setDown("");
     } catch (e) {
       if (e.extra?.desk && e.extra?.code) { location.hash = `#/hw/check/${e.extra.code}`; return; }      // 여러 차 채점 숙제 — 그 화면으로
       setErr(e.message);
@@ -227,12 +227,12 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
   }
   // 올리기 — 한꺼번에 둘씩(서버가 사진 목록을 안전하게 합침)
   useEffect(() => {
-    if (!req) return;
+    if (!req || down) return;
     const up = shots.filter((x) => x.st === "up").length;
     const next = shots.filter((x) => x.st === "wait" && !flying.current.has(x.k)).slice(0, Math.max(0, 2 - up));
     for (const x of next) upload(x);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shots, req]);
+  }, [shots, req, down]);
   async function upload(x) {
     const r0 = reqRef.current;
     flying.current.add(x.k);
@@ -249,6 +249,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
     } catch (e) {
       if (!live.current) return;
       patch(x.k, { st: "err", msg: e.message });
+      if (e.extra?.ai_down || e.extra?.need_credit) setDown(e.message);      // 한 장이 막히면 나머지도 같은 까닭 — 줄줄이 보내지 않는다
     } finally { flying.current.delete(x.k); }
   }
   async function drop(x) {
@@ -307,6 +308,11 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
     finally { setAdding(""); }
     if (skipped) setToast(`${skipped}장은 넣지 못했어요 (한 번에 ${MAX()}장까지 · 사진 · PDF 만)`);
   }
+  /** 선생님 쪽이 고쳐진 뒤 — 못 올린 사진을 다시 줄 세워 이어서 올린다 */
+  function retryAll() {
+    setShots((xs) => xs.map((y) => (y.st === "err" ? { ...y, st: "wait", msg: "다시 올림" } : y)));
+    setDown("");
+  }
   async function finish() {
     setBusy(true);
     try { const j = await call("finish", { id: req.id }); setRes(j); loadMine(); }
@@ -321,7 +327,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
   const again = () => { setReq(null); setRes(null); setShots([]); setCover(null); setWho(null); setCode(""); setTitle(""); setPick(null); };
 
   const nOk = shots.filter((x) => x.st === "ok").length;
-  const anyUp = shots.some((x) => x.st === "up" || x.st === "wait") || !!adding;
+  const anyUp = shots.some((x) => x.st === "up" || (x.st === "wait" && !down)) || !!adding;
   const nErr = shots.filter((x) => x.st === "err").length;
   const full = req && shots.length >= (req.plan.max || 30);
 const hold1 = !!req?.notice && !agree;                 // 안내를 확인하기 전에는 올리기 단추를 잠금
@@ -417,15 +423,22 @@ const hold1 = !!req?.notice && !agree;                 // 안내를 확인하기
                 <img src={x.url} alt={`${x.k}번째 사진`} />
                 <span className="k">{x.k}</span>
                 <button type="button" className="x" aria-label={`${x.k}번째 사진 지우기`} disabled={x.st === "up"} onClick={() => drop(x)}>✕</button>
-                <small>{x.st === "up" ? "⏳ " : x.st === "ok" ? "✓ " : ""}{x.msg}</small>
+                <small>{x.st === "up" ? "⏳ " : x.st === "ok" ? "✓ " : ""}{down && x.st === "wait" ? "기다리는 중" : x.msg}</small>
                 {x.tip && <small className="tp">💡 {x.tip}</small>}
-                {x.st === "err" && <button type="button" className="sw" onClick={() => patch(x.k, { st: "wait", msg: "다시 올림" })}>다시 올리기</button>}
+                {x.st === "err" && <button type="button" className="sw" onClick={() => { setDown(""); patch(x.k, { st: "wait", msg: "다시 올림" }); }}>다시 올리기</button>}
                 {x.orig && x.orig !== x.blob && x.st !== "up" && <button type="button" className="sw" onClick={() => swapOrig(x)}>{x.alt ? "빨간색 지운 사진으로" : "원본으로"}</button>}
               </div>
             ))}
           </div>
         )}
-        {nErr > 0 && !anyUp && <p className="sv-small" style={{ marginTop: 8, color: "var(--bad)" }}>못 올린 사진 {nErr}장 — 다시 올리거나 지워 주세요.</p>}
+        {down && (
+          <div className="ag-who warn" role="alert" style={{ marginTop: 10 }}>
+            ⚠ {down}
+            <div style={{ marginTop: 4 }}>사진은 그대로 두었어요. 선생님이 고친 뒤 「다시 시도」를 누르면 이어서 올려요.</div>
+            <button type="button" className="sv-btn ghost" style={{ marginTop: 8 }} onClick={retryAll}>다시 시도</button>
+          </div>
+        )}
+        {!down && nErr > 0 && !anyUp && <p className="sv-small" style={{ marginTop: 8, color: "var(--bad)" }}>못 올린 사진 {nErr}장 — 다시 올리거나 지워 주세요.</p>}
         <div className="sv-row wrap" style={{ gap: 8, marginTop: 12 }}>
           <button className="sv-btn pri" onClick={finish} disabled={!nOk || busy || anyUp}>{busy ? "채점하는 중…" : "채점받기"}</button>
           <button className="sv-btn ghost" onClick={cancel} disabled={busy}>그만두기</button>
@@ -439,13 +452,11 @@ const hold1 = !!req?.notice && !agree;                 // 안내를 확인하기
           <form className="ag-f" onSubmit={(e) => { e.preventDefault(); if (canGo) start(); }}>
             <label>내 이름<input value={name} onChange={(e) => { setName(e.target.value); setErr(""); }} placeholder="선생님이 아는 이름 그대로 (예: 홍길동)" autoComplete="name" maxLength={30} /></label>
             {!byTitle ? (
-              <label>프린트 코드<input className="code" value={code} onChange={(e) => { setCode(shownInput(e.target.value)); setErr(""); setPick(null); }} placeholder="종이 오른쪽 위 코드 (예: X3K-56Q)"
-                autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} /></label>
+              <label>프린트 코드 — 종이 오른쪽 위 여섯 글자<CodeBoxes value={code} onChange={(c) => { setCode(c); setErr(""); setPick(null); }} /></label>
             ) : (
               <label>프린트 이름<input value={title} onChange={(e) => { setTitle(e.target.value); setErr(""); setPick(null); }} placeholder="종이 맨 위 제목 (예: 2학기 기말 대비 1회)" maxLength={80} /></label>
             )}
             {!hw && <button type="button" className="ag-sw" onClick={() => { setByTitle(!byTitle); setPick(null); setErr(""); }}>{byTitle ? "← 코드로 넣기" : "코드가 없어요 (모의고사 · 다른 프린트) →"}</button>}
-            {!byTitle && /[01OIL]/i.test(code) && <p className="sv-small" style={{ margin: 0 }}>코드에는 0 · O · 1 · I · L 이 없어요.</p>}
             {guest && !hw && <p className="sv-small" style={{ margin: 0 }}>로그인 없이는 서술형 대비 시험만 보낼 수 있어요({GUEST_UNTIL_KO}까지).</p>}
             {hw && <p className="sv-small" style={{ margin: 0 }}>이름은 선생님이 부르는 이름 그대로(성까지) — 종이에 쓴 이름과 같아야 선생님께 바로 들어가요.</p>}
             <button className="sv-btn pri" type="submit" disabled={!canGo || busy}>{busy ? "찾는 중…" : "확인"}</button>

@@ -32,6 +32,17 @@ export function deskState({ items = [], grading = null, sessions = [], marks = [
   return wrong.length ? { stage: "retry", round: maxRound + 1, seqs: wrong, n, ok, last: maxRound } : { stage: "done", round: maxRound, seqs: [], n, ok, last: maxRound };
 }
 
+/**
+ * 화면에 보일 차수 — 끝낸 차(✓)와 지금 받을 차 하나만. 다음 차는 이번 차를 끝내고 틀린 문항이 남아야 생긴다(Park 2026-12-24:
+ * 「처음에는 1차 채점만 보이고, 완료하면 2차 채점이 뜨고, 오답이 또 남으면 3차」). s: 서버가 준 상태 { stage, round, last }
+ * → [{ r, st: "ok"(끝냄) | "on"(지금 받을 차) }]
+ */
+export function roundChips(s) {
+  const done = s?.stage === "done", last = Math.max(0, Number(s?.last) || 0);
+  const top = done ? Math.max(1, last) : Math.max(1, Number(s?.round) || 1, last);
+  return Array.from({ length: top }, (_, i) => i + 1).map((r) => ({ r, st: r <= last ? "ok" : "on" }));
+}
+
 const str = (x, n) => String(x ?? "").slice(0, n);
 /** 등록 정보의 개념 · 예제 — 모양을 가다듬어 화면에 보낼 것만 */
 export function cleanHelp(h) {

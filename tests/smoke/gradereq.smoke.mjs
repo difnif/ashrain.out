@@ -118,9 +118,9 @@ async function student(browser, port, theme) {
   const nameIn = page.locator(".ag-f input").nth(0);
   await nameIn.waitFor();
   await nameIn.fill("김지민");
-  const box = page.locator(".ag-f input.code");
+  const box = page.locator(".ag-f .cbx-in");
   await box.fill("q7w8e9");
-  ok(await box.inputValue() === "Q7W-8E9", `[${theme}] 코드 칸 — 셋째 뒤 하이픈 · 대문자`);
+  ok((await page.locator(".ag-f .cbx .b").allTextContents()).join("") === "Q7W8E9" && (await page.locator(".ag-f .cbx .d").count()) === 1 && (await box.inputValue()) === "Q7W8E9", `[${theme}] 코드 칸 — 6칸(3 - 3) · 대문자`);
   await page.locator(".ag-f button[type=submit]").click();
   await page.locator(".ag-f input[placeholder*='제목']").waitFor();
   ok(true, `[${theme}] 없는 코드 → 「프린트 이름」 칸으로`);
@@ -380,6 +380,16 @@ async function teacherAlerts(browser, port, theme) {
   await page.evaluate(() => { location.hash = "#/tt/alerts"; });
   await page.locator("#alAll").click();
   await page.waitForFunction(() => document.querySelector("#tt-alertTab")?.textContent === "알림" && document.querySelectorAll("[data-alert]").length === 4, null, { timeout: 5000 }).then(() => ok(true, `[${theme}] 모두 확인함 → 뱃지는 없어지고 알림은 그대로 쌓여 있음`), () => ok(false, `[${theme}] 모두 확인함`));
+  // AI 가 사진의 답을 읽지 못한 까닭(크레딧 · 결제)도 알림에 — 학생 화면에는 「선생님께 알려 주세요」만 보이므로(2026-12-24)
+  EV.push(ev(5, { ai: "credit", why: "AI(Anthropic API) 크레딧 · 결제 문제로 사진의 답을 읽지 못했어요. platform.claude.com 의 결제(Billing)에서 충전하면 코드 수정 없이 바로 다시 돼요.", msg: "Your credit balance is too low to access the Anthropic API." }));
+  await page.evaluate(() => { location.hash = "#/tt/today"; });
+  await page.locator("#tAlerts [data-alert='5']").waitFor({ timeout: 8000 });
+  await page.evaluate(() => { location.hash = "#/tt/alerts"; });
+  await page.locator("#alL [data-alert='5']").waitFor({ timeout: 8000 });
+  const at = await page.locator("#alL [data-alert='5']").innerText();
+  ok(/AI 채점 읽기 멈춤/.test(at) && /크레딧/.test(at) && /받은 오류: Your credit balance/.test(at) && !/맞음 0/.test(at)
+    && (await page.locator("#alL [data-alert='5'] a[href='https://platform.claude.com/spending/billing']").count()) === 1, `[${theme}] AI 읽기가 멈춘 까닭이 알림에 — 「결제 화면 열기」`);
+  await page.screenshot({ path: path.join(SHOTS, `gr-5b-alerts-ai-${theme}.png`), fullPage: true });
   ok(errs.length === 0, `[${theme}] 알림 화면 오류 없음 ${errs.join(" | ")}`);
   await ctx.close();
 }

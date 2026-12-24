@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { radSame, radValue, parseRad, isSimplest, radHtml } from "../src/lib/radical.js";
 import { judge } from "../src/apps/seirocco/tt/logic.js";
-import { deskState, groupLabels, untilKo, daysLeft, cleanHelp } from "../src/lib/hwdesk.js";
+import { deskState, groupLabels, untilKo, daysLeft, cleanHelp, roundChips } from "../src/lib/hwdesk.js";
+import { codeFromKeys, droppedConfusable, boxesOf } from "../src/lib/codebox.js";
 import { progressOf, vacationPct, pickIdiom, ringsOf } from "../src/lib/hwprogress.js";
 import { GUIDE, matchGuide, plainlyOff, guideText } from "../src/lib/hwguide.js";
 import { gradeReqCore, hwHintCore, hwGuideCore, GUIDE_DAILY } from "../api/_lib/gradereq.js";
@@ -45,6 +46,33 @@ await test("deskState — 처음 · 1차 하는 중 · 다시 풀 차례 · 끝"
   s = deskState({ items, grading: { status: "done" }, sessions: [S(1, 1, null, true)], marks: m1 }); assert.equal(s.stage, "retry"); assert.equal(s.round, 2); assert.deepEqual(s.seqs, [2, 3]); assert.equal(s.ok, 1);
   s = deskState({ items, grading: { status: "done" }, sessions: [S(1, 1, null, true), S(2, 2, [2, 3], true)], marks: [...m1, M(4, 2, "O", 2), M(5, 3, "O", 2)] }); assert.equal(s.stage, "done"); assert.equal(s.last, 2);
 });
+await test("차수는 차례로 열린다 — 처음엔 1차만 · 끝내고 틀린 문항이 남으면 다음 차 · 다 맞으면 끝낸 차만", () => {
+  const show = (s) => roundChips(s).map((c) => (c.st === "ok" ? "✓" : "▶") + c.r).join(" ");
+  assert.equal(show({ stage: "new", round: 1, last: 0 }), "▶1", "처음에는 1차만");
+  assert.equal(show({ stage: "open", round: 1, last: 0 }), "▶1", "1차를 하는 중에도 2차는 안 보임");
+  assert.equal(show({ stage: "retry", round: 2, last: 1 }), "✓1 ▶2", "1차를 끝내고 틀린 문항이 남으면 2차가 열림");
+  assert.equal(show({ stage: "open", round: 2, last: 1 }), "✓1 ▶2");
+  assert.equal(show({ stage: "retry", round: 3, last: 2 }), "✓1 ✓2 ▶3", "2차 뒤에도 오답이 남으면 3차");
+  assert.equal(show({ stage: "done", round: 2, last: 2 }), "✓1 ✓2", "다 맞으면 3차는 생기지 않음");
+  assert.equal(show({ stage: "done", round: 1, last: 1 }), "✓1", "1차에 다 맞으면 1차만");
+  assert.equal(show({ stage: "retry", round: 7, last: 6 }), "✓1 ✓2 ✓3 ✓4 ✓5 ✓6 ▶7", "몇 차든 이어짐");
+  assert.equal(show({ stage: "teacher", round: 2, last: 1 }), "✓1 ▶2"); assert.equal(show(null), "▶1");
+  // 강사도구 기록에서 바로
+  const items = [1, 2].map((seq) => ({ seq, label: String(seq) })), S = (no, round, targets, end) => ({ no, round, targets, ended_at: end ? "t" : null }), M = (id, seq, result, session_no) => ({ id, seq, result, session_no });
+  assert.equal(show(deskState({ items })), "▶1");
+  assert.equal(show(deskState({ items, grading: { status: "done" }, sessions: [S(1, 1, null, true)], marks: [M(1, 1, "O", 1), M(2, 2, "X", 1)] })), "✓1 ▶2");
+  assert.equal(show(deskState({ items, grading: { status: "done" }, sessions: [S(1, 1, null, true), S(2, 2, [2], true)], marks: [M(1, 1, "O", 1), M(2, 2, "X", 1), M(3, 2, "O", 2)] })), "✓1 ✓2");
+});
+await test("코드 6칸 — 강사도구 프린트 등록과 같은 규칙: 대문자 · 한글 자판 · 없는 글자(0 O 1 I L) · 기호는 칸에 안 나옴 · 여섯 글자까지", () => {
+  assert.equal(codeFromKeys("x3k-56q"), "X3K56Q"); assert.equal(codeFromKeys(" X3K 56Q "), "X3K56Q", "빈칸 · 하이픈은 버림");
+  assert.equal(codeFromKeys("X3K56Q789"), "X3K56Q", "여섯 글자까지");
+  assert.equal(codeFromKeys("ㅅㄷㄴㅅ"), "TEST", "한글 자판으로 쳐도 그 자리 알파벳"); assert.equal(codeFromKeys("사"), "TK"); assert.equal(codeFromKeys("ㄱㅜㅇ234"), "RND234");
+  assert.equal(codeFromKeys("O0I1L"), "", "코드에 없는 글자"); assert.equal(codeFromKeys("A0B1C"), "ABC");
+  assert.equal(droppedConfusable("A0"), true); assert.equal(droppedConfusable("ABl"), true); assert.equal(droppedConfusable("ㅣ"), true, "ㅣ 는 L 자리"); assert.equal(droppedConfusable("X3K-56Q"), false); assert.equal(droppedConfusable(""), false);
+  assert.deepEqual(boxesOf(""), { chars: ["", "", "", "", "", ""], cur: 0, full: false });
+  assert.deepEqual(boxesOf("X3K"), { chars: ["X", "3", "K", "", "", ""], cur: 3, full: false });
+  assert.deepEqual(boxesOf("X3K-56Q"), { chars: ["X", "3", "K", "5", "6", "Q"], cur: 5, full: true });
+});
 await test("번호 묶기 · 마감 · 개념 정리", () => {
   assert.equal(groupLabels(["1", "2", "3", "7", "9", "10"]), "1~3, 7, 9, 10"); assert.equal(untilKo("2027-01-04"), "1월 4일(월)");
   assert.equal(daysLeft("2027-01-04", Date.parse("2026-12-23T23:59:00+09:00")), 12); assert.equal(daysLeft("2027-01-04", Date.parse("2027-01-04T10:00:00+09:00")), 0);
@@ -73,6 +101,18 @@ await test("이름 확인 — 없는 이름은 다시 · 로그인했으면 가�
   assert.deepEqual((await w.call({ op: "desk", code: "RND234", name: "홍길동" }, { uid: U })).account, { name: "gildong77", same: false });
   const o = await w.call({ op: "desk", code: "HW2345", name: "홍길동" }); assert.equal(o.flow, false); assert.equal(o.hints, true);
   assert.equal((await w.no(w.call({ op: "desk", code: "ZZZ999", name: "홍길동" }))).no_code, true);
+  // 가입했는지 — 로그인 안내에서 「로그인」/「회원가입」을 가른다(참 · 거짓만, 계정 정보는 안 보냄)
+  assert.equal(d.member, false, "같은 이름의 계정도, 로그인해 보낸 요청도 없으면 가입 전");
+  w.T.profiles.push({ id: "p-9", name: "이몽룡", role: "student", merged_into: null });
+  const mb = await w.call({ op: "desk", code: "RND234", name: "이몽룡" }); assert.equal(mb.member, true, "같은 이름의 학생 계정이 있으면 가입한 것으로"); assert.ok(!JSON.stringify(mb).includes("p-9"), "계정 번호는 안 나감");
+  w.T.profiles.push({ id: "p-8", name: "홍길동", role: "student", merged_into: "p-7" });
+  assert.equal((await w.call({ op: "desk", code: "RND234", name: "홍길동" })).member, false, "합쳐져 없어진 계정은 안 침");
+  const TCH = w.T.tt_prints[0].owner;
+  w.T.tt_grade_requests.push({ id: 899, owner: TCH, print_id: 1, student_id: 5, app_user: TCH, code: "RND234", status: "canceled", plan: { guest: G }, pages: [], results: [], created_at: "2026-12-19T00:00:00Z" });
+  assert.equal((await w.call({ op: "desk", code: "RND234", name: "홍길동" })).member, false, "로그인 없이 보낸 요청(선생님 계정으로 적힘)은 가입으로 치지 않음");
+  w.T.tt_grade_requests.push({ id: 900, owner: TCH, print_id: 1, student_id: 5, app_user: U, code: "RND234", status: "canceled", plan: {}, pages: [], results: [], created_at: "2026-12-20T00:00:00Z" });
+  assert.equal((await w.call({ op: "desk", code: "RND234", name: "홍길동" })).member, true, "이 학생으로 로그인해 보낸 적이 있으면 가입한 것으로");
+  assert.equal((await w.call({ op: "desk", code: "RND234", name: "홍길동" }, { uid: U })).member, true, "로그인한 채면 늘 참");
 });
 
 await test("1차 → 2차(빈 종이) → 3차 → 끝: 틀린 문항만 다시 · 정답은 안 보냄 · 알림이 쌓이고 다음 숙제가 열림", async () => {

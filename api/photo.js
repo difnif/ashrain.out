@@ -74,7 +74,8 @@ async function callClaude({ model, system, content, maxTokens = 2500 }) {
     body: JSON.stringify({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content }] }),
   });
   const j = await r.json();
-  if (!r.ok) throw new Error("AI 호출 실패: " + (j?.error?.message || r.status));
+  // 왜 안 됐는지(상태 · 종류)를 함께 — 채점 요청은 크레딧 · 키 · 모델 문제면 선생님 「알림」에 까닭을 남긴다(_lib/gradereq.js aiDown)
+  if (!r.ok) throw Object.assign(new Error("AI 호출 실패: " + (j?.error?.message || r.status)), { status: r.status, kind: String(j?.error?.type || "") });
   return (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
 }
 const img = (data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } });
