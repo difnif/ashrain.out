@@ -75,7 +75,17 @@ async function open(theme, login) {
 const pic = (p, k) => p.screenshot({ path: path.join(SHOTS, `hd-${k}.png`), fullPage: true });
 const body = (p) => p.locator("body").innerText();
 const btn = (p, t) => p.locator("button", { hasText: t });
-const sendPic = async (p) => { await p.locator(".ag-note button").click(); await p.locator(".ag-add input[type=file]").first().setInputFiles(PIC); await p.locator(".ag-pg.ok").waitFor({ timeout: 30000 }); await btn(p, "채점받기").click(); await p.locator(".hk-cnt").waitFor(); };
+// 사진 올리기 — 안내 「확인」 → 「📸 사진 찍기」(휴대폰 기본 카메라 · 앱 안 자동 스캔 없음) → 채점받기.  shot: 올린 화면을 찍어 둘 이름
+const sendPic = async (p, shot = "") => {
+  await p.locator(".ag-note button").click();
+  if (shot) {
+    const cam = p.locator(".ag-add .main input"), t = await p.locator(".sv-card").first().innerText();
+    ok((await cam.getAttribute("capture")) === "environment" && /사진 찍기/.test(t) && /밝은 곳에서/.test(t) && !/스캔하기/.test(t) && (await p.locator(".ag-add input").count()) === 2, "사진 올리기 — 「사진 찍기」(기본 카메라) · 「앨범 · 파일」 둘뿐, 안내는 「밝은 곳에서」 한 줄");
+  }
+  await p.locator(".ag-add .main input").setInputFiles(PIC); await p.locator(".ag-pg.ok").waitFor({ timeout: 30000 });
+  if (shot) await pic(p, shot);
+  await btn(p, "채점받기").click(); await p.locator(".hk-cnt").waitFor();
+};
 
 try {
   { // ①
@@ -88,7 +98,7 @@ try {
     await p.locator("[role=dialog]").waitFor(); ok(/로그인할까요/.test(await p.locator("[role=dialog]").innerText()), "명단에 있는 이름 → 로그인할지 물음"); await pic(p, "1-login");
     await btn(p, "로그인 없이").click(); await p.locator(".hk-rd").waitFor(); await pic(p, "2-desk");
     let t = await body(p); ok(/1월 31일\(일\)까지/.test(t) && /선생님께 바로 알림/.test(t) && !/강사도구|보관함/.test(t), "알림 · 기간 안내, 강사도구 말 없음"); ok(await p.locator(".hk-row", { hasText: NEXT.title }).isDisabled(), "이어진 숙제는 잠김");
-    await btn(p, "1차 채점 받기").click(); await sendPic(p); await pic(p, "3-round1"); t = await body(p);
+    await btn(p, "1차 채점 받기").click(); await sendPic(p, "3a-upload"); await pic(p, "3-round1"); t = await body(p);
     ok(/틀림 2/.test(t) && /안 풂 1/.test(t) && /더 간단히/.test(t), "1차 결과 — 틀림 · 안 풂 · 덜 간단히 한 답"); ok(!(await p.content()).includes("2√26/13"), "정답은 화면 어디에도 없음");
     await btn(p, "2차 채점 받기").click(); await p.locator(".hk-nos").waitFor(); ok(/빈 종이에 번호와 답만/.test(await body(p)), "2차 — 빈 종이에 번호와 답만"); await sendPic(p);
     ok(/선생님께 알림을 보냈어요/.test(await body(p)) && T.tt_events.filter((e) => e.detail.done).length === 1, "오답 풀이 끝 → 선생님께 알림"); await btn(p, NEXT.title).click(); await p.locator(".hk-two").waitFor();

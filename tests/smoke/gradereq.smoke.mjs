@@ -1,8 +1,8 @@
 // 선생님께 채점 요청 스모크 — 학생앱 화면(#/solve/photo/ask) · 강사도구 채점 요청 탭(#/tt/requests) · 학생 화면 「학생앱 계정」 카드
 //   학생: 우물 → 「선생님께 채점 요청」 → 이름 · 코드 → 없는 코드면 「프린트 이름」으로 바뀜 → 이름으로 찾은 후보를 고름
-//         → 앨범 · 파일 여러 장(책상 위 기울어진 종이 사진 + 2쪽 PDF) → 사진은 반듯하게 펴져 A4 비율 · PDF 는 쪽마다 → 둘씩 올림
+//         → 앨범 · 파일 여러 장(책상 위 기울어진 종이 사진 + 2쪽 PDF) → 사진은 찍은 그대로(펴지 않음 · 긴 변만 줄임) · PDF 는 쪽마다 → 둘씩 올림
 //         → 이름 칸 사진을 올리면 이름 대조 → 🖍 빨간 색연필 지우기(넣은 사진을 다시 보정해 다시 올림) → 사진 지우기(drop)
-//         → 📷 연속 스캔(가짜 카메라 — 책상 위 종이 영상): 종이 테두리를 잡아 자동으로 찍힘 → 다 찍음 → 확인 → 결과
+//         → 📸 사진 찍기(휴대폰 기본 카메라 — 앱 안 자동 스캔은 뺌, 2026-12-24): 한 장 더 · 어두운 사진이면 알림만 → 확인 → 결과
 //         — /api/photo 는 모의(task gradereq, op start · page · drop · finish · mine). 보낸 사진은 JPEG base64 · 4 MB 아래인지 본다
 //   강사: 채점 요청 탭 — 받은 요청 · 「확인할 n문항 매기기」 · 보류(이름이 다름) → 학생 골라 넣기(rpc tt_req_assign) · 「모두 확인함」 · 탭 뱃지
 //         · 채점 결과 화면의 📮 채점 요청 표시
@@ -23,11 +23,10 @@ const ROOT = path.resolve(HERE, "../..");
 const DIST = path.join(ROOT, "dist");
 const SHOTS = process.env.SMOKE_SHOTS || path.join(HERE, "shots");
 fs.mkdirSync(SHOTS, { recursive: true });
-// 찍은 사진 대신 — 책상 위에 기울여 놓은 종이(3000×4000, 실제 폰 사진 크기) · 2쪽 PDF · 가짜 카메라 영상(.y4m, 같은 장면)
-const PHOTO = path.join(SHOTS, "gr-photo.jpg"), PDF = path.join(SHOTS, "gr-scan.pdf"), Y4M = path.join(SHOTS, "gr-cam.y4m");
+// 찍은 사진 대신 — 책상 위에 기울여 놓은 종이(3000×4000, 실제 폰 사진 크기) · 같은 장면을 어둡게(불 끈 방) · 2쪽 PDF
+const PHOTO = path.join(SHOTS, "gr-photo.jpg"), PDF = path.join(SHOTS, "gr-scan.pdf"), DARK = path.join(SHOTS, "gr-dark.jpg");
 execFileSync("python3", ["-c", `
 from PIL import Image, ImageDraw
-import numpy as np
 def scene(W, H):
     im = Image.new('RGB', (W, H), (92, 70, 52))
     pw, ph = int(W*0.70), int(W*0.70*1.414)
@@ -37,12 +36,10 @@ def scene(W, H):
     pg = pg.rotate(7, expand=True, fillcolor=(92,70,52))
     im.paste(pg, ((W-pg.width)//2, (H-pg.height)//2)); return im
 scene(3000, 4000).save(${JSON.stringify(PHOTO)}, quality=90)
+scene(1500, 2000).point(lambda v: v * 0.36).save(${JSON.stringify(DARK)}, quality=90)
 p1 = Image.new('RGB', (1240, 1754), 'white'); ImageDraw.Draw(p1).text((100, 100), 'p1', fill='black')
 p2 = Image.new('RGB', (1240, 1754), 'white'); ImageDraw.Draw(p2).text((100, 100), 'p2', fill='black')
 p1.save(${JSON.stringify(PDF)}, save_all=True, append_images=[p2])
-v = scene(720, 960).convert('YCbCr'); y, cb, cr = [np.asarray(c) for c in v.split()]
-fr = y.tobytes() + cb[::2, ::2].tobytes() + cr[::2, ::2].tobytes()
-open(${JSON.stringify(Y4M)}, 'wb').write(b'YUV4MPEG2 W720 H960 F15:1 Ip A1:1 C420jpeg XYSCSS=420JPEG\\n' + b''.join(b'FRAME\\n' + fr for _ in range(15)))
 `]);
 const PDFJS_DIR = process.env.PDFJS_DIR || "/tmp/pdfjs/node_modules/pdfjs-dist/build";
 
@@ -77,7 +74,7 @@ const RESULTS = [
 async function student(browser, port, theme) {
   const user = mkUser("00000000-0000-4000-8000-0000000000a1");
   const SESSION = sessOf(user);
-  const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, hasTouch: true, permissions: ["camera"] });
+  const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, hasTouch: true });
   const page = await ctx.newPage();
   const errs = [], sent = [], live = new Set();
   await ctx.route("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/**", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: fs.readFileSync(path.join(PDFJS_DIR, path.basename(new URL(route.request().url()).pathname))) }));
@@ -142,10 +139,11 @@ async function student(browser, port, theme) {
   await page.locator(".ag-pg").nth(2).waitFor({ timeout: 30000 });
   await page.waitForFunction(() => document.querySelectorAll(".ag-pg.ok").length === 3, null, { timeout: 30000 });
   const dims = await page.locator(".ag-pg img").evaluateAll((ims) => ims.map((im) => [im.naturalWidth, im.naturalHeight]));
-  ok(Math.abs(dims[0][1] / dims[0][0] - Math.SQRT2) < 0.02 && dims[0][1] === 2000, `[${theme}] 책상 위 종이 사진 → 펴서 A4 비율 ${dims[0].join("×")}`);
+  ok(dims[0][0] === 1950 && dims[0][1] === 2600, `[${theme}] 책상 위 종이 사진 → 찍은 그대로(펴지 않음 · 긴 변만 2600 으로) ${dims[0].join("×")}`);
   ok(dims.length === 3 && dims[1][1] > 1500, `[${theme}] PDF 두 쪽도 한 장씩 (${dims.slice(1).map((d) => d.join("×")).join(" · ")})`);
-  const ink = await page.locator(".ag-pg img").first().evaluate((im) => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext("2d"); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let white = 0, red = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { n++; if (d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235) white++; if (d[i] - Math.max(d[i + 1], d[i + 2]) > 60) red++; } return { white: white / n, red }; });
-  ok(ink.white > 0.75 && ink.red > 0, `[${theme}] 바탕은 하얗게(${Math.round(ink.white * 100)}%) · 빨간 줄은 아직 남음`);
+  const ink = await page.locator(".ag-pg img").first().evaluate((im) => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext("2d"); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let desk = 0, red = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { n++; if (d[i] < 130 && d[i + 2] < 90) desk++; if (d[i] - Math.max(d[i + 1], d[i + 2]) > 60) red++; } return { desk: desk / n, red }; });
+  ok(ink.desk > 0.3 && ink.red > 0, `[${theme}] 책상도 그대로 보임(${Math.round(ink.desk * 100)}% — 자르거나 하얗게 하지 않음) · 빨간 줄은 아직 남음`);
+  ok((await page.locator(".ag-pg .sw").count()) === 0 && !/스캔하기|테두리|펴는 중/.test(await page.locator(".sv-card").first().textContent()) && (await page.locator(".ag-tip").textContent()).includes("밝은 곳"), `[${theme}] 스캔 단추 · 보정 말 없음 — 「밝은 곳에서」 안내만`);
   ok((await page.locator(".ag-who").count()) === 0, `[${theme}] 이름이 맞으면 따로 안내 없음(간소화)`);
   ok((await page.locator(".ag-cov").textContent()).includes("4문항 다 찾았어요"), `[${theme}] 찾은 문항 수`);
   let pg = sent.filter((x) => x.op === "page");
@@ -161,19 +159,16 @@ async function student(browser, port, theme) {
   await page.locator(".ag-pg .x").nth(2).click();
   await page.waitForFunction(() => document.querySelectorAll(".ag-pg").length === 2);
   ok(sent.some((x) => x.op === "drop" && x.shot === 3), `[${theme}] 지운 사진은 서버에서도 뺌`);
-  // 연속 스캔 — 가짜 카메라(책상 위 종이)를 잡아 자동으로 찍힘
-  await page.locator(".ag-add .main").click();
-  await page.locator(".dsc").waitFor();
-  await page.waitForFunction(() => /^[1-9]/.test(document.querySelector(".dsc-thumb b")?.textContent || "") && Number(document.querySelector(".dsc-thumb b").textContent) >= 3, null, { timeout: 20000 });
-  await page.screenshot({ path: path.join(SHOTS, `gr-1b-scanner-${theme}.png`) });
-  ok(true, `[${theme}] 연속 스캔 — 종이를 잡아 자동으로 찍힘`);
-  await page.locator(".dsc-shut").click();
-  await page.waitForFunction(() => Number(document.querySelector(".dsc-thumb b")?.textContent) >= 4);
-  ok(true, `[${theme}] 셔터로 한 장 더`);
-  await page.locator(".dsc-done").click();
-  await page.waitForFunction(() => !document.querySelector(".dsc") && document.querySelectorAll(".ag-pg").length === 4 && document.querySelectorAll(".ag-pg.ok").length === 4, null, { timeout: 30000 });
-  const sd = await page.locator(".ag-pg img").nth(2).evaluate((im) => [im.naturalWidth, im.naturalHeight]);
-  ok(Math.abs(sd[1] / sd[0] - Math.SQRT2) < 0.02, `[${theme}] 스캔한 장도 펴서 A4 비율 ${sd.join("×")}`);
+  // 사진 찍기 — 휴대폰 기본 카메라(앱 안 스캔 화면은 뜨지 않음). 어둡게 찍힌 사진은 알림만 하고 그대로 받는다
+  const cam = page.locator(".ag-add .main input");
+  ok((await cam.getAttribute("capture")) === "environment" && (await cam.getAttribute("accept")) === "image/*" && /한 장 더 찍기/.test(await page.locator(".ag-add .main").textContent()), `[${theme}] 「사진 찍기」 = 기본 카메라(capture) · 넣은 뒤에는 「한 장 더 찍기」`);
+  await cam.setInputFiles([DARK]);
+  await page.waitForFunction(() => document.querySelectorAll(".ag-pg").length === 3 && document.querySelectorAll(".ag-pg.ok").length === 3, null, { timeout: 30000 });
+  ok((await page.locator(".dsc").count()) === 0, `[${theme}] 앱 안 스캔 화면은 뜨지 않음`);
+  ok(/어둡게 찍혔어요/.test(await page.locator(".ag-pg").nth(2).textContent()) && (await page.locator(".ag-pg .tp").count()) === 1, `[${theme}] 어두운 사진 — 「더 밝은 곳에서」 알림만(올리기는 됨) · 밝은 사진에는 없음`);
+  await cam.setInputFiles([PHOTO]);
+  await page.waitForFunction(() => document.querySelectorAll(".ag-pg").length === 4 && document.querySelectorAll(".ag-pg.ok").length === 4, null, { timeout: 30000 });
+  await page.screenshot({ path: path.join(SHOTS, `gr-1b-camera-${theme}.png`), fullPage: true });
   ok(sent.filter((x) => x.op === "page").map((x) => x.shot).includes(3), `[${theme}] 지운 번호(3)를 다시 씀 — 30장 안`);
   await page.locator("button", { hasText: "채점받기" }).click();
   await page.locator(".ag-row").nth(3).waitFor();
@@ -452,7 +447,7 @@ async function guestEssay(browser, port, theme) {
 }
 
 const { srv, port } = await serve();
-const browser = await chromium.launch({ headless: true, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${Y4M}`] });
+const browser = await chromium.launch({ headless: true });
 try {
   for (const th of ["light", "dark"]) { await student(browser, port, th); await teacher(browser, port, th); await teacherAutoLib(browser, port, th); await teacherAlerts(browser, port, th); await guestEssay(browser, port, th); }
 } catch (e) {

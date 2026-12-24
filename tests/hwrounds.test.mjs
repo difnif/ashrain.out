@@ -209,7 +209,7 @@ await test("나의 방학숙제 진척도 — 푼 %(나이테) · 정답률 · �
 });
 
 await test("사용 방법 도우미 — 글자로 먼저 찾기 · 못 찾을 때만 AI · 상관없는 질문은 거름 · 하루 상한 · 이름 · 정답 없음", async () => {
-  for (const [q, id] of [["프린트 코드는 어디 있어요?", "start"], ["틀린 문제는 어떻게 해요?", "retry"], ["출처 코드는 뭐예요?", "source"], ["해설지를 받고 싶어요", "files"], ["이름이 없다고 나와요", "trouble"], ["선생님 명단에 없는 이름이래요", "trouble"], ["사진이 흐릿해요", "photo"], ["나이테가 뭐예요", "progress"], ["오늘 날씨 어때", null]])
+  for (const [q, id] of [["프린트 코드는 어디 있어요?", "start"], ["틀린 문제는 어떻게 해요?", "retry"], ["출처 코드는 뭐예요?", "source"], ["해설지를 받고 싶어요", "files"], ["이름이 없다고 나와요", "trouble"], ["선생님 명단에 없는 이름이래요", "trouble"], ["사진이 흐릿해요", "photo"], ["카메라가 안 열려요", "photo"], ["너무 어둡게 찍혔대요", "photo"], ["스캔은 어떻게 해요", "photo"], ["나이테가 뭐예요", "progress"], ["오늘 날씨 어때", null]])
     assert.equal(matchGuide(q), id, q);
   assert.ok(plainlyOff("12+3=?") && plainlyOff("?") && !plainlyOff("채점은 어떻게 해요"));
   assert.ok(new Set(GUIDE.map((s) => s.id)).size === GUIDE.length && GUIDE.every((s) => s.keys.length && s.title && (s.steps || s.qa)));

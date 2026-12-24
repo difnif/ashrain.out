@@ -1,14 +1,14 @@
 // ashrain.out — 선생님께 채점 요청 (#/solve/photo/ask[/<코드>], 2026-12-09)
 // 흐름(Park): 이름 입력 → 프린트 코드 입력(없으면 프린트 이름 — 모의고사 · 매쓰플랫 변환 프린트) → 확인
-//   → 사진 여러 장 올리기 — 쪽 칸 없이 · 아무 순서(문제지 · 서답형 답안지까지): 📷 연속 스캔(앱 안 — 종이 테두리를 찾아 펴고 하얗게, 자동 찍기)
-//      · 🖼 앨범 · 파일 여러 장(사진 · PDF — vFlat 스캔본도) · 기본 카메라 한 장. 올리는 동안 서버가 이름(이름 칸이 찍힌 사진) · 코드 · 제목을 미리 맞대 봄 → 확인
+//   → 사진 여러 장 올리기 — 쪽 칸 없이 · 아무 순서(문제지 · 서답형 답안지까지): 📸 사진 찍기(휴대폰 기본 카메라) · 🖼 앨범 · 파일 여러 장(사진 · PDF — vFlat 스캔본도).
+//      사진은 찍은 그대로 올린다(긴 변만 줄임) — 앱 안 자동 스캔(종이 테두리 찾아 펴기 · 하얗게)은 인식이 부정확해 뺌(Park 2026-12-24). 안내는 「밝은 곳에서」 정도만.
+//      올리는 동안 서버가 이름(이름 칸이 찍힌 사진) · 코드 · 제목을 미리 맞대 봄 → 확인
 //   → 자동 채점 · 강사도구 반영 → 결과(맞음 · 틀림 · 안 풂 · 선생님 확인).
 // 이름 2중 대조(입력한 이름 = 종이 1쪽 이름 = 강사도구 학생)가 맞으면 바로 등록, 아니면 보류(선생님이 확인하고 넣음 — 결과는 그대로 보여 줌).
 // 정답 · 정답의 단서는 보여 주지 않는다(틀린 문항은 다시 풀어 다음 차로).
 // 서버: api/_lib/gradereq.js (task gradereq) · 순수 부분: lib/gradereq.js · 강사도구 쪽: 채점 요청 탭(#/tt/requests)
 import { useEffect, useRef, useState } from "react";
-import DocScanner from "../../components/DocScanner";
-import { scanCanvas, toBlob } from "../../lib/docscan";
+import { toBlob, dropRed, smallGray, tooDark } from "../../lib/docscan";
 import SolveShell, { useToast } from "../solve/SolveShell";
 import { supabase } from "../../supabaseClient";
 import { fileToCanvas } from "../../lib/camera";
@@ -48,6 +48,11 @@ const CSS = `
 .ag-add { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:4px 0 10px; }
 .ag-add > * { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:14px 8px; border-radius:14px; border:1.5px solid var(--border); background:var(--surface2); color:var(--text); font-family:inherit; font-weight:800; font-size:14px; cursor:pointer; text-align:center; overflow:hidden; }
 .ag-add > .main { grid-column:1 / -1; border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: color-mix(in srgb, var(--accent) 9%, var(--surface2)); font-size:15.5px; }
+.ag-add > .wide { grid-column:1 / -1; flex-direction:row; gap:8px; padding:11px 8px; }
+.ag-add > [aria-disabled="true"] { opacity:.5; }
+.ag-tip { margin:0 0 10px; font-size:12.5px; line-height:1.6; color:var(--muted); word-break:keep-all; }
+.ag-pg .tp { color:#B45309; font-weight:700; }
+.rx-dark .ag-pg .tp { color:#FBBF24; }
 .ag-add small { font-size:11.5px; color:var(--muted); font-weight:600; }
 .ag-add input { position:absolute; inset:0; opacity:0; cursor:pointer; }
 .ag-pg .x { position:absolute; top:5px; right:5px; width:26px; height:26px; border-radius:13px; border:none; background:rgba(0,0,0,.55); color:#fff; font-size:14px; line-height:1; cursor:pointer; }
@@ -108,13 +113,21 @@ async function blobToB64(blob) {
   for (let q = 0.8; q > 0.4; q -= 0.1) { b = cv.toDataURL("image/jpeg", q).split(",")[1]; if (b.length <= MAX_B64) break; }
   return b;
 }
-/** 사진 한 장 → 종이를 찾아 펴고 하얗게 · 손가락 · 자국 지우기(못 찾으면 펴기만 빼고) · 원본도. kind "pdf" 는 이미 스캔본 — 빨간색 지우기만 */
-async function scanFile(file, { red = false, kind = "photo" } = {}) {
+/** 사진 한 장 → 찍은 그대로(긴 변만 2600 으로 줄임). 종이를 찾아 펴거나 하얗게 하지 않는다(자동 스캔은 뺌 — Park 2026-12-24).
+ *  red 를 켰으면 빨간 색연필만 지운다(원본도 함께 — 「원본으로」). kind "pdf"(스캔 앱 결과)는 그대로, red 면 빨간색만. dark: 어두운 사진(알림만) */
+async function plainFile(file, { red = false, kind = "photo" } = {}) {
+  if (kind === "pdf" && !red) return { blob: file, orig: file, dark: false };
   const cv = await fileToCanvas(file, 2600);
   await new Promise((ok) => setTimeout(ok, 0));
-  const r = kind === "pdf" ? scanCanvas(cv, { flatten: false, enhance: false, clean: false, red }) : scanCanvas(cv, { red });
-  return { blob: await toBlob(r.canvas), orig: kind === "pdf" ? file : await toBlob(cv, 0.85), found: kind === "pdf" || r.found };
+  const orig = kind === "pdf" ? file : await toBlob(cv, 0.85);
+  const dark = kind !== "pdf" && tooDark(smallGray(cv, 240).gray);
+  if (!red) return { blob: orig, orig, dark };
+  const ctx = cv.getContext("2d", { willReadFrequently: true }), I = ctx.getImageData(0, 0, cv.width, cv.height);
+  dropRed(I.data, cv.width, cv.height);
+  ctx.putImageData(I, 0, 0);
+  return { blob: await toBlob(cv, 0.85), orig, dark };
 }
+const DARK_TIP = "어둡게 찍혔어요 — 더 밝은 곳에서 다시 찍으면 더 잘 읽어요";
 const RED_KEY = "ash.gradereq.red";
 /** PDF(vFlat 등 스캔 앱으로 만든 것) → 쪽마다 JPEG — 이미 스캔본이라 그대로 */
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
@@ -167,7 +180,6 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
   const [agree, setAgree] = useState(false);              // 숙제 검사 — 올리기 전 안내(이름 · 다른 프린트)를 읽고 확인
   const [shots, setShots] = useState([]);               // 올릴 사진 [{ k(사진 번호), blob, orig, alt(원본으로), url, st: wait|up|ok|bad|err, msg }] — 쪽 칸 없이
   const [cover, setCover] = useState(null);             // { found, total } — 올린 사진에서 찾은 문항 수
-  const [scan, setScan] = useState(false);              // 연속 스캔 화면
   const [adding, setAdding] = useState("");             // 앨범 · PDF 를 펴는 중
   const [who, setWho] = useState(null);                 // 이름 칸 대조 { written, match, ok, why }
   const [red, setRed] = useState(() => ls.get(RED_KEY) === "1");   // 빨간 색연필 지우기
@@ -203,12 +215,12 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
   const gate1 = useRef(false);
   const patch = (k, o) => setShots((xs) => xs.map((x) => (x.k === k ? { ...x, ...o } : x)));
   /** 사진 하나 더하기 — 비어 있는 가장 작은 번호(1~30) */
-  function addShot(blob, { orig = null, found = true, note = "", kind = "photo" } = {}) {
+  function addShot(blob, { orig = null, tip = "", note = "", kind = "photo" } = {}) {
     const used = new Set(shotsRef.current.map((x) => x.k));
     let k = 1; while (used.has(k)) k++;
     if (k > MAX()) return false;
     if (gate1.current) return false;                        // 안내 확인 전
-    const item = { k, kind, blob, orig, alt: false, url: URL.createObjectURL(blob), st: "wait", msg: found ? note || "올릴 차례" : "종이 테두리를 못 찾아 그대로 · 올릴 차례" };
+    const item = { k, kind, blob, orig, alt: false, url: URL.createObjectURL(blob), st: "wait", tip, msg: note || "올릴 차례" };
     shotsRef.current = shotsRef.current.concat(item);       // 그리기 전에 또 더해도 번호가 겹치지 않게
     setShots((xs) => xs.concat(item));
     return true;
@@ -233,7 +245,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
       if (j.name) setWho(j.name);
       setCover({ found: j.found, total: j.total });
       patch(x.k, j.other ? { st: "bad", msg: "다른 프린트 같아요 — 지우고 이 프린트를 찍어 주세요" }
-        : { st: "ok", msg: (j.read ? `${j.read}문항 읽음` : "이번 문항이 안 보여요") + (j.title_off ? " · 제목이 달라 보여요" : "") });
+        : { st: "ok", msg: (j.read ? `${j.read}문항 읽음` : "이번 문항이 안 보여요 — 밝은 곳에서 종이가 다 나오게 다시 찍어 보세요") + (j.title_off ? " · 제목이 달라 보여요" : "") });
     } catch (e) {
       if (!live.current) return;
       patch(x.k, { st: "err", msg: e.message });
@@ -249,21 +261,25 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
   }
   function swapOrig(x) {
     const alt = !x.alt;
-    setShots((xs) => xs.map((y) => (y.k === x.k ? { ...y, alt, url: (URL.revokeObjectURL(y.url), URL.createObjectURL(alt ? y.orig : y.blob)), st: "wait", msg: alt ? "원본으로 다시 올림" : "보정본으로 다시 올림" } : y)));
+    setShots((xs) => xs.map((y) => (y.k === x.k ? { ...y, alt, url: (URL.revokeObjectURL(y.url), URL.createObjectURL(alt ? y.orig : y.blob)), st: "wait", msg: alt ? "원본으로 다시 올림" : "빨간색 지운 사진으로 다시 올림" } : y)));
   }
-  /** 빨간 색연필 지우기 켜고 끄기 — 이미 넣은 사진도 원본에서 다시 보정해 다시 올림 */
+  /** 빨간 색연필 지우기 켜고 끄기 — 이미 넣은 사진도 원본에서 다시 만들어 다시 올림(끄면 원본 그대로) */
   async function toggleRed() {
     const on = !red;
     setRed(on); ls.set(RED_KEY, on ? "1" : "");
     const redo = shotsRef.current.filter((x) => x.orig && !x.alt && x.st !== "up");
+    if (!on) {                                              // 「원본으로」 골라 둔 사진은 이미 원본이 올라가 있다 — 다시 올리지 않고 단추만 치움
+      shotsRef.current = shotsRef.current.map((y) => (y.alt && y.orig ? { ...y, blob: y.orig, alt: false } : y));
+      setShots((xs) => xs.map((y) => (y.alt && y.orig ? { ...y, blob: y.orig, alt: false } : y)));
+    }
     if (!redo.length) return;
     setAdding(on ? "빨간색을 지우는 중…" : "빨간색을 되살리는 중…");
     try {
       for (const x of redo) {
-        const r = await scanFile(x.orig, { red: on, kind: x.kind });
-        setShots((xs) => xs.map((y) => (y.k === x.k ? { ...y, blob: r.blob, url: (URL.revokeObjectURL(y.url), URL.createObjectURL(r.blob)), st: "wait", msg: "다시 보정 · 올릴 차례" } : y)));
+        const blob = on ? (await plainFile(x.orig, { red: true, kind: x.kind })).blob : x.orig;      // 끄면 원본 그대로
+        setShots((xs) => xs.map((y) => (y.k === x.k ? { ...y, blob, url: (URL.revokeObjectURL(y.url), URL.createObjectURL(blob)), st: "wait", msg: on ? "빨간색 지움 · 올릴 차례" : "원본으로 · 올릴 차례" } : y)));
       }
-    } catch (e) { setToast(e.message || "다시 보정하지 못했어요"); }
+    } catch (e) { setToast(e.message || "사진을 다시 만들지 못했어요"); }
     finally { setAdding(""); }
   }
   async function addFiles(files) {
@@ -275,16 +291,16 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
         const room = MAX() - shotsRef.current.length;
         if (room <= 0) { skipped++; continue; }
         if (f.type === "application/pdf" || /\.pdf$/i.test(f.name || "")) {
-          setAdding(`PDF 쪽을 펴는 중… (${f.name || "PDF"})`);
+          setAdding(`PDF 쪽을 꺼내는 중… (${f.name || "PDF"})`);
           const total = await pdfPages(f, room, async (page) => {
-            const r = red ? await scanFile(page, { red, kind: "pdf" }) : { blob: page, orig: page };
+            const r = await plainFile(page, { red, kind: "pdf" });
             if (addShot(r.blob, { orig: page, kind: "pdf", note: "PDF 쪽 · 올릴 차례" })) n++;
           });
           if (total > room) skipped += total - room;
         } else if (/^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name || "")) {
-          setAdding(`사진을 펴는 중… ${n + 1}/${list.length}`);
-          const r = await scanFile(f, { red });
-          if (addShot(r.blob, { orig: r.orig, found: r.found })) n++;
+          setAdding(`사진을 넣는 중… ${n + 1}/${list.length}`);
+          const r = await plainFile(f, { red });
+          if (addShot(r.blob, { orig: r.orig, tip: r.dark ? DARK_TIP : "" })) n++;
         } else skipped++;
       }
     } catch (e) { setToast(e.message || "파일을 열지 못했어요"); }
@@ -379,12 +395,12 @@ const hold1 = !!req?.notice && !agree;                 // 안내를 확인하기
           </div>
         )}
         <div className="ag-add">
-          <button type="button" className="main" disabled={full || !!adding || hold1} onClick={() => setScan(true)}>📷 스캔하기</button>
-          <label aria-disabled={full || !!adding || hold1}>🖼 앨범 · 파일
-            <input type="file" accept="image/*,application/pdf,.pdf" multiple disabled={full || !!adding || hold1} onChange={(e) => { const fs = e.target.files; addFiles(fs ? [...fs] : []); e.target.value = ""; }} /></label>
-          <label aria-disabled={full || !!adding || hold1}>📸 카메라
+          <label className="main" aria-disabled={full || !!adding || hold1}>📸 {shots.length ? "한 장 더 찍기" : "사진 찍기"}<small>휴대폰 카메라가 열려요</small>
             <input type="file" accept="image/*" capture="environment" disabled={full || !!adding || hold1} onChange={(e) => { const fs = e.target.files; addFiles(fs ? [...fs] : []); e.target.value = ""; }} /></label>
+          <label className="wide" aria-disabled={full || !!adding || hold1}>🖼 앨범 · 파일<small>찍어 둔 사진 · PDF 여러 장</small>
+            <input type="file" accept="image/*,application/pdf,.pdf" multiple disabled={full || !!adding || hold1} onChange={(e) => { const fs = e.target.files; addFiles(fs ? [...fs] : []); e.target.value = ""; }} /></label>
         </div>
+        <p className="ag-tip">💡 밝은 곳에서, 종이 한 장이 화면에 다 들어오게 찍어 주세요.</p>
         <div className="ag-opt">
           <button type="button" className={red ? "on" : ""} aria-pressed={red} disabled={!!adding} onClick={toggleRed}>🖍 빨간색 지우기 {red ? "켬" : "끔"}</button>
         </div>
@@ -402,8 +418,9 @@ const hold1 = !!req?.notice && !agree;                 // 안내를 확인하기
                 <span className="k">{x.k}</span>
                 <button type="button" className="x" aria-label={`${x.k}번째 사진 지우기`} disabled={x.st === "up"} onClick={() => drop(x)}>✕</button>
                 <small>{x.st === "up" ? "⏳ " : x.st === "ok" ? "✓ " : ""}{x.msg}</small>
+                {x.tip && <small className="tp">💡 {x.tip}</small>}
                 {x.st === "err" && <button type="button" className="sw" onClick={() => patch(x.k, { st: "wait", msg: "다시 올림" })}>다시 올리기</button>}
-                {x.orig && x.orig !== x.blob && x.st !== "up" && <button type="button" className="sw" onClick={() => swapOrig(x)}>{x.alt ? "보정본으로" : "원본으로"}</button>}
+                {x.orig && x.orig !== x.blob && x.st !== "up" && <button type="button" className="sw" onClick={() => swapOrig(x)}>{x.alt ? "빨간색 지운 사진으로" : "원본으로"}</button>}
               </div>
             ))}
           </div>
@@ -413,9 +430,6 @@ const hold1 = !!req?.notice && !agree;                 // 안내를 확인하기
           <button className="sv-btn pri" onClick={finish} disabled={!nOk || busy || anyUp}>{busy ? "채점하는 중…" : "채점받기"}</button>
           <button className="sv-btn ghost" onClick={cancel} disabled={busy}>그만두기</button>
         </div>
-        {scan && <DocScanner count={shots.length} max={req.plan.max || 30} title={req.title || fmtCode(req.code)}
-          red={red} onShot={(blob, m) => addShot(blob, { orig: m.orig, found: m.found })}
-          onClose={(o) => { setScan(false); if (o?.error) setToast(o.error); }} />}
       </div>
     );
   } else {
