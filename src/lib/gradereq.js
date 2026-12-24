@@ -46,7 +46,7 @@ export function autoable(key) {
   const k = String(key || "").trim();
   if (!k || k.length > 24 || /\n/.test(k)) return false;
   const words = (k.match(/[가-힣]+/g) || []).join("");
-  const UNITW = /^(가지|개|명|번째|번|장|권|마리|자루|송이|대|살|쪽|점|배|도|세트|상자|컵|병|봉지|줄|칸|층|회|씩|시간|시|분|초|일|주|개월|달|년|원|또는)+$/;
+  const UNITW = /^(가지|개|명|번째|번|장|권|마리|자루|송이|대|살|쪽|점|배|도|세트|상자|컵|병|봉지|줄|칸|층|회|씩|시간|시|분|초|일|주|개월|달|년|원|바퀴|걸음|판|그릇|접시|뼘|묶음|켤레|또는)+$/;
   return !words || UNITW.test(words);
 }
 
@@ -57,11 +57,54 @@ const COUNT_U = /단위(가 빠졌어요|를 붙였어요) \((정답 )?(개|명|
 const MARK_O = /^[○〇◯OoＯ0ㅇ]$/, MARK_X = /^[×✕✗Xxⅹ]$/;
 const numsOf = (s) => (String(s || "").replace(/−/g, "-").match(/-?\d+(?:\.\d+)?(?:\/\d+)?/g) || []);
 const dotted = (s) => String(s || "").normalize("NFD").replace(/\u0307/g, "'").normalize("NFC");      // 순환마디 점(0.2̇ → 0.2')
-/** 글 · 표시로 된 정답 가운데 기계가 맞댈 수 있는 것인지 — 낱말 하나(없다 · 유리수 …) · 이름표 붙은 수(「합 0, 곱 -36」 · 「A -2, B 2 / 넓이 4, 4」) */
+// (12-24) 문제마다 푸는 방법을 둔 초등 방학 숙제를 1 · 2 · 3차로 켜며 더한 꼴 — 「약 90 cm」 · 「서윤, 37개」(누가 · 얼마나) · 「저금」(낱말) ·
+//   「오후 2시 25분」(오전 · 오후가 다르면 틀림) · 「1월 26일 화요일」(요일이 다르면 틀림) · 「8시 15분」 ← 「8, 15」(시 · 분이 인쇄된 칸)
+const APPROX = /^\s*약\s*/;
+const NAMED = /^([가-힣][가-힣 ]{0,15}?)\s*,\s*([^,]*\d[^,]*)$/;      // 「누가(무엇이), 얼마나」
+const flat = (s) => String(s || "").normalize("NFC").replace(/[−–]/g, "-").replace(/[\s.,·:：()（）'"「」]/g, "").replace(/(이에요|예요|입니다|이다)$/, "");
+const UNITS_RE = /\d\s*(시간|개월|cm|mm|km|kg|mL|시|분|초|일|주|월|년|원|m|g|L)(?![a-zA-Z])/g;
+const unitsOf = (s) => [...String(s || "").replace(/−/g, "-").matchAll(UNITS_RE)].map((m) => m[1]);
+const once = (s, re) => [...new Set(String(s || "").match(re) || [])];
+/** 오전 · 오후 · 요일이 정답과 다르게 적혔으면 틀림, 둘 다 적혀 애매하면 선생님 — 아니면 null */
+function clash(k, g) {
+  for (const re of [/오전|오후/g, /[월화수목금토일]요일/g]) {
+    const a = once(k, re), b = once(g, re);
+    if (b.length > 1) return { result: "?", why: "어느 쪽으로 답했는지 선생님이 봐요" };
+    if (a.length === 1 && b.length === 1 && a[0] !== b[0]) return { result: "X" };
+  }
+  return null;
+}
+/** 수를 차례대로 견줌 — 같음 true · 다름 false · 개수가 달라 모름 null. 인쇄된 「3월」 · 「2027년」을 빼고 읽은 답(「30일 오후 6시」)은 앞의 월 · 년 수를 빼고 견줌 */
+function numsMatch(k, g) {
+  const a = numsOf(k), b = numsOf(g);
+  const eq = (x, y) => x.length === y.length && x.every((v, i) => judge(v, y[i]).result === "O");
+  if (a.length === b.length) return eq(a, b);
+  const u = [...String(k).replace(/−/g, "-").matchAll(/-?\d+(?:\.\d+)?(?:\/\d+)?\s*([가-힣a-zA-Z]*)/g)].map((m) => m[1]), d = a.length - b.length;
+  if (d > 0 && b.length && u.slice(0, d).every((x) => /^(월|년)/.test(x))) return eq(a.slice(d), b);
+  return null;
+}
+/** 「서윤, 37개」 — 이름(무엇)이 적은 답에 있고 수가 같으면 맞음, 수가 다르면 틀림, 이름이 없거나 다르면 선생님 */
+function namedJudge(m, g) {
+  if (!flat(g).includes(flat(m[1]))) return { result: "?", why: "누구(무엇)라고 답했는지 선생님이 봐요" };
+  const a = numsOf(m[2]), b = numsOf(g);
+  if (a.length !== b.length) return { result: "?", why: "답을 다 적지 않았거나 다르게 적었어요" };
+  return { result: a.every((x, i) => judge(x, b[i]).result === "O") ? "O" : "X" };
+}
+/** 수가 둘 이상인 답(「8시 15분」 · 「2 m 25 cm」)을 단위 없이 수만 차례대로 적었을 때 — 같으면 맞음(단위를 다르게 적었으면 그대로 둠) */
+function sameSeq(k, g) {
+  const a = numsOf(k), b = numsOf(g);
+  if (a.length < 2 || a.length !== b.length || !(/[가-힣]/.test(k) || unitsOf(k).length)) return null;
+  if (!a.every((x, i) => judge(x, b[i]).result === "O")) return null;
+  const ug = unitsOf(g);
+  if (ug.length && ug.join() !== unitsOf(k).join()) return null;
+  return clash(k, g) || { result: "O" };
+}
+/** 글 · 표시로 된 정답 가운데 기계가 맞댈 수 있는 것인지 — 낱말 하나(없다 · 유리수 …) · 이름표 붙은 수(「합 0, 곱 -36」 · 「A -2, B 2 / 넓이 4, 4」) · 누가 · 얼마나(「서윤, 37개」) · 「약 90 cm」 */
 export function deskAutoable(key) {
   const k = String(key || "").trim();
   if (!k) return false;
-  return autoable(k) || wordOf(k) >= 0 || /^(모두|전부)\s*\(.+\)$/.test(k) || (/^[가-힣A-Z\s\d./,~+\-−]+$/.test(k) && numsOf(k).length >= 2 && k.length <= 60);
+  if (APPROX.test(k) && numsOf(k).length === 1) return deskAutoable(k.replace(APPROX, ""));
+  return autoable(k) || wordOf(k) >= 0 || /^(모두|전부)\s*\(.+\)$/.test(k) || NAMED.test(k) || (/^[가-힣A-Za-z\s\d./,~+\-−]+$/.test(k) && numsOf(k).length >= 2 && k.length <= 60);
 }
 /** 문자 하나짜리 식(「-x+3」 = 「3-x」) → {x: 계수, 1: 상수} — 다른 꼴이면 null */
 function linOf(s) {
@@ -90,20 +133,24 @@ function seqOf(s) {
   const t = String(s || "").trim();
   return new RegExp(`^[${SEQ_CH}](\\s*(→|->|>|,|·|-)?\\s*[${SEQ_CH}])+$`).test(t) ? t.replace(new RegExp(`[^${SEQ_CH}]`, "g"), "") : null;
 }
-/** 숙제 판정 — judge 에 더해: 낱말 · ○× · 이름표 붙은 수 · 순환마디 점 · 「개」 빠진 것 · 만 · 억으로 쓴 수 · 차례 기호. form "simplest" 면 덜 간단히 한 답은 틀림(까닭은 note) */
-export function deskJudge(key, given, { form = "" } = {}) {
+/** 숙제 판정 — judge 에 더해: 낱말 · ○× · 이름표 붙은 수 · 순환마디 점 · 「개」 빠진 것 · 만 · 억으로 쓴 수 · 차례 기호 · 누가 · 얼마나(「서윤, 37개」) · 「약」 · 오전/오후 · 요일.
+ * form "simplest" 면 덜 간단히 한 답은 틀림(까닭은 note) · unit "printed"(답 칸에 단위가 인쇄된 프린트)면 단위를 빼고 수만 써도 맞음 */
+export function deskJudge(key, given, { form = "", unit = "" } = {}) {
   if (/→/.test(String(key || ""))) { const a = seqOf(key), b = seqOf(given); if (a && b) return { result: a === b ? "O" : "X" }; }
   if (/\d\s*[만억]/.test(String(key || "") + String(given || ""))) { key = manNum(key); given = manNum(given); }
-  const k = String(key || "").trim(), g = String(given || "").trim();
+  let k = String(key || "").trim(), g = String(given || "").trim();
+  if (APPROX.test(k) && numsOf(k).length === 1) { k = k.replace(APPROX, ""); g = g.replace(APPROX, ""); }      // 어림한 답은 「약」 없이 써도
   const all = /^(모두|전부)\s*\((.+)\)$/.exec(k);          // 「모두(-5, 0.7, 0)」 — 「모두」라고 쓰거나 다 늘어놓거나
-  if (all) return wordOf(g) === wordOf("모두") ? { result: "O" } : deskJudge(all[2], g, { form });
+  if (all) return wordOf(g) === wordOf("모두") ? { result: "O" } : deskJudge(all[2], g, { form, unit });
   const kw = wordOf(k);
   if (kw >= 0) { const gw = wordOf(g); return gw === kw ? { result: "O" } : gw >= 0 ? { result: "X" } : { result: "?", why: "적은 답을 선생님이 봐요" }; }
   if (/^[○×]$/.test(k)) return MARK_O.test(g) ? { result: k === "○" ? "O" : "X" } : MARK_X.test(g) ? { result: k === "×" ? "O" : "X" } : { result: "?", why: "○ · × 를 읽지 못했어요" };
+  const nm = NAMED.exec(k);
+  if (nm) return namedJudge(nm, g);
   if (/[가-힣A-Z~]/.test(k) && (!autoable(k) || /~/.test(k))) {
-    const a = numsOf(k), b = numsOf(g);
-    if (a.length !== b.length) return { result: "?", why: "답을 다 적지 않았거나 다르게 적었어요" };
-    return { result: a.every((x, i) => judge(x, b[i]).result === "O") ? "O" : "X" };
+    const same = numsMatch(k, g);
+    if (same === null) return { result: "?", why: "답을 다 적지 않았거나 다르게 적었어요" };
+    return (same && clash(k, g)) || { result: same ? "O" : "X" };
   }
   const kd = dotted(k), gd = dotted(g);
   if (kd.includes("'")) {
@@ -117,14 +164,17 @@ export function deskJudge(key, given, { form = "" } = {}) {
   // 정답에 글이 없는데 이름표를 붙여 적은 답(「정수 부분 3, 소수 부분 √13-3」)은 이름표를 떼고
   if (j.result === "X" && !/[가-힣]/.test(k) && /[가-힣]/.test(g)) { const t = g.replace(/[가-힣\s:：]+/g, ""); if (t && judge(k, t).result === "O") j = { result: "O" }; }
   if (j.result === "X" && linOf(k) && linOf(k) === linOf(g)) return { result: "O" };
-  if (j.result === "?" && COUNT_U.test(j.why || "")) return { result: "O" };
+  if (j.result === "O") return clash(k, g) || j;
+  const seq = sameSeq(k, g);
+  if (seq) return seq;
+  if (j.result === "?" && (COUNT_U.test(j.why || "") || (unit === "printed" && /단위가 빠졌어요/.test(j.why || "")))) return { result: "O" };
   if (j.form) return form === "simplest" ? { result: "X", note: "더 간단히 나타낼 수 있어요(유리화 · 약분)" } : { result: "O" };
   return j;
 }
 
 /**
  * 읽은 답 하나 → 결과. item { seq, label, answer(정답) } · read { seq, answer, blank, sure, alt[] } | undefined
- * opts.desk = 숙제 채점(여러 차) — deskJudge 로 · opts.form = "simplest" 면 덜 간단히 한 답은 틀림
+ * opts.desk = 숙제 채점(여러 차) — deskJudge 로 · opts.form = "simplest" 면 덜 간단히 한 답은 틀림 · opts.unit = "printed" 면 단위 없이 수만 써도 맞음
  * → { result: "O" | "X" | "U" | "?", why, note? }  note = 틀림인데 학생에게 알려 줄 말(정답의 단서가 아닌 것만)
  */
 export function decide(item, read, opts = {}) {

@@ -1,4 +1,4 @@
-// ashrain.out — 방학 숙제 첫 화면(#/hw) · 여러 차 채점 숙제 (#/hw/check/<코드>[/grade | /solve | /help]) (Park 2026-12-23)
+// ashrain.out — 방학 숙제 첫 화면(#/hw) · 여러 차 채점 숙제 (#/hw/check/<코드>[/grade | /solve | /help | /ask]) (Park 2026-12-23 · /ask 12-24)
 //   QR 은 모든 숙제가 하나(#/hw) — 어느 QR 로 들어와도 프린트 코드를 넣으면 그 숙제의 채점 · 개념 설명이 열린다. 코드가 든 주소(#/hw/check/<코드>)면 코드를 미리 넣어 둔다.
 //   ① 이름 · 코드(로그인했고 코드가 든 주소면 이름만) → 확인: 선생님 명단에 없으면 「다시 입력」, 있으면 로그인할지 물어봄(안 해도 됨).
 //      로그인한 계정의 가입 이름과 다르면 「한 번 더 확인」 안내만 띄우고 닫는다(막지 않음 — 다시 확인을 누르면 그대로 진행).
@@ -10,6 +10,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import SolveShell, { useToast } from "../solve/SolveShell";
 import HwHelp from "./HwHelp";
+import HwAsk from "./HwAsk";
 import HwSolve from "./HwSolve";
 import { supabase } from "../../supabaseClient";
 import { shownInput } from "../../components/PrintFind";
@@ -242,6 +243,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
     );
   }
   if (info?.flow && view === "help" && info.help) return <SolveShell title="개념 · 예제" back={base} toast={toast}><p className="sv-small" style={{ margin: "0 0 10px" }}>{info.title}</p><HwHelp help={info.help} /></SolveShell>;
+  if (info?.flow && view === "ask" && info.hints) return <SolveShell title="질문하기" back={base} toast={toast}><p className="sv-small" style={{ margin: "0 0 10px" }}>{info.title}</p><HwAsk code={code} n={info.n} /></SolveShell>;
 
   let body;
   if (!info) {
@@ -311,6 +313,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
         </div>
         {info.sheet && <div className="hk-two"><a href={info.sheet.open} target="_blank" rel="noreferrer">📄 문제지 열기</a><a href={info.sheet.save} download>⬇ 내려받기</a></div>}
         {info.help && <button type="button" className="hk-row" onClick={toHelp}><span className="ic" aria-hidden="true">💡</span><span className="x"><b>개념 · 예제 보기</b><small>막히는 단계가 있으면 개념 설명과 단계별 예제를 봐요.</small></span><span className="ar" aria-hidden="true">›</span></button>}
+        {!info.help && info.hints && <button type="button" className="hk-row" onClick={() => (location.hash = `${base}/ask`)}><span className="ic" aria-hidden="true">❓</span><span className="x"><b>질문하기</b><small>막힌 문제 번호를 넣으면 푸는 방법을 보여 줘요. 답이 나오기 직전까지예요.</small></span><span className="ar" aria-hidden="true">›</span></button>}
         {info.next && (
           <button type="button" className="hk-row" disabled={info.next.locked} onClick={() => (location.hash = `#/hw/check/${info.next.code}`)}>
             <span className="ic" aria-hidden="true">{info.next.locked ? "🔒" : "🔓"}</span><span className="x"><b>{info.next.title}</b><small>{info.next.locked ? "오답 풀이를 모두 끝내면 링크가 열려요." : "열렸어요! 화면으로 풀거나 문제지를 내려받을 수 있어요."}</small></span>{!info.next.locked && <span className="ar" aria-hidden="true">›</span>}
