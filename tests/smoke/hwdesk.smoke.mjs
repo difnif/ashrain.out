@@ -25,7 +25,7 @@ let shotNo = 0;
 const ai = async ({ text }) => {                            // 1차 — 3번 틀림 · 4번 덜 간단히 · 5번 안 씀, 그다음은 다 맞음
   shotNo++;
   const seqs = [...text.matchAll(/- seq (\d+) /g)].map((m) => +m[1]), over = shotNo === 1 ? { 3: "19", 4: "4√26/26" } : {};
-  return { code: "RND234", name: shotNo === 1 ? "홍길동" : "", items: seqs.map((s) => (shotNo === 1 && s === 5 ? { seq: s, blank: true } : { seq: s, answer: over[s] || FIRST.items[s - 1].answer })) };
+  return { code: "RND234", name: "홍길동", items: seqs.map((s) => (shotNo === 1 && s === 5 ? { seq: s, blank: true } : { seq: s, answer: over[s] || FIRST.items[s - 1].answer })) };
 };
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
 let line = Promise.resolve();
@@ -75,19 +75,19 @@ async function open(theme, login) {
 const pic = (p, k) => p.screenshot({ path: path.join(SHOTS, `hd-${k}.png`), fullPage: true });
 const body = (p) => p.locator("body").innerText();
 const btn = (p, t) => p.locator("button", { hasText: t });
-const sendPic = async (p) => { await p.locator(".ag-add input[type=file]").first().setInputFiles(PIC); await p.locator(".ag-pg.ok").waitFor({ timeout: 30000 }); await btn(p, "채점받기").click(); await p.locator(".hk-cnt").waitFor(); };
+const sendPic = async (p) => { await p.locator(".ag-note button").click(); await p.locator(".ag-add input[type=file]").first().setInputFiles(PIC); await p.locator(".ag-pg.ok").waitFor({ timeout: 30000 }); await btn(p, "채점받기").click(); await p.locator(".hk-cnt").waitFor(); };
 
 try {
   { // ①
     const p = await open("light", false);
     await p.goto(HOME + "#/hw"); await p.locator(".hk-f input").first().waitFor();
-    ok((await p.locator(".hk-row").count()) === 2, "공용 QR 첫 화면 — 이름 · 코드 + 숙제 검사 · 질문하기 바로 가기");
+    ok((await p.locator(".hk-row").count()) === 4, "공용 QR 첫 화면 — 이름 · 코드 + 숙제 검사 · 질문하기 · 진척도 · 사용 방법 바로 가기"); await pic(p, "0-home");
     await p.locator(".hk-f input").first().fill("홍길순"); await p.locator(".hk-f input.code").fill("rnd234"); await p.locator(".hk-f button[type=submit]").click();
     await p.locator("[role=alert]").waitFor(); ok(/이름을 다시 입력/.test(await p.locator("[role=alert]").textContent()), "명단에 없는 이름 → 다시 입력");
     await p.locator(".hk-f input").first().fill("홍길동"); await p.locator(".hk-f button[type=submit]").click();
     await p.locator("[role=dialog]").waitFor(); ok(/로그인할까요/.test(await p.locator("[role=dialog]").innerText()), "명단에 있는 이름 → 로그인할지 물음"); await pic(p, "1-login");
     await btn(p, "로그인 없이").click(); await p.locator(".hk-rd").waitFor(); await pic(p, "2-desk");
-    let t = await body(p); ok(/1월 4일\(월\)까지/.test(t) && /선생님께 바로 알림/.test(t) && !/강사도구|보관함/.test(t), "알림 · 기간 안내, 강사도구 말 없음"); ok(await p.locator(".hk-row", { hasText: NEXT.title }).isDisabled(), "이어진 숙제는 잠김");
+    let t = await body(p); ok(/1월 31일\(일\)까지/.test(t) && /선생님께 바로 알림/.test(t) && !/강사도구|보관함/.test(t), "알림 · 기간 안내, 강사도구 말 없음"); ok(await p.locator(".hk-row", { hasText: NEXT.title }).isDisabled(), "이어진 숙제는 잠김");
     await btn(p, "1차 채점 받기").click(); await sendPic(p); await pic(p, "3-round1"); t = await body(p);
     ok(/틀림 2/.test(t) && /안 풂 1/.test(t) && /더 간단히/.test(t), "1차 결과 — 틀림 · 안 풂 · 덜 간단히 한 답"); ok(!(await p.content()).includes("2√26/13"), "정답은 화면 어디에도 없음");
     await btn(p, "2차 채점 받기").click(); await p.locator(".hk-nos").waitFor(); ok(/빈 종이에 번호와 답만/.test(await body(p)), "2차 — 빈 종이에 번호와 답만"); await sendPic(p);
@@ -129,6 +129,31 @@ try {
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "가로 넘침 없음");
     await p.goto(HOME + "#/hw/ask"); await p.locator(".hw-f input.code").fill(code); await p.locator(".hw-f input").nth(1).fill("2"); await p.locator(".hw-f button[type=submit]").click(); await p.locator(".sl-c").waitFor(); ok(/2번/.test(await p.locator(".sl-c").innerText()), "코드 + 번호로 찾아도 그 문항의 해설");
     ok(p.errs.length === 0, "오류 없음 " + p.errs.join(" | "));
+  }
+  { // ⑤ 나의 방학숙제 진척도 — 나이테 · 고사성어 · 채점 기록 점 → 말풍선 · 방학 %
+    for (const theme of ["light", "dark"]) {
+      const p = await open(theme, false);
+      await p.goto(HOME + "#/hw"); await btn(p, "나의 방학숙제 진척도").click(); await p.locator(".hp-f input").waitFor();
+      await p.locator(".hp-f input").fill("홍길동"); await btn(p, "보기").click(); await p.locator(".hp-ring").waitFor();
+      const t = await body(p); ok(/\d+%/.test(await p.locator(".hp-ring").textContent()) && /푼 문항/.test(t) && /학원 방학 \d+% 지났어요/.test(t) && (await p.locator(".hp-id .han").textContent()).length >= 4, `[${theme}] 진척도 — 나이테 한가운데 % · 고사성어 · 방학 %`);
+      const dots = p.locator(".hp-tl button"); ok((await dots.count()) >= 1, `[${theme}] 채점 기록 점`); await dots.first().click(); ok(/차 채점/.test(await p.locator(".hp-bub").innerText()), `[${theme}] 점을 누르면 말풍선`);
+      ok(!(await p.content()).includes("2√26/13") && p.errs.length === 0, `[${theme}] 정답 없음 · 화면 오류 없음`); await pic(p, `9-progress-${theme}`);
+      await p.setViewportSize({ width: 390, height: 844 }); ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `[${theme}] 폭 390 에서 옆으로 안 넘침`);
+      await p.context().close();
+    }
+  }
+  { // ⑥ 사용 방법 — 목차 · 부분 · 도우미(글자로 찾아 옮김 · 서버 답 · 상관없는 질문)
+    for (const theme of ["light", "dark"]) {
+      const p = await open(theme, false);
+      await p.route("**/api/photo", async (r) => { const b = r.request().postDataJSON(); if (b.task !== "hwguide") return r.fallback(); return r.fulfill({ contentType: "application/json", body: JSON.stringify(/날씨/.test(b.q) ? { kind: "off", answer: "숙제 QR 화면을 쓰는 방법만 답할 수 있어요." } : { kind: "answer", answer: "태블릿에서도 똑같이 쓸 수 있어요.", section: "start" }) }); });
+      await p.goto(HOME + "#/hw"); await btn(p, "사용 방법").click(); await p.locator("#hg-source").waitFor();
+      ok((await p.locator(".hg-s").count()) >= 8 && (await p.locator(".hg-toc button").count()) >= 8 && /출처 코드/.test(await p.locator("#hg-source").innerText()), `[${theme}] 사용 방법 — 목차와 부분(출처 코드 활용 포함)`);
+      await p.locator(".hg-chips button", { hasText: "출처 코드" }).click(); await p.locator("#hg-source.hit").waitFor(); ok(/옮겼어요/.test(await p.locator(".hg-log").innerText()), `[${theme}] 준비된 질문 → 그 부분으로`);
+      await p.locator(".hg-f input").fill("태블릿으로도 되나요"); await btn(p, "묻기").click(); await p.locator(".hg-log .bot", { hasText: "태블릿에서도" }).waitFor(); ok(true, `[${theme}] 준비된 내용이 없으면 도우미가 답`);
+      await p.locator(".hg-f input").fill("오늘 날씨 어때"); await btn(p, "묻기").click(); await p.locator(".hg-log .bot", { hasText: "방법만 답할 수" }).waitFor(); ok(true, `[${theme}] 상관없는 질문은 거름`);
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && p.errs.length === 0, `[${theme}] 폭 390 에서 안 넘침 · 화면 오류 없음`); await pic(p, `10-guide-${theme}`);
+      await p.context().close();
+    }
   }
 } catch (e) { fail++; console.log("FAIL -", e.stack || e); } finally { await browser.close(); srv.close(); }
 console.log(`\n${pass} ok · ${fail} fail`);

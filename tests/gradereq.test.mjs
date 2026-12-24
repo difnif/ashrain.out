@@ -457,7 +457,11 @@ await test("방학 숙제 검사(로그인 없이 · hw 프린트) — 강사도
   // 종이 이름이 다르면 보류(선생님 확인)
   const db2 = fakeDb(SEED2);
   const s2 = await g(db2, { op: "start", code: "HW2345", name: "김지민" });
-  await g(db2, { ...shot(1), id: s2.j.id }, fakeAI({ 1: P1([{ seq: 1, answer: "③", sure: true }], "이가원", { code: "HW2345" }) }));
+  const ai2 = fakeAI({ 1: P1([{ seq: 1, answer: "③", sure: true }], "이가원", { code: "HW2345" }) });
+  await g(db2, { ...shot(1), id: s2.j.id }, ai2);
+  const n1 = await g(db2, { op: "finish", id: s2.j.id });
+  assert.equal(n1.status, 409, "종이 이름이 다르면 다시 찍기"); assert.match(n1.msg, /이가원/); assert.equal(n1.extra.name_retake, true);
+  assert.equal((await g(db2, { op: "finish", id: s2.j.id })).extra.last, true, "두 번째도 다르면 다음부터는 그대로 받아 선생님 확인으로");
   const f2 = await g(db2, { op: "finish", id: s2.j.id });
   assert.equal(f2.j.status, "hold"); assert.ok(f2.j.hold_why, "까닭을 보여 줌"); assert.equal(db2.calls.applied.length, 0);
   // 기간이 지나면
