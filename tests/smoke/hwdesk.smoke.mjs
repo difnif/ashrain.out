@@ -116,6 +116,20 @@ try {
     await p.evaluate((s) => localStorage.setItem("sb-placeholder-auth-token", JSON.stringify(s)), SESSION); await p.reload();
     await p.waitForFunction(() => location.hash.startsWith("#/hw/check/RND234"), null, { timeout: 8000 }); await p.locator("[role=dialog]").waitFor(); ok(/가입할 때/.test(await p.locator("[role=dialog]").innerText()), "로그인하고 그 숙제로 돌아와 넣은 이름으로 이어감");
   }
+  for (const [theme, code, title] of [["light", "SXR234", "해설이 있는 숙제 ①"], ["dark", "SXR567", "해설이 있는 여러 차 숙제"]]) { // ④ 해설 확인하기(Park 2026-12-24)
+    const p = await open(theme, false);
+    await p.goto(HOME + "#/hw"); await p.locator(".hk-f input").first().fill("홍길동"); await p.locator(".hk-f input.code").fill(code); await p.locator(".hk-f button[type=submit]").click();
+    if (code === "SXR567") await btn(p, "로그인 없이 계속하기").click();
+    await p.locator(".hk-row", { hasText: "해설 확인하기" }).waitFor(); ok(!/질문하기/.test(await body(p)) && !/정답은 알려 주지/.test(await body(p)), `${title} — 질문하기 대신 해설 확인하기`); await pic(p, `8-sol-home-${theme}`);
+    await p.locator(".hk-row", { hasText: "해설 확인하기" }).click(); await p.locator(".sl-c").first().waitFor();
+    ok((await p.locator(".sl-c").count()) === 1 && (await p.locator(".sl-nos button").count()) === 3, "문항별로 보기 — 한 문항 · 번호 3개");
+    await p.locator(".sl-nos button", { hasText: "2" }).click(); ok(/2번/.test(await p.locator(".sl-c").innerText()) && /<4개씩>/.test(await p.locator(".sl-c").innerText()), "번호를 누르면 그 문항 · 글자 그대로"); await btn(p, "3번").last().click(); ok(/②/.test(await p.locator(".sl-c").innerText()), "뒤 문항으로");
+    await btn(p, "전체 보기").click(); ok((await p.locator(".sl-c").count()) === 3, "전체 보기 — 모두"); await pic(p, `9-sol-all-${theme}`);
+    await p.reload(); await p.locator(".sl-c").first().waitFor(); ok((await p.locator(".sl-c").count()) === 3, "새로 고쳐도 이름 없이 바로 · 고른 보기가 이어짐");
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "가로 넘침 없음");
+    await p.goto(HOME + "#/hw/ask"); await p.locator(".hw-f input.code").fill(code); await p.locator(".hw-f input").nth(1).fill("2"); await p.locator(".hw-f button[type=submit]").click(); await p.locator(".sl-c").waitFor(); ok(/2번/.test(await p.locator(".sl-c").innerText()), "코드 + 번호로 찾아도 그 문항의 해설");
+    ok(p.errs.length === 0, "오류 없음 " + p.errs.join(" | "));
+  }
 } catch (e) { fail++; console.log("FAIL -", e.stack || e); } finally { await browser.close(); srv.close(); }
 console.log(`\n${pass} ok · ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -40,6 +40,13 @@ export function cleanHelp(h) {
   const steps = (Array.isArray(h.steps) ? h.steps : []).map((s) => ({ t: str(s?.t, 60), rule: str(s?.rule, 300), ex: (s?.ex || []).map((e) => (e || []).map((l) => str(l, 300)).slice(0, 8)).filter((e) => e.length).slice(0, 4) })).filter((s) => s.t).slice(0, 14);
   return concept.length || steps.length ? { concept, steps } : null;
 }
+/** 해설(보관함 options.library.explain — 프린트 저장소 solutions/<코드>.json) — 문항마다 발문 · 답 · 풀이 줄. 둔 프린트만 「해설 확인하기」가 열린다(Park 2026-12-24, 저학년 — 어른이 봐 주는 숙제) */
+export function cleanExplain(x) {
+  const items = (Array.isArray(x?.items) ? x.items : []).slice(0, 300)
+    .map((it) => ({ no: str(it?.no, 12), q: str(it?.q, 600), a: str(it?.a, 200), s: (Array.isArray(it?.s) ? it.s : []).map((l) => str(l, 300)).filter(Boolean).slice(0, 16) }))
+    .filter((it) => it.no && (it.a || it.s.length));
+  return items.length ? items : null;
+}
 /** 문항 번호 묶기 — [1,2,3,7] → 「1~3, 7」 (번호가 숫자인 것만 묶음) */
 export function groupLabels(labels) {
   const out = [];
