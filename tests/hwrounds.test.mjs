@@ -120,5 +120,33 @@ await test("잠금 · 화면으로 풀기 · 기간", async () => {
   assert.ok(await w.call({ op: "desk", code: "RND234", name }, { now: Date.parse("2027-01-04T14:59:00Z") }));
 });
 
+// ── ④ 문제마다 푸는 방법을 둔 숙제(지어낸 초등 문제)를 여러 차로 켤 때 (12-24) ──
+await test("판정 — 말로 쓰는 답 · 누가 · 얼마나 · 「약」 · 오전/오후 · 요일 · 인쇄된 단위 · 인쇄된 월", async () => {
+  const { decide, deskAutoable } = await import("../src/lib/gradereq.js");
+  const J = (k, g, unit = "printed") => decide({ answer: k }, { answer: g }, { desk: true, unit }).result;
+  const T = [["오후 2시 25분", "오전 2시 25분", "X"], ["오후 2시 25분", "2시 25분", "O"], ["오후 2시 25분", "오전·오후 2시 25분", "?"], ["오전 11시 5분", "11, 5", "O"],
+    ["1월 26일 화요일", "1월 26일 수요일", "X"], ["1월 26일 화요일", "26일 화요일", "O"], ["3월 30일 오후 6시", "30일 오후 6시", "O"], ["3월 30일 오후 6시", "31일 오후 6시", "X"], ["12시 30분", "30분", "X"],
+    ["8시 15분", "8, 15", "O"], ["8시 15분", "8시간 15분", "X"], ["2 m 25 cm", "2, 25", "O"], ["3 m 5 cm", "305 cm", "X"], ["앞에서부터 5, 6", "5, 6", "O"], ["앞에서부터 5, 6", "6, 5", "X"], ["약 700, 701", "701, 700", "X"],
+    ["22바퀴", "22", "O"], ["15걸음", "15", "O"], ["7배", "7", "O"], ["5400원", "5400", "O"], ["5400원", "5500", "X"], ["약 90 cm", "90", "O"], ["약 90 cm", "80 cm", "X"],
+    ["토끼, 2시간", "토끼가 2시간 더", "O"], ["토끼, 2시간", "토끼, 3시간", "X"], ["토끼, 2시간", "여우, 2시간", "?"], ["저금", "저 금", "O"], ["저금", "운동", "?"], ["박 터뜨리기", "박터뜨리기", "O"]];
+  for (const [k, g, want] of T) assert.equal(J(k, g), want, `${k} ← ${g}`);
+  assert.equal(J("5400원", "5400", ""), "?", "단위가 인쇄된 프린트(hw.unit \"printed\")가 아니면 단위 빠진 답은 선생님");
+  assert.equal(J("15개", "15", ""), "O", "세는 말(개 · 명 …)은 그대로");
+  assert.ok(deskAutoable("토끼, 2시간") && deskAutoable("약 90 cm") && deskAutoable("22바퀴") && !deskAutoable("저금"));
+});
+await test("문제마다 푸는 방법만 둔 여러 차 숙제 — 숙제 화면에 질문하기(hints) · 단위가 인쇄된 칸 · 개념 · 예제가 있으면 hints 없음", async () => {
+  const w = world();
+  const m = { code: "EKM234", title: "시각과 시간 3제", hw: { until: "2027-01-04", kind: "방학 숙제", flow: "rounds", unit: "printed" },
+    items: [["8시 15분", "시계 읽기"], ["토끼, 2시간", "누가 몇 시간 더"], ["5400원", "돈 세기"]].map(([answer, topic], k) => ({ no: String(k + 1), q: `${k + 1}번 문제`, answer, topic, hint: ["무엇을 구하는지 봐요", "→ 이제 마지막 계산만 하면 답이에요!"], page: 1, bbox: [40, 100 + 100 * k, 560, 190 + 100 * k] })) };
+  w.T.tt_prints.push({ id: 9, owner: "00000000-0000-4000-8000-00000000000a", code: m.code, title: m.title, sub: "", pages: 1, n_items: 3, shelf: "active", options: { library: { manifest: m } }, files: { extras: [] } });
+  w.T.tt_print_items.push(...m.items.map((it, k) => ({ print_id: 9, owner: "00000000-0000-4000-8000-00000000000a", seq: k + 1, label: it.no, answer: it.answer, choice: false, page: 1, bbox: it.bbox })));
+  const d = await w.call({ op: "desk", code: "EKM234", name: "홍길동" });
+  assert.equal(d.flow, true); assert.equal(d.hints, true); assert.equal(d.help, null); assert.ok(!JSON.stringify(d).includes("5400"), "정답 없음");
+  assert.equal((await w.call({ op: "desk", code: "RND234", name: "홍길동" })).hints, false, "개념 · 예제가 있으면 그것");
+  const h = await hwHintCore({ svc: w.svc, body: { code: "EKM234", no: "2" }, now: NOW }); assert.deepEqual(h.hint, m.items[1].hint);
+  const { f } = await w.send("EKM234", "홍길동", { name: "홍길동", items: [{ seq: 1, answer: "8, 15" }, { seq: 2, answer: "토끼가 2시간 더" }, { seq: 3, answer: "5400" }] });
+  assert.equal(f.state.stage, "done", "기계가 다 정함(선생님을 기다리지 않음)"); assert.ok(f.results.every((r) => r.result === "O"));
+});
+
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);

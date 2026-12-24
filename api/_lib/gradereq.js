@@ -235,7 +235,8 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     }
     const names = await teacherNames(svc, [pr.owner]);
     return { flow: true, code: pr.code, title: pr.title, sub: pr.sub || "", until: h.until || null, teacher: names.get(pr.owner) || "선생님", name: st.name, account, n: items.length,
-      state: state && !lock ? pubState(state) : null, hold, lock, next, sheet, screen: !lock && !!h.screen, help: lock ? null : cleanHelp(h.help) };
+      state: state && !lock ? pubState(state) : null, hold, lock, next, sheet, screen: !lock && !!h.screen, help: lock ? null : cleanHelp(h.help),
+      hints: !lock && !cleanHelp(h.help) && mi.some((it) => Array.isArray(it.hint) && it.hint.length) };      // 문제마다 푸는 방법(질문하기) — 개념 · 예제가 없는 프린트
   }
 
   if (op === "start") {
@@ -416,7 +417,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     const items = await itemsFor(svc, pr, r.plan.src || "db");
     const plan = { items: items.filter((it) => (r.plan.seqs || []).includes(it.seq)) };
     // 다른 프린트로 보인 사진은 읽은 것을 쓰지 않는다(→ 그 문항은 선생님 확인)
-    const results = resultsOf(plan, (r.pages || []).filter((x) => !x.other), r.plan.desk ? { desk: true, form: hwOf(pr)?.form || "" } : {});
+    const results = resultsOf(plan, (r.pages || []).filter((x) => !x.other), r.plan.desk ? { desk: true, form: hwOf(pr)?.form || "", unit: hwOf(pr)?.unit || "" } : {});
     const others = (r.pages || []).some((p) => p.other);
     for (const x of results) if (x.result === "?" && others && /찾지 못/.test(x.why)) x.why = "다른 프린트를 찍은 것 같아요";
     const nm = nameFrom(r.pages);
