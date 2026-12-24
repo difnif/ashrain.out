@@ -71,8 +71,29 @@ function linOf(s) {
   for (const x of t.match(/[+-]?[^+-]+/g)) { const [, sg, c, v] = /^([+-]?)(\d*)([a-z]?)$/i.exec(x); m[v || "1"] = (m[v || "1"] || 0) + (sg === "-" ? -1 : 1) * (c ? Number(c) : 1); }
   return JSON.stringify(Object.entries(m).filter(([, c]) => c).sort());
 }
-/** 숙제 판정 — judge 에 더해: 낱말 · ○× · 이름표 붙은 수 · 순환마디 점 · 「개」 빠진 것. form "simplest" 면 덜 간단히 한 답은 틀림(까닭은 note) */
+/** 「6만」 「2억 3704만」 「6만 L」 → 수(60000 · 237040000 · 60000 L). 만 · 억이 붙은 수만 바꾼다 */
+export function manNum(s) {
+  return String(s || "").replace(/(\d+)\s*억(?:\s*(\d{1,4})\s*만)?(?:\s*(\d{1,4})(?![\d만억]))?|(\d+)\s*만(?:\s*(\d{1,4})(?![\d만억]))?/g,
+    (m, a, b, c, d, e) => (a !== undefined ? String(Number(a) * 1e8 + Number(b || 0) * 1e4 + Number(c || 0)) : String(Number(d) * 1e4 + Number(e || 0))));
+}
+/** 글로 된 정답(이름 · 한글로 읽은 수 · 「돌쇠, 6개」)을 똑같이 적었는지 — 띄어쓰기 · 쉼표만 다르면 같음. 수가 없는 답은 띄어쓰기를 모두 무시 */
+export function sameWords(key, given) {
+  const t = (s) => String(s || "").normalize("NFC").trim();
+  const k = t(key), g = t(given);
+  if (!/[가-힣]/.test(k) || !g) return false;
+  const cut = (s) => (/\d/.test(k) ? s.split(/[\s,，]+/).filter(Boolean).join("|") : s.replace(/[\s,，]/g, ""));
+  return cut(k) === cut(g);
+}
+/** 차례를 묻는 기호 답(「ㄴ → ㄹ → ㄱ → ㄷ」) — 화살표 · 쉼표 · 띄어쓰기 없이 「ㄴㄹㄱㄷ」로 적어도 차례만 보고 맞댐. 화살표가 있는 정답에만 */
+const SEQ_CH = "ㄱ-ㅎ㉠-㉭A-Z";
+function seqOf(s) {
+  const t = String(s || "").trim();
+  return new RegExp(`^[${SEQ_CH}](\\s*(→|->|>|,|·|-)?\\s*[${SEQ_CH}])+$`).test(t) ? t.replace(new RegExp(`[^${SEQ_CH}]`, "g"), "") : null;
+}
+/** 숙제 판정 — judge 에 더해: 낱말 · ○× · 이름표 붙은 수 · 순환마디 점 · 「개」 빠진 것 · 만 · 억으로 쓴 수 · 차례 기호. form "simplest" 면 덜 간단히 한 답은 틀림(까닭은 note) */
 export function deskJudge(key, given, { form = "" } = {}) {
+  if (/→/.test(String(key || ""))) { const a = seqOf(key), b = seqOf(given); if (a && b) return { result: a === b ? "O" : "X" }; }
+  if (/\d\s*[만억]/.test(String(key || "") + String(given || ""))) { key = manNum(key); given = manNum(given); }
   const k = String(key || "").trim(), g = String(given || "").trim();
   const all = /^(모두|전부)\s*\((.+)\)$/.exec(k);          // 「모두(-5, 0.7, 0)」 — 「모두」라고 쓰거나 다 늘어놓거나
   if (all) return wordOf(g) === wordOf("모두") ? { result: "O" } : deskJudge(all[2], g, { form });
@@ -114,6 +135,7 @@ export function decide(item, read, opts = {}) {
   if (read.sure === false) return { result: "?", why: "글씨를 확실히 읽지 못했어요" };
   const key = String(item.answer || "").trim();
   if (!key) return { result: "?", why: "정답이 등록되지 않은 문항이에요" };
+  if (opts.desk && sameWords(key, given)) return { result: "O", why: "" };            // 글로 된 답도 똑같이 적었으면 — 다르면 선생님이 봐요
   if (!(opts.desk ? deskAutoable(key) : autoable(key))) return { result: "?", why: "서술형이라 선생님이 봐요" };
   const jd = (k, g) => (opts.desk ? deskJudge(k, g, opts) : judge(k, g));
   const j = jd(key, given);

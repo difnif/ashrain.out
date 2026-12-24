@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { autoable, decide, planOf, itemsOnPage, regionText, readPrompt, shotPrompt, nameFrom, foundOf, cleanReads, resultsOf, marksOf, summaryOf, studentWhy, nameCheck, sameName, titleScore, titleMatches, REQ_DAILY_PAGES } from "../src/lib/gradereq.js";
+import { autoable, decide, manNum, sameWords, planOf, itemsOnPage, regionText, readPrompt, shotPrompt, nameFrom, foundOf, cleanReads, resultsOf, marksOf, summaryOf, studentWhy, nameCheck, sameName, titleScore, titleMatches, REQ_DAILY_PAGES } from "../src/lib/gradereq.js";
 import { gradeReqCore, hwHintCore, hwOpen } from "../api/_lib/gradereq.js";
 
 let n = 0, failed = 0;
@@ -485,6 +485,18 @@ await test("방학 숙제 질문하기 — 코드 + 번호 → 푸는 방법만(
 });
 
 // ── ③ SQL ────────────────────────────────────────────────────────────────────
+await test("숙제 판정(여러 차) — 글로 된 답을 똑같이 적음 · 차례 기호 · 만 · 억으로 쓴 수", () => {
+  const D = (k, g) => decide({ answer: k }, { answer: g, sure: true }, { desk: true }).result;
+  assert.equal(D("돌쇠, 6개", "돌쇠 6개"), "O"); assert.equal(D("돌쇠, 6개", "복이, 6개"), "?");
+  assert.equal(D("솔방울 마을", "솔방울마을"), "O"); assert.equal(D("이억 삼천칠백사만", "이억삼천칠백사만"), "O"); assert.equal(D("이억 삼천칠백사만", "이억 삼천칠백사"), "?");
+  assert.equal(D("3.5개", "35개"), "X"); assert.ok(sameWords("하준", " 하준 ")); assert.ok(!sameWords("12", "12"));
+  assert.equal(D("ㄴ → ㄹ → ㄱ → ㄷ", "ㄴㄹㄱㄷ"), "O"); assert.equal(D("ㄴ → ㄹ → ㄱ → ㄷ", "ㄴ, ㄹ, ㄱ, ㄷ"), "O"); assert.equal(D("ㄴ → ㄹ → ㄱ → ㄷ", "ㄹ → ㄴ → ㄱ → ㄷ"), "X");
+  assert.equal(D("ㄱ, ㄷ", "ㄷ, ㄱ"), "O", "화살표 없는 「모두 고르기」는 차례 상관없음 그대로");
+  assert.equal(D("60000 L", "6만 L"), "O"); assert.equal(D("40000 kg", "4만 kg"), "O"); assert.equal(D("237040000", "2억 3704만"), "O"); assert.equal(D("40000 kg", "4만 1 kg"), "X");
+  assert.equal(manNum("91억 2116만 1386"), "9121161386"); assert.equal(manNum("6 8491 0000"), "6 8491 0000");
+  assert.equal(decide({ answer: "돌쇠, 6개" }, { answer: "돌쇠, 6개", sure: true }).result, "?", "숙제 채점이 아니면 그대로 선생님");
+});
+
 await test("SQL — 표 · 보류 넣기 함수 · 서버 전용 적기 함수 권한 · 학생은 자기 요청만 읽기", () => {
   const sql = fs.readFileSync(path.join(ROOT, "supabase/2026-12_tt_grade_requests.sql"), "utf8");
   for (const s of ["create table if not exists public.tt_grade_requests", "name_typed", "name_written", "'hold'", "function public.tt_req_assign",
