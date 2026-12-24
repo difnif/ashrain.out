@@ -81,7 +81,7 @@ try {
   { // ①
     const p = await open("light", false);
     await p.goto(HOME + "#/hw"); await p.locator(".hk-f input").first().waitFor();
-    ok((await p.locator(".hk-row").count()) === 2, "공용 QR 첫 화면 — 이름 · 코드 + 숙제 검사 · 질문하기 바로 가기");
+    ok((await p.locator(".hk-row").count()) === 3, "공용 QR 첫 화면 — 이름 · 코드 + 숙제 검사 · 질문하기 · 진척도 바로 가기");
     await p.locator(".hk-f input").first().fill("홍길순"); await p.locator(".hk-f input.code").fill("rnd234"); await p.locator(".hk-f button[type=submit]").click();
     await p.locator("[role=alert]").waitFor(); ok(/이름을 다시 입력/.test(await p.locator("[role=alert]").textContent()), "명단에 없는 이름 → 다시 입력");
     await p.locator(".hk-f input").first().fill("홍길동"); await p.locator(".hk-f button[type=submit]").click();
@@ -129,6 +129,18 @@ try {
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "가로 넘침 없음");
     await p.goto(HOME + "#/hw/ask"); await p.locator(".hw-f input.code").fill(code); await p.locator(".hw-f input").nth(1).fill("2"); await p.locator(".hw-f button[type=submit]").click(); await p.locator(".sl-c").waitFor(); ok(/2번/.test(await p.locator(".sl-c").innerText()), "코드 + 번호로 찾아도 그 문항의 해설");
     ok(p.errs.length === 0, "오류 없음 " + p.errs.join(" | "));
+  }
+  { // ⑤ 나의 방학숙제 진척도 — 나이테 · 고사성어 · 채점 기록 점 → 말풍선 · 방학 %
+    for (const theme of ["light", "dark"]) {
+      const p = await open(theme, false);
+      await p.goto(HOME + "#/hw"); await btn(p, "나의 방학숙제 진척도").click(); await p.locator(".hp-f input").waitFor();
+      await p.locator(".hp-f input").fill("홍길동"); await btn(p, "보기").click(); await p.locator(".hp-ring").waitFor();
+      const t = await body(p); ok(/\d+%/.test(await p.locator(".hp-ring").textContent()) && /푼 문항/.test(t) && /학원 방학 \d+% 지났어요/.test(t) && (await p.locator(".hp-id .han").textContent()).length >= 4, `[${theme}] 진척도 — 나이테 한가운데 % · 고사성어 · 방학 %`);
+      const dots = p.locator(".hp-tl button"); ok((await dots.count()) >= 1, `[${theme}] 채점 기록 점`); await dots.first().click(); ok(/차 채점/.test(await p.locator(".hp-bub").innerText()), `[${theme}] 점을 누르면 말풍선`);
+      ok(!(await p.content()).includes("2√26/13") && p.errs.length === 0, `[${theme}] 정답 없음 · 화면 오류 없음`); await pic(p, `9-progress-${theme}`);
+      await p.setViewportSize({ width: 390, height: 844 }); ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `[${theme}] 폭 390 에서 옆으로 안 넘침`);
+      await p.context().close();
+    }
   }
 } catch (e) { fail++; console.log("FAIL -", e.stack || e); } finally { await browser.close(); srv.close(); }
 console.log(`\n${pass} ok · ${fail} fail`);

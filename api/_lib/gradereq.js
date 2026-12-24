@@ -14,6 +14,7 @@ import { guestEssayOpen, GUEST_UNTIL_KO } from "../../src/lib/guest.js";
 import { planOf, shotPrompt, cleanReads, resultsOf, summaryOf, forStudent, normName, sameName, nameCheck, nameFrom, foundOf, titleMatches, titleScore,
   deskAutoable, REQ_DAILY_PAGES, REQ_MAX_SHOTS } from "../../src/lib/gradereq.js";
 import { isDesk, deskState, cleanHelp, cleanExplain } from "../../src/lib/hwdesk.js";
+import { progressOf } from "../../src/lib/hwprogress.js";
 
 const BUCKET = "teacher-tool";
 // 로그인 없이(손님 — 서술형 대비, src/lib/guest.js): 기기마다 만든 표(32자)의 해시를 plan.guest 에 두고 그것으로 「내 요청」을 가린다.
@@ -230,6 +231,48 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     const pids = [...new Set(reqs.map((r) => r.print_id))];
     const titles = pids.length ? new Map(must(await svc.from("tt_prints").select("id,title").in("id", pids)).map((p) => [p.id, p.title])) : new Map();
     return { ready: true, requests: reqs.map((r) => brief(r, titles.get(r.print_id) || "")) };
+  }
+
+  if (op === "progress") {                                 // 나의 방학숙제 진척도(#/hw/progress) — 이름만으로(숙제 화면과 같은 확인). 정답은 안 보냄
+    const name = String(body.name || "").trim().slice(0, 30);
+    if (!normName(name)) throw new ReqError("이름을 넣어 주세요");
+    const sts = must(await svc.from("tt_students").select("id,name,active,owner")).filter((x) => x.active !== false && sameName(x.name, name));
+    if (sts.length !== 1) throw new ReqError(DESK_NAME, 404, { no_name: true });
+    const st = sts[0], cols = "id,owner,code,title,shelf,options,created_at";
+    const q = (path) => svc.from("tt_prints").select(cols).eq("owner", st.owner).in("shelf", ["active", "library"]).not(path, "is", null).limit(1000);
+    const [pa, pb] = await Promise.all([q("options->library->manifest->hw"), q("options->hw")]);
+    const hwp = [...new Map([...must(pa), ...must(pb)].map((p) => [p.id, p])).values()].filter((p) => p.owner === st.owner && (hwOf(p) || {}).kind === "방학 숙제");
+    let mine = hwp.filter((p) => sameName(hwOf(p).for, name));      // 그 학생에게 낸 방학 숙제 — 받는 사람이 안 적힌 숙제(반 전체)는 제 것이 없는 학생에게
+    if (!mine.length) mine = hwp.filter((p) => !normName(hwOf(p).for));
+    mine.sort((x, y) => String(x.title).localeCompare(String(y.title), "ko", { numeric: true }));
+    const ids = mine.map((p) => p.id), act = mine.filter((p) => p.shelf === "active").map((p) => p.id);
+    const reqs = ids.length ? must(await svc.from("tt_grade_requests").select("id,print_id,status,round,results,grading_id,created_at,done_at,plan").eq("student_id", st.id).in("print_id", ids).in("status", ["done", "hold"]).order("created_at").limit(1000)) : [];
+    const gs = act.length ? must(await svc.from("tt_gradings").select("id,print_id,attempt").eq("student_id", st.id).in("print_id", act)) : [];
+    const gOf = new Map();
+    for (const g of gs) if (!gOf.has(g.print_id) || gOf.get(g.print_id).attempt < g.attempt) gOf.set(g.print_id, g);
+    const gids = [...gOf.values()].map((g) => g.id);
+    const ses = gids.length ? must(await svc.from("tt_sessions").select("grading_id,no,round,ended_at").in("grading_id", gids)) : [];
+    let mk = [];
+    for (let last = 0; gids.length;) { const got = must(await svc.from("tt_marks").select("id,grading_id,seq,result,session_no").in("grading_id", gids).gt("id", last).order("id").limit(1000)); mk = mk.concat(got); if (got.length < 1000) break; last = got[got.length - 1].id; }
+    const rows = act.length ? must(await svc.from("tt_print_items").select("print_id,seq,label").in("print_id", act).order("seq").limit(5000)) : [];
+    const cnt = (rs) => ({ n: rs.filter((x) => ["O", "X", "U"].includes(x.result)).length, ok: rs.filter((x) => x.result === "O").length });
+    const prints = mine.map((p) => {
+      const mi = ((((p.options || {}).library || {}).manifest || {}).items || []), topic = new Map(mi.map((it, k) => [String(it.no ?? k + 1), String(it.topic || "")]));
+      const g = gOf.get(p.id), rq = reqs.filter((r) => r.print_id === p.id);
+      if (p.shelf === "active" && g) {                     // 강사도구 채점 기록으로(선생님이 매긴 것까지)
+        const sg = ses.filter((x) => x.grading_id === g.id), rd = new Map(sg.map((x) => [x.no, x.round || 1])), gm = mk.filter((m) => m.grading_id === g.id);
+        const viaApp = new Set(rq.filter((r) => r.status === "done" && r.grading_id === g.id).map((r) => r.round || 1));
+        const events = rq.filter((r) => r.status === "done").map((r) => ({ at: r.done_at || r.created_at, round: r.round || (r.plan || {}).round || 1, ...cnt(r.results || []), by: "app" }))
+          .concat(sg.filter((x) => x.ended_at && !viaApp.has(x.round || 1)).map((x) => ({ at: x.ended_at, round: x.round || 1, ...cnt(gm.filter((m) => m.session_no === x.no)), by: "teacher" })));
+        return { code: p.code, title: p.title, items: rows.filter((x) => x.print_id === p.id).map((x) => ({ key: x.seq, label: x.label || String(x.seq), topic: topic.get(String(x.label || x.seq).replace(/\s*\(\d+\)$/, "")) || "" })),
+          marks: gm.map((m) => ({ key: m.seq, round: rd.get(m.session_no) || 1, result: m.result })), events };
+      }
+      // 등록 전(보관함) — 보낸 채점 요청의 결과로
+      return { code: p.code, title: p.title, items: mi.map((it, k) => ({ key: String(it.no ?? k + 1), label: String(it.no ?? k + 1), topic: String(it.topic || "") })),
+        marks: rq.flatMap((r) => (r.results || []).filter((x) => ["O", "X", "U"].includes(x.result)).map((x) => ({ key: String(x.label || x.seq), round: r.round || (r.plan || {}).round || 1, result: x.result }))),
+        events: rq.map((r) => ({ at: r.done_at || r.created_at, round: r.round || (r.plan || {}).round || 1, ...cnt(r.results || []), by: "app" })) };
+    });
+    return { name: st.name, ...progressOf({ prints, now }) };
   }
 
   if (op === "desk") {

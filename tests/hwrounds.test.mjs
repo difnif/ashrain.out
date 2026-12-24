@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { radSame, radValue, parseRad, isSimplest, radHtml } from "../src/lib/radical.js";
 import { judge } from "../src/apps/seirocco/tt/logic.js";
 import { deskState, groupLabels, untilKo, daysLeft, cleanHelp } from "../src/lib/hwdesk.js";
+import { progressOf, vacationPct, pickIdiom, ringsOf } from "../src/lib/hwprogress.js";
 import { gradeReqCore, hwHintCore } from "../api/_lib/gradereq.js";
 import { roundsDb, seedOf, FIRST, NEXT, SOLR } from "./fixtures/roundsDb.mjs";
 
@@ -181,6 +182,29 @@ await test("오답 복습 — 기간 늘리기(1월 4일 → 31일) · 파일 �
   assert.equal(f.state.stage, "retry"); assert.equal(f.state.round, 2); assert.deepEqual(f.state.left, ["3"]);
   const { f: f2 } = await w.send("SRC234", "홍길동", { name: "홍길동", items: [{ seq: 3, answer: "56" }] });
   assert.equal(f2.state.stage, "done"); assert.equal(w.T.tt_gradings.filter((x) => x.print_id === 11).length, 2, "2차 채점은 새 응시에 이어서");
+});
+
+await test("나의 방학숙제 진척도 — 푼 %(나이테) · 정답률 · 고친 문항 · 틀린 유형 · 고사성어 · 방학 % · 채점 기록(정답은 안 보냄)", async () => {
+  assert.equal(vacationPct(Date.parse("2026-12-24T12:00:00+09:00")), 0); assert.equal(vacationPct(Date.parse("2026-12-29T00:00:00+09:00")), 50); assert.equal(vacationPct(Date.parse("2027-01-03T00:00:00+09:00")), 100);
+  const P = progressOf({ now: Date.parse("2026-12-29T00:00:00+09:00"), prints: [
+    { code: "AAA234", title: "① 곱셈", items: [1, 2, 3, 4].map((k) => ({ key: k, label: String(k), topic: k < 3 ? "곱셈" : "나눗셈" })),
+      marks: [{ key: 1, round: 1, result: "O" }, { key: 2, round: 1, result: "X" }, { key: 3, round: 1, result: "X" }, { key: 4, round: 1, result: "U" }, { key: 2, round: 2, result: "O" }, { key: 3, round: 2, result: "X" }],
+      events: [{ at: "2026-12-26T05:00:00Z", round: 1, n: 4, ok: 1 }, { at: "2026-12-27T05:00:00Z", round: 2, n: 2, ok: 1 }] },
+    { code: "BBB234", title: "② 분수", items: [1, 2].map((k) => ({ key: String(k), label: String(k), topic: "분수" })), marks: [], events: [] }] });
+  assert.deepEqual([P.total.n, P.total.solved, P.total.ok, P.total.wrong, P.total.fixed, P.total.solvedPct, P.total.okRate, P.total.firstRate, P.total.days], [6, 3, 2, 1, 1, 50, 67, 33, 2]);
+  assert.equal(P.prints[0].stage, "open"); assert.deepEqual(P.prints[0].wrongs.map((w) => w.label), ["3"]); assert.deepEqual(P.prints[0].fixeds, ["2"]); assert.equal(P.prints[1].stage, "new");
+  assert.deepEqual(P.topics.map((x) => [x.topic, x.n, x.left]), [["나눗셈", 1, 1], ["곱셈", 1, 0]]); assert.equal(P.events.length, 2); assert.equal(P.vacation.pct, 50);
+  assert.equal(pickIdiom({ solved: 0 }), "start"); assert.equal(pickIdiom({ n: 10, solved: 10, wrong: 0, left: 0 }), "perfect"); assert.equal(pickIdiom({ n: 10, solved: 10, wrong: 2, left: 0 }), "eye");
+  assert.equal(pickIdiom({ n: 100, solved: 40, wrong: 3, fixed: 6, left: 60 }), "again"); assert.equal(pickIdiom({ n: 100, solved: 10, wrong: 1, fixed: 0, firstRate: 80, everWrong: 2, solvedPct: 10, vacPct: 60, days: 1 }), "slow");
+  const R = ringsOf(P.prints); assert.equal(R.length, 2); assert.ok(R[0].r < R[1].r && R[0].done === 0.75 && R[1].done === 0);
+  // 서버 — 이름만으로 · 그 학생에게 낸 방학 숙제만 · 정답 없음
+  const w = world();
+  await w.send("RND234", "홍길동", { name: "홍길동", items: right(FIRST, [1, 2, 3]).concat([{ seq: 4, answer: "1" }, { seq: 5, answer: "2" }, { seq: 6, answer: "3" }]) });
+  const d = await w.call({ op: "progress", name: "홍길동" });
+  assert.equal(d.name, "홍길동"); assert.ok(d.prints.some((p) => p.code === "RND234")); const p = d.prints.find((x) => x.code === "RND234");
+  assert.deepEqual([p.n, p.solved, p.ok, p.wrong], [6, 6, 3, 3]); assert.equal(d.events.length, 1); assert.ok(d.idiom.han && d.total.solved === 6);
+  assert.ok(!JSON.stringify(d).includes("2√26/13") && !JSON.stringify(d).includes("√19/19"), "정답은 안 보냄");
+  assert.equal((await w.no(w.call({ op: "progress", name: "없는이름" }))).no_name, true);
 });
 
 console.log(`\n${n - bad}/${n} 통과`);
