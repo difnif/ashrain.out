@@ -75,7 +75,7 @@ async function open(theme, login) {
 const pic = (p, k) => p.screenshot({ path: path.join(SHOTS, `hd-${k}.png`), fullPage: true });
 const body = (p) => p.locator("body").innerText();
 const btn = (p, t) => p.locator("button", { hasText: t });
-const sendPic = async (p) => { await p.locator(".ag-add input[type=file]").first().setInputFiles(PIC); await p.locator(".ag-pg.ok").waitFor({ timeout: 30000 }); await btn(p, "채점받기").click(); await p.locator(".hk-cnt").waitFor(); };
+const sendPic = async (p) => { await p.locator(".ag-note button").click(); await p.locator(".ag-add input[type=file]").first().setInputFiles(PIC); await p.locator(".ag-pg.ok").waitFor({ timeout: 30000 }); await btn(p, "채점받기").click(); await p.locator(".hk-cnt").waitFor(); };
 
 try {
   { // ①

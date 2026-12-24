@@ -31,6 +31,8 @@ const CSS = `
 .ag-pick button { text-align:left; padding:10px 12px; border-radius:11px; border:1px solid var(--border); background:var(--surface2); color:var(--text); font-family:inherit; cursor:pointer; }
 .ag-pick button b { display:block; font-size:13.5px; }
 .ag-pick button small { color:var(--muted); font-size:11.5px; }
+.ag-note { border:1.5px solid var(--accent); border-radius:14px; padding:12px 14px; margin:0 0 12px; background:var(--surface2); font-size:13.5px; line-height:1.65; }
+.ag-note ul { margin:6px 0 10px; padding-left:18px; }
 .ag-who { padding:9px 11px; border-radius:11px; font-size:12.5px; line-height:1.6; margin:8px 0 2px; background:var(--surface2); border:1px solid var(--border); }
 .ag-who.ok { border-color: color-mix(in srgb, var(--good) 55%, var(--border)); }
 .ag-who.warn { border-color: color-mix(in srgb, #F59E0B 60%, var(--border)); }
@@ -162,7 +164,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [req, setReq] = useState(null);
-  const [first, setFirst] = useState("");                 // 첫 장 이름 확인: "" 아직 · ok · pass(두 번 해도 안 돼 선생님 확인으로) · none | diff(다시 찍기)
+  const [agree, setAgree] = useState(false);              // 숙제 검사 — 올리기 전 안내(이름 · 다른 프린트)를 읽고 확인
   const [shots, setShots] = useState([]);               // 올릴 사진 [{ k(사진 번호), blob, orig, alt(원본으로), url, st: wait|up|ok|bad|err, msg }] — 쪽 칸 없이
   const [cover, setCover] = useState(null);             // { found, total } — 올린 사진에서 찾은 문항 수
   const [scan, setScan] = useState(false);              // 연속 스캔 화면
@@ -190,7 +192,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
     try {
       const j = await call("start", { name: name.trim(), ...(byTitle ? { title: title.trim() } : { code: normCode(code) }), ...extra });
       if (j.pick) { setPick(j.pick); return; }
-      setPick(null); setReq(j); setFirst(""); setShots([]); setCover(null); setWho(null); setRes(null);
+      setPick(null); setReq(j); setAgree(false); setShots([]); setCover(null); setWho(null); setRes(null);
     } catch (e) {
       if (e.extra?.desk && e.extra?.code) { location.hash = `#/hw/check/${e.extra.code}`; return; }      // 여러 차 채점 숙제 — 그 화면으로
       setErr(e.message);
@@ -205,7 +207,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
     const used = new Set(shotsRef.current.map((x) => x.k));
     let k = 1; while (used.has(k)) k++;
     if (k > MAX()) return false;
-    if (gate1.current && shotsRef.current.length >= 1) return false;      // 첫 장 이름 확인 전에는 한 장만
+    if (gate1.current) return false;                        // 안내 확인 전
     const item = { k, kind, blob, orig, alt: false, url: URL.createObjectURL(blob), st: "wait", msg: found ? note || "올릴 차례" : "종이 테두리를 못 찾아 그대로 · 올릴 차례" };
     shotsRef.current = shotsRef.current.concat(item);       // 그리기 전에 또 더해도 번호가 겹치지 않게
     setShots((xs) => xs.concat(item));
@@ -230,8 +232,6 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
       if (j.queued) { patch(x.k, { st: "ok", msg: "올렸어요" }); return; }      // 로그인 없이 — 사진만 받아 둠(선생님이 채점)
       if (j.name) setWho(j.name);
       setCover({ found: j.found, total: j.total });
-      if (r0.first) setFirst(j.retake ? (j.retake.last ? "pass" : j.retake.why) : j.name?.match ? "ok" : (f0) => f0);      // 이름을 쓴 첫 장부터 — 확인돼야 나머지 장
-      if (j.retake && !j.retake.last) { patch(x.k, { st: "bad", msg: j.retake.why === "diff" ? `종이 이름이 「${j.retake.written}」로 보여요 — 지우고 다시 찍어 주세요` : "이름을 찾지 못했어요 — 지우고 이름이 보이게 다시 찍어 주세요" }); return; }
       patch(x.k, j.other ? { st: "bad", msg: "다른 프린트 같아요 — 지우고 이 프린트를 찍어 주세요" }
         : { st: "ok", msg: (j.read ? `${j.read}문항 읽음` : "이번 문항이 안 보여요") + (j.title_off ? " · 제목이 달라 보여요" : "") });
     } catch (e) {
@@ -308,9 +308,8 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
   const anyUp = shots.some((x) => x.st === "up" || x.st === "wait") || !!adding;
   const nErr = shots.filter((x) => x.st === "err").length;
   const full = req && shots.length >= (req.plan.max || 30);
-  const wait1 = !!req?.first && first !== "ok" && first !== "pass";      // 이름을 쓴 첫 장이 확인될 때까지
-  const hold1 = wait1 && shots.length >= 1;                              // 그동안은 한 장만
-  gate1.current = wait1;
+const hold1 = !!req?.notice && !agree;                 // 안내를 확인하기 전에는 올리기 단추를 잠금
+  gate1.current = hold1;
   let body;
   if (desk && res) body = desk.result(res);
   else if (desk && !req) {
@@ -372,13 +371,17 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
           <div className="ag-who warn">⚠ 선생님 명단에 「{req.name}」 학생이 없어요. <button className="ag-sw" onClick={cancel}>이름 고치기</button></div>
         )}
         {desk ? <div style={{ margin: "8px 0 12px" }}>{desk.css && <style>{desk.css}</style>}{desk.note(req)}</div> : <p className="sv-small" style={{ margin: "10px 0 10px" }}>푼 종이를 모두 찍어 올려요 — 순서는 상관없어요.</p>}
-        {wait1 && <div className="ag-who warn" role="status">{first === "diff" || first === "none" ? "✋ 첫 장의 이름을 확인하지 못했어요. 그 사진을 지우고, 이름이 잘 보이게 첫 장을 다시 찍어 주세요." : shots.length ? "⏳ 첫 장의 이름을 확인하고 있어요…" : "① 이름을 쓴 첫 장부터 한 장만 올려요. 이름이 확인되면 나머지 장을 올릴 수 있어요."}</div>}
-        {req.first && first === "ok" && <div className="ag-who" role="status">✓ 이름을 확인했어요 — 나머지 장을 올려 주세요.</div>}
-        {req.first && first === "pass" && <div className="ag-who warn" role="status">⚠ 이름을 확인하지 못했어요. 그대로 받지만 선생님이 확인한 뒤에 기록돼요.</div>}
+        {hold1 && (
+          <div className="ag-note" role="note">
+            <b>올리기 전에 확인해 주세요</b>
+            <ul><li>프린트 <b>첫 장에 이름을 정확하게</b> 적어야 채점이 돼요.</li><li>사진을 올리는 <b>순서는 상관없어요.</b></li><li><b>다른 프린트</b>를 찍은 사진이 섞이면 채점이 되지 않아요.</li></ul>
+            <button type="button" className="sv-btn pri" onClick={() => setAgree(true)}>확인</button>
+          </div>
+        )}
         <div className="ag-add">
           <button type="button" className="main" disabled={full || !!adding || hold1} onClick={() => setScan(true)}>📷 스캔하기</button>
           <label aria-disabled={full || !!adding || hold1}>🖼 앨범 · 파일
-            <input type="file" accept="image/*,application/pdf,.pdf" multiple={!wait1} disabled={full || !!adding || hold1} onChange={(e) => { const fs = e.target.files; addFiles(fs ? [...fs] : []); e.target.value = ""; }} /></label>
+            <input type="file" accept="image/*,application/pdf,.pdf" multiple disabled={full || !!adding || hold1} onChange={(e) => { const fs = e.target.files; addFiles(fs ? [...fs] : []); e.target.value = ""; }} /></label>
           <label aria-disabled={full || !!adding || hold1}>📸 카메라
             <input type="file" accept="image/*" capture="environment" disabled={full || !!adding || hold1} onChange={(e) => { const fs = e.target.files; addFiles(fs ? [...fs] : []); e.target.value = ""; }} /></label>
         </div>
@@ -407,7 +410,7 @@ export default function AskGrade({ initial = "", guest = false, hw = false, desk
         )}
         {nErr > 0 && !anyUp && <p className="sv-small" style={{ marginTop: 8, color: "var(--bad)" }}>못 올린 사진 {nErr}장 — 다시 올리거나 지워 주세요.</p>}
         <div className="sv-row wrap" style={{ gap: 8, marginTop: 12 }}>
-          <button className="sv-btn pri" onClick={finish} disabled={!nOk || busy || anyUp || wait1}>{busy ? "채점하는 중…" : "채점받기"}</button>
+          <button className="sv-btn pri" onClick={finish} disabled={!nOk || busy || anyUp}>{busy ? "채점하는 중…" : "채점받기"}</button>
           <button className="sv-btn ghost" onClick={cancel} disabled={busy}>그만두기</button>
         </div>
         {scan && <DocScanner count={shots.length} max={req.plan.max || 30} title={req.title || fmtCode(req.code)}

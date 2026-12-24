@@ -67,7 +67,7 @@ export function hwOpen(p, now = Date.now()) {
 }
 /** 해설을 둔 프린트 — 「질문하기」 대신 「해설 확인하기」(문항별 · 전체). 먼저 끝낼 숙제가 있는 프린트(hw.need)는 잠긴 채 답이 새지 않게 빼 둔다 */
 const explainOf = (p) => (hwOf(p)?.need ? null : cleanExplain(((p.options || {}).library || {}).explain));
-/** 이름을 쓴 첫 장부터 받는 요청 — 사진으로 내는 숙제 검사(화면으로 풀기 빼고) */
+/** 종이 이름을 꼭 확인하는 요청 — 사진으로 내는 숙제 검사(화면으로 풀기 빼고) */
 const NAME_TRIES = 2;
 const nameGate = (r) => !!(r.plan && r.plan.hw && !r.plan.screen && r.student_id);
 const HW_NAME = "선생님 명단(강사도구)에 있는 이름이 아니에요 — 선생님이 부르는 이름 그대로(성까지) 넣어 주세요";
@@ -348,7 +348,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     const names = await teacherNames(svc, [pr.owner]);
     // 화면으로 풀기 — 이번 문항의 식(등록 정보 items[].q, 정답은 안 보냄)
     const qs = screen ? new Map(((((pr.options || {}).library || {}).manifest || {}).items || []).map((it, k) => [String(it.no ?? k + 1), { q: String(it.q || "").slice(0, 300), topic: String(it.topic || "").slice(0, 80) }])) : null;
-    return { ...(qs ? { items: plan.items.map((it) => ({ seq: it.seq, label: it.label || String(it.seq), ...(qs.get(String(it.label || it.seq)) || { q: "", topic: "" }) })) } : {}), id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib, hw, first: hw && !screen && !!st, sol: hw && !!explainOf(pr),
+    return { ...(qs ? { items: plan.items.map((it) => ({ seq: it.seq, label: it.label || String(it.seq), ...(qs.get(String(it.label || it.seq)) || { q: "", topic: "" }) })) } : {}), id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib, hw, notice: hw && !screen && !!st, sol: hw && !!explainOf(pr),
       plan: { kind: P.kind, round: P.round, pages: P.pages, n: P.seqs.length, labels: plan.items.map((it) => it.label || String(it.seq)), known: P.known, max: REQ_MAX_SHOTS } };
   }
 
@@ -381,9 +381,6 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       const pages = await editShots(svc, r.id, (old) => old.filter((x) => x.page !== shot).concat({ page: shot, path: rel, size: buf.length, at: iso(now), reads: [] }), now);
       return { shot, page: shot, queued: true, shots: pages.length };
     }
-    // 숙제 검사 — 이름을 쓴 첫 장부터(Park 2026-12-24): 첫 장에서 이름이 확인돼야 다음 장을 받는다. 두 번 해도 안 되면 그대로 받아 선생님이 확인(보류)
-    const gate = nameGate(r), tries = r.plan.name_tries || 0;
-    if (gate && tries < NAME_TRIES && shot !== 1 && !sameName(r.name_typed, nameFrom(r.pages || []).name)) throw new ReqError("이름을 쓴 첫 장부터 올려 주세요 — 이름이 확인되면 나머지 장을 올릴 수 있어요", 409, { first: true });
     await svc.from("ai_calls").insert({ user_id: uid || r.owner, task: r.plan.hw ? "photo_gradereq_hw" : "photo_gradereq" });
     const rel = `${r.code}/req/${r.id}/p${pad2(shot)}.jpg`;
     const buf = Buffer.from(image, "base64");
@@ -413,12 +410,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     }
     // 코드를 못 읽었는데 제목이 프린트 이름과 너무 다르면 알려만 준다(매기는 데 쓰지 않음)
     const title_off = !other && seen.length !== 6 && tseen.length >= 4 && titleScore(tseen, pr.title || "") < 0.3;
-    let retake = null;
-    if (gate && tries < NAME_TRIES && !(name && name.match)) {
-      must(await svc.from("tt_grade_requests").update({ plan: { ...r.plan, name_tries: tries + 1 } }).eq("id", r.id));
-      retake = { why: name ? "diff" : "none", written: name ? name.written : "", last: tries + 1 >= NAME_TRIES };
-    }
-    return { shot, page: shot, n: list.length, read: reads.length, other, title_off, name, ...(retake ? { retake } : {}), found: foundOf(pages), total: list.length, shots: pages.length };
+    return { shot, page: shot, n: list.length, read: reads.length, other, title_off, name, found: foundOf(pages), total: list.length, shots: pages.length };
   }
 
   if (op === "drop") {
@@ -453,7 +445,15 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       r.pages = await editShots(svc, r.id, () => [{ page: 1, path: "", size: 0, at: iso(now), code: "", title: "", other: false, name: "", name_sure: true, typed: true, reads }], now);
     }
     if (!(r.pages || []).length) throw new ReqError("사진을 한 장 이상 올려 주세요", 400, { left: r.plan?.pages || [] });
-    if (nameGate(r) && (r.plan.name_tries || 0) < NAME_TRIES && !sameName(r.name_typed, nameFrom(r.pages || []).name)) throw new ReqError("첫 장에서 이름을 확인하지 못했어요 — 이름이 보이게 첫 장을 다시 찍어 주세요", 409, { first: true });
+    if (nameGate(r)) {                                     // 숙제 검사(Park 2026-12-24): 다른 프린트 사진이 섞이면 안 받고, 종이 이름이 입력한 이름과 같아야 받는다
+      if ((r.pages || []).some((x) => x.other)) throw new ReqError("다른 프린트를 찍은 사진이 섞여 있어요 — 그 사진을 지우고 다시 눌러 주세요", 409, { other: true });
+      const tries = r.plan.name_tries || 0;                // 두 번 해도 이름을 못 읽으면 그대로 받아 전처럼 선생님 확인(보류)으로
+      if (tries < NAME_TRIES && !sameName(r.name_typed, nameFrom(r.pages || []).name)) {
+        must(await svc.from("tt_grade_requests").update({ plan: { ...r.plan, name_tries: tries + 1 } }).eq("id", r.id));
+        const w = nameFrom(r.pages || []).name;
+        throw new ReqError(normName(w) ? `종이에 적힌 이름이 「${w}」로 보여요 — 첫 장의 이름을 확인하고 그 장을 다시 찍어 올려 주세요` : "첫 장에서 이름을 찾지 못했어요 — 이름을 또박또박 적고 그 장을 다시 찍어 올려 주세요", 409, { name_retake: true, last: tries + 1 >= NAME_TRIES });
+      }
+    }
     if (gh && !r.plan.hw && !essayOpen) throw CLOSED();
     if (gh && !r.plan.hw) {      // 손님 — 채점 요청함에 쌓아 둔다(선생님이 직접 채점 · 강사도구 학생 기록과는 따로)
       must(await svc.from("tt_grade_requests").update({ status: "hold", name_why: GUEST_WHY, done_at: iso(now), updated_at: iso(now) }).eq("id", r.id));

@@ -57,7 +57,7 @@ function world() {
   const ai = async ({ text }) => { prompts.push(text); return queue.shift() || { items: [] }; };
   const call = (body, { uid = null, guest = G, now = NOW } = {}) => gradeReqCore({ svc: db.svc, uid, guest: uid ? null : guest, guestCodes: async () => new Set(), body: { desk: true, ...body }, ai, now });
   const no = async (p) => { try { await p; } catch (e) { return { status: e.status, msg: e.message, ...e.extra }; } throw new Error("막히지 않음"); };
-  const send = async (code, name, read, o) => { const s = await call({ op: "start", code, name }, o); queue = [read]; let p = await call({ op: "page", id: s.id, shot: 1, image: "x".repeat(20) }, o); if (p.retake && !p.retake.last) { queue = [read]; p = await call({ op: "page", id: s.id, shot: 1, image: "x".repeat(20) }, o); } return { s, f: await call({ op: "finish", id: s.id }, o) }; };
+  const send = async (code, name, read, o) => { const s = await call({ op: "start", code, name }, o); queue = [read]; let p = await call({ op: "page", id: s.id, shot: 1, image: "x".repeat(20) }, o); let f; for (let k = 0; k < 3; k++) { try { f = await call({ op: "finish", id: s.id }, o); break; } catch (e) { if (!e.extra?.name_retake) throw e; } } void p; return { s, f }; };
   return { ...db, prompts, call, no, send };
 }
 const right = (m, seqs) => seqs.map((seq) => ({ seq, answer: m.items[seq - 1].answer }));
