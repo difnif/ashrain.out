@@ -41,7 +41,9 @@ export function roundsDb(seed = {}) {
     let g = T.tt_gradings.filter((x) => x.print_id === r.print_id && x.student_id === r.student_id).sort((a, b) => b.attempt - a.attempt)[0];
     const ss = () => T.tt_sessions.filter((x) => x.grading_id === g.id).sort((a, b) => a.no - b.no), marksOf = (round) => { const nos = new Set(ss().filter((x) => x.round === round).map((x) => x.no)); return T.tt_marks.filter((m) => m.grading_id === g.id && nos.has(m.session_no)); };
     let s = g && ss().pop(), kind = "solve", round = 1, targets = null, open = !!(s && !s.ended_at);
-    if (open) ({ kind, round, targets } = s);
+    const again = !!(g && r.plan && r.plan.again && Date.parse(g.created_at || "2026-12-25T00:00:00Z") < Date.parse(r.plan.again));      // 예전 응시는 두고 새 응시(supabase/2026-12_tt_req_again.sql)
+    if (again) { if (p_peek) return { kind: "solve", round: 1, targets: null, done: [], again: true }; T.tt_gradings.push(g = { id: ++id, owner: r.owner, print_id: r.print_id, student_id: r.student_id, attempt: g.attempt + 1, status: "open", created_at: "2026-12-28T10:00:00Z" }); s = null; open = false; }
+    else if (open) ({ kind, round, targets } = s);
     else if (g && g.status === "done") {
       const last = new Map(T.tt_marks.filter((m) => m.grading_id === g.id).sort((a, b) => a.session_no - b.session_no).map((m) => [m.seq, m.result]));
       targets = items.filter((q) => ["X", "U", "P"].includes(last.get(q)));
@@ -49,7 +51,7 @@ export function roundsDb(seed = {}) {
       kind = "retry"; round = Math.max(...ss().map((x) => x.round)) + 1;
     }
     if (p_peek) return { kind, round, targets, done: g ? marksOf(round).map((m) => m.seq) : [] };
-    if (!g) T.tt_gradings.push(g = { id: ++id, owner: r.owner, print_id: r.print_id, student_id: r.student_id, attempt: 1, status: "open" });
+    if (!g) T.tt_gradings.push(g = { id: ++id, owner: r.owner, print_id: r.print_id, student_id: r.student_id, attempt: 1, status: "open", created_at: "2026-12-28T10:00:00Z" });
     if (!open) { s = { id: ++id, grading_id: g.id, no: ss().length + 1, round, kind, targets, ended_at: null }; T.tt_sessions.push(s); g.status = "open"; }
     const got = new Set(marksOf(round).map((m) => m.seq)), want = targets || items;
     for (const x of r.results) if (["O", "X", "U"].includes(x.result) && want.includes(x.seq) && !got.has(x.seq)) { got.add(x.seq); T.tt_marks.push({ id: ++id, grading_id: g.id, seq: x.seq, result: x.result, session_no: s.no, answer: x.read || "" }); }
@@ -59,7 +61,7 @@ export function roundsDb(seed = {}) {
     return { grading: g.id, round, kind, left, status: g.status };
   }
   const svc = { from,
-    async rpc(fn, a) { try { if (fn !== "tt_req_apply") throw new Error("없는 함수 " + fn); return { data: copy(apply(a)), error: null }; } catch (e) { return { data: null, error: { message: e.message, code: e.code || "P0001" } }; } },
+    async rpc(fn, a) { try { if (fn === "tt_hw_again") { if (seed.noAgain) throw new Error("없는 함수"); return { data: true, error: null }; } if (fn !== "tt_req_apply") throw new Error("없는 함수 " + fn); return { data: copy(apply(a)), error: null }; } catch (e) { return { data: null, error: { message: e.message, code: e.code || "P0001" } }; } },
     storage: { from: () => ({ async upload() { return { error: null }; }, async remove() { return { error: null }; }, async createSignedUrl(p) { return { data: { signedUrl: `https://signed.example/${encodeURIComponent(p)}` }, error: null }; } }) },
   };
   return { T, svc };

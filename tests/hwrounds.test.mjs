@@ -57,7 +57,7 @@ function world() {
   const ai = async ({ text }) => { prompts.push(text); return queue.shift() || { items: [] }; };
   const call = (body, { uid = null, guest = G, now = NOW } = {}) => gradeReqCore({ svc: db.svc, uid, guest: uid ? null : guest, guestCodes: async () => new Set(), body: { desk: true, ...body }, ai, now });
   const no = async (p) => { try { await p; } catch (e) { return { status: e.status, msg: e.message, ...e.extra }; } throw new Error("막히지 않음"); };
-  const send = async (code, name, read, o) => { const s = await call({ op: "start", code, name }, o); queue = [read]; await call({ op: "page", id: s.id, shot: 1, image: "x".repeat(20) }, o); return { s, f: await call({ op: "finish", id: s.id }, o) }; };
+  const send = async (code, name, read, o) => { const s = await call({ op: "start", code, name }, o); queue = [read]; let p = await call({ op: "page", id: s.id, shot: 1, image: "x".repeat(20) }, o); if (p.retake && !p.retake.last) { queue = [read]; p = await call({ op: "page", id: s.id, shot: 1, image: "x".repeat(20) }, o); } return { s, f: await call({ op: "finish", id: s.id }, o) }; };
   return { ...db, prompts, call, no, send };
 }
 const right = (m, seqs) => seqs.map((seq) => ({ seq, answer: m.items[seq - 1].answer }));
@@ -116,8 +116,8 @@ await test("잠금 · 화면으로 풀기 · 기간", async () => {
   s = await w.call({ op: "start", code, name, screen: true }, o); f = await w.call({ op: "finish", id: s.id, answers: [{ seq: 3, text: "√34/2" }] }, o); assert.deepEqual(f.state.left, ["2"]);
   s = await w.call({ op: "start", code, name, screen: true }, o); f = await w.call({ op: "finish", id: s.id, answers: [{ seq: 2, text: "3√13" }] }, o); assert.equal(f.state.stage, "done");
   assert.ok(w.T.tt_events.some((e) => e.detail.screen && e.detail.done)); assert.equal(w.prompts.length, 1, "화면으로 푼 답은 AI 를 안 씀");
-  assert.equal((await w.no(w.call({ op: "desk", code: "RND234", name }, { now: Date.parse("2027-01-04T15:00:01Z") }))).over, true);
-  assert.ok(await w.call({ op: "desk", code: "RND234", name }, { now: Date.parse("2027-01-04T14:59:00Z") }));
+  assert.equal((await w.no(w.call({ op: "desk", code: "RND234", name }, { now: Date.parse("2027-01-31T15:00:01Z") }))).over, true);
+  assert.ok(await w.call({ op: "desk", code: "RND234", name }, { now: Date.parse("2027-01-31T14:59:00Z") }));
 });
 
 await test("해설 확인하기 — 해설을 둔 프린트만 문항 모두(답까지) · 다른 숙제는 그대로 푸는 방법 · 기간 뒤에는 닫힘 · 잠긴 숙제는 안 보냄", async () => {
@@ -127,7 +127,7 @@ await test("해설 확인하기 — 해설을 둔 프린트만 문항 모두(답
   assert.equal((await w.call({ op: "desk", code: "HW2345", name: "홍길동" })).sol, false); assert.equal((await w.call({ op: "desk", code: "RND234", name: "홍길동" })).sol, false);
   const h = await hint({ code: "HW2345", no: "1" }); assert.equal(h.sol, undefined); assert.ok(h.hint.length);
   assert.equal((await w.call({ op: "start", code: "SXR234", name: "홍길동", desk: false })).sol, true);
-  const over = await w.no(hint({ code: "SXR234", no: "1" }, Date.parse("2027-01-04T15:00:01Z"))); assert.equal(over.status, 404); assert.ok(!JSON.stringify(over).includes("12개"));
+  const over = await w.no(hint({ code: "SXR234", no: "1" }, Date.parse("2027-01-31T15:00:01Z"))); assert.equal(over.status, 404); assert.ok(!JSON.stringify(over).includes("12개"));
   const p = w.T.tt_prints.find((x) => x.code === "SXR567"); p.options.library.manifest.hw.need = "RND234";
   assert.deepEqual(await hint({ code: "SXR567" }), { code: "SXR567", title: SOLR.title, desk: true }); assert.equal((await w.call({ op: "desk", code: "SXR567", name: "홍길동" })).sol, false);
 });
@@ -158,6 +158,29 @@ await test("문제마다 푸는 방법만 둔 여러 차 숙제 — 숙제 화�
   const h = await hwHintCore({ svc: w.svc, body: { code: "EKM234", no: "2" }, now: NOW }); assert.deepEqual(h.hint, m.items[1].hint);
   const { f } = await w.send("EKM234", "홍길동", { name: "홍길동", items: [{ seq: 1, answer: "8, 15" }, { seq: 2, answer: "토끼가 2시간 더" }, { seq: 3, answer: "5400" }] });
   assert.equal(f.state.stage, "done", "기계가 다 정함(선생님을 기다리지 않음)"); assert.ok(f.results.every((r) => r.result === "O"));
+});
+
+await test("오답 복습 — 기간 늘리기(1월 4일 → 31일) · 파일 받기 · 출처 프린트는 예전 응시를 두고 재응시", async () => {
+  const w = world(), O = "00000000-0000-4000-8000-00000000000a";
+  assert.equal((await w.call({ op: "desk", code: "RND234", name: "홍길동" })).until, "2027-01-31", "2027-01-04 로 나간 숙제는 1월 31일까지");
+  assert.equal((await gradeReqCore({ svc: w.svc, uid: null, guest: G, body: { op: "desk", code: "RND234", name: "홍길동" }, now: Date.parse("2027-01-20T03:00:00Z") })).flow, true, "1월 20일에도 열림");
+  const m = { code: "SRC234", title: "예전에 푼 3제", hw: { until: "2027-01-31", kind: "오답 복습", flow: "rounds", again: true, files: true }, items: ["12", "34", "56"].map((answer, k) => ({ no: String(k + 1), answer, page: 1, bbox: [40, 100 + 100 * k, 560, 190 + 100 * k] })) };
+  w.T.tt_prints.push({ id: 11, owner: O, code: m.code, title: m.title, sub: "", pages: 1, n_items: 3, shelf: "active", options: { library: { manifest: m, roles: ["문제지", "해설", "생성코드"] } },
+    files: { sheet: "SRC234/sheet.pdf", answer: "SRC234/answer.pdf", extras: [{ role: "생성코드", path: "SRC234/extras/x1.py" }, { role: "빠른정답", path: "SRC234/extras/x2.pdf" }] } });
+  w.T.tt_print_items.push(...m.items.map((it, k) => ({ print_id: 11, owner: O, seq: k + 1, label: it.no, answer: it.answer, choice: false, page: 1, bbox: it.bbox })));
+  const sid = w.T.tt_students.find((x) => x.name === "홍길동").id;
+  w.T.tt_gradings.push({ id: 501, owner: O, print_id: 11, student_id: sid, attempt: 1, status: "done", created_at: "2026-12-06T05:00:00Z" });      // 12월 초에 선생님이 매긴 기록(2번 틀림)
+  w.T.tt_sessions.push({ id: 502, grading_id: 501, no: 1, round: 1, kind: "solve", targets: null, ended_at: "2026-12-06T05:10:00Z" });
+  w.T.tt_marks.push(...["O", "X", "O"].map((result, k) => ({ id: 510 + k, grading_id: 501, seq: k + 1, result, session_no: 1, answer: "" })));
+  const d = await w.call({ op: "desk", code: "SRC234", name: "홍길동" });
+  assert.equal(d.state.stage, "new"); assert.equal(d.state.again, 2); assert.equal(d.state.left.length, 3, "틀린 문항만이 아니라 처음부터");
+  assert.deepEqual(d.files.map((x) => x.role), ["문제지", "해설지", "빠른 정답"]); assert.ok(d.files[0].open.includes("sheet.pdf") && !JSON.stringify(d.files).includes("x1.py"), "생성 코드는 안 줌");
+  const { f } = await w.send("SRC234", "홍길동", { name: "홍길동", items: [{ seq: 1, answer: "12" }, { seq: 2, answer: "34" }, { seq: 3, answer: "50" }] });
+  const gs = w.T.tt_gradings.filter((x) => x.print_id === 11).sort((a, b) => a.attempt - b.attempt);
+  assert.deepEqual(gs.map((x) => x.attempt), [1, 2], "새 응시"); assert.equal(w.T.tt_marks.filter((x) => x.grading_id === 501).length, 3, "예전 응시 기록은 그대로");
+  assert.equal(f.state.stage, "retry"); assert.equal(f.state.round, 2); assert.deepEqual(f.state.left, ["3"]);
+  const { f: f2 } = await w.send("SRC234", "홍길동", { name: "홍길동", items: [{ seq: 3, answer: "56" }] });
+  assert.equal(f2.state.stage, "done"); assert.equal(w.T.tt_gradings.filter((x) => x.print_id === 11).length, 2, "2차 채점은 새 응시에 이어서");
 });
 
 console.log(`\n${n - bad}/${n} 통과`);

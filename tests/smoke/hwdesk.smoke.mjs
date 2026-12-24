@@ -25,7 +25,7 @@ let shotNo = 0;
 const ai = async ({ text }) => {                            // 1차 — 3번 틀림 · 4번 덜 간단히 · 5번 안 씀, 그다음은 다 맞음
   shotNo++;
   const seqs = [...text.matchAll(/- seq (\d+) /g)].map((m) => +m[1]), over = shotNo === 1 ? { 3: "19", 4: "4√26/26" } : {};
-  return { code: "RND234", name: shotNo === 1 ? "홍길동" : "", items: seqs.map((s) => (shotNo === 1 && s === 5 ? { seq: s, blank: true } : { seq: s, answer: over[s] || FIRST.items[s - 1].answer })) };
+  return { code: "RND234", name: "홍길동", items: seqs.map((s) => (shotNo === 1 && s === 5 ? { seq: s, blank: true } : { seq: s, answer: over[s] || FIRST.items[s - 1].answer })) };
 };
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
 let line = Promise.resolve();
@@ -87,7 +87,7 @@ try {
     await p.locator(".hk-f input").first().fill("홍길동"); await p.locator(".hk-f button[type=submit]").click();
     await p.locator("[role=dialog]").waitFor(); ok(/로그인할까요/.test(await p.locator("[role=dialog]").innerText()), "명단에 있는 이름 → 로그인할지 물음"); await pic(p, "1-login");
     await btn(p, "로그인 없이").click(); await p.locator(".hk-rd").waitFor(); await pic(p, "2-desk");
-    let t = await body(p); ok(/1월 4일\(월\)까지/.test(t) && /선생님께 바로 알림/.test(t) && !/강사도구|보관함/.test(t), "알림 · 기간 안내, 강사도구 말 없음"); ok(await p.locator(".hk-row", { hasText: NEXT.title }).isDisabled(), "이어진 숙제는 잠김");
+    let t = await body(p); ok(/1월 31일\(일\)까지/.test(t) && /선생님께 바로 알림/.test(t) && !/강사도구|보관함/.test(t), "알림 · 기간 안내, 강사도구 말 없음"); ok(await p.locator(".hk-row", { hasText: NEXT.title }).isDisabled(), "이어진 숙제는 잠김");
     await btn(p, "1차 채점 받기").click(); await sendPic(p); await pic(p, "3-round1"); t = await body(p);
     ok(/틀림 2/.test(t) && /안 풂 1/.test(t) && /더 간단히/.test(t), "1차 결과 — 틀림 · 안 풂 · 덜 간단히 한 답"); ok(!(await p.content()).includes("2√26/13"), "정답은 화면 어디에도 없음");
     await btn(p, "2차 채점 받기").click(); await p.locator(".hk-nos").waitFor(); ok(/빈 종이에 번호와 답만/.test(await body(p)), "2차 — 빈 종이에 번호와 답만"); await sendPic(p);

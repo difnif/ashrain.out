@@ -50,6 +50,11 @@ const CSS = `
 .hk-row small { display:block; font-size:12.5px; color:var(--muted); line-height:1.55; margin-top:2px; word-break:keep-all; }
 .hk-row .ar { color:var(--muted); font-size:18px; flex:none; }
 .hk-two { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+.hk-files { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 14px; border-radius:14px; border:1.5px solid var(--border); background:var(--surface); margin-bottom:10px; font-size:13.5px; }
+.hk-files b { width:100%; font-size:14px; }
+.hk-files span { display:inline-flex; border:1.5px solid var(--border); border-radius:11px; overflow:hidden; }
+.hk-files a { padding:9px 11px; color:var(--text); font-weight:800; text-decoration:none; background:var(--surface2); }
+.hk-files a + a { border-left:1.5px solid var(--border); }
 .hk-two a { display:flex; align-items:center; justify-content:center; gap:6px; padding:13px 8px; border-radius:13px; border:1.5px solid var(--border); background:var(--surface); color:var(--text); font-size:14px; font-weight:800; text-decoration:none; }
 .hk-or { text-align:center; font-size:12.5px; color:var(--muted); margin:4px 0 10px; }
 .hk-dim { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:60; display:flex; align-items:center; justify-content:center; padding:20px; }
@@ -309,7 +314,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
           <h2 className="hk-t">{info.title}</h2>
           <p className="hk-m" style={{ margin: 0 }}>{info.name} · {fmtCode(code)} · {info.n}문항 <button type="button" style={{ background: "none", border: "none", padding: "0 0 0 4px", color: "var(--accent)", fontWeight: 800, fontSize: 12.5, fontFamily: "inherit", cursor: "pointer" }} onClick={() => { who.current = ""; setInfo(null); setErr(""); }}>이름 바꾸기</button></p>
           {s && <><Rounds s={s} /><div className="hk-bar" role="img" aria-label={`${s.n}문항 중 ${s.ok}문항 맞음`}><i style={{ width: `${s.n ? (100 * s.ok) / s.n : 0}%` }} /></div>
-            <p className="hk-m" style={{ margin: "0 0 10px" }}>{s.n}문항 중 {s.ok}문항 맞음</p><Now s={s} hold={info.hold} screen={info.screen} sol={info.sol} /></>}
+            <p className="hk-m" style={{ margin: "0 0 10px" }}>{s.n}문항 중 {s.ok}문항 맞음</p><Now s={s} hold={info.hold} screen={info.screen} sol={info.sol} />{s.again > 1 && s.stage === "new" && <p className="hk-tip">예전에 풀었던 프린트예요. 이번에 다시 풀어서 내면 「{s.again}차 응시」로 따로 기록돼요.</p>}</>}
           {info.hold && s && s.stage !== "new" && s.stage !== "done" && info.hold.why && <p className="hk-tip">마지막에 보낸 것은 선생님이 확인하고 있어요. {info.hold.why}</p>}
           {s?.stage !== "done" && <Due until={info.until} />}
           {can && (
@@ -320,6 +325,7 @@ export default function HwDesk({ code: raw = "", view = "", go = false }) {
           )}
         </div>
         {info.sheet && <div className="hk-two"><a href={info.sheet.open} target="_blank" rel="noreferrer">📄 문제지 열기</a><a href={info.sheet.save} download>⬇ 내려받기</a></div>}
+        {info.files && <div className="hk-files"><b>📁 파일 받기</b>{info.files.map((x) => <span key={x.role}><a href={x.open} target="_blank" rel="noreferrer">{x.role}</a><a href={x.save} download aria-label={`${x.role} 내려받기`}>⬇</a></span>)}</div>}
         {info.sol && <SolRow onClick={toSol} />}
         {info.help && <button type="button" className="hk-row" onClick={toHelp}><span className="ic" aria-hidden="true">💡</span><span className="x"><b>개념 · 예제 보기</b><small>막히는 단계가 있으면 개념 설명과 단계별 예제를 봐요.</small></span><span className="ar" aria-hidden="true">›</span></button>}
         {!info.help && info.hints && <button type="button" className="hk-row" onClick={() => (location.hash = `${base}/ask`)}><span className="ic" aria-hidden="true">❓</span><span className="x"><b>질문하기</b><small>막힌 문제 번호를 넣으면 푸는 방법을 보여 줘요. 답이 나오기 직전까지예요.</small></span><span className="ar" aria-hidden="true">›</span></button>}

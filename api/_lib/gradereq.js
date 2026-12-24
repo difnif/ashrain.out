@@ -26,9 +26,37 @@ export const GUEST_DAILY = 400;
 //   이름은 강사도구 학생 이름과 같아야 시작(이상한 별명 막기) → 사진은 로그인 학생처럼 AI 가 읽어 채점 → 종이 이름까지 맞으면(2중 대조) 강사도구 기록에 바로.
 //   손님 표(plan.guest)로 「내 요청」을 가린다. 하루 상한은 손님 전체(초안, ai_calls task photo_gradereq_hw).
 export const HW_DAILY = 600;
+// 기간 늘리기(Park 2026-12-24): 2027-01-04 까지로 나간 방학 숙제는 모두 2027-01-31 까지 — 프린트마다 등록 정보를 고치지 않고 여기서 한 번에
+const HW_EXTEND = { "2027-01-04": "2027-01-31" };
 export function hwOf(p) {
   const o = (p && p.options) || {};
-  return o.hw || (((o.library || {}).manifest || {}).hw) || null;
+  const h = o.hw || (((o.library || {}).manifest || {}).hw) || null;
+  return h && HW_EXTEND[h.until] ? { ...h, until: HW_EXTEND[h.until] } : h;
+}
+/** 다시 푸는 프린트(hw.again — 오답 복습의 출처 프린트): hw.from(없으면 2026-12-24) 전에 생긴 채점 기록은 예전 응시로 두고, 이번에 내면 새 응시(재응시)로 */
+const againCut = (h) => (h && h.again ? `${/^\d{4}-\d{2}-\d{2}$/.test(h.from || "") ? h.from : "2026-12-24"}T00:00:00+09:00` : null);
+let AGAIN_OK = null;                                       // DB 에 재응시 함수(supabase/2026-12_tt_req_again.sql)가 들어갔는지 — 없으면 예전처럼(마지막 응시에 이어서)
+async function againOk(svc) {
+  if (AGAIN_OK == null) { const r = await svc.rpc("tt_hw_again"); AGAIN_OK = !r.error && r.data === true; }
+  return AGAIN_OK;
+}
+export const _resetAgain = () => { AGAIN_OK = null; };
+/** 내려받을 파일(hw.files) — 문제지 · 정답 · 해설 PDF. 잠깐 열리는 주소 */
+async function hwFiles(svc, pr) {
+  const f = pr.files || {}, lib = (pr.options || {}).library || {}, roles = Array.isArray(lib.roles) ? lib.roles : [];
+  const ansRole = roles.find((r) => /^(빠른정답|정답해설|해설)/.test(r)) || "정답";
+  const KO = { 빠른정답: "빠른 정답", 정답해설: "정답과 해설", "정답해설(양식)": "정답과 해설", 해설: "해설지" };
+  const list = [];
+  if (f.sheet) list.push({ role: "문제지", path: f.sheet });
+  if (f.answer) list.push({ role: KO[ansRole] || "정답", path: f.answer });
+  for (const x of f.extras || []) if (KO[x.role] && /\.pdf$/i.test(x.path || "") && !list.some((y) => y.role === KO[x.role])) list.push({ role: KO[x.role], path: x.path });
+  const at = svc.storage.from(BUCKET), out = [];
+  for (const x of list.slice(0, 5)) {
+    const path = `${pr.owner}/tt/${x.path}`, nm = `${pr.title} ${x.role} (${pr.code.slice(0, 3)}-${pr.code.slice(3)}).pdf`;
+    const [a, b] = await Promise.all([at.createSignedUrl(path, 2 * 3600), at.createSignedUrl(path, 2 * 3600, { download: nm })]);
+    if (a?.data?.signedUrl) out.push({ role: x.role, open: a.data.signedUrl, save: b?.data?.signedUrl || a.data.signedUrl });
+  }
+  return out.length ? out : null;
 }
 export function hwOpen(p, now = Date.now()) {
   const h = hwOf(p);
@@ -39,6 +67,9 @@ export function hwOpen(p, now = Date.now()) {
 }
 /** 해설을 둔 프린트 — 「질문하기」 대신 「해설 확인하기」(문항별 · 전체). 먼저 끝낼 숙제가 있는 프린트(hw.need)는 잠긴 채 답이 새지 않게 빼 둔다 */
 const explainOf = (p) => (hwOf(p)?.need ? null : cleanExplain(((p.options || {}).library || {}).explain));
+/** 이름을 쓴 첫 장부터 받는 요청 — 사진으로 내는 숙제 검사(화면으로 풀기 빼고) */
+const NAME_TRIES = 2;
+const nameGate = (r) => !!(r.plan && r.plan.hw && !r.plan.screen && r.student_id);
 const HW_NAME = "선생님 명단(강사도구)에 있는 이름이 아니에요 — 선생님이 부르는 이름 그대로(성까지) 넣어 주세요";
 const DESK_NAME = "선생님 명단에 없는 이름이에요 — 이름을 다시 입력해 주세요(성까지, 선생님이 부르는 이름 그대로)";
 const HW_OVER = "기간이 끝난 숙제예요 — 선생님께 직접 보여 주세요";
@@ -115,9 +146,11 @@ async function studentByName(svc, owner, name) {
 // ── 여러 차 채점 숙제(hw.flow "rounds" — src/lib/hwdesk.js) ───────────────────────────
 /** 강사도구 채점 기록으로 본 지금 상태 — 문항 번호(label)까지. 등록 전(보관함) 프린트면 기록이 없으니 처음 상태 */
 async function deskOf(svc, pr, sid, items) {
-  let grading = null, sessions = [], marks = [];
+  let grading = null, sessions = [], marks = [], again = 0;
   if (pr.shelf === "active") {
-    grading = must(await svc.from("tt_gradings").select("id,status,attempt").eq("print_id", pr.id).eq("student_id", sid).order("attempt", { ascending: false }).limit(1))[0] || null;
+    grading = must(await svc.from("tt_gradings").select("id,status,attempt,created_at").eq("print_id", pr.id).eq("student_id", sid).order("attempt", { ascending: false }).limit(1))[0] || null;
+    const cut = againCut(hwOf(pr));
+    if (grading && cut && Date.parse(grading.created_at) < Date.parse(cut) && (await againOk(svc))) { again = (grading.attempt || 1) + 1; grading = null; }      // 예전 응시 — 이번에는 처음부터(재응시)
     if (grading) {
       sessions = must(await svc.from("tt_sessions").select("no,round,kind,targets,ended_at").eq("grading_id", grading.id).order("no"));
       for (let last = 0; ;) {                                // 한 번에 1000줄까지라 나눠 읽는다
@@ -134,7 +167,7 @@ async function deskOf(svc, pr, sid, items) {
   const by = new Map(items.map((it) => [it.seq, it]));
   const label = (q) => by.get(q)?.label || String(q);
   const seen = s.stage === "open";
-  return { stage: s.stage, round: s.round, n: s.n, ok: s.ok, last: s.last, grading: grading ? grading.id : null,
+  return { stage: s.stage, round: s.round, n: s.n, ok: s.ok, last: s.last, grading: grading ? grading.id : null, ...(again ? { again } : {}),
     left: s.seqs.map(label),                                                      // 이번에 낼 문항
     ask: seen ? s.seqs.filter((q) => !deskAutoable(by.get(q)?.answer)).map(label) : [] };      // 기계가 못 정하는 답(그림 · 글) — 선생님이 매길 문항
 }
@@ -235,8 +268,9 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
         if (a?.data?.signedUrl) sheet = { open: a.data.signedUrl, save: b?.data?.signedUrl || a.data.signedUrl };
       }
     }
+    const files = !lock && h.files ? await hwFiles(svc, pr) : null;
     const names = await teacherNames(svc, [pr.owner]);
-    return { flow: true, code: pr.code, title: pr.title, sub: pr.sub || "", until: h.until || null, teacher: names.get(pr.owner) || "선생님", name: st.name, account, n: items.length,
+    return { flow: true, files, code: pr.code, title: pr.title, sub: pr.sub || "", until: h.until || null, teacher: names.get(pr.owner) || "선생님", name: st.name, account, n: items.length,
       state: state && !lock ? pubState(state) : null, hold, lock, next, sheet, screen: !lock && !!h.screen, help: lock ? null : cleanHelp(h.help), sol: !lock && !!explainOf(pr),
       hints: !lock && !explainOf(pr) && !cleanHelp(h.help) && mi.some((it) => Array.isArray(it.hint) && it.hint.length) };      // 문제마다 푸는 방법(질문하기) — 해설 · 개념 · 예제가 없는 프린트
   }
@@ -291,10 +325,11 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       const k = await lockOf(svc, pr, st.id);
       if (k) throw new ReqError(lockMsg(k), 403, { locked: true, lock: k });
     }
+    const again = st && !lib && flow && againCut(hwOf(pr)) && (await againOk(svc)) ? againCut(hwOf(pr)) : null;      // 재응시 기준 시각 — DB 함수가 이 시각 전의 응시는 두고 새 응시를 연다
     // 같은 프린트로 보내다 만 요청은 닫고 새로
     await mineQ(svc.from("tt_grade_requests").update({ status: "canceled", updated_at: iso(now) })).eq("print_id", pr.id).eq("status", "open");
     const row = must(await svc.from("tt_grade_requests").insert({ owner: pr.owner, student_id: st ? st.id : null, print_id: pr.id, app_user: uid || pr.owner, code: pr.code,
-      name_typed: name, title_typed: body.print_id ? title : "", ...(gh ? { plan: { guest: gh } } : {}) }).select("*").single());
+      name_typed: name, title_typed: body.print_id ? title : "", ...(gh || again ? { plan: { ...(gh ? { guest: gh } : {}), ...(again ? { again } : {}) } } : {}) }).select("*").single());
     let plan;
     if (st && !lib) {
       let peek;
@@ -308,12 +343,12 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       const pl = planOf(items, { pages: pr.pages });
       plan = { kind: "solve", round: 1, items: pl.items, pages: pl.pages, known: pl.known };
     }
-    const P = { kind: plan.kind, round: plan.round, seqs: plan.items.map((it) => it.seq), pages: plan.pages, known: plan.known, ...(lib ? { src: "manifest" } : {}), ...(gh ? { guest: gh } : {}), ...(hw ? { hw: true } : {}), ...(flow ? { desk: true } : {}), ...(screen ? { screen: true } : {}) };
+    const P = { kind: plan.kind, round: plan.round, seqs: plan.items.map((it) => it.seq), pages: plan.pages, known: plan.known, ...(lib ? { src: "manifest" } : {}), ...(gh ? { guest: gh } : {}), ...(hw ? { hw: true } : {}), ...(flow ? { desk: true } : {}), ...(screen ? { screen: true } : {}), ...(again ? { again } : {}) };
     must(await svc.from("tt_grade_requests").update({ plan: P, n_items: P.seqs.length, updated_at: iso(now) }).eq("id", row.id));
     const names = await teacherNames(svc, [pr.owner]);
     // 화면으로 풀기 — 이번 문항의 식(등록 정보 items[].q, 정답은 안 보냄)
     const qs = screen ? new Map(((((pr.options || {}).library || {}).manifest || {}).items || []).map((it, k) => [String(it.no ?? k + 1), { q: String(it.q || "").slice(0, 300), topic: String(it.topic || "").slice(0, 80) }])) : null;
-    return { ...(qs ? { items: plan.items.map((it) => ({ seq: it.seq, label: it.label || String(it.seq), ...(qs.get(String(it.label || it.seq)) || { q: "", topic: "" }) })) } : {}), id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib, hw, sol: hw && !!explainOf(pr),
+    return { ...(qs ? { items: plan.items.map((it) => ({ seq: it.seq, label: it.label || String(it.seq), ...(qs.get(String(it.label || it.seq)) || { q: "", topic: "" }) })) } : {}), id: row.id, code: pr.code, title: pr.title, teacher: names.get(pr.owner) || "선생님", name, name_found: !!st, unregistered: lib, hw, first: hw && !screen && !!st, sol: hw && !!explainOf(pr),
       plan: { kind: P.kind, round: P.round, pages: P.pages, n: P.seqs.length, labels: plan.items.map((it) => it.label || String(it.seq)), known: P.known, max: REQ_MAX_SHOTS } };
   }
 
@@ -346,6 +381,9 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       const pages = await editShots(svc, r.id, (old) => old.filter((x) => x.page !== shot).concat({ page: shot, path: rel, size: buf.length, at: iso(now), reads: [] }), now);
       return { shot, page: shot, queued: true, shots: pages.length };
     }
+    // 숙제 검사 — 이름을 쓴 첫 장부터(Park 2026-12-24): 첫 장에서 이름이 확인돼야 다음 장을 받는다. 두 번 해도 안 되면 그대로 받아 선생님이 확인(보류)
+    const gate = nameGate(r), tries = r.plan.name_tries || 0;
+    if (gate && tries < NAME_TRIES && shot !== 1 && !sameName(r.name_typed, nameFrom(r.pages || []).name)) throw new ReqError("이름을 쓴 첫 장부터 올려 주세요 — 이름이 확인되면 나머지 장을 올릴 수 있어요", 409, { first: true });
     await svc.from("ai_calls").insert({ user_id: uid || r.owner, task: r.plan.hw ? "photo_gradereq_hw" : "photo_gradereq" });
     const rel = `${r.code}/req/${r.id}/p${pad2(shot)}.jpg`;
     const buf = Buffer.from(image, "base64");
@@ -375,7 +413,12 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
     }
     // 코드를 못 읽었는데 제목이 프린트 이름과 너무 다르면 알려만 준다(매기는 데 쓰지 않음)
     const title_off = !other && seen.length !== 6 && tseen.length >= 4 && titleScore(tseen, pr.title || "") < 0.3;
-    return { shot, page: shot, n: list.length, read: reads.length, other, title_off, name, found: foundOf(pages), total: list.length, shots: pages.length };
+    let retake = null;
+    if (gate && tries < NAME_TRIES && !(name && name.match)) {
+      must(await svc.from("tt_grade_requests").update({ plan: { ...r.plan, name_tries: tries + 1 } }).eq("id", r.id));
+      retake = { why: name ? "diff" : "none", written: name ? name.written : "", last: tries + 1 >= NAME_TRIES };
+    }
+    return { shot, page: shot, n: list.length, read: reads.length, other, title_off, name, ...(retake ? { retake } : {}), found: foundOf(pages), total: list.length, shots: pages.length };
   }
 
   if (op === "drop") {
@@ -410,6 +453,7 @@ export async function gradeReqCore({ svc, uid, guest = null, guestCodes = async 
       r.pages = await editShots(svc, r.id, () => [{ page: 1, path: "", size: 0, at: iso(now), code: "", title: "", other: false, name: "", name_sure: true, typed: true, reads }], now);
     }
     if (!(r.pages || []).length) throw new ReqError("사진을 한 장 이상 올려 주세요", 400, { left: r.plan?.pages || [] });
+    if (nameGate(r) && (r.plan.name_tries || 0) < NAME_TRIES && !sameName(r.name_typed, nameFrom(r.pages || []).name)) throw new ReqError("첫 장에서 이름을 확인하지 못했어요 — 이름이 보이게 첫 장을 다시 찍어 주세요", 409, { first: true });
     if (gh && !r.plan.hw && !essayOpen) throw CLOSED();
     if (gh && !r.plan.hw) {      // 손님 — 채점 요청함에 쌓아 둔다(선생님이 직접 채점 · 강사도구 학생 기록과는 따로)
       must(await svc.from("tt_grade_requests").update({ status: "hold", name_why: GUEST_WHY, done_at: iso(now), updated_at: iso(now) }).eq("id", r.id));
